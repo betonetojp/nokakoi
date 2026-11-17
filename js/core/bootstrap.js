@@ -574,12 +574,14 @@ export async function initApp() {
       const el = document.getElementById(id);
       if (el) {
         el.onclick = handleOpenAccountModal;
-        el.onkeydown = (e) => {
-          if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault();
-            handleOpenAccountModal();
-          }
-        };
+        if (el.tagName !== 'BUTTON') {
+          el.onkeydown = (e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              handleOpenAccountModal();
+            }
+          };
+        }
       }
     });
 

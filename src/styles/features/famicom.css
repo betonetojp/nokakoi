@@ -467,39 +467,57 @@ body.famicom-mode.theme-light .tabs-scroller {
 /* --------------------------------------------------------------------------
    スクロールバー
    -------------------------------------------------------------------------- */
-body.famicom-mode ::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
+body.famicom-mode * {
+  --fc-scrollbar-thumb: var(--fc-gray);
+  --fc-scrollbar-track: var(--fc-black);
+  scrollbar-width: thin;
+  scrollbar-color: var(--fc-scrollbar-thumb) var(--fc-scrollbar-track);
 }
 
-body.famicom-mode ::-webkit-scrollbar-track {
-  background: var(--fc-black);
-  border: 1px solid #333333;
+body.famicom-mode.theme-light * {
+  --fc-scrollbar-thumb: var(--fc-dark-red);
+  --fc-scrollbar-track: var(--fc-cream);
 }
 
-body.famicom-mode.theme-light ::-webkit-scrollbar-track {
-  background: var(--fc-cream);
-  border: 1px solid rgba(130, 17, 36, 0.2);
-}
+@supports not (scrollbar-color: auto) {
+  body.famicom-mode * {
+    scrollbar-width: auto;
+  }
 
-body.famicom-mode ::-webkit-scrollbar-thumb {
-  background: var(--fc-gray);
-  border: 2px solid var(--fc-white);
-  border-radius: 0 !important;
-}
+  body.famicom-mode ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
 
-body.famicom-mode.theme-light ::-webkit-scrollbar-thumb {
-  background: var(--fc-dark-red);
-  border: 2px solid var(--fc-cream);
-  border-radius: 0 !important;
-}
+  body.famicom-mode ::-webkit-scrollbar-track {
+    background: var(--fc-black);
+    border: 1px solid #333333;
+  }
 
-body.famicom-mode ::-webkit-scrollbar-thumb:hover {
-  background: var(--fc-gold);
-}
+  body.famicom-mode.theme-light ::-webkit-scrollbar-track {
+    background: var(--fc-cream);
+    border: 1px solid rgba(130, 17, 36, 0.2);
+  }
 
-body.famicom-mode.theme-light ::-webkit-scrollbar-thumb:hover {
-  background: var(--fc-red);
+  body.famicom-mode ::-webkit-scrollbar-thumb {
+    background: var(--fc-scrollbar-thumb);
+    border: 2px solid var(--fc-white);
+    border-radius: 0 !important;
+  }
+
+  body.famicom-mode.theme-light ::-webkit-scrollbar-thumb {
+    background: var(--fc-scrollbar-thumb);
+    border: 2px solid var(--fc-cream);
+    border-radius: 0 !important;
+  }
+
+  body.famicom-mode ::-webkit-scrollbar-thumb:hover {
+    background: var(--fc-gold);
+  }
+
+  body.famicom-mode.theme-light ::-webkit-scrollbar-thumb:hover {
+    background: var(--fc-red);
+  }
 }
 
 /* --------------------------------------------------------------------------

@@ -78,7 +78,11 @@
   gap: 6px;
   margin-left: 8px;
   cursor: pointer;
+  border: none;
   border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
   padding: 2px 6px;
   transition: background-color 0.15s ease, color 0.15s ease;
   user-select: none;
@@ -86,6 +90,8 @@
   max-width: 180px;
   min-width: 0;
   overflow: hidden;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 
 .account-avatar {
@@ -107,8 +113,12 @@
 #userInfo:focus-visible {
   color: var(--accent, #4a90e2);
   background-color: var(--panel-hover, rgba(128, 128, 128, 0.12));
+  border-color: transparent;
   text-decoration: underline;
-  outline: none;
+}
+#userInfo:focus-visible {
+  outline: 2px solid var(--accent, #4a90e2);
+  outline-offset: 2px;
 }
 #relayStatus {
   margin-top: 6px;

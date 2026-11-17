@@ -644,11 +644,12 @@ export function showReactionModal(currentSymbol, onConfirm, settingsManager, opt
 
   // Enterキー対応
   input.onkeydown = (e) => {
-  if (e.key === 'Enter') {
-    // textareaではEnterで改行が入るのを防ぐ
-    e.preventDefault();
-    saveBtn.click();
-  } else {
+    if (e.key === 'Enter') {
+      // textareaではEnterで改行が入るのを防ぐ
+      e.preventDefault();
+      if (e.isComposing || e.keyCode === 229) return;
+      saveBtn.click();
+    } else {
       // 入力時はステータスクリア
       if (statusEl) statusEl.textContent = '';
     }

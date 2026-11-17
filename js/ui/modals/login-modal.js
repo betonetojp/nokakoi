@@ -413,6 +413,7 @@ function renderReadOnlyScreen(state, settings, settingsManager, onLoginSuccess, 
     input.onkeydown = (e) => {
       if (e.key === 'Enter') {
         e.preventDefault();
+        if (e.isComposing || e.keyCode === 229) return;
         if (loginBtn) loginBtn.click();
       }
     };

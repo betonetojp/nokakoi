@@ -1,4 +1,7 @@
 * { box-sizing: border-box; }
+h1, h2, h3, h4, h5, h6 {
+  text-wrap: balance;
+}
 [hidden] {
   display: none !important;
 }
@@ -8,6 +11,19 @@ html, body {
 }
 :root {
   color-scheme: light dark;
+  interpolate-size: allow-keywords;
+}
+html:has(body.theme-light) {
+  color-scheme: light;
+}
+html:has(body:not(.theme-light)) {
+  color-scheme: dark;
+}
+body.theme-light {
+  color-scheme: light;
+}
+body:not(.theme-light) {
+  color-scheme: dark;
 }
 body {
   margin: 0;

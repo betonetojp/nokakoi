@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; connect-src 'self' wss: https: ws://localhost:* ws://127.0.0.1:*; img-src 'self' data: https: blob:; media-src 'self' https: blob:; frame-src 'self' https:; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self';">
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
   <meta http-equiv="Pragma" content="no-cache">
@@ -38,7 +39,7 @@
         <button id="nsecLoginBtn" class="secondary" type="button" hidden data-i18n="login.nsec">nsec</button>
         <button id="nip46LoginBtn" class="secondary" type="button" hidden data-i18n="login.nip46">NIP-46</button>
         <button id="loginBtn" class="secondary" type="button" hidden data-i18n="login.nip07">NIP-07</button>
-        <span id="userInfo" class="muted" role="button" tabindex="0" data-i18n-title="account.modal.title" title="アカウント管理"></span>
+        <button id="userInfo" class="muted" type="button" data-i18n-title="account.modal.title" title="アカウント管理"></button>
       </nav>
     </div>
   </header>

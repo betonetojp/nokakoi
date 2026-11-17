@@ -175,6 +175,7 @@ export function showNsecLoginModal(state, settings, settingsManager, loginFn) {
   input.onkeydown = (e) => {
     if (e.key === 'Enter') {
       e.preventDefault();
+      if (e.isComposing || e.keyCode === 229) return;
       confirmBtn.click();
     }
   };
@@ -246,6 +247,7 @@ export function showPasswordModal(onConfirm, onCancel) {
   input.onkeydown = (e) => {
     if (e.key === 'Enter') {
       e.preventDefault();
+      if (e.isComposing || e.keyCode === 229) return;
       handleSuccess();
     }
   };

@@ -1368,6 +1368,7 @@ export async function openMuteEditor(state) {
 
             editInput.onkeydown = (ev) => {
               if (ev.key === 'Enter') {
+                if (ev.isComposing || ev.keyCode === 229) return;
                 commitChange();
               } else if (ev.key === 'Escape') {
                 finished = true;

@@ -254,6 +254,7 @@ export function initChannelView(container, state, settingsManager = null) {
     searchInput.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') {
         e.preventDefault();
+        if (e.isComposing || e.keyCode === 229) return;
         handleChannelSearch();
       }
     });

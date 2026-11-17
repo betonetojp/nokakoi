@@ -52,6 +52,7 @@
 .modal-title {
   margin: 0;
   font-size: 1.1em;
+  text-wrap: balance;
 }
 .modal-close {
   padding: 4px 12px;
