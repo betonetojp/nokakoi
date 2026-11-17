@@ -925,8 +925,12 @@ export function getOmochatRelays() {
   const isAuto = settingsManager.get('omochatAutoRelays') !== false;
   if (isAuto) {
     const computed = settingsManager.get('omochatComputedRelays');
-    if (Array.isArray(computed) && computed.length > 0) {
-      return computed.slice();
+    const extra = settingsManager.get('omochatExtraRelays');
+    const base = Array.isArray(computed) ? computed : [];
+    const plus = Array.isArray(extra) ? extra : [];
+    const combined = Array.from(new Set([...base, ...plus].map(r => (r || '').trim()).filter(Boolean)));
+    if (combined.length > 0) {
+      return combined;
     }
   }
   const saved = settingsManager.get('omochatRelays');

@@ -955,8 +955,17 @@ export async function replyToEvent(state, targetEv, text, options = {}) {
       try {
         const s = JSON.parse(localStorage.getItem('appSettings'));
         const isAuto = s && s.omochatAutoRelays !== false;
-        if (isAuto && Array.isArray(s.omochatComputedRelays) && s.omochatComputedRelays.length > 0) {
-          writeRelays = s.omochatComputedRelays.slice();
+        if (isAuto) {
+          const base = Array.isArray(s.omochatComputedRelays) ? s.omochatComputedRelays : [];
+          const extra = Array.isArray(s.omochatExtraRelays) ? s.omochatExtraRelays : [];
+          const combined = Array.from(new Set([...base, ...extra].map(r => (r || '').trim()).filter(Boolean)));
+          if (combined.length > 0) {
+            writeRelays = combined;
+          } else if (s && Array.isArray(s.omochatRelays) && s.omochatRelays.length > 0) {
+            writeRelays = s.omochatRelays.slice();
+          } else {
+            writeRelays = DEFAULT_OMOCHAT_RELAYS.slice();
+          }
         } else if (s && Array.isArray(s.omochatRelays) && s.omochatRelays.length > 0) {
           writeRelays = s.omochatRelays.slice();
         } else {

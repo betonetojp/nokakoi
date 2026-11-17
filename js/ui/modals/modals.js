@@ -8,7 +8,7 @@ import { DEFAULT_OMOCHAT_RELAYS } from '../../config/constants.js';
 import { attachEmojiShortcodeSuggest } from '../../features/emoji/emoji-shortcode-suggest.js';
 import { registerTextShortcodeVariant, resolveCustomEmoji } from '../../features/emoji/custom-emoji-store.js';
 import { getCustomEmojis } from '../../core/app-context.js';
-import { getClosestRelays } from '../../features/relay/geo-relay-directory.js';
+import { getClosestRelays, mergeUniqueRelays } from '../../features/relay/geo-relay-directory.js';
 import { bringModalToFront } from '../setup/modal-helper.js';
 
 const HIDDEN_TAG_CHARS_RE = /[\u{E00F0}-\u{E01EF}]+/gu;
@@ -945,6 +945,11 @@ export function showOmochatSettingsModal(settingsManager) {
     const saved = settingsManager.get('omochatRelays');
     return Array.isArray(saved) && saved.length > 0 ? saved.slice() : DEFAULT_OMOCHAT_RELAYS.slice();
   })();
+  let omochatExtraRelays = (() => {
+    const saved = settingsManager.get('omochatExtraRelays');
+    return Array.isArray(saved) ? saved.slice() : [];
+  })();
+  let cachedAutoRelays = [];
 
   function renderRelayList() {
     if (!relayListEl) return;
@@ -976,6 +981,56 @@ export function showOmochatSettingsModal(settingsManager) {
     });
   }
 
+  function renderAutoRelayList() {
+    if (!relayListEl) return;
+    relayListEl.innerHTML = '';
+    if (cachedAutoRelays && cachedAutoRelays.length > 0) {
+      cachedAutoRelays.forEach(relay => {
+        const row = document.createElement('div');
+        row.className = 'relay-row--readonly';
+        const inp = document.createElement('input');
+        inp.type = 'text';
+        inp.value = relay;
+        inp.className = 'relay-input-flex';
+        inp.readOnly = true;
+        row.appendChild(inp);
+        relayListEl.appendChild(row);
+      });
+    } else {
+      const failedMsg = document.createElement('div');
+      failedMsg.className = 'muted text-sm text-accent';
+      failedMsg.style.padding = '4px';
+      failedMsg.textContent = t('omochat.relays.geo_failed');
+      relayListEl.appendChild(failedMsg);
+    }
+
+    omochatExtraRelays.forEach((relay, index) => {
+      const row = document.createElement('div');
+      row.className = 'relay-row';
+      const inp = document.createElement('input');
+      inp.type = 'text';
+      inp.value = relay;
+      inp.className = 'relay-input-flex';
+      inp.name = `omochat_extra_relay_${index}`;
+      inp.id = `omochat_extra_relay_${index}`;
+      inp.placeholder = 'wss://...';
+      inp.setAttribute('aria-label', (typeof t === 'function' ? t('relay.input.placeholder') : '') || 'Relay URL');
+      inp.oninput = () => { omochatExtraRelays[index] = inp.value.trim(); };
+      inp.onchange = () => { omochatExtraRelays[index] = inp.value.trim(); };
+      const removeBtn = document.createElement('button');
+      removeBtn.type = 'button';
+      removeBtn.className = 'secondary relay-remove-btn';
+      removeBtn.textContent = '✕';
+      removeBtn.onclick = () => {
+        omochatExtraRelays.splice(index, 1);
+        renderAutoRelayList();
+      };
+      row.appendChild(inp);
+      row.appendChild(removeBtn);
+      relayListEl.appendChild(row);
+    });
+  }
+
   let activeUpdateId = 0;
   async function updateRelayListUI(forceRefresh = false) {
     if (!relayListEl) return;
@@ -994,7 +1049,8 @@ export function showOmochatSettingsModal(settingsManager) {
     }
 
     if (isAuto) {
-      if (addRelayBtn) addRelayBtn.classList.add('d-none');
+      // 自動選択ON時も「＋リレーを追加」で手動プラス可能にする
+      if (addRelayBtn) addRelayBtn.classList.remove('d-none');
       if (resetRelaysBtn) resetRelaysBtn.classList.add('d-none');
 
       const currentGeohash = input.value.trim() || 'xn';
@@ -1006,22 +1062,8 @@ export function showOmochatSettingsModal(settingsManager) {
       const autoRelays = await getClosestRelays(currentGeohash, 5, algo, mergeParent, forceRefresh);
       if (myUpdateId !== activeUpdateId) return;
 
-      relayListEl.innerHTML = '';
-      if (autoRelays && autoRelays.length > 0) {
-        autoRelays.forEach(relay => {
-          const row = document.createElement('div');
-          row.className = 'relay-row--readonly';
-          const inp = document.createElement('input');
-          inp.type = 'text';
-          inp.value = relay;
-          inp.className = 'relay-input-flex';
-          inp.readOnly = true;
-          row.appendChild(inp);
-          relayListEl.appendChild(row);
-        });
-      } else {
-        relayListEl.innerHTML = '<div class="muted text-sm text-accent" style="padding:4px;">' + t('omochat.relays.geo_failed') + '</div>';
-      }
+      cachedAutoRelays = Array.isArray(autoRelays) ? autoRelays : [];
+      renderAutoRelayList();
     } else {
       if (addRelayBtn) addRelayBtn.classList.remove('d-none');
       if (resetRelaysBtn) resetRelaysBtn.classList.remove('d-none');
@@ -1063,8 +1105,14 @@ export function showOmochatSettingsModal(settingsManager) {
 
   if (addRelayBtn) {
     addRelayBtn.onclick = () => {
-      omochatRelays.push('wss://');
-      renderRelayList();
+      const isAuto = autoRelayCheck ? autoRelayCheck.checked : false;
+      if (isAuto) {
+        omochatExtraRelays.push('wss://');
+        renderAutoRelayList();
+      } else {
+        omochatRelays.push('wss://');
+        renderRelayList();
+      }
     };
   }
   if (resetRelaysBtn) {
@@ -1090,9 +1138,12 @@ export function showOmochatSettingsModal(settingsManager) {
     const mergeParent = mergeParentCheck ? mergeParentCheck.checked : false;
     settingsManager.set('omochatMergeParent', mergeParent);
 
-    if (!isAuto) {
+    if (isAuto) {
+      const validExtraRelays = mergeUniqueRelays(omochatExtraRelays);
+      settingsManager.set('omochatExtraRelays', validExtraRelays);
+    } else {
       // リレー保存（空入力を除外し、1件以上保証）
-      const validRelays = omochatRelays.map(r => r.trim()).filter(r => r.length > 0);
+      const validRelays = omochatRelays.map(r => r.trim()).filter(r => r.length > 0 && r !== 'wss://' && r !== 'ws://');
       settingsManager.set('omochatRelays', validRelays.length > 0 ? validRelays : DEFAULT_OMOCHAT_RELAYS.slice());
     }
 

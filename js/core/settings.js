@@ -74,6 +74,7 @@ export class SettingsManager {
       omochatAutoRelayAlgo: 'merged',
       omochatMergeParent: true,
       omochatComputedRelays: [],
+      omochatExtraRelays: [],
       nip46Relays: DEFAULT_NIP46_RELAYS.slice(),
       previewMaxLength: MAX_PREVIEW_LENGTH,
       maxEvents: 500,
