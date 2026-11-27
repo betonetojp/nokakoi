@@ -24,7 +24,7 @@ vi.mock('../utils/i18n.js', () => ({
   t: (key, params) => params?.msg ? `${key}:${params.msg}` : key
 }));
 
-import { DEFAULT_NIP46_RELAYS, Nip46Client } from './nip46.js';
+import { DEFAULT_NIP46_PERMS, DEFAULT_NIP46_RELAYS, NIP46_KIND, NIP46_METHODS, Nip46Client } from './nip46.js';
 
 describe('NIP-46 client', () => {
   beforeEach(() => {
@@ -141,5 +141,215 @@ describe('NIP-46 client', () => {
     const second = new Nip46Client();
     first.relays.pop();
     expect(second.relays).toHaveLength(DEFAULT_NIP46_RELAYS.length);
+  });
+
+  it('includes top-level name, subpath-preserving url, perms, secret, relay and metadata in connect URI', () => {
+    globalThis.window = {
+      location: {
+        origin: 'https://betonetojp.github.io',
+        href: 'https://betonetojp.github.io/nokakoi/index.html?foo=1#top'
+      }
+    };
+    const client = new Nip46Client({ relays: ['wss://relay.example'] });
+    client.initLocalKey('01'.repeat(32));
+
+    const uri = new URL(client.generateConnectUri());
+
+    expect(uri.searchParams.getAll('relay')).toEqual(['wss://relay.example']);
+    expect(uri.searchParams.get('name')).toBe('nokakoi');
+    expect(uri.searchParams.get('url')).toBe('https://betonetojp.github.io/nokakoi/');
+    expect(uri.searchParams.get('perms')).toBe(DEFAULT_NIP46_PERMS);
+    expect(uri.searchParams.get('secret')).toBe('01'.repeat(16));
+    expect(JSON.parse(uri.searchParams.get('metadata'))).toEqual({
+      name: 'nokakoi',
+      url: 'https://betonetojp.github.io/nokakoi/',
+      description: 'Nostr client'
+    });
+  });
+
+  it('establishes nostrconnect session only when initial response result matches secret', async () => {
+    const client = new Nip46Client({ relays: ['wss://relay.example'] });
+    client.initLocalKey('01'.repeat(32));
+    client.secret = 'expected-secret';
+    client.setupResumeHandler = vi.fn();
+    client._decrypt = vi.fn(async payload => payload);
+
+    const remotePubkey = 'a'.repeat(64);
+    const makeEvent = payload => ({
+      kind: NIP46_KIND,
+      pubkey: remotePubkey,
+      tags: [['p', client.localPubkey]],
+      content: JSON.stringify(payload)
+    });
+
+    await client._handleEvent(makeEvent({ id: 'r1', result: 'expected-secret' }));
+
+    expect(client.connected).toBe(true);
+    expect(client.remotePubkey).toBe(remotePubkey);
+    expect(client.setupResumeHandler).toHaveBeenCalledTimes(1);
+  });
+
+  it('rejects nostrconnect initial response when secret mismatches, is ack, or has error', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const client = new Nip46Client({ relays: ['wss://relay.example'] });
+      client.initLocalKey('01'.repeat(32));
+      client.secret = 'expected-secret';
+      client.setupResumeHandler = vi.fn();
+      client._decrypt = vi.fn(async payload => payload);
+
+      const remotePubkey = 'b'.repeat(64);
+      const makeEvent = payload => ({
+        kind: NIP46_KIND,
+        pubkey: remotePubkey,
+        tags: [['p', client.localPubkey]],
+        content: JSON.stringify(payload)
+      });
+
+      await client._handleEvent(makeEvent({ id: 'r1', result: 'wrong-secret' }));
+      await client._handleEvent(makeEvent({ id: 'r2', result: 'ack' }));
+      await client._handleEvent(makeEvent({ id: 'r3', result: 'expected-secret', error: 'denied' }));
+
+      expect(client.connected).toBe(false);
+      expect(client.remotePubkey).toBeNull();
+      expect(client.setupResumeHandler).not.toHaveBeenCalled();
+    } finally {
+      warnSpy.mockRestore();
+    }
+  });
+
+  it('allows ack initial response only when secret is not set', async () => {
+    const client = new Nip46Client({ relays: ['wss://relay.example'] });
+    client.initLocalKey('01'.repeat(32));
+    client.secret = null;
+    client.setupResumeHandler = vi.fn();
+    client._decrypt = vi.fn(async payload => payload);
+
+    const remotePubkey = 'c'.repeat(64);
+    const makeEvent = payload => ({
+      kind: NIP46_KIND,
+      pubkey: remotePubkey,
+      tags: [['p', client.localPubkey]],
+      content: JSON.stringify(payload)
+    });
+
+    await client._handleEvent(makeEvent({ id: 'r1', result: 'unexpected' }));
+    expect(client.connected).toBe(false);
+
+    await client._handleEvent(makeEvent({ id: 'r2', result: 'ack' }));
+    expect(client.connected).toBe(true);
+    expect(client.remotePubkey).toBe(remotePubkey);
+  });
+
+  it('sends remotePubkey as params[0] in connectWithBunkerUri and _reestablishSession', async () => {
+    const remotePubkey = 'd'.repeat(64);
+
+    // connectWithBunkerUri
+    const bunkerClient = new Nip46Client({ relays: ['wss://relay.example'] });
+    const bunkerPayloads = [];
+    bunkerClient._subscribe = vi.fn();
+    bunkerClient.setupResumeHandler = vi.fn();
+    bunkerClient._encrypt = vi.fn(async plaintext => {
+      bunkerPayloads.push(JSON.parse(plaintext));
+      return 'ciphertext';
+    });
+    bunkerClient._getPool = vi.fn(() => ({
+      publish: vi.fn(() => {
+        const reqId = bunkerPayloads[0].id;
+        queueMicrotask(() => {
+          const pending = bunkerClient.pendingRequests.get(reqId);
+          if (pending) pending.resolve('ack');
+        });
+        return [Promise.resolve()];
+      })
+    }));
+
+    await bunkerClient.connectWithBunkerUri(`bunker://${remotePubkey}?relay=wss%3A%2F%2Fbunker.example&secret=sec123`);
+    expect(bunkerPayloads).toHaveLength(1);
+    expect(bunkerPayloads[0].method).toBe(NIP46_METHODS.CONNECT);
+    expect(bunkerPayloads[0].params).toEqual([remotePubkey, 'sec123', DEFAULT_NIP46_PERMS]);
+
+    // _reestablishSession
+    const reClient = new Nip46Client({ relays: ['wss://relay.example'] });
+    reClient.initLocalKey('01'.repeat(32));
+    reClient.remotePubkey = remotePubkey;
+    reClient.secret = 'sec456';
+    reClient.setupResumeHandler = vi.fn();
+    const rePayloads = [];
+    reClient._encrypt = vi.fn(async plaintext => {
+      rePayloads.push(JSON.parse(plaintext));
+      return 'ciphertext';
+    });
+    reClient._getPool = vi.fn(() => ({
+      publish: vi.fn(() => {
+        const reqId = rePayloads[0].id;
+        queueMicrotask(() => {
+          const pending = reClient.pendingRequests.get(reqId);
+          if (pending) pending.resolve('ack');
+        });
+        return [Promise.resolve()];
+      })
+    }));
+
+    await reClient._reestablishSession({ timeoutMs: 1000, allowUnverified: false });
+    expect(rePayloads).toHaveLength(1);
+    expect(rePayloads[0].method).toBe(NIP46_METHODS.CONNECT);
+    expect(rePayloads[0].params).toEqual([remotePubkey, 'sec456', DEFAULT_NIP46_PERMS]);
+  });
+
+  it('switches relays and resets transport when switchRelays returns valid wss relays', async () => {
+    const client = new Nip46Client({ relays: ['wss://initial.example/'] });
+    client.connected = true;
+    client.remotePubkey = 'e'.repeat(64);
+    client._resetTransport = vi.fn();
+    client._subscribe = vi.fn();
+    client._sendRequest = vi.fn(async () => JSON.stringify([
+      'wss://ephemeral.snowflare.cc/',
+      'wss://yabu.me/',
+      'http://insecure.example/',
+      'wss://yabu.me'
+    ]));
+
+    const switched = await client.switchRelays(5000);
+
+    expect(client._sendRequest).toHaveBeenCalledWith(NIP46_METHODS.SWITCH_RELAYS, [], 5000);
+    expect(switched).toEqual(['wss://ephemeral.snowflare.cc/', 'wss://yabu.me/']);
+    expect(client.relays).toEqual(['wss://ephemeral.snowflare.cc/', 'wss://yabu.me/']);
+    expect(client._resetTransport).toHaveBeenCalledTimes(1);
+    expect(client._subscribe).toHaveBeenCalledTimes(1);
+  });
+
+  it('skips transport reset when switchRelays returns identical relays', async () => {
+    const client = new Nip46Client({ relays: ['wss://ephemeral.snowflare.cc/', 'wss://yabu.me/'] });
+    client.connected = true;
+    client.remotePubkey = 'e'.repeat(64);
+    client._resetTransport = vi.fn();
+    client._subscribe = vi.fn();
+    client._sendRequest = vi.fn(async () => ['wss://yabu.me', 'wss://ephemeral.snowflare.cc']);
+
+    const switched = await client.switchRelays(5000);
+
+    expect(switched).toEqual(['wss://yabu.me', 'wss://ephemeral.snowflare.cc']);
+    expect(client._resetTransport).not.toHaveBeenCalled();
+    expect(client._subscribe).not.toHaveBeenCalled();
+  });
+
+  it('keeps existing relays when switchRelays returns null or fails', async () => {
+    const client = new Nip46Client({ relays: ['wss://initial.example/'] });
+    client.connected = true;
+    client.remotePubkey = 'e'.repeat(64);
+    client._resetTransport = vi.fn();
+    client._subscribe = vi.fn();
+
+    client._sendRequest = vi.fn(async () => 'null');
+    await expect(client.switchRelays(5000)).resolves.toBeNull();
+    expect(client.relays).toEqual(['wss://initial.example/']);
+
+    client._sendRequest = vi.fn(async () => { throw new Error('Unknown method: switch_relays'); });
+    await expect(client.switchRelays(5000)).resolves.toBeNull();
+    expect(client.relays).toEqual(['wss://initial.example/']);
+
+    expect(client._resetTransport).not.toHaveBeenCalled();
+    expect(client._subscribe).not.toHaveBeenCalled();
   });
 });

@@ -28,11 +28,17 @@ export const NIP46_METHODS = {
   SIGN_EVENT: 'sign_event',
   DISCONNECT: 'disconnect',
   PING: 'ping',
+  SWITCH_RELAYS: 'switch_relays',
   NIP04_ENCRYPT: 'nip04_encrypt',
   NIP04_DECRYPT: 'nip04_decrypt',
   NIP44_ENCRYPT: 'nip44_encrypt',
   NIP44_DECRYPT: 'nip44_decrypt'
 };
+
+/**
+ * NIP-46 要求パーミッション
+ */
+export const DEFAULT_NIP46_PERMS = 'sign_event,nip04_encrypt,nip04_decrypt,nip44_encrypt,nip44_decrypt';
 
 /**
  * NIP-46 kind定数
@@ -53,6 +59,38 @@ function debugLog(...args) {
       console.log(...args);
     }
   } catch (e) { }
+}
+
+function getDefaultClientUrl() {
+  if (typeof window === 'undefined' || !window.location) return '';
+  if (window.location.href) {
+    try {
+      return new URL('./', window.location.href).href;
+    } catch (e) { }
+  }
+  return window.location.origin || '';
+}
+
+function normalizeRelayUrl(url) {
+  if (typeof url !== 'string') return null;
+  const trimmed = url.trim();
+  if (!trimmed) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'wss:' || !parsed.hostname) return null;
+    return trimmed;
+  } catch (e) {
+    return null;
+  }
+}
+
+function areRelayListsEqual(a = [], b = []) {
+  const norm = list => list.map(u => String(u).trim().replace(/\/+$/, '').toLowerCase());
+  const left = norm(a);
+  const right = norm(b);
+  if (left.length !== right.length) return false;
+  const rightSet = new Set(right);
+  return left.every(item => rightSet.has(item));
 }
 
 /**
@@ -76,7 +114,7 @@ export class Nip46Client {
     this._hiddenAt = null;
     this.metadata = options.metadata || {
       name: 'nokakoi',
-      url: typeof window !== 'undefined' ? window.location.origin : '',
+      url: getDefaultClientUrl(),
       description: 'Nostr client'
     };
   }
@@ -188,7 +226,16 @@ export class Nip46Client {
       params.append('relay', relay);
     }
 
-    // メタデータを追加
+    // 現行 NIP-46 トップレベルパラメータを追加
+    if (this.metadata?.name) {
+      params.append('name', this.metadata.name);
+    }
+    if (this.metadata?.url) {
+      params.append('url', this.metadata.url);
+    }
+    params.append('perms', DEFAULT_NIP46_PERMS);
+
+    // 後方互換の metadata JSON を追加
     if (this.metadata) {
       params.append('metadata', JSON.stringify(this.metadata));
     }
@@ -355,7 +402,7 @@ export class Nip46Client {
       const request = {
         id: requestId,
         method: NIP46_METHODS.CONNECT,
-        params: [this.localPubkey]
+        params: [this.remotePubkey]
       };
 
       if (this.secret) {
@@ -363,7 +410,7 @@ export class Nip46Client {
       } else {
         request.params.push('');
       }
-      request.params.push('sign_event,nip04_encrypt,nip04_decrypt,nip44_encrypt,nip44_decrypt');
+      request.params.push(DEFAULT_NIP46_PERMS);
 
       const encryptedContent = await this._encrypt(JSON.stringify(request), this.remotePubkey);
       const skBytes = hexToBytes(this.localSecretKey);
@@ -831,10 +878,20 @@ export class Nip46Client {
           this.pendingRequests.delete(message.id);
           pending.resolve(message.result);
         }
+        return;
       }
 
-      // 接続応答の場合（result: "ack" など）
-      if ((message.result === 'ack' || message.id === 'ack' || message.result) && !this.connected) {
+      // nostrconnect:// 初回応答（pendingRequests に該当しない未接続時のレスポンス）
+      if (!this.connected && !message.error) {
+        if (this.secret) {
+          if (message.result !== this.secret) {
+            console.warn('[NIP-46] 初回応答の secret が不一致のため接続を無視');
+            return;
+          }
+        } else if (message.result !== 'ack') {
+          return;
+        }
+
         this.remotePubkey = event.pubkey;
         this.connected = true;
         this._notifyStatus('connected', t('nip46.connected'));
@@ -968,7 +1025,7 @@ export class Nip46Client {
     const request = {
       id: requestId,
       method: NIP46_METHODS.CONNECT,
-      params: [this.localPubkey]
+      params: [this.remotePubkey]
     };
 
     if (this.secret) {
@@ -976,7 +1033,7 @@ export class Nip46Client {
     } else {
       request.params.push('');
     }
-    request.params.push('sign_event,nip04_encrypt,nip04_decrypt,nip44_encrypt,nip44_decrypt');
+    request.params.push(DEFAULT_NIP46_PERMS);
 
     const encryptedContent = await this._encrypt(JSON.stringify(request), this.remotePubkey);
 
@@ -1040,6 +1097,64 @@ export class Nip46Client {
     const result = await connectionPromise;
     this.setupResumeHandler();
     return result;
+  }
+
+  /**
+   * サイナーへ switch_relays を問い合わせ、有効なリレー配列が返れば接続先を切り替える
+   */
+  async switchRelays(timeoutMs = 5000) {
+    if (!this.connected || !this.remotePubkey) {
+      return null;
+    }
+
+    try {
+      const result = await this._sendRequest(NIP46_METHODS.SWITCH_RELAYS, [], timeoutMs);
+      if (!result || result === 'null') {
+        return null;
+      }
+
+      let parsed = result;
+      if (typeof result === 'string') {
+        const trimmed = result.trim();
+        if (!trimmed || trimmed === 'null') {
+          return null;
+        }
+        parsed = JSON.parse(trimmed);
+      }
+
+      if (!Array.isArray(parsed)) {
+        return null;
+      }
+
+      const seen = new Set();
+      const nextRelays = [];
+      for (const entry of parsed) {
+        const valid = normalizeRelayUrl(entry);
+        if (!valid) continue;
+        const key = valid.replace(/\/+$/, '').toLowerCase();
+        if (seen.has(key)) continue;
+        seen.add(key);
+        nextRelays.push(valid);
+      }
+
+      if (nextRelays.length === 0) {
+        return null;
+      }
+
+      const changed = !areRelayListsEqual(this.relays, nextRelays);
+      this.relays = nextRelays;
+
+      if (changed) {
+        debugLog('[NIP-46] switch_relays によりリレーを切り替え:', nextRelays);
+        this._resetTransport();
+        this._subscribe();
+      }
+
+      return nextRelays;
+    } catch (e) {
+      debugLog('[NIP-46] switch_relays スキップ:', e && e.message ? e.message : e);
+      return null;
+    }
   }
 
   /**
