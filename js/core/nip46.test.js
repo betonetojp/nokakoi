@@ -352,4 +352,52 @@ describe('NIP-46 client', () => {
     expect(client._resetTransport).not.toHaveBeenCalled();
     expect(client._subscribe).not.toHaveBeenCalled();
   });
+
+  it('ignores non-pending replayed responses without warning when remotePubkey is already known', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const remotePubkey = 'f'.repeat(64);
+      const client = new Nip46Client({ relays: ['wss://yabu.me/'] });
+      client.initLocalKey('01'.repeat(32));
+      client.remotePubkey = remotePubkey;
+      client.secret = 'expected-secret';
+      client.connected = false;
+      client.setupResumeHandler = vi.fn();
+      client._decrypt = vi.fn(async payload => payload);
+
+      const makeEvent = payload => ({
+        kind: NIP46_KIND,
+        pubkey: remotePubkey,
+        tags: [['p', client.localPubkey]],
+        content: JSON.stringify(payload)
+      });
+
+      await client._handleEvent(makeEvent({ id: 'old-rpc-1', result: 'ack' }));
+      await client._handleEvent(makeEvent({ id: 'old-init', result: 'expected-secret' }));
+
+      expect(client.connected).toBe(false);
+      expect(client.setupResumeHandler).not.toHaveBeenCalled();
+      expect(warnSpy).not.toHaveBeenCalled();
+    } finally {
+      warnSpy.mockRestore();
+    }
+  });
+
+  it('passes a recent since filter when subscribing to NIP-46 relays', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-11-27T14:00:00Z'));
+    const subscribeMany = vi.fn(() => ({ close: vi.fn() }));
+    const client = new Nip46Client({ relays: ['wss://yabu.me/'] });
+    client.initLocalKey('01'.repeat(32));
+    client._getPool = vi.fn(() => ({ subscribeMany }));
+
+    client._subscribe();
+
+    const expectedSince = Math.floor(Date.now() / 1000) - 60;
+    expect(subscribeMany).toHaveBeenCalledWith(
+      ['wss://yabu.me/'],
+      [{ kinds: [NIP46_KIND], '#p': [client.localPubkey], since: expectedSince }],
+      expect.any(Object)
+    );
+  });
 });

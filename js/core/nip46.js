@@ -881,8 +881,8 @@ export class Nip46Client {
         return;
       }
 
-      // nostrconnect:// 初回応答（pendingRequests に該当しない未接続時のレスポンス）
-      if (!this.connected && !message.error) {
+      // nostrconnect:// 初回応答（remotePubkey 未確定かつ pendingRequests に該当しない未接続時のレスポンス）
+      if (!this.connected && !this.remotePubkey && !message.error) {
         if (this.secret) {
           if (message.result !== this.secret) {
             console.warn('[NIP-46] 初回応答の secret が不一致のため接続を無視');
@@ -947,9 +947,10 @@ export class Nip46Client {
 
     debugLog('[NIP-46] リレーへイベント購読を開始:', this.relays);
 
+    const since = Math.floor(Date.now() / 1000) - 60;
     this.subscription = pool.subscribeMany(
       this.relays,
-      [{ kinds: [NIP46_KIND], '#p': [this.localPubkey] }],
+      [{ kinds: [NIP46_KIND], '#p': [this.localPubkey], since }],
       {
         onevent: (event) => {
           this._handleEvent(event);
