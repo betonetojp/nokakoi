@@ -1,7 +1,7 @@
 import { getZapReceiptAmountSats, getZapReceiptSenderPubkey, getZapReceiptRecipientPubkey, isOutgoingZapReceiptFor } from '../../features/zap/zap.js';
 import { findEventById } from '../../core/state.js';
 import { displayName, npubShort } from '../../features/profile/profile.js';
-import { escapeHtml, replaceBadgeEmoji } from '../../utils/utils.js';
+import { escapeHtml, replaceBadgeEmoji, showToast } from '../../utils/utils.js';
 import { linkifyText, getEffectiveTextLength, getPreviewWithFullLinksAndEmojis, getNip19 } from '../../utils/url-parser.js';
 import { t } from '../../utils/i18n.js';
 import { MAX_PREVIEW_LINES } from '../../config/constants.js';
@@ -9,6 +9,8 @@ import { pickETagWithHint, pickReplyTargetPubkey, resolvePreviewMaxLength, wrapW
 import { formatReaction } from './reaction-renderer.js';
 import { renderArticlePreviewHtml } from '../../utils/content/dom-utils.js';
 import { sanitizeUrlCandidate } from '../../utils/sanitize-url.js';
+import { isReadOnlyAccount } from '../../core/account-manager.js';
+import { parseNostrYoEvent, canReplyNostrYo } from '../../utils/helpers/nostr-yo.js';
 
 function getZapRequestComment(ev) {
   try {
@@ -169,10 +171,107 @@ function renderProfileReactionHtml(state, ev, targetPubkey, nip19) {
   return '<div class="reply-to reaction profile-reaction"><span class="reply-marker">' + reactionDisplay + '</span><span class="reply-to-author"' + pubkeyAttr + '><span>' + replaceBadgeEmoji(label) + '</span></span></div>';
 }
 
+function getCurrentMyPubkey(state) {
+  if (state && typeof state.pubkey === 'string' && state.pubkey) return state.pubkey;
+  try {
+    if (typeof localStorage !== 'undefined') {
+      return localStorage.getItem('pubkey') || '';
+    }
+  } catch (_e) { }
+  return '';
+}
+
+function renderYoReactionHtml(state, ev, parsedYo, nip19) {
+  const targetPubkey = parsedYo && parsedYo.targetPubkey ? parsedYo.targetPubkey : '';
+  let authorDisplay = '';
+  if (targetPubkey) {
+    const authorName = displayName(state, targetPubkey, nip19);
+    authorDisplay = (!authorName || (typeof authorName === 'string' && /^[0-9a-f]{64}$/i.test(authorName)))
+      ? npubShort(targetPubkey, nip19)
+      : authorName;
+  }
+  const pubkeyAttr = targetPubkey ? ' data-pubkey="' + escapeHtml(targetPubkey) + '"' : '';
+  const reactionDisplay = formatReaction(ev.content, ev.tags || []);
+  const label = authorDisplay
+    ? t('reaction.yo_label', { author: escapeHtml(authorDisplay) })
+    : t('reaction.yo_label_fallback');
+
+  const myPubkey = getCurrentMyPubkey(state);
+  const readOnly = Boolean((state && state.signer === 'read-only') || isReadOnlyAccount(state));
+  const showYoBackBtn = canReplyNostrYo(ev, myPubkey, readOnly);
+  const yoBackBtnHtml = showYoBackBtn
+    ? '<button type="button" class="btn-yo-back secondary" data-event-id="' + escapeHtml(ev.id || '') + '" data-target-pubkey="' + escapeHtml(ev.pubkey || '') + '">' + escapeHtml(t('yo.reply_btn')) + '</button>'
+    : '';
+
+  return '<div class="reply-to reaction profile-reaction yo-reaction"><span class="reply-marker">' + reactionDisplay + '</span><span class="reply-to-author"' + pubkeyAttr + '><span>' + replaceBadgeEmoji(label) + '</span></span>' + yoBackBtnHtml + '</div>';
+}
+
+export function bindYoReplyButtonHandlers(root, state, evOverride = null) {
+  if (!root || typeof root.querySelectorAll !== 'function') return;
+  const buttons = root.querySelectorAll('.btn-yo-back');
+  buttons.forEach((btn) => {
+    if (btn.dataset && btn.dataset.yoListenerInstalled === '1') return;
+    if (btn.dataset) btn.dataset.yoListenerInstalled = '1';
+
+    btn.onclick = async function (e) {
+      try {
+        if (e && typeof e.preventDefault === 'function') e.preventDefault();
+        if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
+      } catch (_e) { }
+
+      if (btn.disabled || btn.dataset.yoState === 'sending' || btn.dataset.yoState === 'sent') return;
+
+      const effectiveState = (typeof window !== 'undefined' && window.__nostrState) ? window.__nostrState : state;
+      if ((effectiveState && effectiveState.signer === 'read-only') || isReadOnlyAccount(effectiveState)) {
+        try { showToast(t('readonly.action_blocked'), { type: 'error' }); } catch (_e) { }
+        return;
+      }
+
+      const targetEventId = btn.getAttribute('data-event-id') || '';
+      const targetYoEv = (evOverride && (!targetEventId || evOverride.id === targetEventId))
+        ? evOverride
+        : (targetEventId && effectiveState ? findEventById(effectiveState, targetEventId) : evOverride);
+      if (!targetYoEv) return;
+
+      btn.disabled = true;
+      btn.dataset.yoState = 'sending';
+      btn.textContent = t('yo.reply_sending');
+
+      try {
+        const { replyWithNostrYo } = await import('../../features/post/actions.js');
+        const ok = await replyWithNostrYo(effectiveState, targetYoEv);
+        if (ok) {
+          btn.dataset.yoState = 'sent';
+          btn.textContent = t('yo.reply_sent');
+          btn.disabled = true;
+          try { showToast(t('yo.reply_sent'), { type: 'success' }); } catch (_e) { }
+        } else {
+          delete btn.dataset.yoState;
+          btn.disabled = false;
+          btn.textContent = t('yo.reply_btn');
+        }
+      } catch (err) {
+        delete btn.dataset.yoState;
+        btn.disabled = false;
+        btn.textContent = t('yo.reply_btn');
+        try { showToast(t('publish.failed', { msg: (err && err.message) || err }), { type: 'error', duration: 6000 }); } catch (_e) { }
+      }
+    };
+  });
+}
+
 export function renderReplyContext(state, ev, nip19, settings) {
   const isModal = !!settings && settings.isModal === true;
   const inlineMedia = settings && settings.showTimelineMedia === true;
   if (ev.kind !== 1 && ev.kind !== 42 && ev.kind !== 1111 && ev.kind !== 7 && ev.kind !== 6 && ev.kind !== 16 && ev.kind !== 9735) return '';
+
+  // nostr-yo 形式イベント（宛先 p が任意の有効 64 桁 hex）は専用ラベルで描画する
+  if (ev.kind === 7) {
+    const parsedYo = parseNostrYoEvent(ev);
+    if (parsedYo) {
+      return renderYoReactionHtml(state, ev, parsedYo, nip19);
+    }
+  }
 
   const eTags = (ev.tags || []).filter(t => t && (t[0] === 'e' || t[0] === 'E') && t[1]);
   if (eTags.length === 0) {

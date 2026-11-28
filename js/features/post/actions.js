@@ -9,6 +9,9 @@ import { t } from '../../utils/i18n.js';
 import { DEFAULT_OMOCHAT_RELAYS } from '../../config/constants.js';
 import { signer } from '../../core/signer.js';
 import { getCustomEmojis, getSettingsManager } from '../../core/app-context.js';
+import { isReadOnlyAccount } from '../../core/account-manager.js';
+import { cacheEvent } from '../../core/state.js';
+import { isValidHex64, parseNostrYoEvent, canReplyNostrYo } from '../../utils/helpers/nostr-yo.js';
 
 function reportActionFailure(message, statusEl) {
   if (statusEl) statusEl.textContent = message || '';
@@ -627,6 +630,194 @@ export async function reactToEvent(state, targetEv, sym = '+') {
     return true;
   } catch (e) {
     console.warn('[Actions] リアクション送信失敗', e);
+    reportActionFailure(t('publish.failed', { msg: ((e && e.message) || e) }));
+    return false;
+  }
+}
+
+function findCachedKind0Events(state, pubkey) {
+  const results = [];
+  if (!state || !isValidHex64(pubkey)) return results;
+  const targetLower = pubkey.toLowerCase();
+  const seenIds = new Set();
+
+  const pushIfMatch = (ev) => {
+    if (!ev || Number(ev.kind) !== 0) return;
+    if (!isValidHex64(ev.id) || !isValidHex64(ev.pubkey)) return;
+    if (ev.pubkey.toLowerCase() !== targetLower) return;
+    const idLower = ev.id.toLowerCase();
+    if (seenIds.has(idLower)) return;
+    seenIds.add(idLower);
+    results.push(ev);
+  };
+
+  try {
+    if (state.eventCache && typeof state.eventCache.values === 'function') {
+      for (const ev of state.eventCache.values()) pushIfMatch(ev);
+    }
+  } catch (_e) { }
+
+  try {
+    if (state.feeds && typeof state.feeds === 'object') {
+      for (const feedName of Object.keys(state.feeds)) {
+        const feed = state.feeds[feedName];
+        if (feed && feed.map && typeof feed.map.values === 'function') {
+          for (const ev of feed.map.values()) pushIfMatch(ev);
+        }
+      }
+    }
+  } catch (_e) { }
+
+  return results;
+}
+
+function pickLatestValidKind0(events, pubkey) {
+  if (!Array.isArray(events) || !isValidHex64(pubkey)) return null;
+  const targetLower = pubkey.toLowerCase();
+  const valid = events.filter(
+    (ev) => ev && Number(ev.kind) === 0 && isValidHex64(ev.id) && isValidHex64(ev.pubkey) && ev.pubkey.toLowerCase() === targetLower
+  );
+  if (valid.length === 0) return null;
+  valid.sort((a, b) => {
+    const diff = Number(b.created_at || 0) - Number(a.created_at || 0);
+    if (diff !== 0) return diff;
+    return String(a.id).localeCompare(String(b.id));
+  });
+  return valid[0];
+}
+
+async function fetchLatestKind0ForPubkey(state, recipientPubkey, readRelays, fallbackRelays = []) {
+  const candidates = findCachedKind0Events(state, recipientPubkey);
+
+  const queryRelays = async (relays) => {
+    if (!state || !state.pool || !Array.isArray(relays) || relays.length === 0) return;
+    try {
+      if (typeof state.pool.querySync === 'function') {
+        const fetched = await state.pool.querySync(
+          relays,
+          { kinds: [0], authors: [recipientPubkey], limit: 10 },
+          { maxWait: 3000 }
+        );
+        if (Array.isArray(fetched)) candidates.push(...fetched);
+      } else if (typeof state.pool.get === 'function') {
+        const fetched = await state.pool.get(relays, { kinds: [0], authors: [recipientPubkey] });
+        if (fetched) candidates.push(fetched);
+      }
+    } catch (_e) { }
+  };
+
+  if (Array.isArray(readRelays) && readRelays.length > 0) {
+    await queryRelays(readRelays);
+  }
+
+  let latest = pickLatestValidKind0(candidates, recipientPubkey);
+  if (!latest && Array.isArray(fallbackRelays) && fallbackRelays.length > 0) {
+    const extraRelays = fallbackRelays.filter(r => !Array.isArray(readRelays) || !readRelays.includes(r));
+    if (extraRelays.length > 0) {
+      await queryRelays(extraRelays);
+      latest = pickLatestValidKind0(candidates, recipientPubkey);
+    }
+  }
+
+  return latest;
+}
+
+/**
+ * 受信した nostr-yo イベントに SPEC.md 準拠の Yo! を返す
+ */
+export async function replyWithNostrYo(state, receivedEv) {
+  const effectiveState = (typeof window !== 'undefined' && window.__nostrState) ? window.__nostrState : state;
+  const myPubkey = (effectiveState && effectiveState.pubkey)
+    || (typeof localStorage !== 'undefined' ? localStorage.getItem('pubkey') : '')
+    || '';
+
+  try {
+    if ((effectiveState && effectiveState.signer === 'read-only') || isReadOnlyAccount(effectiveState)) {
+      reportActionFailure(t('readonly.action_blocked'));
+      return false;
+    }
+
+    const parsedYo = parseNostrYoEvent(receivedEv);
+    if (!parsedYo || !canReplyNostrYo(receivedEv, myPubkey, false)) {
+      reportActionFailure(t('yo.invalid_target'));
+      return false;
+    }
+
+    if (!effectiveState || !effectiveState.pool) {
+      reportActionFailure(t('mute.no_pool'));
+      return false;
+    }
+
+    if (effectiveState.signer === 'nsec' && !signer.hasKey()) {
+      reportActionFailure(t('publish.nsec_error'));
+      return false;
+    }
+
+    const { getWriteRelays, getReadRelays, getBestRelayHint, profileIndexerRelays } = await import('../../core/relay.js');
+    const writeRelays = getWriteRelays(effectiveState.relays);
+    if (!writeRelays.length) {
+      reportActionFailure(t('publish.no_write_relays'));
+      return false;
+    }
+
+    // 宛先 pubkey は必ず受信イベントの送信者（receivedEv.pubkey）を使う
+    const recipientPubkey = receivedEv.pubkey;
+    const readRelays = getReadRelays(effectiveState.relays);
+    const latestKind0 = await fetchLatestKind0ForPubkey(
+      effectiveState,
+      recipientPubkey,
+      readRelays,
+      profileIndexerRelays
+    );
+
+    if (!latestKind0 || !isValidHex64(latestKind0.id)) {
+      reportActionFailure(t('yo.profile_not_found'));
+      return false;
+    }
+
+    try { cacheEvent(effectiveState, latestKind0); } catch (_e) { }
+
+    const targetRelayHint = getBestRelayHint(effectiveState, latestKind0)
+      || getBestRelayHint(effectiveState, receivedEv)
+      || '';
+
+    // SPEC.md 準拠の厳格タグ構成（a タグや余計な e/p/emoji タグは一切混ぜない）
+    const tags = [
+      ['e', latestKind0.id, targetRelayHint, recipientPubkey],
+      ['p', recipientPubkey, targetRelayHint],
+      ['k', '0'],
+      ['emoji', 'yo', parsedYo.emojiUrl],
+      ['t', 'yo']
+    ];
+
+    // 設定有効時のみ client タグ付与
+    try {
+      const ci = getClientAttachInfo();
+      if (ci.attach && ci.name) {
+        const third = ci.handlerEventId || '';
+        const fourth = ci.relay || '';
+        tags.push(['client', ci.name, third, fourth]);
+      }
+    } catch (_e) { }
+
+    const draft = {
+      kind: 7,
+      created_at: Math.floor(Date.now() / 1000),
+      tags,
+      content: ':yo:',
+      pubkey: myPubkey
+    };
+
+    const signedEv = await signEventWithMode(effectiveState, draft);
+    if (!ensureSignedEvent(signedEv)) {
+      throw new Error(t('publish.sign_failed'));
+    }
+
+    const pubs = await effectiveState.pool.publish(writeRelays, signedEv);
+    await awaitAny(pubs);
+    return true;
+  } catch (e) {
+    console.warn('[Actions] Yo! 返信送信失敗', e);
     reportActionFailure(t('publish.failed', { msg: ((e && e.message) || e) }));
     return false;
   }

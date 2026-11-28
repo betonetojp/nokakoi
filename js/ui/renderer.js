@@ -3,6 +3,7 @@ export {
   applyReactionToButton,
   applyClientBadgeToContainer,
   renderReplyContext,
+  bindYoReplyButtonHandlers,
   setupReactButton,
   setupReplyButton,
   setupRepostButton,

@@ -354,6 +354,28 @@ body.theme-light img.icon-btn {
   background: var(--reaction-bg);
   border-left-color: var(--reaction-border);
 }
+.reply-to.yo-reaction {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+.reply-to.yo-reaction .reply-marker {
+  margin-right: 0;
+  flex-shrink: 0;
+}
+.reply-to.yo-reaction .reply-to-author {
+  min-width: 0;
+}
+.reply-to.yo-reaction .btn-yo-back {
+  margin-left: auto;
+  padding: 2px 8px;
+  font-size: 0.85em;
+  line-height: 1.3;
+  border-radius: 4px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
 .reply-to.repost {
   background: var(--repost-bg);
   border-left-color: var(--repost-border);

@@ -36,7 +36,7 @@ import {
 
 import { renderChannelContext, bindChannelLabelClickHandler } from './channel-renderer.js';
 import { applyClientBadgeToContainer } from './badge-renderer.js';
-import { renderReplyContext } from './reply-renderer.js';
+import { renderReplyContext, bindYoReplyButtonHandlers } from './reply-renderer.js';
 import { detectLanguage, getLanguageFlag } from '../../features/timeline/lang-filter.js';
 
 /**
@@ -1239,6 +1239,7 @@ export function renderEvent(state, ev, nip19, settings, settingsManager, reactTo
 
   try { if (typeof fitCustomEmoji === 'function') fitCustomEmoji(div, 28); } catch (e) { }
   try { bindEmbeddedCwHandlers(div, settings, (bodyEl) => { try { fitCustomEmoji(bodyEl, 18); } catch (_e) { } }); } catch (e) { }
+  try { bindYoReplyButtonHandlers(div, state, ev); } catch (e) { }
 
   setupContentWarning(div, ev, contentEl, isCwExpanded, markCwExpanded);
 
@@ -1370,6 +1371,8 @@ try {
                   let label;
                   if (parent.classList.contains('repost')) {
                     label = t('repost.label', { author: escapeHtml(authorName) });
+                  } else if (parent.classList.contains('yo-reaction')) {
+                    label = t('reaction.yo_label', { author: escapeHtml(authorName) });
                   } else if (parent.classList.contains('profile-reaction')) {
                     label = t('reaction.profile_label', { author: escapeHtml(authorName) });
                   } else if (parent.classList.contains('reaction')) {
@@ -1380,6 +1383,10 @@ try {
                   el.innerHTML = '<span>' + replaceBadgeEmoji(label) + '</span>';
                 }
               }).catch(() => { });
+              return;
+            }
+            if (parent.classList.contains('yo-reaction')) {
+              el.innerHTML = '<span>' + replaceBadgeEmoji(t('reaction.yo_label_fallback')) + '</span>';
               return;
             }
             if (parent.classList.contains('profile-reaction')) {
@@ -1395,6 +1402,15 @@ try {
             } else {
               el.innerHTML = '<span class="reply-author-name">' + replaceBadgeEmoji(escapeHtml(name)) + '</span> ' + '<span>' + t('reply') + '</span>';
             }
+          } catch (e) { }
+        });
+
+        document.querySelectorAll('.btn-yo-back').forEach(btn => {
+          try {
+            const st = btn.dataset && btn.dataset.yoState;
+            if (st === 'sending') btn.textContent = t('yo.reply_sending');
+            else if (st === 'sent') btn.textContent = t('yo.reply_sent');
+            else btn.textContent = t('yo.reply_btn');
           } catch (e) { }
         });
 

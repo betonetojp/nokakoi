@@ -588,7 +588,7 @@ export async function resolveAndRenderQuote(quoteEl, container, showEventModal, 
       }
       return true;
     } else if (event && (event.kind === 6 || event.kind === 7 || event.kind === 16)) {
-      const { renderReplyContext } = await import('../../ui/renderer.js');
+      const { renderReplyContext, bindYoReplyButtonHandlers } = await import('../../ui/renderer.js');
       const referenceHtml = (typeof renderReplyContext === 'function')
         ? renderReplyContext(state, event, nip19local, { ...(settings || {}), isModal: false, showTimelineMedia: false, settingsManager })
         : '';
@@ -629,6 +629,7 @@ export async function resolveAndRenderQuote(quoteEl, container, showEventModal, 
           });
 
           replaceElementPreservingAnchor(quoteEl, referenceDiv, container);
+          try { if (typeof bindYoReplyButtonHandlers === 'function') bindYoReplyButtonHandlers(referenceDiv, state, event); } catch (e) { }
           try { updateNostrNpubLinks(referenceDiv); } catch (e) { }
           try { bindEmbeddedCwHandlers(referenceDiv, settings, (bodyEl) => { try { fitCustomEmoji(bodyEl, 18); } catch (_e) { } }); } catch (e) { }
           if (depth < maxDepth) {

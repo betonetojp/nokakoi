@@ -9,7 +9,7 @@ import { getEventDisplayPubkey } from '../../features/zap/zap.js';
 import { showJsonModal, encodeEventToNevent } from './json-modal.js';
 import { linkifyText, fitCustomEmoji, updateNostrNpubLinks, updateNostrNoteLinks, linkifyNostrUri } from '../../utils/url-parser.js';
 import { renderMarkdownWithCustomEmojis } from '../../utils/markdown.js';
-import { setupReactButton, setupRepostButton, setupReplyButton, renderReplyContext, applyClientBadgeToContainer } from '../renderer.js';
+import { setupReactButton, setupRepostButton, setupReplyButton, renderReplyContext, bindYoReplyButtonHandlers, applyClientBadgeToContainer } from '../renderer.js';
 import { renderChannelContext, bindChannelLabelClickHandler } from '../renderers/channel-renderer.js';
 import { wrapWithEmbeddedCwHtml, bindEmbeddedCwHandlers } from '../renderers/render-helpers.js';
 import { pickChannelRootId, scheduleChannelLabelUpdate } from '../../features/channel/channel.js';
@@ -228,6 +228,7 @@ export function showEventModal(event, state, nip19, reactToEvent, replyToEvent, 
 
     function afterContentMounted() {
       attachReplyPreviewHandlers(contentEl);
+      try { bindYoReplyButtonHandlers(contentEl, state, event); } catch (e) { }
       try { bindEmbeddedCwHandlers(contentEl, settings, (bodyEl) => { try { fitCustomEmoji(bodyEl, 28); } catch (_e) { } }); } catch (e) { }
       if (event.kind === 42) {
         try {

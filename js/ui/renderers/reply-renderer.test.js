@@ -2,10 +2,21 @@
 
 import { describe, expect, it, vi } from 'vitest';
 
+const yoActionMocks = vi.hoisted(() => ({
+  replyWithNostrYo: vi.fn()
+}));
+
+vi.mock('../../features/post/actions.js', () => ({
+  replyWithNostrYo: yoActionMocks.replyWithNostrYo
+}));
+
 vi.mock('../../features/profile/profile.js', () => ({
   displayName: (_state, pk) => {
     if (pk === 'sender') return 'べったん';
     if (pk === 'recipient') return 'アリス';
+    if (pk === '1'.repeat(64)) return '自分';
+    if (pk === '2'.repeat(64)) return 'ボブ';
+    if (pk === '3'.repeat(64)) return 'キャロル';
     if (pk === 'eadef7c9066f48df0f96f7a07778bc024c0f7f7332e98d6cad0d550b2ed2623a') return '\u200B📛お気に入り';
     return pk || '';
   },
@@ -19,6 +30,11 @@ vi.mock('../../utils/i18n.js', () => ({
     if (key === 'reaction.label' && params && params.author) return `${params.author} にリアクション`;
     if (key === 'reaction.profile_label' && params && params.author) return `${params.author} のプロフィールにリアクション`;
     if (key === 'reaction.profile_label_fallback') return 'プロフィールにリアクション';
+    if (key === 'reaction.yo_label' && params && params.author) return `${params.author} に Yo!`;
+    if (key === 'reaction.yo_label_fallback') return 'Yo!';
+    if (key === 'yo.reply_btn') return 'Yo! を返す';
+    if (key === 'yo.reply_sending') return '送信中...';
+    if (key === 'yo.reply_sent') return 'Yo! を返しました';
     if (key === 'reply.non_text_event' && params && params.kind !== undefined) return `kind:${params.kind} のイベント`;
     if (key === 'profile.title') return 'プロフィール';
     if (params && typeof params === 'object') {
@@ -36,7 +52,7 @@ vi.mock('../../core/state.js', () => ({
 
 import { resetAppContextForTests } from '../../core/app-context.js';
 import { bindEmbeddedCwHandlers } from './render-helpers.js';
-import { formatZapReceiptLabel, renderReplyContext } from './reply-renderer.js';
+import { formatZapReceiptLabel, renderReplyContext, bindYoReplyButtonHandlers } from './reply-renderer.js';
 
 const profileZap = {
   kind: 9735,
@@ -592,4 +608,142 @@ describe('kind:0 profile reactions and non-text kind fallbacks', () => {
     }
   });
 });
+
+describe('nostr-yo dedicated label and Yo! back button', () => {
+  const MY_PK = '1'.repeat(64);
+  const BOB_PK = '2'.repeat(64);
+  const CAROL_PK = '3'.repeat(64);
+  const KIND0_ID = 'a'.repeat(64);
+  const YO_IMG = 'https://example.com/yo.png';
+
+  function makeYo(pubkey, targetPk, extraTags = []) {
+    return {
+      id: 'd'.repeat(64),
+      kind: 7,
+      pubkey,
+      content: ':yo:',
+      tags: [
+        ['e', KIND0_ID, 'wss://relay.example.com', targetPk],
+        ['p', targetPk],
+        ['k', '0'],
+        ['emoji', 'yo', YO_IMG],
+        ...extraTags
+      ]
+    };
+  }
+
+  it('renders .profile-reaction.yo-reaction label and "Yo! を返す" button for incoming Yo! on writable account', () => {
+    localStorage.clear();
+    localStorage.setItem('pubkey', MY_PK);
+    const state = { pubkey: MY_PK, signer: 'nsec', profiles: new Map() };
+    const ev = makeYo(BOB_PK, MY_PK);
+
+    const html = renderReplyContext(state, ev, null, {});
+    const wrap = document.createElement('div');
+    wrap.innerHTML = html;
+
+    const card = wrap.querySelector('.reply-to.reaction.profile-reaction.yo-reaction');
+    expect(card).not.toBeNull();
+    expect(card.querySelector('.reply-to-content')).toBeNull();
+    expect(card.querySelector('.reply-to-author').textContent).toBe('自分 に Yo!');
+    expect(card.querySelector('.reply-to-author').getAttribute('data-pubkey')).toBe(MY_PK);
+    expect(card.querySelector('.reply-marker img.custom-emoji')?.getAttribute('src')).toBe(YO_IMG);
+
+    const btn = card.querySelector('.btn-yo-back');
+    expect(btn).not.toBeNull();
+    expect(btn.textContent).toBe('Yo! を返す');
+  });
+
+  it('hides "Yo! を返す" button for read-only account while keeping .yo-reaction label', () => {
+    localStorage.clear();
+    localStorage.setItem('pubkey', MY_PK);
+    const state = { pubkey: MY_PK, signer: 'read-only', profiles: new Map() };
+    const ev = makeYo(BOB_PK, MY_PK);
+
+    const html = renderReplyContext(state, ev, null, {});
+    const wrap = document.createElement('div');
+    wrap.innerHTML = html;
+
+    const card = wrap.querySelector('.reply-to.reaction.profile-reaction.yo-reaction');
+    expect(card).not.toBeNull();
+    expect(card.querySelector('.reply-to-author').textContent).toBe('自分 に Yo!');
+    expect(card.querySelector('.btn-yo-back')).toBeNull();
+  });
+
+  it('renders dedicated Yo! label without button for third-party Yo! and self-sent Yo!', () => {
+    localStorage.clear();
+    localStorage.setItem('pubkey', MY_PK);
+    const state = { pubkey: MY_PK, signer: 'nsec', profiles: new Map() };
+
+    // 他人同士の Yo!（ボブ -> キャロル）
+    const thirdPartyHtml = renderReplyContext(state, makeYo(BOB_PK, CAROL_PK), null, {});
+    const wrap1 = document.createElement('div');
+    wrap1.innerHTML = thirdPartyHtml;
+    expect(wrap1.querySelector('.reply-to.reaction.profile-reaction.yo-reaction')).not.toBeNull();
+    expect(wrap1.querySelector('.reply-to-author').textContent).toBe('キャロル に Yo!');
+    expect(wrap1.querySelector('.btn-yo-back')).toBeNull();
+
+    // 自分発の Yo!（自分 -> ボブ）
+    const outgoingHtml = renderReplyContext(state, makeYo(MY_PK, BOB_PK), null, {});
+    const wrap2 = document.createElement('div');
+    wrap2.innerHTML = outgoingHtml;
+    expect(wrap2.querySelector('.reply-to.reaction.profile-reaction.yo-reaction')).not.toBeNull();
+    expect(wrap2.querySelector('.reply-to-author').textContent).toBe('ボブ に Yo!');
+    expect(wrap2.querySelector('.btn-yo-back')).toBeNull();
+
+    // 自分から自分への Yo!
+    const selfHtml = renderReplyContext(state, makeYo(MY_PK, MY_PK), null, {});
+    const wrap3 = document.createElement('div');
+    wrap3.innerHTML = selfHtml;
+    expect(wrap3.querySelector('.reply-to.reaction.profile-reaction.yo-reaction')).not.toBeNull();
+    expect(wrap3.querySelector('.btn-yo-back')).toBeNull();
+  });
+
+  it('handles button click with stopPropagation, disabled sending state, sent feedback, and retry on failure', async () => {
+    localStorage.clear();
+    localStorage.setItem('pubkey', MY_PK);
+    const state = { pubkey: MY_PK, signer: 'nsec', profiles: new Map() };
+    const ev = makeYo(BOB_PK, MY_PK);
+
+    // 失敗時に再試行可能へ戻ることを確認
+    let resolveFirst;
+    yoActionMocks.replyWithNostrYo.mockReset();
+    yoActionMocks.replyWithNostrYo.mockImplementationOnce(() => new Promise((r) => { resolveFirst = r; }));
+
+    const wrap = document.createElement('div');
+    wrap.innerHTML = renderReplyContext(state, ev, null, {});
+    const parentClickSpy = vi.fn();
+    wrap.addEventListener('click', parentClickSpy);
+    bindYoReplyButtonHandlers(wrap, state, ev);
+
+    const btn = wrap.querySelector('.btn-yo-back');
+    btn.click();
+
+    expect(parentClickSpy).not.toHaveBeenCalled();
+    expect(btn.disabled).toBe(true);
+    expect(btn.textContent).toBe('送信中...');
+
+    // 送信中の二重クリックは無視される
+    btn.click();
+    await vi.waitFor(() => {
+      expect(yoActionMocks.replyWithNostrYo).toHaveBeenCalledTimes(1);
+    });
+
+    resolveFirst(false);
+    await vi.waitFor(() => {
+      expect(btn.disabled).toBe(false);
+      expect(btn.textContent).toBe('Yo! を返す');
+    });
+
+    // 再試行して成功したときは送信済み状態になる
+    yoActionMocks.replyWithNostrYo.mockResolvedValueOnce(true);
+    btn.click();
+    await vi.waitFor(() => {
+      expect(btn.disabled).toBe(true);
+      expect(btn.textContent).toBe('Yo! を返しました');
+      expect(btn.dataset.yoState).toBe('sent');
+    });
+  });
+});
+
 
