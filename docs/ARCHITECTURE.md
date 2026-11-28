@@ -81,8 +81,10 @@ CSS は `style.css` → `src/styles/index.css` から base / layout / components
 |------|------|
 | `appSettings` | 表示設定、暗号化 nsec、パスキー情報、preferredSigner など。アカウント切替時はアカウント別に読み書き |
 | `pubkey` | 現在の公開鍵 |
-| `nokakoi.nip46.localSecretKey` | NIP-46 通信用ローカル鍵（グローバル） |
-| `nokakoi.nip46.localSecretKey.{pubkey}` | 同上（アカウント別） |
+| `nokakoi.nip46.localSecretKey` | NIP-46 通信用ローカル鍵（グローバル・未保護時） |
+| `nokakoi.nip46.localSecretKey.{pubkey}` | 同上（アカウント別・未保護時） |
+| `nokakoi.nip46.protectedSession` | NIP-46 パスキー保護済みセッション（`nip46prf1:`・グローバル） |
+| `nokakoi.nip46.protectedSession.{pubkey}` | 同上（アカウント別） |
 | `nokakoi_georelays_cache` / `_ts` | omochat 用 geo リレー一覧（24h TTL） |
 | `pendingShareText` | `?text=` / `?content=` から取り込んだ投稿下書き |
 | `nokakoi_device_seed` | 旧パスキー方式の互換用デバイスシード（新規保存では使わない） |
@@ -98,7 +100,7 @@ CSS は `style.css` → `src/styles/index.css` から base / layout / components
 - 対象: `nevent1` / `note1` / `npub1` / `nprofile1`（任意の `nostr:` 接頭辞は除去）
 - 除外: `nsec1`、アセットパス、`naddr`
 
-例: `/app/nevent1...` はイベント詳細、`/npub1...` はプロフィール。解釈後、履歴から bech32 セグメントを落としてルートパスに戻します。
+例: `/app/nevent1...` はイベント詳細（チャンネル kind:40 は個別のピン留めタブとして開く）、`/npub1...` はプロフィール。解釈後、履歴から bech32 セグメントを落としてルートパスに戻します。
 
 GitHub Pages は実在しないパスを 404 にするため、Vite ビルド後に `dist/index.html` を `dist/404.html` へコピーしています（`vite.config.mjs` の `githubPages404Plugin`）。
 
@@ -108,7 +110,8 @@ GitHub Pages は実在しないパスを 404 にするため、Vite ビルド後
 
 - マニフェスト: `public/manifest.json`（standalone）
 - SW: `public/sw.js`。`CACHE_VERSION` はアプリバージョンと同期
-- 登録: `js/boot/service-worker.js`。更新時は確認モーダルから `SKIP_WAITING`
+- 登録: `js/boot/service-worker.js`。新ワーカーは install 時に `skipWaiting` し、`controllerchange` で自動リロード（更新確認モーダルは廃止）
+- 復帰・完全再読み込み: iOS PWA のバックグラウンド復帰検知に加え、画面最上部の引っ張り更新・フロートボタン長押し・情報ハブから完全再読み込みを実行可能
 - 開発: `localhost` / `127.0.0.1` では登録せず、既存 SW を unregister
 
 バージョンを上げる手順はリポジトリ直下の [README.md](../README.md)「バージョン管理」を参照してください。
