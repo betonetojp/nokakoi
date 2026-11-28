@@ -71,6 +71,31 @@ function getDefaultClientUrl() {
   return window.location.origin || '';
 }
 
+function getDefaultClientImageUrl() {
+  const baseUrl = getDefaultClientUrl();
+  if (!baseUrl) return '';
+  try {
+    const resolved = new URL('icon/nokakoi-192.png', baseUrl);
+    if (resolved.protocol !== 'https:' && resolved.protocol !== 'http:') return '';
+    return resolved.href;
+  } catch (e) {
+    return '';
+  }
+}
+
+function normalizeAuthUrl(url) {
+  if (typeof url !== 'string') return null;
+  const trimmed = url.trim();
+  if (!trimmed) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:' || !parsed.hostname) return null;
+    return parsed.href;
+  } catch (e) {
+    return null;
+  }
+}
+
 function normalizeRelayUrl(url) {
   if (typeof url !== 'string') return null;
   const trimmed = url.trim();
@@ -109,14 +134,22 @@ export class Nip46Client {
     this.connected = false;
     this.pendingRequests = new Map();
     this.onStatusChange = options.onStatusChange || null;
+    this.onAuthUrl = options.onAuthUrl || null;
     this._ensurePromise = null;
     this._visibilityHandler = null;
     this._hiddenAt = null;
-    this.metadata = options.metadata || {
-      name: 'nokakoi',
-      url: getDefaultClientUrl(),
-      description: 'Nostr client'
-    };
+    if (options.metadata) {
+      this.metadata = options.metadata;
+    } else {
+      const defaultUrl = getDefaultClientUrl();
+      const defaultImage = getDefaultClientImageUrl();
+      this.metadata = {
+        name: 'nokakoi',
+        url: defaultUrl,
+        ...(defaultImage ? { image: defaultImage } : {}),
+        description: 'Nostr client'
+      };
+    }
   }
 
   /**
@@ -207,6 +240,24 @@ export class Nip46Client {
   }
 
   /**
+   * connect 第4引数（optional_client_metadata）用の JSON 文字列を構築
+   */
+  _buildClientMetadataJson() {
+    if (!this.metadata || typeof this.metadata !== 'object') return null;
+    const payload = {};
+    if (typeof this.metadata.name === 'string' && this.metadata.name.trim()) {
+      payload.name = this.metadata.name.trim();
+    }
+    if (typeof this.metadata.url === 'string' && this.metadata.url.trim()) {
+      payload.url = this.metadata.url.trim();
+    }
+    if (typeof this.metadata.image === 'string' && this.metadata.image.trim()) {
+      payload.image = this.metadata.image.trim();
+    }
+    return Object.keys(payload).length > 0 ? JSON.stringify(payload) : null;
+  }
+
+  /**
    * Nostr Connect URI を生成（QRコード用）
    * nostrconnect://<local-pubkey>?relay=<relay>&metadata=<metadata>
    */
@@ -232,6 +283,9 @@ export class Nip46Client {
     }
     if (this.metadata?.url) {
       params.append('url', this.metadata.url);
+    }
+    if (this.metadata?.image) {
+      params.append('image', this.metadata.image);
     }
     params.append('perms', DEFAULT_NIP46_PERMS);
 
@@ -411,6 +465,10 @@ export class Nip46Client {
         request.params.push('');
       }
       request.params.push(DEFAULT_NIP46_PERMS);
+      const clientMetadataJson = this._buildClientMetadataJson();
+      if (clientMetadataJson) {
+        request.params.push(clientMetadataJson);
+      }
 
       const encryptedContent = await this._encrypt(JSON.stringify(request), this.remotePubkey);
       const skBytes = hexToBytes(this.localSecretKey);
@@ -846,6 +904,20 @@ export class Nip46Client {
       // pending requestsを先にチェック（ack応答も含む）
       const pending = this.pendingRequests.get(message.id);
       if (pending) {
+        if (message.result === 'auth_url' && typeof message.error === 'string') {
+          const authUrl = normalizeAuthUrl(message.error);
+          if (authUrl) {
+            debugLog('[NIP-46] Auth Challenge URL を受信:', authUrl);
+            this._notifyStatus('auth_required', t('nip46.auth_required'));
+            if (typeof this.onAuthUrl === 'function') {
+              try { this.onAuthUrl(authUrl, message.id); } catch (e) { }
+            } else if (typeof window !== 'undefined' && typeof window.open === 'function') {
+              try { window.open(authUrl, '_blank', 'noopener,noreferrer'); } catch (e) { }
+            }
+            return;
+          }
+        }
+
         if (message.error) {
           const errorLower = (typeof message.error === 'string') ? message.error.toLowerCase() : '';
 
@@ -1035,6 +1107,10 @@ export class Nip46Client {
       request.params.push('');
     }
     request.params.push(DEFAULT_NIP46_PERMS);
+    const clientMetadataJson = this._buildClientMetadataJson();
+    if (clientMetadataJson) {
+      request.params.push(clientMetadataJson);
+    }
 
     const encryptedContent = await this._encrypt(JSON.stringify(request), this.remotePubkey);
 

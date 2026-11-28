@@ -4,7 +4,8 @@ import {
   getNip46ProtectedSession,
   getNip46LocalSecretKey,
   setNip46ProtectedSession,
-  setNip46LocalSecretKey
+  setNip46LocalSecretKey,
+  syncNip46SwitchedRelays
 } from './nip46-session.js';
 
 function createStorage() {
@@ -56,5 +57,49 @@ describe('NIP-46 session storage', () => {
 
     clearNip46LocalSecretKey('ABC');
     expect(getNip46ProtectedSession('abc')).toBeNull();
+  });
+
+  it('persists switched relays when syncNip46SwitchedRelays receives updated relays for active client', async () => {
+    const pk = 'a'.repeat(64);
+    localStorage.setItem(`appSettings.${pk}`, JSON.stringify({ nip46Relays: ['wss://old.example/'] }));
+    const client = {
+      relays: ['wss://old.example/'],
+      switchRelays: vi.fn(async () => ['wss://new.example/', 'wss://backup.example/'])
+    };
+    const state = { pubkey: pk, nip46: { client } };
+    const settingsManager = {
+      set: vi.fn(),
+      saveForAccount: vi.fn()
+    };
+
+    const result = await syncNip46SwitchedRelays(client, pk, state, settingsManager, 5000);
+
+    expect(client.switchRelays).toHaveBeenCalledWith(5000);
+    expect(result).toEqual(['wss://new.example/', 'wss://backup.example/']);
+    expect(settingsManager.set).toHaveBeenCalledWith('nip46Relays', ['wss://new.example/', 'wss://backup.example/']);
+    expect(settingsManager.saveForAccount).toHaveBeenCalledWith(pk);
+    expect(JSON.parse(localStorage.getItem(`appSettings.${pk}`)).nip46Relays).toEqual([
+      'wss://new.example/',
+      'wss://backup.example/'
+    ]);
+  });
+
+  it('skips persistence when switched relays are unchanged or active client changed', async () => {
+    const pk = 'b'.repeat(64);
+    const sameClient = {
+      relays: ['wss://same.example/'],
+      switchRelays: vi.fn(async () => ['wss://same.example'])
+    };
+    const settingsManager = { set: vi.fn(), saveForAccount: vi.fn() };
+
+    await syncNip46SwitchedRelays(sameClient, pk, { pubkey: pk, nip46: { client: sameClient } }, settingsManager);
+    expect(settingsManager.set).not.toHaveBeenCalled();
+
+    const staleClient = {
+      relays: ['wss://old.example/'],
+      switchRelays: vi.fn(async () => ['wss://new.example/'])
+    };
+    await syncNip46SwitchedRelays(staleClient, pk, { pubkey: pk, nip46: { client: sameClient } }, settingsManager);
+    expect(settingsManager.set).not.toHaveBeenCalled();
   });
 });

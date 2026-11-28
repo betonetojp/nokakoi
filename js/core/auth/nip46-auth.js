@@ -307,6 +307,14 @@ export function showNip46LoginModal(state, settings, settingsManager, loginFn) {
         }
         if (attempt !== connectionAttempt || !bunkerClient.remotePubkey) return;
 
+        // サイナー推奨リレーがあれば切り替え（未対応・同一・null 時は既存リレーを維持）
+        try {
+          await bunkerClient.switchRelays(5000);
+        } catch (e) {
+          console.warn('[NIP-46] switch_relays スキップ:', e);
+        }
+        if (attempt !== connectionAttempt || !bunkerClient.remotePubkey) return;
+
         client = bunkerClient;
         state.nip46.client = bunkerClient;
         state.nip46.remotePubkey = bunkerClient.remotePubkey;

@@ -96,3 +96,55 @@ export function clearNip46LocalSecretKey(pubkey = null) {
   } catch (e) { }
   try { sessionStorage.removeItem(LEGACY_SESSION_KEY); } catch (e) { }
 }
+
+function normalizeRelayKeyList(relays = []) {
+  return relays.map(u => String(u).trim().replace(/\/+$/, '').toLowerCase());
+}
+
+function areRelayListsEquivalent(a = [], b = []) {
+  const left = normalizeRelayKeyList(a);
+  const right = normalizeRelayKeyList(b);
+  if (left.length !== right.length) return false;
+  const rightSet = new Set(right);
+  return left.every(item => rightSet.has(item));
+}
+
+/**
+ * 復元済み NIP-46 セッションに対して switch_relays を非同期確認し、
+ * サイナー推奨リレーが変更されていれば設定へ永続化する。
+ */
+export function syncNip46SwitchedRelays(client, targetPubkey, state, settingsManager, timeoutMs = 5000) {
+  if (!client || typeof client.switchRelays !== 'function' || !targetPubkey) {
+    return Promise.resolve(null);
+  }
+  const normalizedPk = String(targetPubkey).toLowerCase();
+  const previousRelays = Array.isArray(client.relays) ? client.relays.slice() : [];
+
+  return client.switchRelays(timeoutMs).then((nextRelays) => {
+    if (!Array.isArray(nextRelays) || nextRelays.length === 0) return null;
+    if (areRelayListsEquivalent(previousRelays, nextRelays)) return nextRelays;
+    if (!state || !state.nip46 || state.nip46.client !== client) return null;
+    if (state.pubkey && String(state.pubkey).toLowerCase() !== normalizedPk) return null;
+
+    try {
+      if (settingsManager && typeof settingsManager.set === 'function') {
+        settingsManager.set('nip46Relays', nextRelays);
+        if (typeof settingsManager.saveForAccount === 'function') {
+          settingsManager.saveForAccount(normalizedPk);
+        } else if (typeof settingsManager.save === 'function') {
+          settingsManager.save();
+        }
+      }
+      const raw = localStorage.getItem(`appSettings.${normalizedPk}`);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        parsed.nip46Relays = nextRelays;
+        localStorage.setItem(`appSettings.${normalizedPk}`, JSON.stringify(parsed));
+      }
+    } catch (e) {
+      console.warn('[NIP-46] switch_relays 結果の永続化に失敗:', e);
+    }
+    return nextRelays;
+  }).catch(() => null);
+}
+

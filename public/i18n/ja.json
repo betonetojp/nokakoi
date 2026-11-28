@@ -510,6 +510,7 @@
   "nip46.reconnecting": "再接続中...",
   "nip46.reconnected": "再接続しました",
   "nip46.reconnected_unverified": "再接続しました（未確認）",
+  "nip46.auth_required": "サイナー側での追加認証が必要です（認証画面を開きました）",
   "nip46.reconnect_failed": "再接続に失敗しました",
   "nip46.connection_timeout": "接続がタイムアウトしました",
   "nip46.request_timeout": "リクエストがタイムアウトしました",

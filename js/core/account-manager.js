@@ -3,7 +3,7 @@ import { decryptNsec } from './crypto.js';
 import { showPasswordModal } from './auth/nsec-auth.js';
 import { authenticateWithPasskey, decryptNip46SessionWithPasskey, decryptNsecWithPasskey } from './webauthn.js';
 import { Nip46Client, DEFAULT_NIP46_RELAYS } from './nip46.js';
-import { getNip46LocalSecretKey, getNip46ProtectedSession, setNip46LocalSecretKey } from './auth/nip46-session.js';
+import { getNip46LocalSecretKey, getNip46ProtectedSession, setNip46LocalSecretKey, syncNip46SwitchedRelays } from './auth/nip46-session.js';
 import { t } from '../utils/i18n.js';
 import { closePoolAndWait, saveRelaysForAccount, loadRelaysForAccount } from './relay.js';
 import { invalidateMuteWork, saveMuteListForAccount, loadMuteListForAccount } from '../features/mute/mute.js';
@@ -430,7 +430,7 @@ export async function switchAccount(targetPubkey, state, settingsManager, loginF
           relays: settings.nip46Relays || DEFAULT_NIP46_RELAYS,
           onStatusChange: () => { }
         });
-        await client.restoreConnection({
+        const restoreResult = await client.restoreConnection({
           localSecretKey: nip46Key,
           remotePubkey: settings.nip46RemotePubkey,
           userPubkey: settings.nip46UserPubkey || targetId,
@@ -443,6 +443,9 @@ export async function switchAccount(targetPubkey, state, settingsManager, loginF
         state.nip46.connected = true;
         state.signer = 'nip46';
         try { client.setupResumeHandler(); } catch (e) { }
+        if (restoreResult && restoreResult.verified && typeof syncNip46SwitchedRelays === 'function') {
+          syncNip46SwitchedRelays(client, client.userPubkey, state, settingsManager, 5000);
+        }
         addAccount({ id: targetId, loginMethod: 'nip46' });
         authSuccess = true;
       } catch (e) {

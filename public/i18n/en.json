@@ -512,6 +512,7 @@
   "nip46.reconnecting": "Reconnecting...",
   "nip46.reconnected": "Reconnected",
   "nip46.reconnected_unverified": "Reconnected (unverified)",
+  "nip46.auth_required": "Additional authentication required on signer (opened auth page)",
   "nip46.reconnect_failed": "Reconnection failed",
   "nip46.connection_timeout": "Connection timed out",
   "nip46.request_timeout": "Request timed out",

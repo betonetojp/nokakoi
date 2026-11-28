@@ -158,11 +158,13 @@ describe('NIP-46 client', () => {
     expect(uri.searchParams.getAll('relay')).toEqual(['wss://relay.example']);
     expect(uri.searchParams.get('name')).toBe('nokakoi');
     expect(uri.searchParams.get('url')).toBe('https://betonetojp.github.io/nokakoi/');
+    expect(uri.searchParams.get('image')).toBe('https://betonetojp.github.io/nokakoi/icon/nokakoi-192.png');
     expect(uri.searchParams.get('perms')).toBe(DEFAULT_NIP46_PERMS);
     expect(uri.searchParams.get('secret')).toBe('01'.repeat(16));
     expect(JSON.parse(uri.searchParams.get('metadata'))).toEqual({
       name: 'nokakoi',
       url: 'https://betonetojp.github.io/nokakoi/',
+      image: 'https://betonetojp.github.io/nokakoi/icon/nokakoi-192.png',
       description: 'Nostr client'
     });
   });
@@ -264,10 +266,16 @@ describe('NIP-46 client', () => {
       })
     }));
 
+    const expectedMetadataJson = JSON.stringify({
+      name: 'nokakoi',
+      url: 'https://example.test',
+      image: 'https://example.test/icon/nokakoi-192.png'
+    });
+
     await bunkerClient.connectWithBunkerUri(`bunker://${remotePubkey}?relay=wss%3A%2F%2Fbunker.example&secret=sec123`);
     expect(bunkerPayloads).toHaveLength(1);
     expect(bunkerPayloads[0].method).toBe(NIP46_METHODS.CONNECT);
-    expect(bunkerPayloads[0].params).toEqual([remotePubkey, 'sec123', DEFAULT_NIP46_PERMS]);
+    expect(bunkerPayloads[0].params).toEqual([remotePubkey, 'sec123', DEFAULT_NIP46_PERMS, expectedMetadataJson]);
 
     // _reestablishSession
     const reClient = new Nip46Client({ relays: ['wss://relay.example'] });
@@ -294,7 +302,7 @@ describe('NIP-46 client', () => {
     await reClient._reestablishSession({ timeoutMs: 1000, allowUnverified: false });
     expect(rePayloads).toHaveLength(1);
     expect(rePayloads[0].method).toBe(NIP46_METHODS.CONNECT);
-    expect(rePayloads[0].params).toEqual([remotePubkey, 'sec456', DEFAULT_NIP46_PERMS]);
+    expect(rePayloads[0].params).toEqual([remotePubkey, 'sec456', DEFAULT_NIP46_PERMS, expectedMetadataJson]);
   });
 
   it('switches relays and resets transport when switchRelays returns valid wss relays', async () => {
@@ -399,5 +407,95 @@ describe('NIP-46 client', () => {
       [{ kinds: [NIP46_KIND], '#p': [client.localPubkey], since: expectedSince }],
       expect.any(Object)
     );
+  });
+
+  it('handles https auth_url challenge without rejecting pending request until final response arrives', async () => {
+    const openSpy = vi.fn();
+    globalThis.window = { location: { origin: 'https://example.test' }, open: openSpy };
+    const statusEvents = [];
+    const remotePubkey = 'a'.repeat(64);
+    const client = new Nip46Client({
+      relays: ['wss://relay.example'],
+      onStatusChange: (status, message) => statusEvents.push({ status, message })
+    });
+    client.initLocalKey('01'.repeat(32));
+    client.remotePubkey = remotePubkey;
+    client.connected = true;
+    client._decrypt = vi.fn(async payload => payload);
+
+    let resolvedValue = null;
+    const rejectSpy = vi.fn();
+    const pendingPromise = new Promise((resolve) => {
+      client.pendingRequests.set('req-auth-1', {
+        resolve: (val) => { resolvedValue = val; resolve(val); },
+        reject: rejectSpy,
+        timeout: setTimeout(() => {}, 60000)
+      });
+    });
+
+    const makeEvent = payload => ({
+      kind: NIP46_KIND,
+      pubkey: remotePubkey,
+      tags: [['p', client.localPubkey]],
+      content: JSON.stringify(payload)
+    });
+
+    await client._handleEvent(makeEvent({
+      id: 'req-auth-1',
+      result: 'auth_url',
+      error: 'https://signer.example/auth?token=abc'
+    }));
+
+    expect(openSpy).toHaveBeenCalledWith('https://signer.example/auth?token=abc', '_blank', 'noopener,noreferrer');
+    expect(statusEvents).toContainEqual({ status: 'auth_required', message: 'nip46.auth_required' });
+    expect(client.pendingRequests.has('req-auth-1')).toBe(true);
+    expect(rejectSpy).not.toHaveBeenCalled();
+
+    await client._handleEvent(makeEvent({
+      id: 'req-auth-1',
+      result: 'ack'
+    }));
+
+    await expect(pendingPromise).resolves.toBe('ack');
+    expect(resolvedValue).toBe('ack');
+    expect(client.pendingRequests.has('req-auth-1')).toBe(false);
+  });
+
+  it('rejects non-https auth_url challenges instead of opening unsafe URLs', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const openSpy = vi.fn();
+    globalThis.window = { location: { origin: 'https://example.test' }, open: openSpy };
+    try {
+      const remotePubkey = 'b'.repeat(64);
+      const client = new Nip46Client({ relays: ['wss://relay.example'] });
+      client.initLocalKey('01'.repeat(32));
+      client.remotePubkey = remotePubkey;
+      client.connected = true;
+      client._decrypt = vi.fn(async payload => payload);
+
+      const rejectSpy = vi.fn();
+      client.pendingRequests.set('req-unsafe', {
+        resolve: vi.fn(),
+        reject: rejectSpy,
+        timeout: setTimeout(() => {}, 60000)
+      });
+
+      await client._handleEvent({
+        kind: NIP46_KIND,
+        pubkey: remotePubkey,
+        tags: [['p', client.localPubkey]],
+        content: JSON.stringify({
+          id: 'req-unsafe',
+          result: 'auth_url',
+          error: 'javascript:alert(1)'
+        })
+      });
+
+      expect(openSpy).not.toHaveBeenCalled();
+      expect(rejectSpy).toHaveBeenCalledWith(expect.any(Error));
+      expect(client.pendingRequests.has('req-unsafe')).toBe(false);
+    } finally {
+      warnSpy.mockRestore();
+    }
   });
 });

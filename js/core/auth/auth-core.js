@@ -8,7 +8,7 @@ import { t } from '../../utils/i18n.js';
 import { isWebAuthnSupported, authenticateWithPasskey, decryptNip46SessionWithPasskey, decryptNsecWithPasskey } from '../webauthn.js';
 import { Nip46Client, DEFAULT_NIP46_RELAYS } from '../nip46.js';
 import { showPasswordModal } from './nsec-auth.js';
-import { getNip46LocalSecretKey, getNip46ProtectedSession, clearNip46LocalSecretKey } from './nip46-session.js';
+import { getNip46LocalSecretKey, getNip46ProtectedSession, clearNip46LocalSecretKey, syncNip46SwitchedRelays } from './nip46-session.js';
 import { addAccount, getAccountList, migrateFromSingleAccount, setActiveAccountId } from '../account-manager.js';
 import { saveRelaysForAccount, loadRelaysForAccount, getDefaultGlobalRelayByLang } from '../relay.js';
 import { updateGlobalButtonLabel } from '../../features/relay/global-relay.js';
@@ -661,7 +661,7 @@ export async function autoLogin(state, settings, settingsManager, loginFn) {
           onStatusChange: () => { }
         });
 
-        await client.restoreConnection({
+        const restoreResult = await client.restoreConnection({
           localSecretKey: nip46LocalSecretKey,
           remotePubkey: settings.nip46RemotePubkey,
           userPubkey: settings.nip46UserPubkey || targetPubkey,
@@ -677,6 +677,9 @@ export async function autoLogin(state, settings, settingsManager, loginFn) {
         try { client.setupResumeHandler(); } catch (e) { }
 
         await loginFn();
+        if (restoreResult && restoreResult.verified && typeof syncNip46SwitchedRelays === 'function') {
+          syncNip46SwitchedRelays(client, client.userPubkey, state, settingsManager, 5000);
+        }
         isPasskeyAuthPending = false;
         try { window.__nokakoiAuthPending = false; } catch (e) { }
         return;
