@@ -11,6 +11,13 @@ import { refreshEventsMuteState, invalidateMuteConfigCache } from '../../ui/rend
 import { signer } from '../../core/signer.js';
 import { isReadOnlyAccount } from '../../core/account-manager.js';
 import { showToast } from '../../utils/utils.js';
+import {
+  getNip07PublicKey,
+  nip07Nip04Decrypt,
+  nip07Nip04Encrypt,
+  nip07Nip44Decrypt,
+  nip07Nip44Encrypt
+} from '../../core/nip07.js';
 
 const MUTE_SNAPSHOTS_KEY_BASE = 'mute_list_snapshots';
 
@@ -338,8 +345,7 @@ async function parseMuteEvent(ev, state) {
         }
         if (!decryptedSuccess && window.nostr && window.nostr.nip44 && typeof window.nostr.nip44.decrypt === 'function') {
           try {
-            let decrypted = window.nostr.nip44.decrypt(targetPubkey, content);
-            if (decrypted && typeof decrypted.then === 'function') decrypted = await decrypted;
+            const decrypted = await nip07Nip44Decrypt(targetPubkey, content);
             if (decrypted) {
               const parsed = typeof decrypted === 'string' ? JSON.parse(decrypted) : decrypted;
               extractMuteObj(parsed, privateUsers, privateWords);
@@ -375,8 +381,7 @@ async function parseMuteEvent(ev, state) {
         }
         if (!decryptedSuccess && window.nostr && window.nostr.nip04 && typeof window.nostr.nip04.decrypt === 'function') {
           try {
-            let decrypted = window.nostr.nip04.decrypt(myPubkey, content);
-            if (decrypted && typeof decrypted.then === 'function') decrypted = await decrypted;
+            const decrypted = await nip07Nip04Decrypt(myPubkey, content);
             if (decrypted) {
               const parsed = typeof decrypted === 'string' ? JSON.parse(decrypted) : decrypted;
               extractMuteObj(parsed, privateUsers, privateWords);
@@ -401,8 +406,7 @@ async function parseMuteEvent(ev, state) {
       // 3. NIP-44 フォールバック試行
       if (!decryptedSuccess && window.nostr && window.nostr.nip44 && typeof window.nostr.nip44.decrypt === 'function') {
         try {
-          let decrypted = window.nostr.nip44.decrypt(myPubkey, content);
-          if (decrypted && typeof decrypted.then === 'function') decrypted = await decrypted;
+          const decrypted = await nip07Nip44Decrypt(myPubkey, content);
           if (decrypted) {
             const parsed = typeof decrypted === 'string' ? JSON.parse(decrypted) : decrypted;
             extractMuteObj(parsed, privateUsers, privateWords);
@@ -471,7 +475,7 @@ async function encryptPrivateMutes(state, privateUsers, privateWords, encryption
     if (typeof window === 'undefined' || !window.nostr) return false;
     if (typeof window.nostr.getPublicKey === 'function') {
       try {
-        const extPk = await window.nostr.getPublicKey();
+        const extPk = await getNip07PublicKey();
         if (extPk && myPubkey && extPk.toLowerCase() !== myPubkey.toLowerCase()) {
           console.warn('[MuteEditor] NIP-07拡張のアカウントが不一致のため拡張機能暗号化をスキップします');
           return false;
@@ -489,8 +493,7 @@ async function encryptPrivateMutes(state, privateUsers, privateWords, encryption
       return signer.nip44Encrypt(nip44, plaintext, myPubkey);
     }
     if (window.nostr && window.nostr.nip44 && typeof window.nostr.nip44.encrypt === 'function' && (await checkNip07Match())) {
-      let res = window.nostr.nip44.encrypt(myPubkey, plaintext);
-      if (res && typeof res.then === 'function') res = await res;
+      const res = await nip07Nip44Encrypt(myPubkey, plaintext);
       if (res) return res;
     }
     if (state.signer === 'nip46' && state.nip46 && state.nip46.client) {
@@ -509,8 +512,7 @@ async function encryptPrivateMutes(state, privateUsers, privateWords, encryption
       return res;
     }
     if (window.nostr && window.nostr.nip04 && typeof window.nostr.nip04.encrypt === 'function' && (await checkNip07Match())) {
-      let res = window.nostr.nip04.encrypt(myPubkey, plaintext);
-      if (res && typeof res.then === 'function') res = await res;
+      const res = await nip07Nip04Encrypt(myPubkey, plaintext);
       if (res) return res;
     }
     if (state.signer === 'nip46' && state.nip46 && state.nip46.client) {
@@ -527,13 +529,11 @@ async function encryptPrivateMutes(state, privateUsers, privateWords, encryption
   // フォールバック: NIP-07 (window.nostr.nip44 または nip04)
   if (window.nostr && (await checkNip07Match())) {
     if (window.nostr.nip44 && typeof window.nostr.nip44.encrypt === 'function') {
-      let res = window.nostr.nip44.encrypt(myPubkey, plaintext);
-      if (res && typeof res.then === 'function') res = await res;
+      const res = await nip07Nip44Encrypt(myPubkey, plaintext);
       if (res) return res;
     }
     if (window.nostr.nip04 && typeof window.nostr.nip04.encrypt === 'function') {
-      let res = window.nostr.nip04.encrypt(myPubkey, plaintext);
-      if (res && typeof res.then === 'function') res = await res;
+      const res = await nip07Nip04Encrypt(myPubkey, plaintext);
       if (res) return res;
     }
   }

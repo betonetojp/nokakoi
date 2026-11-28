@@ -10,6 +10,7 @@ import { debounce } from '../../utils/utils.js';
 import { sanitizeUrlCandidate } from '../../utils/sanitize-url.js';
 import { getEventSeenOn, getReadRelays, profileIndexerRelays } from '../../core/relay.js';
 import { findEventById } from '../../core/state.js';
+import { getNip07PublicKey } from '../../core/nip07.js';
 
 const DEFAULT_TITLE = POSTLINK_DEFAULT_TITLE;
 const DEFAULT_URL = POSTLINK_DEFAULT_URL;
@@ -1105,7 +1106,7 @@ export async function setupPostLinkUI(settingsManager) {
     async function getCurrentPubkey() {
       const state = getNostrState();
       if (state && state.pubkey) return state.pubkey;
-      if (window.nostr && window.nostr.getPublicKey) return await window.nostr.getPublicKey();
+      if (window.nostr && window.nostr.getPublicKey) return await getNip07PublicKey();
       return null;
     }
 

@@ -4,6 +4,7 @@ import { t, applyTranslations } from '../../utils/i18n.js';
 import { refreshEventsMuteState, invalidateMuteConfigCache } from '../../ui/renderers/render-helpers.js';
 import { signer } from '../../core/signer.js';
 import { isReadOnlyAccount } from '../../core/account-manager.js';
+import { nip07Nip04Decrypt, nip07Nip44Decrypt } from '../../core/nip07.js';
 
 const reportedMuteEventDiagnostics = new Set();
 const reportedMuteSuccessEvents = new Set();
@@ -644,17 +645,17 @@ export async function fetchMuteList(state, SimplePoolProvider, renderFeed, ui = 
               if (window.nostr) {
                 if (isNip04Format) {
                   if (window.nostr.nip04 && typeof window.nostr.nip04.decrypt === 'function') {
-                    candidates.push({ label: 'window.nostr.nip04.decrypt(ev.pubkey, content)', fn: async () => window.nostr.nip04.decrypt(ev.pubkey, content) });
+                    candidates.push({ label: 'window.nostr.nip04.decrypt(ev.pubkey, content)', fn: async () => nip07Nip04Decrypt(ev.pubkey, content) });
                   }
                   if (window.nostr.nip44 && typeof window.nostr.nip44.decrypt === 'function') {
-                    candidates.push({ label: 'window.nostr.nip44.decrypt(ev.pubkey, content)', fn: async () => window.nostr.nip44.decrypt(ev.pubkey, content) });
+                    candidates.push({ label: 'window.nostr.nip44.decrypt(ev.pubkey, content)', fn: async () => nip07Nip44Decrypt(ev.pubkey, content) });
                   }
                 } else {
                   if (window.nostr.nip44 && typeof window.nostr.nip44.decrypt === 'function') {
-                    candidates.push({ label: 'window.nostr.nip44.decrypt(ev.pubkey, content)', fn: async () => window.nostr.nip44.decrypt(ev.pubkey, content) });
+                    candidates.push({ label: 'window.nostr.nip44.decrypt(ev.pubkey, content)', fn: async () => nip07Nip44Decrypt(ev.pubkey, content) });
                   }
                   if (window.nostr.nip04 && typeof window.nostr.nip04.decrypt === 'function') {
-                    candidates.push({ label: 'window.nostr.nip04.decrypt(ev.pubkey, content)', fn: async () => window.nostr.nip04.decrypt(ev.pubkey, content) });
+                    candidates.push({ label: 'window.nostr.nip04.decrypt(ev.pubkey, content)', fn: async () => nip07Nip04Decrypt(ev.pubkey, content) });
                   }
                 }
               }

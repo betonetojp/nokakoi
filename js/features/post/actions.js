@@ -12,6 +12,7 @@ import { getCustomEmojis, getSettingsManager } from '../../core/app-context.js';
 import { isReadOnlyAccount } from '../../core/account-manager.js';
 import { cacheEvent } from '../../core/state.js';
 import { isValidHex64, parseNostrYoEvent, canReplyNostrYo } from '../../utils/helpers/nostr-yo.js';
+import { getNip07PublicKey, signNip07Event } from '../../core/nip07.js';
 
 function reportActionFailure(message, statusEl) {
   if (statusEl) statusEl.textContent = message || '';
@@ -298,7 +299,7 @@ export async function signEventWithMode(state, draft) {
     if (window.nostr && typeof window.nostr.getPublicKey === 'function') {
       let extPk = null;
       try {
-        extPk = await window.nostr.getPublicKey();
+        extPk = await getNip07PublicKey();
       } catch (e) {
         console.warn('[signEventWithMode] window.nostr.getPublicKey 失敗:', e);
       }
@@ -325,7 +326,7 @@ export async function signEventWithMode(state, draft) {
       pubkey: hexPk || ''
     };
 
-    const signedEvent = await window.nostr.signEvent(validDraft);
+    const signedEvent = await signNip07Event(validDraft);
 
     // 事後チェック: 返却された署名済みイベントの pubkey を検証
     if (signedEvent && signedEvent.pubkey) {

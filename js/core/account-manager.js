@@ -3,6 +3,7 @@ import { decryptNsec } from './crypto.js';
 import { showPasswordModal } from './auth/nsec-auth.js';
 import { authenticateWithPasskey, decryptNip46SessionWithPasskey, decryptNsecWithPasskey } from './webauthn.js';
 import { Nip46Client, DEFAULT_NIP46_RELAYS } from './nip46.js';
+import { getNip07PublicKey } from './nip07.js';
 import { getNip46LocalSecretKey, getNip46ProtectedSession, setNip46LocalSecretKey, syncNip46SwitchedRelays } from './auth/nip46-session.js';
 import { t } from '../utils/i18n.js';
 import { closePoolAndWait, saveRelaysForAccount, loadRelaysForAccount } from './relay.js';
@@ -474,7 +475,7 @@ export async function switchAccount(targetPubkey, state, settingsManager, loginF
       authSuccess = false;
     } else {
       try {
-        const extPubkey = await window.nostr.getPublicKey();
+        const extPubkey = await getNip07PublicKey();
         if (extPubkey && extPubkey.toLowerCase() === targetId) {
           state.signer = 'nip07';
           authSuccess = true;

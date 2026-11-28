@@ -7,6 +7,7 @@ import { resolveLoginOrder } from '../../features/post/actions.js';
 import { t } from '../../utils/i18n.js';
 import { isWebAuthnSupported, authenticateWithPasskey, decryptNip46SessionWithPasskey, decryptNsecWithPasskey } from '../webauthn.js';
 import { Nip46Client, DEFAULT_NIP46_RELAYS } from '../nip46.js';
+import { getNip07PublicKey } from '../nip07.js';
 import { showPasswordModal } from './nsec-auth.js';
 import { getNip46LocalSecretKey, getNip46ProtectedSession, clearNip46LocalSecretKey, syncNip46SwitchedRelays } from './nip46-session.js';
 import { addAccount, getAccountList, migrateFromSingleAccount, setActiveAccountId } from '../account-manager.js';
@@ -107,7 +108,7 @@ export async function login(state, settings, settingsManager, restartFeeds, setu
       pubkey = state.pubkey || localStorage.getItem('pubkey');
       if (!pubkey) throw new Error(t('readonly.invalid_key') || 'Invalid public key');
     } else if (selected === 'nip07') {
-      pubkey = await window.nostr.getPublicKey();
+      pubkey = await getNip07PublicKey();
     } else if (selected === 'nsec') {
       pubkey = signer.getPublicKey();
     } else if (selected === 'nip46') {

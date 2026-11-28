@@ -6,6 +6,13 @@ import { fetchLatestEvent, backupEvent, publishReplaceableEvent } from '../../co
 import { getNip04, getNip44 } from '../../core/nostr-compat.js';
 import { signer } from '../../core/signer.js';
 import {
+  getNip07PublicKey,
+  nip07Nip04Decrypt,
+  nip07Nip04Encrypt,
+  nip07Nip44Decrypt,
+  nip07Nip44Encrypt
+} from '../../core/nip07.js';
+import {
   buildChannelEmbedContext,
   formatChannelLabelText,
   getChannelLabelFromCache,
@@ -114,8 +121,7 @@ export async function decryptNip51PrivateTags(state, event) {
     }
     if (typeof window !== 'undefined' && window.nostr && window.nostr.nip44 && typeof window.nostr.nip44.decrypt === 'function') {
       try {
-        let decrypted = window.nostr.nip44.decrypt(targetPubkey, content);
-        if (decrypted && typeof decrypted.then === 'function') decrypted = await decrypted;
+        const decrypted = await nip07Nip44Decrypt(targetPubkey, content);
         const tags = await tryParseDecrypted(decrypted);
         if (tags) return { tags, ok: true, encryptionMode: 'nip44' };
       } catch (e) { }
@@ -140,8 +146,7 @@ export async function decryptNip51PrivateTags(state, event) {
   }
   if (typeof window !== 'undefined' && window.nostr && window.nostr.nip04 && typeof window.nostr.nip04.decrypt === 'function') {
     try {
-      let decrypted = window.nostr.nip04.decrypt(myPubkey, content);
-      if (decrypted && typeof decrypted.then === 'function') decrypted = await decrypted;
+      const decrypted = await nip07Nip04Decrypt(myPubkey, content);
       const tags = await tryParseDecrypted(decrypted);
       if (tags) return { tags, ok: true, encryptionMode: 'nip04' };
     } catch (e) { }
@@ -157,8 +162,7 @@ export async function decryptNip51PrivateTags(state, event) {
   // NIP-44 フォールバック（形式判定が外れていた場合）
   if (typeof window !== 'undefined' && window.nostr && window.nostr.nip44 && typeof window.nostr.nip44.decrypt === 'function') {
     try {
-      let decrypted = window.nostr.nip44.decrypt(myPubkey, content);
-      if (decrypted && typeof decrypted.then === 'function') decrypted = await decrypted;
+      const decrypted = await nip07Nip44Decrypt(myPubkey, content);
       const tags = await tryParseDecrypted(decrypted);
       if (tags) return { tags, ok: true, encryptionMode: 'nip44' };
     } catch (e) { }
@@ -199,7 +203,7 @@ export async function encryptPrivatePublicChatTags(state, privateRefs, encryptio
     if (typeof window === 'undefined' || !window.nostr) return false;
     if (typeof window.nostr.getPublicKey === 'function') {
       try {
-        const extPk = await window.nostr.getPublicKey();
+        const extPk = await getNip07PublicKey();
         if (extPk && myPubkey && extPk.toLowerCase() !== myPubkey.toLowerCase()) {
           console.warn('[PublicChats] NIP-07拡張のアカウントが不一致のため拡張機能暗号化をスキップします');
           return false;
@@ -220,8 +224,7 @@ export async function encryptPrivatePublicChatTags(state, privateRefs, encryptio
       return signer.nip44Encrypt(nip44, plaintext, myPubkey);
     }
     if (typeof window !== 'undefined' && window.nostr && window.nostr.nip44 && typeof window.nostr.nip44.encrypt === 'function' && (await checkNip07Match())) {
-      let res = window.nostr.nip44.encrypt(myPubkey, plaintext);
-      if (res && typeof res.then === 'function') res = await res;
+      const res = await nip07Nip44Encrypt(myPubkey, plaintext);
       if (res) return res;
     }
     if (state && state.signer === 'nip46' && state.nip46 && state.nip46.client && typeof state.nip46.client.nip44Encrypt === 'function') {
@@ -236,8 +239,7 @@ export async function encryptPrivatePublicChatTags(state, privateRefs, encryptio
       return res;
     }
     if (typeof window !== 'undefined' && window.nostr && window.nostr.nip04 && typeof window.nostr.nip04.encrypt === 'function' && (await checkNip07Match())) {
-      let res = window.nostr.nip04.encrypt(myPubkey, plaintext);
-      if (res && typeof res.then === 'function') res = await res;
+      const res = await nip07Nip04Encrypt(myPubkey, plaintext);
       if (res) return res;
     }
     if (state && state.signer === 'nip46' && state.nip46 && state.nip46.client) {
@@ -253,13 +255,11 @@ export async function encryptPrivatePublicChatTags(state, privateRefs, encryptio
 
   if (typeof window !== 'undefined' && window.nostr && (await checkNip07Match())) {
     if (window.nostr.nip44 && typeof window.nostr.nip44.encrypt === 'function') {
-      let res = window.nostr.nip44.encrypt(myPubkey, plaintext);
-      if (res && typeof res.then === 'function') res = await res;
+      const res = await nip07Nip44Encrypt(myPubkey, plaintext);
       if (res) return res;
     }
     if (window.nostr.nip04 && typeof window.nostr.nip04.encrypt === 'function') {
-      let res = window.nostr.nip04.encrypt(myPubkey, plaintext);
-      if (res && typeof res.then === 'function') res = await res;
+      const res = await nip07Nip04Encrypt(myPubkey, plaintext);
       if (res) return res;
     }
   }

@@ -6,6 +6,7 @@ import { login } from '../core/auth/auth-core.js';
 import { nsecLoginPrompt, showPasswordModal } from '../core/auth/nsec-auth.js';
 import { showNip46LoginModal } from '../core/auth/nip46-auth.js';
 import { t } from '../utils/i18n.js';
+import { getNip07PublicKey } from '../core/nip07.js';
 
 export function setupAuthUI(state, settings, settingsManager, {
   restartFeeds,
@@ -148,7 +149,7 @@ export function setupNip07FocusListener(state, settings, settingsManager, { rest
       const currentPubkey = state.pubkey.toLowerCase();
       let extPubkey = null;
       try {
-        extPubkey = await window.nostr.getPublicKey();
+        extPubkey = await getNip07PublicKey();
       } catch (e) {
         return;
       }
