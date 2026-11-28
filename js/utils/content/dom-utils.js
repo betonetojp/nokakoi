@@ -8,7 +8,7 @@ import { getNip19, linkifyText } from './linkifier.js';
 import { followUpTimelineAnchor, replaceElementPreservingAnchor } from './timeline-anchor.js';
 import { resolveQuoteRelays, fetchQuoteEventById, fetchQuoteEventByNaddr, prefetchQuotesForElements, sanitizeRelays } from './quote-resolver.js';
 import { getEffectiveTextLength, getPreviewWithFullLinksAndEmojis } from './text-preview.js';
-import { evaluateMuteState, updateEventMuteDom, wrapWithEmbeddedCwHtml, bindEmbeddedCwHandlers } from '../../ui/renderers/render-helpers.js';
+import { evaluateMuteState, updateEventMuteDom, wrapWithEmbeddedCwHtml, bindEmbeddedCwHandlers, invokeShowProfileModalProxy } from '../../ui/renderers/render-helpers.js';
 import { renderArticleMarkdownPreviewSync } from '../markdown.js';
 
 export const NOSTR_QUOTE_RECURSION_MAX_DEPTH = 2;
@@ -365,14 +365,14 @@ export async function updateReplyContexts(container, state, nip19, settings, set
 
           // 差し替えられた要素にクリックハンドラをバインド
           try {
-            const authorPkEls = newReplyEl.querySelectorAll('.reply-to-author[data-pubkey]');
+            const authorPkEls = newReplyEl.querySelectorAll('.reply-to-author[data-pubkey]:not([data-event-id])');
             authorPkEls.forEach(el => {
               el.style.cursor = 'pointer';
               el.onclick = function (e) {
                 e.stopPropagation();
                 const pk = el.getAttribute('data-pubkey');
                 if (pk) {
-                  import('../../ui/renderers/render-helpers.js').then(m => m.invokeShowProfileModalProxy(pk));
+                  invokeShowProfileModalProxy(pk);
                 }
               };
             });
@@ -598,6 +598,19 @@ export async function resolveAndRenderQuote(quoteEl, container, showEventModal, 
         const referenceDiv = tempDiv.firstChild;
         if (referenceDiv) {
           const { showEventModal: showEventModalLocal } = await import('../../ui/modals/event-modal.js');
+          const authorPkEls = referenceDiv.querySelectorAll('.reply-to-author[data-pubkey]:not([data-event-id])');
+          authorPkEls.forEach((el) => {
+            const pk = el.getAttribute('data-pubkey');
+            if (!pk) return;
+            el.style.cursor = 'pointer';
+            el.onclick = function (e) {
+              try {
+                e.preventDefault();
+                e.stopPropagation();
+              } catch (_) { }
+              invokeShowProfileModalProxy(pk);
+            };
+          });
           const clickableRefs = referenceDiv.querySelectorAll('.reply-to-author[data-event-id], .reply-to-content[data-event-id]');
           clickableRefs.forEach((el) => {
             const refEventId = el.getAttribute('data-event-id');

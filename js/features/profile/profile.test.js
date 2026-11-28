@@ -199,6 +199,37 @@ describe('updateAvatarDom and updateNameDom', () => {
     const articleQuoteLabel = document.querySelector('.article-quote .event-quote-label[data-pubkey="pk_author"]');
     expect(articleQuoteLabel.textContent).toContain('Bob');
   });
+
+  it('updateNameDom preserves .profile-reaction label distinct from regular .reaction label', () => {
+    document.body.innerHTML = `
+      <div class="event" data-kind="7" data-pubkey="reactor1">
+        <div class="reply-to reaction profile-reaction">
+          <span class="reply-marker">🤙</span>
+          <span class="reply-to-author" data-pubkey="pk_target"><span>npub1... のプロフィールにリアクション</span></span>
+        </div>
+      </div>
+      <div class="event" data-kind="7" data-pubkey="reactor2">
+        <div class="reply-to reaction">
+          <span class="reply-marker">⭐</span>
+          <span class="reply-to-author" data-pubkey="pk_target"><span>npub1... にリアクション</span></span>
+        </div>
+      </div>
+    `;
+
+    const state = {
+      profiles: new Map([
+        ['pk_target', { display_name: 'Alice', loaded: true }]
+      ])
+    };
+
+    updateNameDom(state, 'pk_target', { npubEncode: (pk) => pk });
+
+    const profileReactionAuthor = document.querySelector('.reply-to.profile-reaction .reply-to-author[data-pubkey="pk_target"]');
+    expect(profileReactionAuthor.textContent).toBe('Alice のプロフィールにリアクション');
+
+    const regularReactionAuthor = document.querySelector('.reply-to.reaction:not(.profile-reaction) .reply-to-author[data-pubkey="pk_target"]');
+    expect(regularReactionAuthor.textContent).toBe('Alice にリアクション');
+  });
 });
 
 describe('getProfileLightningAddress', () => {

@@ -17,6 +17,10 @@ vi.mock('../../utils/i18n.js', () => ({
     if (key === 'repost.label' && params && params.author) return `${params.author} をリポスト`;
     if (key === 'reply.label' && params && params.author) return `${params.author} に返信`;
     if (key === 'reaction.label' && params && params.author) return `${params.author} にリアクション`;
+    if (key === 'reaction.profile_label' && params && params.author) return `${params.author} のプロフィールにリアクション`;
+    if (key === 'reaction.profile_label_fallback') return 'プロフィールにリアクション';
+    if (key === 'reply.non_text_event' && params && params.kind !== undefined) return `kind:${params.kind} のイベント`;
+    if (key === 'profile.title') return 'プロフィール';
     if (params && typeof params === 'object') {
       return Object.entries(params).reduce((acc, [k, v]) => acc.replace(`{${k}}`, v), key);
     }
@@ -363,3 +367,229 @@ describe('profile zap receipt cards', () => {
     resetAppContextForTests();
   });
 });
+
+describe('kind:0 profile reactions and non-text kind fallbacks', () => {
+  it('omits .reply-to-content and raw JSON for kind:7 reaction targeting cached kind:0 profile', async () => {
+    const { findEventById } = await import('../../core/state.js');
+    findEventById.mockReset();
+    findEventById.mockImplementation((_state, id) => {
+      if (id === 'kind0-ev-1') {
+        return {
+          id: 'kind0-ev-1',
+          pubkey: 'recipient',
+          kind: 0,
+          content: JSON.stringify({ name: 'alice', display_name: 'アリス', about: '自己紹介JSON' }),
+          tags: []
+        };
+      }
+      return null;
+    });
+
+    const reactionEv = {
+      id: 'react-kind0-1',
+      kind: 7,
+      pubkey: 'sender',
+      content: '🤙',
+      tags: [
+        ['e', 'kind0-ev-1'],
+        ['p', 'recipient']
+      ]
+    };
+
+    const html = renderReplyContext({ profiles: new Map() }, reactionEv, null, {});
+    const wrap = document.createElement('div');
+    wrap.innerHTML = html;
+
+    const card = wrap.querySelector('.reply-to.reaction.profile-reaction');
+    expect(card).not.toBeNull();
+    expect(card.hasAttribute('data-owner-event-id')).toBe(false);
+    expect(card.querySelector('.reply-to-content')).toBeNull();
+    expect(html).toContain('🤙');
+    expect(html).toContain('アリス のプロフィールにリアクション');
+    expect(html).not.toContain('自己紹介JSON');
+    expect(html).not.toContain('display_name');
+
+    const authorEl = card.querySelector('.reply-to-author');
+    expect(authorEl.getAttribute('data-pubkey')).toBe('recipient');
+    expect(authorEl.hasAttribute('data-event-id')).toBe(false);
+  });
+
+  it('renders profile reaction without relay refetch attributes when ["k", "0"] tag is present and target is uncached', async () => {
+    const { findEventById } = await import('../../core/state.js');
+    findEventById.mockReset();
+    findEventById.mockReturnValue(null);
+
+    const reactionEv = {
+      id: 'nostr-yo-1',
+      kind: 7,
+      pubkey: 'sender',
+      content: '👋',
+      tags: [
+        ['e', 'old-kind0-ev-id', 'wss://relay.example.com'],
+        ['p', 'recipient'],
+        ['k', '0']
+      ]
+    };
+
+    const html = renderReplyContext({ profiles: new Map() }, reactionEv, null, {});
+    const wrap = document.createElement('div');
+    wrap.innerHTML = html;
+
+    const card = wrap.querySelector('.reply-to.reaction.profile-reaction');
+    expect(card).not.toBeNull();
+    expect(card.hasAttribute('data-owner-event-id')).toBe(false);
+    expect(card.querySelector('.reply-to-content')).toBeNull();
+    expect(html).toContain('👋');
+    expect(html).toContain('アリス のプロフィールにリアクション');
+
+    const authorEl = card.querySelector('.reply-to-author');
+    expect(authorEl.getAttribute('data-pubkey')).toBe('recipient');
+    expect(authorEl.hasAttribute('data-event-id')).toBe(false);
+    expect(authorEl.hasAttribute('data-relay-hint')).toBe(false);
+  });
+
+  it('renders profile reaction even when kind:7 has ["k", "0"] and p tag without an e tag', async () => {
+    const { findEventById } = await import('../../core/state.js');
+    findEventById.mockReset();
+    findEventById.mockReturnValue(null);
+
+    const reactionEv = {
+      id: 'nostr-yo-no-e',
+      kind: 7,
+      pubkey: 'sender',
+      content: '👍',
+      tags: [
+        ['p', 'recipient'],
+        ['k', '0']
+      ]
+    };
+
+    const html = renderReplyContext({ profiles: new Map() }, reactionEv, null, {});
+    expect(html).toContain('reply-to reaction profile-reaction');
+    expect(html).toContain('👍');
+    expect(html).toContain('アリス のプロフィールにリアクション');
+    expect(html).toContain('data-pubkey="recipient"');
+    expect(html).not.toContain('reply-to-content');
+  });
+
+  it('falls back to "kind:{kind} のイベント" instead of raw JSON for non-text kinds like kind:3 and kind:10002', async () => {
+    const { findEventById } = await import('../../core/state.js');
+    findEventById.mockReset();
+    findEventById.mockImplementation((_state, id) => {
+      if (id === 'kind3-ev') {
+        return {
+          id: 'kind3-ev',
+          pubkey: 'recipient',
+          kind: 3,
+          content: JSON.stringify({ 'wss://relay.example': { read: true, write: true } }),
+          tags: []
+        };
+      }
+      if (id === 'kind10002-ev') {
+        return {
+          id: 'kind10002-ev',
+          pubkey: 'recipient',
+          kind: 10002,
+          content: '{"raw":"secret-json"}',
+          tags: []
+        };
+      }
+      return null;
+    });
+
+    const reactKind3 = {
+      id: 'r-k3',
+      kind: 7,
+      pubkey: 'sender',
+      content: '+',
+      tags: [['e', 'kind3-ev']]
+    };
+    const html3 = renderReplyContext({ profiles: new Map() }, reactKind3, null, {});
+    expect(html3).toContain('reply-to-content');
+    expect(html3).toContain('kind:3 のイベント');
+    expect(html3).not.toContain('wss://relay.example');
+
+    const replyKind10002 = {
+      id: 'rep-k10002',
+      kind: 1,
+      pubkey: 'sender',
+      content: 'リレーリストへの返信',
+      tags: [['e', 'kind10002-ev']]
+    };
+    const html10002 = renderReplyContext({ profiles: new Map() }, replyKind10002, null, {});
+    expect(html10002).toContain('reply-to-content');
+    expect(html10002).toContain('kind:10002 のイベント');
+    expect(html10002).not.toContain('secret-json');
+  });
+
+  it('falls back to "プロフィール" instead of raw JSON for non-reaction references to kind:0', async () => {
+    const { findEventById } = await import('../../core/state.js');
+    findEventById.mockReset();
+    findEventById.mockImplementation((_state, id) => {
+      if (id === 'kind0-ev-2') {
+        return {
+          id: 'kind0-ev-2',
+          pubkey: 'recipient',
+          kind: 0,
+          content: JSON.stringify({ name: 'alice', about: '生のプロフィールJSON' }),
+          tags: []
+        };
+      }
+      return null;
+    });
+
+    const replyToKind0 = {
+      id: 'reply-k0',
+      kind: 1,
+      pubkey: 'sender',
+      content: 'プロフに返信',
+      tags: [['e', 'kind0-ev-2']]
+    };
+    const htmlReply = renderReplyContext({ profiles: new Map() }, replyToKind0, null, {});
+    expect(htmlReply).not.toContain('profile-reaction');
+    expect(htmlReply).toContain('reply-to-content');
+    expect(htmlReply).toContain('プロフィール');
+    expect(htmlReply).not.toContain('生のプロフィールJSON');
+
+    const repostKind0 = {
+      id: 'repost-k0',
+      kind: 6,
+      pubkey: 'sender',
+      content: '',
+      tags: [['e', 'kind0-ev-2']]
+    };
+    const htmlRepost = renderReplyContext({ profiles: new Map() }, repostKind0, null, {});
+    expect(htmlRepost).not.toContain('profile-reaction');
+    expect(htmlRepost).toContain('reply-to-content');
+    expect(htmlRepost).toContain('プロフィール');
+    expect(htmlRepost).not.toContain('生のプロフィールJSON');
+  });
+
+  it('renders plain text content normally for all allowed text kinds', async () => {
+    const { findEventById } = await import('../../core/state.js');
+    const textKinds = [1, 11, 12, 20, 21, 22, 42, 1111, 1311, 1984, 9802, 20000, 30024, 30315];
+
+    for (const kind of textKinds) {
+      findEventById.mockReset();
+      findEventById.mockReturnValue({
+        id: `ev-k-${kind}`,
+        pubkey: 'recipient',
+        kind,
+        content: `テキスト本文 kind=${kind}`,
+        tags: []
+      });
+
+      const reactionEv = {
+        id: `react-k-${kind}`,
+        kind: 7,
+        pubkey: 'sender',
+        content: '⭐',
+        tags: [['e', `ev-k-${kind}`]]
+      };
+      const html = renderReplyContext({ profiles: new Map() }, reactionEv, null, {});
+      expect(html).toContain(`テキスト本文 kind=${kind}`);
+      expect(html).not.toContain(`kind:${kind} のイベント`);
+    }
+  });
+});
+

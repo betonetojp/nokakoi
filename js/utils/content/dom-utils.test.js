@@ -243,6 +243,52 @@ describe('resolveAndRenderQuote kind routing', () => {
     expect(card.textContent).toContain('Nostrの基礎をわかりやすく解説します。');
     expect(card.querySelector('.article-quote-image').getAttribute('src')).toBe('https://example.com/cover.png');
   });
+
+  it('renders quoted kind:7 profile reaction and opens profile modal on click', async () => {
+    const container = document.createElement('div');
+    const quoteEl = document.createElement('span');
+    quoteEl.className = 'nostr-quote';
+    quoteEl.dataset.eventId = 'profile-react-ev-1';
+    container.appendChild(quoteEl);
+
+    const profileModalSpy = vi.fn();
+    window.showProfileModalProxy = profileModalSpy;
+
+    try {
+      const state = {
+        eventCache: new Map([
+          ['profile-react-ev-1', {
+            id: 'profile-react-ev-1',
+            pubkey: 'reactor-pk',
+            kind: 7,
+            content: '🤙',
+            tags: [
+              ['e', 'old-kind0-id'],
+              ['p', 'target-user-pk'],
+              ['k', '0']
+            ]
+          }]
+        ]),
+        profiles: new Map([['target-user-pk', { display_name: 'Alice' }]])
+      };
+
+      const result = await resolveAndRenderQuote(quoteEl, container, null, state, {}, null, null, null, {}, {}, 0, 2);
+      expect(result).toBe(true);
+
+      const card = container.querySelector('.reply-to.reaction.profile-reaction');
+      expect(card).not.toBeNull();
+      expect(card.querySelector('.reply-to-content')).toBeNull();
+
+      const authorEl = card.querySelector('.reply-to-author[data-pubkey="target-user-pk"]');
+      expect(authorEl).not.toBeNull();
+      expect(authorEl.hasAttribute('data-event-id')).toBe(false);
+
+      authorEl.click();
+      expect(profileModalSpy).toHaveBeenCalledWith('target-user-pk');
+    } finally {
+      delete window.showProfileModalProxy;
+    }
+  });
 });
 
 describe('renderArticleQuote', () => {

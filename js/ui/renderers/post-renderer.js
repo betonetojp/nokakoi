@@ -593,10 +593,11 @@ function bindProfileClickHandlers(div, ev, state, nip19, settings, settingsManag
     };
   }
 
-  const replyToAuthorEl = div.querySelector('.reply-to-author[data-pubkey], .reply-to-author[data-event-id]');
-  if (replyToAuthorEl) {
+  const replyToAuthorEls = div.querySelectorAll('.reply-to-author[data-pubkey], .reply-to-author[data-event-id]');
+  replyToAuthorEls.forEach(replyToAuthorEl => {
     if (replyToAuthorEl.hasAttribute('data-event-id')) {
-      replyToAuthorEl.onclick = async function () {
+      replyToAuthorEl.onclick = async function (e) {
+        if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
         const eventId = replyToAuthorEl.getAttribute('data-event-id');
         if (eventId && state && state.pool) {
           const cached = findEventById(state, eventId);
@@ -620,14 +621,15 @@ function bindProfileClickHandlers(div, ev, state, nip19, settings, settingsManag
         }
       };
     } else if (replyToAuthorEl.hasAttribute('data-pubkey')) {
-      replyToAuthorEl.onclick = function () {
+      replyToAuthorEl.onclick = function (e) {
+        if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
         const pubkey = replyToAuthorEl.getAttribute('data-pubkey');
         if (pubkey) {
           invokeShowProfileModalProxy(pubkey);
         }
       };
     }
-  }
+  });
 
   const quoteLabelEls = div.querySelectorAll('.event-quote-label[data-pubkey]');
   quoteLabelEls.forEach(labelEl => {
@@ -1356,7 +1358,7 @@ try {
         document.querySelectorAll('.reply-to-author').forEach(el => {
           try {
             const parent = el.closest('.reply-to');
-            if (parent && parent.classList.contains('zap')) {
+            if (!parent || parent.classList.contains('zap')) {
               return;
             }
             const pk = el.getAttribute('data-pubkey');
@@ -1368,6 +1370,8 @@ try {
                   let label;
                   if (parent.classList.contains('repost')) {
                     label = t('repost.label', { author: escapeHtml(authorName) });
+                  } else if (parent.classList.contains('profile-reaction')) {
+                    label = t('reaction.profile_label', { author: escapeHtml(authorName) });
                   } else if (parent.classList.contains('reaction')) {
                     label = t('reaction.label', { author: escapeHtml(authorName) });
                   } else {
@@ -1376,6 +1380,10 @@ try {
                   el.innerHTML = '<span>' + replaceBadgeEmoji(label) + '</span>';
                 }
               }).catch(() => { });
+              return;
+            }
+            if (parent.classList.contains('profile-reaction')) {
+              el.innerHTML = '<span>' + replaceBadgeEmoji(t('reaction.profile_label_fallback')) + '</span>';
               return;
             }
             const nameEl = el.querySelector('.reply-author-name');

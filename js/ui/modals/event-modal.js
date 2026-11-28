@@ -219,7 +219,8 @@ export function showEventModal(event, state, nip19, reactToEvent, replyToEvent, 
       replyHtml = renderReplyContext(state, event, nip19, modalReplySettings);
     } else if ((event.kind === 1 || event.kind === 1111 || event.kind === 7 || event.kind === 6 || event.kind === 16) && Array.isArray(event.tags)) {
       const hasReplyTag = event.tags.some(t => t && (t[0] === 'e' || t[0] === 'E') && t[1]);
-      if (hasReplyTag && typeof renderReplyContext === 'function') {
+      const isKind0Reaction = event.kind === 7 && event.tags.some(t => Array.isArray(t) && (t[0] === 'k' || t[0] === 'K') && String(t[1]).trim() === '0');
+      if ((hasReplyTag || isKind0Reaction) && typeof renderReplyContext === 'function') {
         replyHtml = renderReplyContext(state, event, nip19, modalReplySettings);
       }
     }

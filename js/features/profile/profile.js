@@ -490,6 +490,8 @@ export function updateNameDom(state, pubkey, nip19) {
     let label;
     if (parent.classList.contains('repost')) {
       label = t('repost.label', { author: escapeHtml(authorName) });
+    } else if (parent.classList.contains('profile-reaction')) {
+      label = t('reaction.profile_label', { author: escapeHtml(authorName) });
     } else if (parent.classList.contains('reaction')) {
       label = t('reaction.label', { author: escapeHtml(authorName) });
     } else {

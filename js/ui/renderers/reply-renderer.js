@@ -142,6 +142,33 @@ function renderZapReceiptBannerHtml(state, ev, nip19, extraAttrs, extraInner) {
   return html;
 }
 
+// 引用・返信・リアクションの本文プレビューとしてそのまま描画可能なテキスト系 kind
+const TEXT_CONTENT_KINDS = new Set([
+  1, 11, 12, 20, 21, 22, 42, 1111, 1311, 1984, 9802, 20000, 30024, 30315
+]);
+
+function hasKind0Tag(ev) {
+  return !!(ev && Array.isArray(ev.tags) && ev.tags.some(
+    (tag) => Array.isArray(tag) && (tag[0] === 'k' || tag[0] === 'K') && String(tag[1]).trim() === '0'
+  ));
+}
+
+function renderProfileReactionHtml(state, ev, targetPubkey, nip19) {
+  let authorDisplay = '';
+  if (targetPubkey) {
+    const authorName = displayName(state, targetPubkey, nip19);
+    authorDisplay = (!authorName || (typeof authorName === 'string' && /^[0-9a-f]{64}$/i.test(authorName)))
+      ? npubShort(targetPubkey, nip19)
+      : authorName;
+  }
+  const pubkeyAttr = targetPubkey ? ' data-pubkey="' + escapeHtml(targetPubkey) + '"' : '';
+  const reactionDisplay = formatReaction(ev.content, ev.tags || []);
+  const label = authorDisplay
+    ? t('reaction.profile_label', { author: escapeHtml(authorDisplay) })
+    : t('reaction.profile_label_fallback');
+  return '<div class="reply-to reaction profile-reaction"><span class="reply-marker">' + reactionDisplay + '</span><span class="reply-to-author"' + pubkeyAttr + '><span>' + replaceBadgeEmoji(label) + '</span></span></div>';
+}
+
 export function renderReplyContext(state, ev, nip19, settings) {
   const isModal = !!settings && settings.isModal === true;
   const inlineMedia = settings && settings.showTimelineMedia === true;
@@ -150,13 +177,30 @@ export function renderReplyContext(state, ev, nip19, settings) {
   const eTags = (ev.tags || []).filter(t => t && (t[0] === 'e' || t[0] === 'E') && t[1]);
   if (eTags.length === 0) {
     if (Number(ev.kind) === 9735) return renderZapReceiptBannerHtml(state, ev, nip19);
+    if (ev.kind === 7 && hasKind0Tag(ev)) {
+      const targetPubkey = pickReplyTargetPubkey(ev, state, nip19 || getNip19());
+      return renderProfileReactionHtml(state, ev, targetPubkey, nip19);
+    }
     return '';
   }
 
   const { eventId: replyToEventId, relayHint: replyToRelayHint } = pickETagWithHint(ev);
-  if (!replyToEventId) return '';
+  if (!replyToEventId) {
+    if (ev.kind === 7 && hasKind0Tag(ev)) {
+      const targetPubkey = pickReplyTargetPubkey(ev, state, nip19 || getNip19());
+      return renderProfileReactionHtml(state, ev, targetPubkey, nip19);
+    }
+    return '';
+  }
   const effectiveReplyToEventId = replyToEventId;
   const replyToEvent = findEventById(state, effectiveReplyToEventId);
+
+  // kind:0（プロフィール）への kind:7 リアクションは引用本文枠ごと省略しラベル行のみ描画する
+  if (ev.kind === 7 && ((replyToEvent && Number(replyToEvent.kind) === 0) || hasKind0Tag(ev))) {
+    const targetPubkey = (replyToEvent && replyToEvent.pubkey)
+      || pickReplyTargetPubkey(ev, state, nip19 || getNip19());
+    return renderProfileReactionHtml(state, ev, targetPubkey, nip19);
+  }
 
   if (!replyToEvent) {
     const ownerAttr = ' data-owner-event-id="' + escapeHtml(ev.id || '') + '"';
@@ -202,10 +246,11 @@ export function renderReplyContext(state, ev, nip19, settings) {
     effectiveAuthor = npubShort(replyToPubkey, nip19);
   }
 
+  const replyToKind = Number(replyToEvent && replyToEvent.kind);
   let replyContentHtml;
-  if (replyToEvent && replyToEvent.kind === 30023) {
+  if (replyToEvent && replyToKind === 30023) {
     replyContentHtml = renderArticlePreviewHtml(replyToEvent, { inlineMedia });
-  } else if (replyToEvent && (replyToEvent.kind === 40 || replyToEvent.kind === 41)) {
+  } else if (replyToEvent && (replyToKind === 40 || replyToKind === 41)) {
     try {
       const meta = JSON.parse(replyToEvent.content || '{}');
       const channelName = meta.name ? String(meta.name).trim() : (t('channel.untitled') || '無題のチャンネル');
@@ -224,7 +269,7 @@ export function renderReplyContext(state, ev, nip19, settings) {
     } catch (_e) {
       replyContentHtml = `<span class="reply-preview-text">${escapeHtml(replyToEvent.content || '')}</span>`;
     }
-  } else if (replyToEvent && replyToEvent.kind === 30030) {
+  } else if (replyToEvent && replyToKind === 30030) {
     const titleTag = Array.isArray(replyToEvent.tags) ? replyToEvent.tags.find(t => Array.isArray(t) && t[0] === 'title' && t[1]) : null;
     const packTitle = (titleTag && titleTag[1]) ? String(titleTag[1]).trim() : (t('emoji_pack.title') || '絵文字パック');
     const emojis = Array.isArray(replyToEvent.tags) ? replyToEvent.tags.filter(t => Array.isArray(t) && t[0] === 'emoji' && t[1] && t[2]) : [];
@@ -239,6 +284,11 @@ export function renderReplyContext(state, ev, nip19, settings) {
       '<div class="emoji-pack-title">✨ ' + replaceBadgeEmoji(escapeHtml(packTitle)) + '</div>' +
       (gridHtml ? '<div class="emoji-pack-grid" style="margin-top:4px;">' + gridHtml + '</div>' : '') +
       '</div>';
+  } else if (!Number.isFinite(replyToKind) || !TEXT_CONTENT_KINDS.has(replyToKind)) {
+    const fallbackText = replyToKind === 0
+      ? t('profile.title')
+      : t('reply.non_text_event', { kind: Number.isFinite(replyToKind) ? replyToKind : '?' });
+    replyContentHtml = `<span class="reply-preview-text">${escapeHtml(fallbackText)}</span>`;
   } else if (isModal) {
     replyContentHtml = linkifyText(replyToContent, replyToEvent && replyToEvent.tags ? replyToEvent.tags : [], { inlineMedia });
   } else {
