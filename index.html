@@ -113,6 +113,16 @@
           </label>
         </div>
         <div class="mt-12">
+          <div class="setting-row">
+            <label for="fontSizeInput" data-i18n="fontSize.label">文字サイズ</label>
+            <div class="flex-align-center gap-8 settings-font-size-controls">
+              <input type="range" id="fontSizeInput" min="12" max="22" value="16" step="1" class="settings-range-input">
+              <span id="fontSizeValue" class="muted settings-font-size-value">16px</span>
+              <button id="fontSizeResetBtn" type="button" class="secondary small" data-i18n="fontSize.reset">既定</button>
+            </div>
+          </div>
+        </div>
+        <div class="mt-12">
           <label class="setting-row">
             <span>言語 / Language</span>
             <select id="langSelect">

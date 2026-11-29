@@ -38,7 +38,7 @@ button:disabled {
 
 button.secondary.small {
   padding: 4px 8px;
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 /* プライマリボタン: subtle glow */

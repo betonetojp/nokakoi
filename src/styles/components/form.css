@@ -167,10 +167,10 @@ label > select#themeSelect {
 #postLinkUrlInput { width: 260px; }
 #clientNameInput { width: 140px; }
 
-/* iOS Safari の自動ズームを防止 */
+/* iOS Safari の自動ズームを防止（17px 以上時はルート文字サイズに連動） */
 @media (max-width: 768px) {
   textarea, input[type="text"], input[type="password"], input[type="number"], input[type="email"], select {
-    font-size: 16px;
+    font-size: max(16px, 1rem);
   }
   .relay-item input[type="text"],
   .candidate-item input[type="text"],
@@ -179,12 +179,12 @@ label > select#themeSelect {
   #clientNameInput,
   #previewMaxLengthInput,
   #readOnlyPubkeyInput {
-    font-size: 16px !important;
+    font-size: max(16px, 1rem) !important;
   }
   #nip46Modal input[type="text"],
   #nip46Modal input[type="password"],
   #nip46Modal textarea,
   #nip46Modal input[readonly] {
-    font-size: 16px !important;
+    font-size: max(16px, 1rem) !important;
   }
 }

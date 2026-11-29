@@ -12,6 +12,8 @@ export {
   applyColorTheme,
   updateMetaThemeColor,
   applyBgBrightness,
+  clampFontSize,
+  applyFontSize,
   applySimpleDisplayMode,
   setSimpleDisplayModeEnabled,
   applyGlassEffect,

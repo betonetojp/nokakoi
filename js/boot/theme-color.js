@@ -34,6 +34,13 @@ function updateThemeColor() {
     if (settings.famicomMode && document.body) {
       document.body.classList.add('famicom-mode');
     }
+    if (typeof settings.fontSize === 'number' || (typeof settings.fontSize === 'string' && settings.fontSize.trim() !== '')) {
+      const parsedFontSize = Number(settings.fontSize);
+      if (Number.isFinite(parsedFontSize)) {
+        const clamped = Math.max(12, Math.min(22, Math.round(parsedFontSize)));
+        document.documentElement.style.setProperty('--app-font-size', `${clamped}px`);
+      }
+    }
     const theme = settings.theme || 'system';
     const colorTheme = settings.colorTheme || 'pink';
     const color = isLight(theme) ? (LIGHT_COLORS[colorTheme] || '#ffffff') : DARK_COLOR;

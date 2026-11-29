@@ -5,7 +5,7 @@ import { refreshAllZapButtons } from '../../features/profile/profile.js';
 import { POSTLINK_DEFAULT_TITLE, POSTLINK_DEFAULT_URL, EVENTLINK_DEFAULT_TITLE, EVENTLINK_DEFAULT_URL, MAX_PREVIEW_LENGTH, EVENTS_MAX, setEventsMax } from '../../config/constants.js';
 import { ensureNotificationPermission } from '../../utils/notification.js';
 import { renderFeed } from '../../features/timeline/feed-renderer.js';
-import { applyTheme, applyColorTheme, applyBgBrightness, getBrightnessForCurrentTheme, getCurrentThemeMode } from './theme-manager.js';
+import { applyTheme, applyColorTheme, applyBgBrightness, getBrightnessForCurrentTheme, getCurrentThemeMode, applyFontSize, clampFontSize, FONT_SIZE_DEFAULT } from './theme-manager.js';
 import { setMentionBlink, checkMentionBlink } from './mention-blink.js';
 import { renderTabSettingsUI, setupTabs } from './tab-manager.js';
 import { bringModalToFront } from './modal-helper.js';
@@ -656,6 +656,30 @@ export function setupDisplaySettings(settingsManager, restartFeeds, resetScrollT
     };
   }
 
+  const fontSizeInput = $('fontSizeInput');
+  const fontSizeResetBtn = $('fontSizeResetBtn');
+  const currentFontSize = clampFontSize(settingsManager.get('fontSize'));
+  applyFontSize(currentFontSize);
+  if (fontSizeInput) {
+    fontSizeInput.value = String(currentFontSize);
+    fontSizeInput.oninput = function () {
+      applyFontSize(fontSizeInput.value);
+    };
+    fontSizeInput.onchange = function () {
+      const v = clampFontSize(fontSizeInput.value);
+      fontSizeInput.value = String(v);
+      settingsManager.set('fontSize', v);
+      applyFontSize(v);
+    };
+  }
+  if (fontSizeResetBtn) {
+    fontSizeResetBtn.onclick = function () {
+      settingsManager.set('fontSize', FONT_SIZE_DEFAULT);
+      if (fontSizeInput) fontSizeInput.value = String(FONT_SIZE_DEFAULT);
+      applyFontSize(FONT_SIZE_DEFAULT);
+    };
+  }
+
   const eventLinkTitleInput = $('eventLinkTitleInput');
   const eventLinkUrlInput = $('eventLinkUrlInput');
   const eventLinkSaveStatus = $('eventLinkSaveStatus');
@@ -719,6 +743,12 @@ export function setupDisplaySettings(settingsManager, restartFeeds, resetScrollT
           applyBgBrightness(100);
           const bgInput = $('bgBrightnessInput');
           if (bgInput) bgInput.value = 100;
+        } catch (e) { }
+        try {
+          settingsManager.set('fontSize', FONT_SIZE_DEFAULT);
+          applyFontSize(FONT_SIZE_DEFAULT);
+          const fsInput = $('fontSizeInput');
+          if (fsInput) fsInput.value = String(FONT_SIZE_DEFAULT);
         } catch (e) { }
         try { clearGeoRelayCache(); } catch (e) { }
         if (typeof updatePostLinkButtonAndModal === 'function') updatePostLinkButtonAndModal(POSTLINK_DEFAULT_TITLE, POSTLINK_DEFAULT_URL);
@@ -951,7 +981,7 @@ export function refreshAllDisplaySettingsUI(settingsManager) {
       }
     }
 
-    // 7. テーマ・カラー・明るさの反映
+    // 7. テーマ・カラー・明るさ・文字サイズの反映
     try {
       const mode = s.theme || 'system';
       const initialMode = mode === 'system'
@@ -960,6 +990,8 @@ export function refreshAllDisplaySettingsUI(settingsManager) {
       applyTheme(initialMode);
       applyColorTheme(s.colorTheme || 'gray');
       applyBgBrightness(getBrightnessForCurrentTheme(settingsManager));
+      const safeFontSize = applyFontSize(s.fontSize);
+      syncVal('fontSizeInput', safeFontSize);
     } catch (e) {}
 
     // 8. タブ配置の再描画とメンション点滅制御

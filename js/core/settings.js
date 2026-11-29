@@ -47,6 +47,7 @@ export class SettingsManager {
       bgBrightness: 100,
       bgBrightness_light: 100,
       bgBrightness_dark: 100,
+      fontSize: 16,
       postLinkUrl: POSTLINK_DEFAULT_URL,
       postLinkTitle: POSTLINK_DEFAULT_TITLE,
       postLinkOpenInNewTab: false,

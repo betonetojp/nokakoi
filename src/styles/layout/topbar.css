@@ -28,11 +28,13 @@ body.no-glass-effect .topbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
 }
 .brand {
   display: flex;
   align-items: center;
   gap: 6px;
+  flex-shrink: 0;
   font-weight: 700;
   color: var(--accent);
   transition: color 0.3s;
@@ -50,6 +52,7 @@ body.no-glass-effect .topbar {
   justify-content: flex-end;
   gap: 8px;
   margin-top: 0;
+  min-width: 0;
 }
 .topbar button, .topbar .secondary, .topbar a.secondary {
   padding: 6px 12px;

@@ -65,6 +65,8 @@
   "colorTheme.orange": "Orange",
   "colorTheme.gray": "Monochrome",
   "bgBrightness.label": "Background Brightness",
+  "fontSize.label": "Font Size",
+  "fontSize.reset": "Default",
   "famicomMode": "Famicom Mode (8-bit)",
   "simpleDisplayMode": "Compact view",
   "glassEffect": "Transparency effects",

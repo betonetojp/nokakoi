@@ -65,6 +65,8 @@
   "colorTheme.orange": "オレンジ",
   "colorTheme.gray": "モノクロ",
   "bgBrightness.label": "背景の明るさ",
+  "fontSize.label": "文字サイズ",
+  "fontSize.reset": "既定",
   "famicomMode": "ファミコンモード (8-bit)",
   "simpleDisplayMode": "コンパクト表示",
   "glassEffect": "透明効果",

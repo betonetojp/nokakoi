@@ -134,3 +134,38 @@ export function applyBgBrightness(brightness) {
   } catch (e) { }
 }
 
+export const FONT_SIZE_MIN = 12;
+export const FONT_SIZE_MAX = 22;
+export const FONT_SIZE_DEFAULT = 16;
+
+export function clampFontSize(val) {
+  if (typeof val !== 'number' && typeof val !== 'string') {
+    return FONT_SIZE_DEFAULT;
+  }
+  if (typeof val === 'string' && val.trim() === '') {
+    return FONT_SIZE_DEFAULT;
+  }
+  const num = typeof val === 'number' ? val : Number(val);
+  if (!Number.isFinite(num)) {
+    return FONT_SIZE_DEFAULT;
+  }
+  return Math.max(FONT_SIZE_MIN, Math.min(FONT_SIZE_MAX, Math.round(num)));
+}
+
+export function applyFontSize(size) {
+  const safeVal = clampFontSize(size);
+  try {
+    document.documentElement.style.setProperty('--app-font-size', `${safeVal}px`);
+    const valueEl = document.getElementById('fontSizeValue');
+    if (valueEl) {
+      valueEl.textContent = `${safeVal}px`;
+    }
+    const resetBtn = document.getElementById('fontSizeResetBtn');
+    if (resetBtn) {
+      resetBtn.disabled = safeVal === FONT_SIZE_DEFAULT;
+    }
+  } catch (e) { }
+  return safeVal;
+}
+
+
