@@ -1,6 +1,6 @@
 {
   "name": "nokakoi-app",
-  "version": "1.154.16",
+  "version": "1.154.17",
   "description": "Nostr Web Client",
   "scripts": {
     "start": "vite",
@@ -14,10 +14,12 @@
     "lint": "eslint js/**/*.js",
     "lint:fix": "eslint js/**/*.js --fix",
     "csp:sync": "node scripts/sync-csp.js",
-    "csp:check": "node scripts/sync-csp.js --check"
+    "csp:check": "node scripts/sync-csp.js --check",
+    "test:e2e": "playwright test"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.65.1",
     "eslint": "^10.7.0",
     "globals": "^17.7.0",
     "http-server": "^14.1.1",
