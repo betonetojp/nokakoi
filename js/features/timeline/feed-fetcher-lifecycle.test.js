@@ -382,6 +382,59 @@ describe('feed fetcher logical keys', () => {
     expect(nextFilters[2].until).toBe(1000);
   });
 
+  it('updatePerFilterUntil does not let an old zap receipt drag every filter back', () => {
+    // 回帰: 送った Zap のレシート (kind:9735, #P) は limit 件まで時間無制限に
+    // 遡って取得されるため、投稿の底より何ヶ月も古いレシートがリストに
+    // 残ることがある。その時刻が全体の底になると全フィルターの until が
+    // 飛び、間の投稿が歯抜けになっていた。
+    const state = {
+      feeds: {
+        home: {
+          list: [
+            { id: 'ev1', kind: 1, pubkey: 'someone', created_at: 5000, tags: [] },
+            { id: 'ev2', kind: 1, pubkey: 'someone', created_at: 3000, tags: [] }, // 投稿の底は 3000
+            { id: 'ev3', kind: 9735, created_at: 500, tags: [['P', 'my_pubkey']] } // 古い送信 Zap
+          ]
+        }
+      }
+    };
+    const filters = [
+      { kinds: [1, 6, 1111], authors: ['someone'] },
+      { kinds: [9735], '#P': ['my_pubkey'] },
+      { kinds: [1, 6, 7, 16, 42, 1111, 9735], '#p': ['my_pubkey'] }
+    ];
+
+    updatePerFilterUntil(state, 'home', filters, state.feeds.home.list);
+
+    // どのフィルターもレシートの 500 まで引きずられず、投稿の底 3000 に揃う
+    expect(state.feeds.home.perFilterUntil[0]).toBe(3000);
+    expect(state.feeds.home.perFilterUntil[1]).toBe(3000);
+    expect(state.feeds.home.perFilterUntil[2]).toBe(3000);
+
+    const nextFilters = applyPerFilterUntil(state, 'home', filters, 3000);
+    expect(nextFilters[0].until).toBe(3000);
+    expect(nextFilters[1].until).toBe(3000);
+    expect(nextFilters[2].until).toBe(3000);
+  });
+
+  it('updatePerFilterUntil falls back to zap receipts when the list has only receipts', () => {
+    const state = {
+      feeds: {
+        me: {
+          list: [
+            { id: 'z1', kind: 9735, created_at: 4000, tags: [['P', 'my_pubkey']] },
+            { id: 'z2', kind: 9735, created_at: 2000, tags: [['P', 'my_pubkey']] }
+          ]
+        }
+      }
+    };
+    const filters = [{ kinds: [9735], '#P': ['my_pubkey'] }];
+
+    updatePerFilterUntil(state, 'me', filters, state.feeds.me.list);
+
+    expect(state.feeds.me.perFilterUntil[0]).toBe(2000);
+  });
+
   it('abortAllFetchMore drops in-flight fetchMore requests and prevents feed modification', async () => {
     const state = {
       relays: ['wss://relay.example'],

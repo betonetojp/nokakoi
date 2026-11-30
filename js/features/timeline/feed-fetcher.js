@@ -64,10 +64,19 @@ export function updatePerFilterUntil(state, feedId, filters, eventsList) {
     if (!state || !state.feeds || !state.feeds[feedId] || !Array.isArray(filters) || !filters.length) return;
     const feed = state.feeds[feedId];
     const events = Array.isArray(eventsList) ? eventsList : (eventsList && typeof eventsList.values === 'function' ? Array.from(eventsList.values()) : []);
-    
-    // フィードに表示されている全イベントの中で、最も古い created_at（底）を基準境界とする
+
+    // 底の計算から Zap レシート (kind:9735) を除外する。9735 は専用フィルター
+    // （#P: 送信分、#p: 受信分）で limit 件まで時間無制限に遡って取得されるため、
+    // めったに Zap しないと1件のレシートが何ヶ月も前の時刻を持ちうる。その時刻を
+    // 全体の底にすると、下のクランプで全フィルターの until がそこまで飛び、
+    // 底から そのレシートまでの間の投稿が取得されず歯抜けになる。
+    // 9735 しか無いリストでは従来どおり全イベントを底の対象にする。
+    const nonZapEvents = events.filter(ev => ev && ev.kind !== 9735);
+    const bottomEvents = nonZapEvents.length > 0 ? nonZapEvents : events;
+
+    // フィードに表示されているイベント（9735 を除く）の中で、最も古い created_at（底）を基準境界とする
     let globalOldestTs = null;
-    for (const ev of events) {
+    for (const ev of bottomEvents) {
       if (!ev || typeof ev.created_at !== 'number') continue;
       if (globalOldestTs == null || ev.created_at < globalOldestTs) {
         globalOldestTs = ev.created_at;
@@ -78,7 +87,7 @@ export function updatePerFilterUntil(state, feedId, filters, eventsList) {
     for (let i = 0; i < filters.length; i++) {
       const filter = filters[i];
       let minTs = null;
-      for (const ev of events) {
+      for (const ev of bottomEvents) {
         if (!ev || typeof ev.created_at !== 'number') continue;
         if (matchesFilter(ev, filter)) {
           if (minTs == null || ev.created_at < minTs) {
@@ -88,7 +97,10 @@ export function updatePerFilterUntil(state, feedId, filters, eventsList) {
       }
       // 単一フィルターが飛び抜けて古い時刻（何日も前の単発リアクション等）を持っていても、
       // または逆に最新側にしか一致が残っていない場合でも、タイムライン全体の表示底（globalOldestTs）
-      // と一致させて空区間の再走査や時系列ジャンプを防止
+      // と一致させて空区間の再走査や時系列ジャンプを防止。
+      // なお表示底は 9735 を除いて計算してあるので、古い Zap レシートが底を引っ張ることはない。
+      // Zap 専用フィルターは一致が 9735 のみで minTs が null になるため、底（globalOldestTs）から
+      // 遡る形になり、レシート単独で他フィルターより先に過去へ進むこともない。
       perFilter[i] = (minTs != null && globalOldestTs != null)
         ? Math.min(minTs, globalOldestTs)
         : (minTs != null ? minTs : globalOldestTs);
