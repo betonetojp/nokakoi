@@ -59,6 +59,13 @@ function matchesFilter(ev, filter) {
   return true;
 }
 
+// 不変条件: この「底に揃える」方式が歯抜けを起こさないのは、初期取得で
+// 各フィルターの limit と保持件数 (histKeepLimit) が一致している
+// (ともに EVENTS_INITIAL_LIMIT) ため。フィルターごとに新しい順 limit 件を
+// 取り、union の新しい順 limit 件だけを保持する限り、底より新しい未取得の
+// 投稿は存在しない。どちらか一方だけを変えると、疎なフィルターの古い単発
+// イベントが底を引きずり 9735 事故が再発する。回帰テストは
+// feed-fetcher-lifecycle.test.js の 'paging invariant' を参照。
 export function updatePerFilterUntil(state, feedId, filters, eventsList) {
   try {
     if (!state || !state.feeds || !state.feeds[feedId] || !Array.isArray(filters) || !filters.length) return;

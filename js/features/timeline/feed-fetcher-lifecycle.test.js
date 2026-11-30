@@ -518,3 +518,88 @@ describe('feed fetcher logical keys', () => {
     expect(state.feeds.home.map.size).toBe(0);
   });
 });
+
+// ページングの不変条件（回帰固定）:
+// updatePerFilterUntil は全フィルターの until を「保持リストの底」に揃えるため、
+// 保持リストに疎なフィルターの古い単発イベント（kind:7 等）が混ざると底が
+// 引きずられ、間の投稿が歯抜けになりうる（kind:9735 で実際に起きた事故）。
+// それが再発しないのは、初期取得で「各フィルターの limit」と「保持件数
+// (histKeepLimit)」がともに EVENTS_INITIAL_LIMIT で一致しているため:
+// フィルターごとに新しい順 limit 件を取り、union の新しい順 limit 件だけを
+// 保持する限り、底より新しいイベントは保持リスト内に最大 limit-1 件しか
+// 存在せず、「底より新しいのに未取得の投稿」は生まれない。
+// どちらか一方だけを変えるとこの不変条件が崩れるので、ここで固定する。
+describe('paging invariant: sparse auxiliary events cannot drag the bottom', () => {
+  const ME = 'me_pubkey';
+  const FOLLOW = 'follow_pubkey';
+  const homeFilters = [
+    { kinds: [1, 6, 1111], authors: [FOLLOW], limit: 25 },
+    { kinds: [1, 6, 7, 16, 42, 1111, 9735], '#p': [ME], limit: 25 },
+    { kinds: [1111], '#P': [ME], limit: 25 },
+    { kinds: [9735], '#P': [ME], limit: 25 },
+    { kinds: [7, 42, 16, 1111], authors: [ME], limit: 25 }
+  ];
+
+  const matchesSimple = (ev, f) => {
+    if (f.kinds && !f.kinds.includes(ev.kind)) return false;
+    if (f.authors && !f.authors.includes(ev.pubkey)) return false;
+    if (f['#p'] && !(ev.tags || []).some(t => t[0] === 'p' && f['#p'].includes(t[1]))) return false;
+    if (f['#P'] && !(ev.tags || []).some(t => t[0] === 'P' && f['#P'].includes(t[1]))) return false;
+    return true;
+  };
+
+  // リレー＋ mergeHistBufferIntoFeed の模擬: フィルターごとに新しい順
+  // perFilterLimit 件を取得し、union の新しい順 histKeepLimit 件を保持する。
+  const simulateInitialLoad = (allEvents, perFilterLimit = 25, histKeepLimit = 25) => {
+    const union = new Map();
+    for (const f of homeFilters) {
+      const matched = allEvents.filter(ev => matchesSimple(ev, f))
+        .sort((a, b) => b.created_at - a.created_at)
+        .slice(0, perFilterLimit);
+      for (const ev of matched) union.set(ev.id, ev);
+    }
+    return Array.from(union.values())
+      .sort((a, b) => b.created_at - a.created_at)
+      .slice(0, histKeepLimit);
+  };
+
+  const cursorFor = (list) => {
+    const state = { feeds: { home: { list } } };
+    updatePerFilterUntil(state, 'home', homeFilters, list);
+    return state.feeds.home.perFilterUntil[0];
+  };
+
+  it('keeps a sparse old reaction out of the retained list so it cannot drag the cursor', () => {
+    const events = [];
+    for (let i = 0; i < 25; i++) {
+      events.push({ id: 'post' + i, kind: 1, pubkey: FOLLOW, created_at: 3000 + i * 100, tags: [] });
+    }
+    events.push({ id: 'm1', kind: 1, pubkey: 'someone', created_at: 5300, tags: [['p', ME]] });
+    events.push({ id: 'm2', kind: 1, pubkey: 'someone', created_at: 5200, tags: [['p', ME]] });
+    events.push({ id: 'old-react', kind: 7, pubkey: 'someone', created_at: 500, tags: [['p', ME]] });
+
+    const kept = simulateInitialLoad(events);
+    expect(kept.some(e => e.id === 'old-react')).toBe(false);
+
+    const cursor = cursorFor(kept);
+    expect(cursor).toBeGreaterThan(500);
+    const keptIds = new Set(kept.map(e => e.id));
+    const hole = events.filter(e => e.pubkey === FOLLOW && e.created_at > cursor && !keptIds.has(e.id));
+    expect(hole).toEqual([]);
+  });
+
+  it('leaves no unfetched posts above the cursor even when every filter is sparse', () => {
+    const events = [];
+    for (let i = 0; i < 10; i++) {
+      events.push({ id: 'post' + i, kind: 1, pubkey: FOLLOW, created_at: 100 + i * 100, tags: [] });
+    }
+    events.push({ id: 'old-react', kind: 7, pubkey: 'someone', created_at: 50, tags: [['p', ME]] });
+
+    const kept = simulateInitialLoad(events);
+    const cursor = cursorFor(kept);
+    // カーソルはリアクションの 50 まで下がってよいが、その上に未取得の投稿はない
+    const keptIds = new Set(kept.map(e => e.id));
+    const hole = events.filter(e => e.pubkey === FOLLOW && e.created_at > cursor && !keptIds.has(e.id));
+    expect(hole).toEqual([]);
+  });
+});
