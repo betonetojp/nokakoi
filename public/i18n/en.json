@@ -348,6 +348,7 @@
   "infohub.dev_diary": "nokakoi & nokandro Dev Diary (JA)",
   "infohub.github_repo": "GitHub Repository",
   "infohub.debug_button": "Show Debug Info",
+  "infohub.diagnostics_section": "🩺 Timeline Diagnostics",
   "auth.nip07_required": "A NIP-07 compatible browser extension is required.",
   "auth.login_failed": "Login failed",
   "auth.remove_encrypted_nsec.title": "Remove saved nsec",

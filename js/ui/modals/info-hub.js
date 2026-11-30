@@ -5,7 +5,8 @@
 import { VERSION } from '../../config/version.js';
 import { applyTranslations, t } from '../../utils/i18n.js';
 import { showToast } from '../../utils/utils.js';
-import { getBuildInfo } from '../../core/app-context.js';
+import { getAppState, getBuildInfo } from '../../core/app-context.js';
+import { buildFeedDiagnostics, formatFeedDiagnostics } from '../../features/timeline/feed-diagnostics.js';
 
 export function setupInfoHubModal() {
   const brand = document.querySelector('.brand');
@@ -25,6 +26,13 @@ export function setupInfoHubModal() {
       const buildInfo = getBuildInfo() || `v${VERSION}`;
       infoHubVersion.textContent = buildInfo;
     }
+
+    try {
+      const diagEl = document.getElementById('infoHubFeedDiagnostics');
+      if (diagEl) {
+        diagEl.textContent = formatFeedDiagnostics(buildFeedDiagnostics(getAppState()));
+      }
+    } catch (e) { }
 
     try {
       applyTranslations(infoHubModal);

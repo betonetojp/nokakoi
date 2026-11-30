@@ -346,6 +346,7 @@
   "infohub.dev_diary": "nokakoi・nokandro 開発日記",
   "infohub.github_repo": "GitHub リポジトリ",
   "infohub.debug_button": "デバッグ情報を表示",
+  "infohub.diagnostics_section": "🩺 タイムライン診断",
   "auth.nip07_required": "NIP-07 対応ブラウザ拡張が必要です。",
   "auth.login_failed": "ログイン失敗",
   "auth.remove_encrypted_nsec.title": "保存されたnsecの削除",

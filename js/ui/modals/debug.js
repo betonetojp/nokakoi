@@ -5,6 +5,7 @@ import { signer } from '../../core/signer.js';
 import { setupInfoHubModal } from './info-hub.js';
 import { getAppState, getBuildInfo, getRelayDebugInfo } from '../../core/app-context.js';
 import { getTimelinePerfSnapshot } from '../../features/timeline/perf-monitor.js';
+import { buildFeedDiagnostics } from '../../features/timeline/feed-diagnostics.js';
 
 export function setupDebugModal(state, settings) {
   const setup = () => {
@@ -149,6 +150,9 @@ export function setupDebugModal(state, settings) {
         relayDebugInfo,
         timelinePerf: (() => {
           try { return getTimelinePerfSnapshot(); } catch (e) { return null; }
+        })(),
+        feedDiagnostics: (() => {
+          try { return buildFeedDiagnostics(rawState); } catch (e) { return null; }
         })(),
         lastAction: (() => {
           const act = window.__nokakoiLastAction || null;

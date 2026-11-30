@@ -116,6 +116,17 @@ body,
   text-transform: uppercase;
 }
 
+.info-hub-diagnostics {
+  margin: 0;
+  padding: 8px 12px;
+  font-size: 0.8em;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-all;
+  background: rgba(255, 255, 255, 0.05);
+  border-radius: 8px;
+}
+
 .info-hub-links {
   display: flex;
   flex-direction: column;
