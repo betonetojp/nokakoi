@@ -35,6 +35,9 @@ jobs:
       - name: Check version consistency
         run: npm run version:check
 
+      - name: Check CSP consistency
+        run: npm run csp:check
+
       - name: Lint
         run: npm run lint
 
