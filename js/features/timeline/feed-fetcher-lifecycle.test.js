@@ -417,6 +417,34 @@ describe('feed fetcher logical keys', () => {
     expect(nextFilters[2].until).toBe(3000);
   });
 
+  it('updatePerFilterUntil does not let zap receipts set cursors for non-zap filters when the list has only receipts', () => {
+    // 回帰: 初期取得の途中など、リストにレシートしか無い状態で finalize が
+    // 走ると、フォールバックが全フィルターの底を古いレシートに合わせてしまい、
+    // 投稿フィルターの次回取得が何ヶ月も前から始まって歯抜けになっていた。
+    // Zap 専用フィルターだけはレシートの底を使い、それ以外は null のままにする。
+    const state = {
+      feeds: {
+        home: {
+          list: [
+            { id: 'z1', kind: 9735, created_at: 4000, tags: [['P', 'my_pubkey']] },
+            { id: 'z2', kind: 9735, created_at: 500, tags: [['P', 'my_pubkey']] }
+          ]
+        }
+      }
+    };
+    const filters = [
+      { kinds: [1, 6, 1111], authors: ['someone'] },
+      { kinds: [1, 6, 7, 16, 42, 1111, 9735], '#p': ['my_pubkey'] },
+      { kinds: [9735], '#P': ['my_pubkey'] }
+    ];
+
+    updatePerFilterUntil(state, 'home', filters, state.feeds.home.list);
+
+    expect(state.feeds.home.perFilterUntil[0]).toBeNull();
+    expect(state.feeds.home.perFilterUntil[1]).toBeNull();
+    expect(state.feeds.home.perFilterUntil[2]).toBe(500);
+  });
+
   it('updatePerFilterUntil falls back to zap receipts when the list has only receipts', () => {
     const state = {
       feeds: {

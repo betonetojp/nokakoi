@@ -424,8 +424,6 @@ export function renderFeed(id = 'global', force = false) {
           bottomBar.textContent = t('loading');
         }
 
-        const oldest = listForClick[listForClick.length - 1];
-
         const isValidTimestamp = (ts) => {
           if (typeof ts !== 'number' || isNaN(ts)) return false;
           // 2010年(1262304000)から現在時刻の1日後までの範囲を妥当とする（ミリ秒13桁や0を除外）
@@ -436,10 +434,12 @@ export function renderFeed(id = 'global', force = false) {
         let untilFallback = Math.floor(Date.now() / 1000);
         if (typeof feed.paginationUntil === 'number' && isValidTimestamp(feed.paginationUntil)) {
           untilFallback = feed.paginationUntil;
-        } else if (oldest && isValidTimestamp(oldest.created_at)) {
-          untilFallback = oldest.created_at;
         } else {
-          const validEvent = listForClick.slice().reverse().find(e => e && isValidTimestamp(e.created_at));
+          // 底のフォールバックに Zap レシート (kind:9735) を使わない。レシートは
+          // 何ヶ月も前の時刻を持ちうるため、それを until にすると間の投稿が
+          // 取得されず歯抜けになる (updatePerFilterUntil 側の除外と同じ理由)。
+          const validEvent = listForClick.slice().reverse().find(e => e && e.kind !== 9735 && isValidTimestamp(e.created_at))
+            || listForClick.slice().reverse().find(e => e && isValidTimestamp(e.created_at));
           if (validEvent) {
             untilFallback = validEvent.created_at;
           }

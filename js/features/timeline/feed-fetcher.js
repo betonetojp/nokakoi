@@ -77,9 +77,11 @@ export function updatePerFilterUntil(state, feedId, filters, eventsList) {
     // めったに Zap しないと1件のレシートが何ヶ月も前の時刻を持ちうる。その時刻を
     // 全体の底にすると、下のクランプで全フィルターの until がそこまで飛び、
     // 底から そのレシートまでの間の投稿が取得されず歯抜けになる。
-    // 9735 しか無いリストでは従来どおり全イベントを底の対象にする。
+    // リストに 9735 しか無い場合も、9735 以外を対象とするフィルターの底は
+    // レシートで決めない（null のままにし、投稿が届いてから底を確定させる）。
+    // レシートの底が要るのは Zap 専用フィルターだけで、そちらは下で個別に拾う。
     const nonZapEvents = events.filter(ev => ev && ev.kind !== 9735);
-    const bottomEvents = nonZapEvents.length > 0 ? nonZapEvents : events;
+    const bottomEvents = nonZapEvents;
 
     // フィードに表示されているイベント（9735 を除く）の中で、最も古い created_at（底）を基準境界とする
     let globalOldestTs = null;
@@ -108,9 +110,28 @@ export function updatePerFilterUntil(state, feedId, filters, eventsList) {
       // なお表示底は 9735 を除いて計算してあるので、古い Zap レシートが底を引っ張ることはない。
       // Zap 専用フィルターは一致が 9735 のみで minTs が null になるため、底（globalOldestTs）から
       // 遡る形になり、レシート単独で他フィルターより先に過去へ進むこともない。
-      perFilter[i] = (minTs != null && globalOldestTs != null)
-        ? Math.min(minTs, globalOldestTs)
-        : (minTs != null ? minTs : globalOldestTs);
+      if (minTs != null || globalOldestTs != null) {
+        perFilter[i] = (minTs != null && globalOldestTs != null)
+          ? Math.min(minTs, globalOldestTs)
+          : (minTs != null ? minTs : globalOldestTs);
+      } else if (Array.isArray(filter.kinds) && filter.kinds.length > 0 && filter.kinds.every(k => k === 9735)) {
+        // 9735 以外のイベントがまだ無いリストでは、Zap 専用フィルターに限り
+        // レシート自身の最古を底にする（自分タブで投稿が無くレシートだけの
+        // 場合にレシート側のページングを進めるため）。それ以外のフィルターは
+        // null のままにし、古いレシートで底が飛ぶ事故を防ぐ。
+        let zapMinTs = null;
+        for (const ev of events) {
+          if (!ev || typeof ev.created_at !== 'number') continue;
+          if (matchesFilter(ev, filter)) {
+            if (zapMinTs == null || ev.created_at < zapMinTs) {
+              zapMinTs = ev.created_at;
+            }
+          }
+        }
+        perFilter[i] = zapMinTs;
+      } else {
+        perFilter[i] = null;
+      }
     }
     feed.perFilterUntil = perFilter;
   } catch (e) { }
