@@ -21,6 +21,8 @@ index.html
 
 `js/main.js` は動的 import の 404（デプロイ直後の古いチャンク参照）を検知すると強制リロードします。
 
+ビルド時刻は JS バンドルに埋め込まず、Vite の `transformIndexHtml` が `index.html` の `#buildInfo` 要素の `data-build-time` 属性へ注入し、`js/core/bootstrap.js` が `js/core/build-info.js` 経由で読みます。バンドルに埋めるとエントリチャンクのハッシュが毎ビルド変わり、ファイル名を参照し合うチャンク群が連鎖して改名され、無変更リビルドでも大量の差分と旧アセットの孤児が発生するためです。この分離により、同一コミット・同一バージョンのビルドでは `assets/` がバイト単位で一致します。
+
 ---
 
 ## 2. モジュール境界

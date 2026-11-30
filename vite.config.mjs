@@ -8,6 +8,16 @@ const htmlPartials = {
   'partials/modals-support.html': new URL('./partials/modals-support.html', import.meta.url)
 };
 
+// ビルド時刻は JS バンドルに埋め込まず、index.html の data-build-time 属性へ
+// 注入する。バンドルに埋めるとエントリチャンクのハッシュが毎ビルド変わり、
+// ファイル名を参照し合うチャンク群が連鎖して改名されるため（詳細は
+// js/core/build-info.js のコメント参照）。
+const BUILD_TIME_PLACEHOLDER = '__BUILD_TIME__';
+
+function currentBuildTime() {
+  return new Date().toLocaleString('ja-JP', { timeZone: 'Asia/Tokyo' });
+}
+
 function htmlPartialsPlugin() {
   return {
     name: 'nokakoi-html-partials',
@@ -17,10 +27,11 @@ function htmlPartialsPlugin() {
         const entries = await Promise.all(
           Object.entries(htmlPartials).map(async ([name, path]) => [name, await readFile(path, 'utf8')])
         );
-        return entries.reduce(
+        const withPartials = entries.reduce(
           (result, [name, partial]) => result.replace(`<!-- @include ${name} -->`, partial.trimEnd()),
           html
         );
+        return withPartials.replaceAll(BUILD_TIME_PLACEHOLDER, currentBuildTime());
       }
     }
   };
@@ -44,9 +55,6 @@ export default defineConfig({
   base: './',
   root: '.',
   publicDir: 'public',
-  define: {
-    __BUILD_TIME__: JSON.stringify(new Date().toLocaleString('ja-JP', { timeZone: 'Asia/Tokyo' }))
-  },
   build: {
     outDir: 'dist',
     emptyOutDir: true,

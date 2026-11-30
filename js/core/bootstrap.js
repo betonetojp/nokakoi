@@ -1,5 +1,5 @@
-/* global __BUILD_TIME__ */
 import { logInitInfo, getNip19, getSimplePool, getNostrTools } from './nostr-compat.js';
+import { formatBuildInfo, readBuildTime } from './build-info.js';
 import { VERSION } from '../config/version.js';
 import { $, $$, showToast } from '../utils/utils.js';
 import { SettingsManager } from './settings.js';
@@ -130,14 +130,12 @@ try {
   }
 } catch (e) { }
 
-const BUILD_INFO = {
-  version: VERSION,
-  buildTime: typeof __BUILD_TIME__ !== 'undefined' ? __BUILD_TIME__ : new Date().toLocaleString('ja-JP', { timeZone: 'Asia/Tokyo' })
-};
-
+// ビルド時刻はバンドル外（index.html の data-build-time 属性）から読む。
+// 取れない場合はバージョンのみ表示する（読み込み時刻で代用しない）。
 function updateBuildInfo() {
   try {
-    const infoStr = `v${BUILD_INFO.version} (${BUILD_INFO.buildTime})`;
+    const buildTime = readBuildTime(typeof document !== 'undefined' ? document : null);
+    const infoStr = formatBuildInfo(VERSION, buildTime);
     setBuildInfo(infoStr);
     const el = document.getElementById('buildInfo');
     if (el) {
