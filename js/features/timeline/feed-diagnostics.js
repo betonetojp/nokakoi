@@ -103,7 +103,8 @@ function formatSpan(spanSec) {
 }
 
 /**
- * 情報ハブ向けの人間可読テキスト（フィードごとに2行）。
+ * デバッグモーダル向けの人間可読テキスト。
+ * 項目名（ヘッダ）を付け、フィードごとに何を表しているか分かる形にする。
  */
 export function formatFeedDiagnostics(diag) {
   const feeds = diag && diag.feeds ? diag.feeds : {};
@@ -119,14 +120,21 @@ export function formatFeedDiagnostics(diag) {
     if (!f) continue;
     const kinds = Object.entries(f.kindBreakdown || {})
       .sort((a, b) => b[1] - a[1])
-      .map(([k, c]) => `${k}×${c}`)
+      .map(([k, c]) => `kind ${k}×${c}`)
       .join(', ');
-    const follows = f.followsCount != null ? ` / フォロー ${f.followsCount}` : '';
-    lines.push(`${id}: ${f.count}件${kinds ? ` (${kinds})` : ''}${follows}`);
-    const cursor = Array.isArray(f.perFilterUntil) && f.perFilterUntil.length
-      ? f.perFilterUntil.map(p => (p ? formatLocal(p.until) : '-')).join(', ')
-      : (f.paginationUntil != null ? formatLocal(f.paginationUntil) : '-');
-    lines.push(`  ${formatLocal(f.oldestAt)} 〜 ${formatLocal(f.newestAt)} (${formatSpan(f.spanSec)}) / カーソル ${cursor}`);
+    const follows = f.followsCount != null ? `（フォロー ${f.followsCount}人）` : '';
+    lines.push(`■ ${id}${follows}`);
+    lines.push(`  保持件数: ${f.count}件${kinds ? `（${kinds}）` : ''}`);
+    lines.push(`  保持範囲: ${formatLocal(f.oldestAt)} 〜 ${formatLocal(f.newestAt)}（${formatSpan(f.spanSec)}）`);
+    let cursor = '-';
+    if (Array.isArray(f.perFilterUntil) && f.perFilterUntil.length) {
+      cursor = f.perFilterUntil.map(p => (p ? formatLocal(p.until) : '-')).join(', ');
+    } else if (f.mergedPaginationUntil != null) {
+      cursor = formatLocal(f.mergedPaginationUntil);
+    } else if (f.paginationUntil != null) {
+      cursor = formatLocal(f.paginationUntil);
+    }
+    lines.push(`  次回カーソル: ${cursor}`);
   }
   return lines.join('\n');
 }

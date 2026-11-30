@@ -77,11 +77,6 @@
           </ul>
         </div>
 
-        <div class="info-hub-section mb-16">
-          <h3 class="muted info-hub-section-title" data-i18n="infohub.diagnostics_section">🩺 タイムライン診断</h3>
-          <pre id="infoHubFeedDiagnostics" class="info-hub-diagnostics muted"></pre>
-        </div>
-
         <div class="info-hub-section info-hub-actions-section pt-12">
           <button id="fullReloadFromInfoHubBtn" type="button" class="secondary">
             <span>🔄</span> <strong data-i18n="infohub.reload_button">アプリを再読み込み</strong>
@@ -102,6 +97,8 @@
         <button id="debugClose" class="secondary modal-close" type="button" data-i18n-aria-label="close">✕</button>
       </div>
 
+      <h3 class="muted info-hub-section-title" data-i18n="debug.feed_diagnostics">フィード診断</h3>
+      <pre id="debugFeedSummary" class="feed-diagnostics-block muted"></pre>
       <pre id="debugContent"></pre>
       <div class="row mt-12">
         <button id="debugCopy" type="button" data-i18n="json.copy">コピー</button>

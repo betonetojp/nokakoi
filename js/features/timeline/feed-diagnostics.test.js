@@ -64,12 +64,14 @@ describe('buildFeedDiagnostics', () => {
 });
 
 describe('formatFeedDiagnostics', () => {
-  it('renders one summary block per feed with count and cursor', () => {
+  it('renders labeled blocks per feed with count, range and cursor', () => {
     const text = formatFeedDiagnostics(buildFeedDiagnostics(makeState()));
-    expect(text).toContain('home: 4件');
-    expect(text).toContain('1×2');
-    expect(text).toContain('フォロー 3');
-    expect(text).toContain('カーソル');
-    expect(text).toContain('global: 0件');
+    expect(text).toContain('■ home（フォロー 3人）');
+    expect(text).toContain('保持件数: 4件');
+    expect(text).toContain('kind 1×2');
+    expect(text).toContain('保持範囲:');
+    expect(text).toContain('次回カーソル:');
+    expect(text).toContain('■ global');
+    expect(text).toContain('保持件数: 0件');
   });
 });

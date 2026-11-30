@@ -5,7 +5,7 @@ import { signer } from '../../core/signer.js';
 import { setupInfoHubModal } from './info-hub.js';
 import { getAppState, getBuildInfo, getRelayDebugInfo } from '../../core/app-context.js';
 import { getTimelinePerfSnapshot } from '../../features/timeline/perf-monitor.js';
-import { buildFeedDiagnostics } from '../../features/timeline/feed-diagnostics.js';
+import { buildFeedDiagnostics, formatFeedDiagnostics } from '../../features/timeline/feed-diagnostics.js';
 
 export function setupDebugModal(state, settings) {
   const setup = () => {
@@ -160,6 +160,13 @@ export function setupDebugModal(state, settings) {
           return act;
         })()
       };
+
+      try {
+        const summaryEl = document.getElementById('debugFeedSummary');
+        if (summaryEl) {
+          summaryEl.textContent = formatFeedDiagnostics(debugObj.feedDiagnostics);
+        }
+      } catch (e) { }
 
       if (debugContent) {
         debugContent.textContent = JSON.stringify(debugObj, null, 2);
