@@ -1,6 +1,6 @@
 {
   "name": "nokakoi-app",
-  "version": "1.154.15",
+  "version": "1.154.16",
   "description": "Nostr Web Client",
   "scripts": {
     "start": "vite",
@@ -12,7 +12,9 @@
     "version:update": "node scripts/update-version.js",
     "version:check": "node scripts/update-version.js --check",
     "lint": "eslint js/**/*.js",
-    "lint:fix": "eslint js/**/*.js --fix"
+    "lint:fix": "eslint js/**/*.js --fix",
+    "csp:sync": "node scripts/sync-csp.js",
+    "csp:check": "node scripts/sync-csp.js --check"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

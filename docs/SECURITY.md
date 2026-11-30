@@ -104,7 +104,7 @@ NIP-07 / NIP-46 はユーザー nsec がページに無いため、このクラ�
 
 一次の CSP は `index.html` の meta です。`script-src` は `'self'` と Cloudflare Insights、`style-src` は `'unsafe-inline'` と Google Fonts、`connect-src` はリレー用に `wss:` / `https:` を許可しています。
 
-本番 Apache 向けに `.htaccess` でも CSP、`X-Content-Type-Options`、`X-Frame-Options`、`Referrer-Policy` を付けています。meta と `.htaccess` の CSP は同一に保ち、変更時は両方を更新してください。
+本番 Apache 向けに `.htaccess` でも CSP、`X-Content-Type-Options`、`X-Frame-Options`、`Referrer-Policy` を付けています。CSP の正本は `scripts/csp-policy.js` のみで、meta と `.htaccess` へは `npm run csp:sync` で伝播させます（手で両方を書き換えないこと）。整合性は `npm run csp:check` と CI、`js/config/csp-consistency.test.js` で検証されます。
 
 ---
 
