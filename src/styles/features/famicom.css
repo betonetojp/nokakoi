@@ -438,10 +438,8 @@ body.famicom-mode .topbar {
 }
 
 body.famicom-mode.theme-light .topbar {
-  /* タブバーの上端の線はトップバー側に引く。トップバー (z-index:100) は
-     スクロール時にタブバー (z-index:10) の上端へ被さるため、タブ側に
-     引いた線は隠れてしまう。太い帯ではなくタブ枠と同じ 2px にする */
-  border-bottom: 2px solid var(--fc-dark-red) !important;
+  /* トップバーの下端には線を引かない (タブ側の線を下げて対処する) */
+  border-bottom: none !important;
   background-color: var(--fc-cream) !important;
   box-shadow: none !important;
 }
@@ -466,12 +464,14 @@ body.famicom-mode .tabs {
 
 body.famicom-mode.theme-light .tabs {
   background-color: var(--fc-cream) !important;
-  /* 上端の線は両側に引く: 通常位置ではタブ側の線が見え、タブ切り替えの
-     スクロール位置合わせでタブがトップバーの残りの下に潜った時は
-     トップバー側の線 (border-bottom) が境界に残る。
-     両者が隣り合う配置にはならないため二重線にはならない */
-  border-top: 2px solid var(--fc-dark-red) !important;
+  /* 上端の線はタブバーの内側へ 12px 下げて引く (スクローラの上端)。
+     スクロール時にトップバーの残り (約10px) がバーの上端へ被さっても、
+     線がその下に残って見えるようにするため */
+  padding-top: 12px !important;
   border-bottom: 2px solid var(--fc-dark-red) !important;
+}
+body.famicom-mode.theme-light .tabs-scroller {
+  border-top: 2px solid var(--fc-dark-red);
 }
 
 body.famicom-mode.theme-light .tabs-scroller {
