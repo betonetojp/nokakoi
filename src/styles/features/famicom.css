@@ -466,7 +466,11 @@ body.famicom-mode .tabs {
 
 body.famicom-mode.theme-light .tabs {
   background-color: var(--fc-cream) !important;
-  /* 上端の線はトップバー側 (被さっても隠れない方) に引いてある */
+  /* 上端の線は両側に引く: 通常位置ではタブ側の線が見え、タブ切り替えの
+     スクロール位置合わせでタブがトップバーの残りの下に潜った時は
+     トップバー側の線 (border-bottom) が境界に残る。
+     両者が隣り合う配置にはならないため二重線にはならない */
+  border-top: 2px solid var(--fc-dark-red) !important;
   border-bottom: 2px solid var(--fc-dark-red) !important;
 }
 
