@@ -5,7 +5,8 @@ const LIGHT_COLORS = {
   purple: '#ede9fe',
   green: '#d1fae5',
   orange: '#ffedd5',
-  gray: '#e2e8f0'
+  gray: '#e2e8f0',
+  okramodoki: '#e9eee3'
 };
 const DARK_COLOR = '#16181f';
 

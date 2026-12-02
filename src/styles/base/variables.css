@@ -134,6 +134,34 @@ body:not(.theme-light).color-theme-gray {
   --border-accent: rgba(148, 163, 184, 0.2);
   --button-text: #0b0c10;
 }
+/* オクラモドキ: okra (https://github.com/naczuki/okra, MIT License) の
+   配色に寄せたテーマ。他テーマと違い、地と面の色ごと変える */
+body:not(.theme-light).color-theme-okramodoki {
+  --bg-base: #0f1512;
+  --panel-base: #151c18;
+  --topbar-bg-base: rgba(15, 21, 18, 0.95);
+  --glass-bg-base: rgba(21, 28, 24, 0.78);
+  --tab-bg-base: rgba(15, 21, 18, 0.82);
+  --text: #e4ece5;
+  --muted: #9aaa9f;
+  --border: #26332b;
+  --panel-hover: #1d2723;
+  --button-text: #0c1a15;
+  --accent: #6cc2ae;
+  --accent-muted: rgba(108, 194, 174, 0.12);
+  --accent-focus: rgba(108, 194, 174, 0.25);
+  --border-accent: rgba(108, 194, 174, 0.2);
+  --reply-bg: rgba(108, 194, 174, 0.07);
+  --reply-border: rgba(108, 194, 174, 0.35);
+  --reaction-bg: rgba(255, 106, 61, 0.07);
+  --reaction-border: rgba(255, 106, 61, 0.35);
+  --repost-bg: rgba(158, 196, 154, 0.07);
+  --repost-border: rgba(158, 196, 154, 0.35);
+  --quote-bg: rgba(216, 166, 64, 0.07);
+  --quote-border: rgba(216, 166, 64, 0.35);
+  --channel-bg: rgba(127, 185, 218, 0.07);
+  --channel-border: rgba(127, 185, 218, 0.35);
+}
 
 /* ---------------------------------
    カラーテーマ定義 (ライトモード)
@@ -179,6 +207,44 @@ body.theme-light.color-theme-gray {
   --accent-focus: rgba(71, 85, 105, 0.2);
   --border-accent: rgba(71, 85, 105, 0.15);
   --button-text: #ffffff;
+}
+/* オクラモドキ (ライト): 莢の色 — 白っぽい緑の面に墨の緑の文字 */
+body.theme-light.color-theme-okramodoki {
+  --bg-base: #e9eee3;
+  --panel-base: #fafcf6;
+  --topbar-bg-base: rgba(233, 238, 227, 0.95);
+  --glass-bg-base: rgba(250, 252, 246, 0.82);
+  --tab-bg-base: rgba(233, 238, 227, 0.85);
+  --text: #18231d;
+  --muted: #5b6a60;
+  --border: #dde5d4;
+  --panel-hover: #eef3e6;
+  --button-text: #ffffff;
+  --accent: #2f7466;
+  --accent-muted: rgba(47, 116, 102, 0.08);
+  --accent-focus: rgba(47, 116, 102, 0.2);
+  --border-accent: rgba(47, 116, 102, 0.15);
+  --reply-bg: rgba(47, 116, 102, 0.05);
+  --reply-border: rgba(47, 116, 102, 0.28);
+  --reaction-bg: rgba(200, 64, 26, 0.05);
+  --reaction-border: rgba(200, 64, 26, 0.28);
+  --repost-bg: rgba(95, 141, 78, 0.05);
+  --repost-border: rgba(95, 141, 78, 0.28);
+  --quote-bg: rgba(160, 114, 14, 0.05);
+  --quote-border: rgba(160, 114, 14, 0.28);
+  --channel-bg: rgba(42, 108, 143, 0.05);
+  --channel-border: rgba(42, 108, 143, 0.28);
+}
+
+/* オクラモドキではアバターを丸ではなく角丸の四角にする (オクラの断面) */
+body.color-theme-okramodoki .avatar,
+body.color-theme-okramodoki .profile-avatar,
+body.color-theme-okramodoki .account-user-avatar,
+body.color-theme-okramodoki .account-avatar,
+body.color-theme-okramodoki .channel-info-creator-avatar,
+body.color-theme-okramodoki .editor-list-avatar,
+body.color-theme-okramodoki .nostr-preview-avatar {
+  border-radius: 28% !important;
 }
 
 /* フォーム要素 (checkbox, radio, range, select) にテーマ色を統一適用 */

@@ -52,7 +52,8 @@ export function applyColorTheme(colorTheme) {
       'color-theme-purple',
       'color-theme-green',
       'color-theme-orange',
-      'color-theme-gray'
+      'color-theme-gray',
+      'color-theme-okramodoki'
     ];
     list.forEach(c => document.body.classList.remove(c));
     document.body.classList.add(`color-theme-${colorTheme || 'pink'}`);
@@ -78,7 +79,8 @@ export function updateMetaThemeColor() {
         purple: '#ede9fe',
         green: '#d1fae5',
         orange: '#ffedd5',
-        gray: '#e2e8f0'
+        gray: '#e2e8f0',
+        okramodoki: '#e9eee3'
       };
       themeColor = lightColors[colorTheme] || '#ffffff';
     } else {

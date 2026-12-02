@@ -24,6 +24,7 @@ export const NOKAKOI_THEME_ACCENT_COLORS = {
     green: '#98b0a1',
     orange: '#e09f67',
     gray: '#94a3b8',
+    okramodoki: '#6cc2ae',
   },
   light: {
     pink: '#c24172',
@@ -32,6 +33,7 @@ export const NOKAKOI_THEME_ACCENT_COLORS = {
     green: '#2e6b54',
     orange: '#c45b28',
     gray: '#475569',
+    okramodoki: '#2f7466',
   },
 };
 
