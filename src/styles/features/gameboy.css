@@ -1,13 +1,63 @@
 /* ==========================================================================
-   Game Boy Mode (モノクロ液晶)
+   Game Boy Mode (モノクロ液晶・4階調)
    ファミコンの構造CSS (body.famicom-mode) を共有し、パレットを液晶の
-   4階調に差し替える。実機の液晶は「明るい緑の地に濃い緑のドット」なので、
-   地は最明色 #9bbc0f、文字・枠は最暗色 #0f380f に反転させる
-   (暗い地に明るい文字だと液晶らしくならない)。
-   液晶画面なのでライト/ダークで配色は変えない (両テーマ同じブロック)。
+   4階調 (#0f380f / #306230 / #8bac0f / #9bbc0f) に差し替える。
+   解釈はタイトル画面の絵に合わせる:
+   - ライトテーマ: 明るい緑の地に濃い緑のドット (実機の液晶そのもの)
+   - ダークテーマ: 黒に近い緑の地に明るい緑のドット (暗所で光る画面)
    ========================================================================== */
 
-body.gameboy-mode,
+/* ダーク: 黒背景に緑文字 */
+body.gameboy-mode {
+  --fc-black: #0f380f;
+  --fc-white: #9bbc0f;
+  --fc-red: #8bac0f;
+  --fc-gold: #9bbc0f;
+  --fc-blue: #8bac0f;
+  --fc-dark-red: #0f380f;
+  --fc-cream: #9bbc0f;
+  --fc-cream-panel: #8bac0f;
+  --fc-gray: #306230;
+  background-color: #0f380f !important;
+  color: #9bbc0f !important;
+}
+
+body.gameboy-mode button,
+body.gameboy-mode .btn,
+body.gameboy-mode a.secondary,
+body.gameboy-mode .btn-react,
+body.gameboy-mode .quick-reaction {
+  background-color: #306230 !important;
+  border-color: #9bbc0f !important;
+  color: #9bbc0f !important;
+}
+
+body.gameboy-mode .event-card {
+  background: #306230 !important;
+  color: #9bbc0f !important;
+}
+
+body.gameboy-mode .channel-info-id,
+body.gameboy-mode .channel-info-local-notice,
+body.gameboy-mode .channel-info-creator-row {
+  background-color: #306230 !important;
+  color: #9bbc0f !important;
+}
+
+body.gameboy-mode .reaction-badge {
+  background: #306230 !important;
+  color: #9bbc0f !important;
+}
+
+body.gameboy-mode button.primary,
+body.gameboy-mode #publishPostBtn,
+body.gameboy-mode #loginSubmitBtn {
+  background-color: #8bac0f !important;
+  border-color: #9bbc0f !important;
+  color: #0f380f !important;
+}
+
+/* ライト: 緑背景に黒文字 (実機の液晶) */
 body.gameboy-mode.theme-light {
   --fc-black: #9bbc0f;
   --fc-white: #0f380f;
@@ -22,12 +72,6 @@ body.gameboy-mode.theme-light {
   color: #0f380f !important;
 }
 
-/* famicom.css 側でベタ指定されている色の差し替え */
-body.gameboy-mode button,
-body.gameboy-mode .btn,
-body.gameboy-mode a.secondary,
-body.gameboy-mode .btn-react,
-body.gameboy-mode .quick-reaction,
 body.gameboy-mode.theme-light button,
 body.gameboy-mode.theme-light .btn,
 body.gameboy-mode.theme-light a.secondary,
@@ -38,23 +82,17 @@ body.gameboy-mode.theme-light .quick-reaction {
   color: #0f380f !important;
 }
 
-body.gameboy-mode button:hover,
-body.gameboy-mode .btn:hover,
 body.gameboy-mode.theme-light button:hover,
 body.gameboy-mode.theme-light .btn:hover {
   background-color: #306230 !important;
   color: #9bbc0f !important;
 }
 
-body.gameboy-mode .event-card,
 body.gameboy-mode.theme-light .event-card {
   background: #8bac0f !important;
   color: #0f380f !important;
 }
 
-body.gameboy-mode .channel-info-id,
-body.gameboy-mode .channel-info-local-notice,
-body.gameboy-mode .channel-info-creator-row,
 body.gameboy-mode.theme-light .channel-info-id,
 body.gameboy-mode.theme-light .channel-info-local-notice,
 body.gameboy-mode.theme-light .channel-info-creator-row {
@@ -62,15 +100,11 @@ body.gameboy-mode.theme-light .channel-info-creator-row {
   color: #0f380f !important;
 }
 
-body.gameboy-mode .reaction-badge,
 body.gameboy-mode.theme-light .reaction-badge {
   background: #8bac0f !important;
   color: #0f380f !important;
 }
 
-body.gameboy-mode button.primary,
-body.gameboy-mode #publishPostBtn,
-body.gameboy-mode #loginSubmitBtn,
 body.gameboy-mode.theme-light button.primary,
 body.gameboy-mode.theme-light #publishPostBtn,
 body.gameboy-mode.theme-light #loginSubmitBtn {

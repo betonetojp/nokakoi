@@ -1,76 +1,59 @@
 /* ==========================================================================
-   Monochrome Mode
-   色を全部捨ててグレースケールだけにする。テーマ変数の差し替え+画像の
-   グレースケール化。ライト/ダークは通常テーマの明暗を引き継ぐ。
+   白黒モード
+   UI (テーマ変数) だけをグレースケールにする。画像・動画・絵文字・
+   カスタム絵文字はカラーのまま (Unicode絵文字はグリフの色を CSS では
+   落とせないので、メディアは色付きで割り切る方が絵が締まる)。
+   ダーク/ライト両対応。
    ========================================================================== */
 
-body[class].monochrome-mode {
-  --bg-base: #0a0a0a;
-  --panel-base: #171717;
-  --topbar-bg-base: rgba(10, 10, 10, 0.95);
-  --glass-bg-base: rgba(23, 23, 23, 0.8);
-  --tab-bg-base: rgba(10, 10, 10, 0.85);
-  --text: #ececec;
-  --muted: #9a9a9a;
-  --border: #262626;
-  --panel-hover: #202020;
-  --button-text: #0a0a0a;
-
+body.monochrome-mode {
+  --bg-base: #101010;
+  --panel-base: #1a1a1a;
+  --panel-2: #222222;
+  --panel-3: #2a2a2a;
+  --panel-solid: #1a1a1a;
   --accent: #d4d4d4;
-  --accent-muted: rgba(255, 255, 255, 0.1);
-  --accent-focus: rgba(255, 255, 255, 0.22);
-  --border-accent: rgba(255, 255, 255, 0.25);
-
-  --reply-bg: rgba(255, 255, 255, 0.05);
-  --reply-border: rgba(255, 255, 255, 0.3);
-  --reaction-bg: rgba(255, 255, 255, 0.05);
-  --reaction-border: rgba(255, 255, 255, 0.3);
-  --repost-bg: rgba(255, 255, 255, 0.05);
-  --repost-border: rgba(255, 255, 255, 0.3);
-  --quote-bg: rgba(255, 255, 255, 0.05);
-  --quote-border: rgba(255, 255, 255, 0.3);
-  --channel-bg: rgba(255, 255, 255, 0.05);
-  --channel-border: rgba(255, 255, 255, 0.3);
+  --accent-muted: #8a8a8a;
+  --border-accent: #6b6b6b;
+  --reply-bg: #1d1d1d;
+  --reply-border: #3d3d3d;
+  --reply-hover-bg: #262626;
+  --thread-bg: #181818;
+  --mention-bg: #202020;
+  --mention-border: #4a4a4a;
+  --channel-bg: #151515;
+  --channel-border: #3a3a3a;
+  --global-bg: #131313;
+  --global-border: #383838;
+  --quote-bg: #1c1c1c;
+  --quote-border: #404040;
+  --detail-bg: #191919;
+  --detail-border: #3d3d3d;
+  background-color: #101010 !important;
 }
 
-body[class].monochrome-mode.theme-light {
+body.monochrome-mode.theme-light {
   --bg-base: #f4f4f4;
   --panel-base: #ffffff;
-  --topbar-bg-base: rgba(244, 244, 244, 0.95);
-  --glass-bg-base: rgba(255, 255, 255, 0.82);
-  --tab-bg-base: rgba(244, 244, 244, 0.85);
-  --text: #111111;
-  --muted: #5f5f5f;
-  --border: #dedede;
-  --panel-hover: #eeeeee;
-  --button-text: #ffffff;
-
-  --accent: #262626;
-  --accent-muted: rgba(0, 0, 0, 0.07);
-  --accent-focus: rgba(0, 0, 0, 0.18);
-  --border-accent: rgba(0, 0, 0, 0.22);
-
-  --reply-bg: rgba(0, 0, 0, 0.04);
-  --reply-border: rgba(0, 0, 0, 0.25);
-  --reaction-bg: rgba(0, 0, 0, 0.04);
-  --reaction-border: rgba(0, 0, 0, 0.25);
-  --repost-bg: rgba(0, 0, 0, 0.04);
-  --repost-border: rgba(0, 0, 0, 0.25);
-  --quote-bg: rgba(0, 0, 0, 0.04);
-  --quote-border: rgba(0, 0, 0, 0.25);
-  --channel-bg: rgba(0, 0, 0, 0.04);
-  --channel-border: rgba(0, 0, 0, 0.25);
-}
-
-body.monochrome-mode img,
-body.monochrome-mode video {
-  filter: grayscale(1) !important;
-}
-
-/* Unicode 絵文字は画像ではなく色付きグリフで描画されるため、テキストを
-   含む器 (投稿カード・タブ) ごとグレースケール化して色を落とす。
-   絵文字ピッカーの中は「選ぶ道具」なので色を残す */
-body.monochrome-mode .event-card,
-body.monochrome-mode .tab {
-  filter: grayscale(1);
+  --panel-2: #ececec;
+  --panel-3: #e2e2e2;
+  --panel-solid: #ffffff;
+  --accent: #3d3d3d;
+  --accent-muted: #8a8a8a;
+  --border-accent: #a3a3a3;
+  --reply-bg: #f7f7f7;
+  --reply-border: #d6d6d6;
+  --reply-hover-bg: #efefef;
+  --thread-bg: #f2f2f2;
+  --mention-bg: #f5f5f5;
+  --mention-border: #cfcfcf;
+  --channel-bg: #f6f6f6;
+  --channel-border: #d9d9d9;
+  --global-bg: #f1f1f1;
+  --global-border: #d4d4d4;
+  --quote-bg: #f8f8f8;
+  --quote-border: #d2d2d2;
+  --detail-bg: #f5f5f5;
+  --detail-border: #d6d6d6;
+  background-color: #f4f4f4 !important;
 }

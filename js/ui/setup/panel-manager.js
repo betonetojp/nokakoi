@@ -21,7 +21,7 @@ export function collapseSettingsPanels() {
       if (sp && sp.tagName && sp.tagName.toLowerCase() === 'details' && sp.open) sp.open = false;
     } catch (e) { }
     try {
-      for (const g of document.querySelectorAll('#settingsPanel > details')) {
+      for (const g of document.querySelectorAll('#settingsPanel details')) {
         try { if (g.open) g.open = false; } catch (e) { }
       }
     } catch (e) { }

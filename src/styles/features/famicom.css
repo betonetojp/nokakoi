@@ -372,12 +372,25 @@ body.famicom-mode .composer-preview-media img {
   transition: filter 0.12s steps(2, start), transform 0.12s ease;
 }
 
-/* アバターはドット絵の額縁 (ベタ枠+角なし) で囲う */
-body.famicom-mode .avatar {
+/* アバターはドット絵の額縁 (ベタ枠+角なし) で囲う。
+   枠色は他の枠と統一する (ダーク: NESグレー / ライト: エンジ) */
+body.famicom-mode .avatar,
+body.famicom-mode .profile-avatar,
+body.famicom-mode .account-user-avatar,
+body.famicom-mode .account-avatar,
+body.famicom-mode .channel-info-creator-avatar,
+body.famicom-mode .editor-list-avatar,
+body.famicom-mode .nostr-preview-avatar {
   border: 2px solid var(--fc-white) !important;
   border-radius: 0 !important;
 }
-body.famicom-mode.theme-light .avatar {
+body.famicom-mode.theme-light .avatar,
+body.famicom-mode.theme-light .profile-avatar,
+body.famicom-mode.theme-light .account-user-avatar,
+body.famicom-mode.theme-light .account-avatar,
+body.famicom-mode.theme-light .channel-info-creator-avatar,
+body.famicom-mode.theme-light .editor-list-avatar,
+body.famicom-mode.theme-light .nostr-preview-avatar {
   border-color: var(--fc-dark-red) !important;
 }
 
@@ -451,6 +464,24 @@ body.famicom-mode.theme-light .tabs {
 
 body.famicom-mode.theme-light .tabs-scroller {
   background-color: transparent !important;
+}
+
+/* タブバー端のフェード (mask のグラデーション) は 8-bit じゃないので外す。
+   代わりに右端へ市松模様 (網掛け) の帯を置いて「まだ続きがある」感を出す */
+body.famicom-mode .tabs-scroller {
+  -webkit-mask-image: none !important;
+  mask-image: none !important;
+}
+body.famicom-mode .tabs::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 12px;
+  pointer-events: none;
+  background-image: repeating-conic-gradient(var(--fc-gray) 0% 25%, transparent 0% 50%);
+  background-size: 4px 4px;
 }
 
 /* タブ本体: RPG のコマンド選択。ボタンとは分離し、選択中は反転+▶カーソル。

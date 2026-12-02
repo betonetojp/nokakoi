@@ -9,7 +9,8 @@ describe('display mode', () => {
   });
 
   it('resolveDisplayMode prefers a valid displayMode', () => {
-    expect(resolveDisplayMode({ displayMode: 'snack' })).toBe('snack');
+    expect(resolveDisplayMode({ displayMode: 'monochrome' })).toBe('monochrome');
+    expect(resolveDisplayMode({ displayMode: 'snack' })).toBe('normal');
     expect(resolveDisplayMode({ displayMode: 'gameboy', famicomMode: true })).toBe('gameboy');
     expect(resolveDisplayMode({ displayMode: 'normal', famicomMode: true })).toBe('normal');
   });
@@ -31,13 +32,12 @@ describe('display mode', () => {
     expect(document.body.classList.contains('famicom-mode')).toBe(true);
     expect(document.body.classList.contains('gameboy-mode')).toBe(true);
 
-    applyDisplayMode('snack');
+    applyDisplayMode('monochrome');
     expect(document.body.classList.contains('famicom-mode')).toBe(false);
     expect(document.body.classList.contains('gameboy-mode')).toBe(false);
-    expect(document.body.classList.contains('snack-mode')).toBe(true);
+    expect(document.body.classList.contains('monochrome-mode')).toBe(true);
 
     applyDisplayMode('normal');
-    expect(document.body.classList.contains('snack-mode')).toBe(false);
     expect(document.body.classList.contains('monochrome-mode')).toBe(false);
   });
 

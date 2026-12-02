@@ -93,6 +93,14 @@
   gap: 8px;
   padding: 4px 0 4px 4px;
 }
+/* 閉じたサブグループに開いた分の高さが残るブラウザの癖への保険:
+   閉じている時は内容を消し、::details-content の高さも 0 に固定する */
+.panel details.settings-subgroup:not([open]) > .settings-subgroup-body {
+  display: none;
+}
+.panel details.settings-subgroup:not([open])::details-content {
+  block-size: 0 !important;
+}
 
 .panel details > *:not(summary) {
   animation: fadeSlideIn 0.2s ease-out;

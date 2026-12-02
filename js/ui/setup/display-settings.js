@@ -24,11 +24,11 @@ export function applySimpleDisplayMode(enabled) {
 }
 
 // 表示モード (見た目の着せ替え)。設定は displayMode ('normal' | 'famicom' |
-// 'gameboy' | 'snack' | 'monochrome') で保持し、body クラスで切り替える。
+// 'gameboy' | 'monochrome') で保持し、body クラスで切り替える。
 // gameboy は famicom の構造CSSを共有し、パレットだけ差し替える。
 // 旧 famicomMode (真偽値) は移行用フォールバックとして読み続ける。
-export const DISPLAY_MODES = ['normal', 'famicom', 'gameboy', 'snack', 'monochrome'];
-const DISPLAY_MODE_CLASSES = ['famicom-mode', 'gameboy-mode', 'snack-mode', 'monochrome-mode'];
+export const DISPLAY_MODES = ['normal', 'famicom', 'gameboy', 'monochrome'];
+const DISPLAY_MODE_CLASSES = ['famicom-mode', 'gameboy-mode', 'monochrome-mode'];
 
 export function resolveDisplayMode(settings) {
   const mode = settings && typeof settings.displayMode === 'string' ? settings.displayMode : '';
@@ -42,7 +42,6 @@ export function applyDisplayMode(mode) {
     for (const cls of DISPLAY_MODE_CLASSES) document.body.classList.remove(cls);
     if (mode === 'famicom') document.body.classList.add('famicom-mode');
     else if (mode === 'gameboy') document.body.classList.add('famicom-mode', 'gameboy-mode');
-    else if (mode === 'snack') document.body.classList.add('snack-mode');
     else if (mode === 'monochrome') document.body.classList.add('monochrome-mode');
   } catch (e) { }
 }
