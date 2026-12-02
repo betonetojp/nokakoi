@@ -42,4 +42,28 @@ describe('fetchLatestEvent', () => {
     expect(progress[0]).toEqual({ settled: 0, total: 1, done: false });
     expect(progress.at(-1)).toEqual({ settled: 1, total: 1, done: true });
   });
+
+  it('adds a #d filter when dTag is given', async () => {
+    let capturedFilters = null;
+    let handlers = null;
+    const pool = {
+      subscribeMany(_relays, filters, cbs) {
+        capturedFilters = filters;
+        handlers = cbs;
+        return { close: vi.fn() };
+      },
+    };
+
+    const pending = fetchLatestEvent({ pool, relays: [] }, 30078, 'aa', {
+      timeout: 4000,
+      dTag: 'nokakoi/notifications',
+    });
+    handlers.onevent({ id: 'sync', created_at: 30, tags: [['d', 'nokakoi/notifications']] });
+    handlers.oneose();
+
+    await expect(pending).resolves.toMatchObject({ id: 'sync' });
+    expect(capturedFilters).toEqual([
+      { kinds: [30078], authors: ['aa'], limit: 10, '#d': ['nokakoi/notifications'] },
+    ]);
+  });
 });

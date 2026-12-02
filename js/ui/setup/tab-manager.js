@@ -286,7 +286,21 @@ export function clearMentionBlinkState() {
       }
     } catch (e) { }
     if (newest <= 0) newest = Math.floor(Date.now() / 1000);
-    writeMentionLastViewed({ at: newest, id: newestId });
+    const viewedValue = { at: newest, id: newestId };
+    writeMentionLastViewed(viewedValue);
+    // 既読位置を kind:30078 で他端末へ同期する（動的 import で循環回避）
+    try {
+      const appState = getAppState();
+      if (appState) {
+        import('../../features/notifications/notification-sync.js')
+          .then(m => {
+            if (m && typeof m.scheduleMentionLastViewedPublish === 'function') {
+              m.scheduleMentionLastViewedPublish(appState, viewedValue);
+            }
+          })
+          .catch(() => { });
+      }
+    } catch (e) { }
   } catch (e) { }
   setMentionBlink(false);
 }

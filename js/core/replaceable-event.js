@@ -70,10 +70,14 @@ export async function fetchLatestEvent(state, kind, pubkey, options = {}) {
       report(false);
       timeout = setTimeout(finish, timeoutMs);
 
+      const filter = { kinds: [kind], authors: [pubkey], limit: 10 };
+      // kind:30078 のようなパラメータ化可能なイベントでは d タグで絞る
+      if (options.dTag) filter['#d'] = [options.dTag];
+
       for (const relay of readRelays) {
         const sub = state.pool.subscribeMany(
           [relay],
-          [{ kinds: [kind], authors: [pubkey], limit: 10 }],
+          [filter],
           {
             onevent(event) {
               if (!event) return;

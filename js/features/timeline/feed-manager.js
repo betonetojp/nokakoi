@@ -27,7 +27,8 @@ import {
   buildOutgoingZapReceiptFilter
 } from './feed-filters.js';
 import { shouldDisplayGlobalEvent } from './lang-filter.js';
-import { pickETagEventId } from '../../ui/renderers/render-helpers.js';
+import { pickETagEventId, evaluateMuteState } from '../../ui/renderers/render-helpers.js';
+import { shouldLightForMentionEvent } from '../../utils/mention-notification-policy.js';
 
 // モジュール内の状態管理用変数
 let state = null;
@@ -567,6 +568,44 @@ function setMentionBlink(active) {
 }
 
 /**
+ * 既読位置の kind:30078 同期公開を予約する（notification-sync は動的 import で循環回避）
+ */
+function scheduleMentionSyncPublish(value) {
+  try {
+    import('../notifications/notification-sync.js')
+      .then(m => {
+        if (m && typeof m.scheduleMentionLastViewedPublish === 'function') {
+          m.scheduleMentionLastViewedPublish(state, value);
+        }
+      })
+      .catch(() => { });
+  } catch (e) { }
+}
+
+/**
+ * リレー上の既読位置（kind:30078）を取り込んで、進んだら点灯判定をやり直す
+ */
+function syncMentionLastViewedFromRelay() {
+  try {
+    const pubkey = localStorage.getItem('pubkey');
+    if (!pubkey) return;
+    import('../notifications/notification-sync.js')
+      .then(m => {
+        if (m && typeof m.syncMentionLastViewedFromRelay === 'function') {
+          return m.syncMentionLastViewedFromRelay(state, pubkey);
+        }
+        return false;
+      })
+      .then(changed => {
+        if (changed) {
+          try { checkMentionBlink(); } catch (e) { }
+        }
+      })
+      .catch(() => { });
+  } catch (e) { }
+}
+
+/**
  * フィードにイベントを追加する
  */
 export function addToFeed(feedId, ev, keepLatestCount = null, _relay = null) {
@@ -733,11 +772,18 @@ export function addToFeed(feedId, ev, keepLatestCount = null, _relay = null) {
               const created = ev && ev.created_at ? ev.created_at : Math.floor(Date.now() / 1000);
               const id = ev && ev.id ? ev.id : '';
               writeMentionLastViewed({ at: created, id });
+              scheduleMentionSyncPublish({ at: created, id });
               setMentionBlink(false);
             } catch (e) { }
           } else {
             if (ev && ev.created_at) {
-              if (lastViewedId && ev.id && ev.id === lastViewedId) {
+              // 表示しない（実効 hide）設定のミュート対象は点灯もブラウザ通知もしない。
+              // 折りたたみ・グレー表示のミュート対象は従来どおり点灯する。
+              const mutedHidden = !shouldLightForMentionEvent(ev, (target) =>
+                evaluateMuteState(state, target.pubkey, target.content || '', null, target));
+              if (mutedHidden) {
+                // 点灯させない。既読位置も進めない（後ろの非ミュート未読を取りこぼさないため）
+              } else if (lastViewedId && ev.id && ev.id === lastViewedId) {
                 // 重複処理回避
               } else if (ev.created_at > lastViewed) {
                 setMentionBlink(true);
@@ -1114,6 +1160,7 @@ export function setupAuthedFeeds(generation = _feedGeneration) {
       ...feedFetcherHistHooks()
     });
     try { state._mentionsFetcher = mentionsFetcher; } catch (e) { }
+    syncMentionLastViewedFromRelay();
     setTimeout(() => { try { window.__mentionsInitialLoading = false; checkMentionBlink(); } catch (e) { } }, 3000);
   } catch (e) {
     try {
