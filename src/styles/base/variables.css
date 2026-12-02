@@ -151,16 +151,17 @@ body:not(.theme-light).color-theme-okramodoki {
   --accent-muted: rgba(108, 194, 174, 0.12);
   --accent-focus: rgba(108, 194, 174, 0.25);
   --border-accent: rgba(108, 194, 174, 0.2);
-  --reply-bg: rgba(108, 194, 174, 0.07);
-  --reply-border: rgba(108, 194, 174, 0.35);
-  --reaction-bg: rgba(255, 106, 61, 0.07);
-  --reaction-border: rgba(255, 106, 61, 0.35);
-  --repost-bg: rgba(158, 196, 154, 0.07);
-  --repost-border: rgba(158, 196, 154, 0.35);
-  --quote-bg: rgba(216, 166, 64, 0.07);
-  --quote-border: rgba(216, 166, 64, 0.35);
-  --channel-bg: rgba(127, 185, 218, 0.07);
-  --channel-border: rgba(127, 185, 218, 0.35);
+  /* カード類は色で区別せず、okra と同じく面の段差だけで見分ける */
+  --reply-bg: #1d2723;
+  --reply-border: #58705f;
+  --reaction-bg: #1d2723;
+  --reaction-border: #58705f;
+  --repost-bg: #1d2723;
+  --repost-border: #58705f;
+  --quote-bg: #1d2723;
+  --quote-border: #58705f;
+  --channel-bg: #1d2723;
+  --channel-border: #58705f;
 }
 
 /* ---------------------------------
@@ -224,16 +225,17 @@ body.theme-light.color-theme-okramodoki {
   --accent-muted: rgba(47, 116, 102, 0.08);
   --accent-focus: rgba(47, 116, 102, 0.2);
   --border-accent: rgba(47, 116, 102, 0.15);
-  --reply-bg: rgba(47, 116, 102, 0.05);
-  --reply-border: rgba(47, 116, 102, 0.28);
-  --reaction-bg: rgba(200, 64, 26, 0.05);
-  --reaction-border: rgba(200, 64, 26, 0.28);
-  --repost-bg: rgba(95, 141, 78, 0.05);
-  --repost-border: rgba(95, 141, 78, 0.28);
-  --quote-bg: rgba(160, 114, 14, 0.05);
-  --quote-border: rgba(160, 114, 14, 0.28);
-  --channel-bg: rgba(42, 108, 143, 0.05);
-  --channel-border: rgba(42, 108, 143, 0.28);
+  /* カード類は色で区別せず、okra と同じく面の段差だけで見分ける */
+  --reply-bg: #eef3e6;
+  --reply-border: #869580;
+  --reaction-bg: #eef3e6;
+  --reaction-border: #869580;
+  --repost-bg: #eef3e6;
+  --repost-border: #869580;
+  --quote-bg: #eef3e6;
+  --quote-border: #869580;
+  --channel-bg: #eef3e6;
+  --channel-border: #869580;
 }
 
 /* オクラモドキではアバターを丸ではなく角丸の四角にする (オクラの断面) */
@@ -245,6 +247,47 @@ body.color-theme-okramodoki .channel-info-creator-avatar,
 body.color-theme-okramodoki .editor-list-avatar,
 body.color-theme-okramodoki .nostr-preview-avatar {
   border-radius: 28% !important;
+}
+
+/* オクラモドキの固有ルール: 投稿者名とロゴはアクセント色ではなく本文色、
+   リンクは okra のリンク色にする (このテーマだけの特例) */
+body.color-theme-okramodoki .name {
+  color: var(--text);
+}
+body.color-theme-okramodoki .brand {
+  color: var(--text);
+}
+body.color-theme-okramodoki .content a,
+body.color-theme-okramodoki #eventModalContent a,
+body.color-theme-okramodoki #profileContent a,
+body.color-theme-okramodoki .reply-to-content a,
+body.color-theme-okramodoki .event-quote-content a,
+body.color-theme-okramodoki .reply-preview-text a {
+  color: #2a6c8f;
+}
+body.color-theme-okramodoki .content a:hover,
+body.color-theme-okramodoki #eventModalContent a:hover,
+body.color-theme-okramodoki #profileContent a:hover,
+body.color-theme-okramodoki .reply-to-content a:hover,
+body.color-theme-okramodoki .event-quote-content a:hover,
+body.color-theme-okramodoki .reply-preview-text a:hover {
+  text-decoration-color: #2a6c8f;
+}
+body.color-theme-okramodoki:not(.theme-light) .content a,
+body.color-theme-okramodoki:not(.theme-light) #eventModalContent a,
+body.color-theme-okramodoki:not(.theme-light) #profileContent a,
+body.color-theme-okramodoki:not(.theme-light) .reply-to-content a,
+body.color-theme-okramodoki:not(.theme-light) .event-quote-content a,
+body.color-theme-okramodoki:not(.theme-light) .reply-preview-text a {
+  color: #7fb9da;
+}
+body.color-theme-okramodoki:not(.theme-light) .content a:hover,
+body.color-theme-okramodoki:not(.theme-light) #eventModalContent a:hover,
+body.color-theme-okramodoki:not(.theme-light) #profileContent a:hover,
+body.color-theme-okramodoki:not(.theme-light) .reply-to-content a:hover,
+body.color-theme-okramodoki:not(.theme-light) .event-quote-content a:hover,
+body.color-theme-okramodoki:not(.theme-light) .reply-preview-text a:hover {
+  text-decoration-color: #7fb9da;
 }
 
 /* フォーム要素 (checkbox, radio, range, select) にテーマ色を統一適用 */
