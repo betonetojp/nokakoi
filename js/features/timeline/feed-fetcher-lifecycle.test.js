@@ -874,3 +874,122 @@ describe('setupFeedFetcher hist absorb routing', () => {
     expect(addToFeed.mock.calls.map((call) => call[1] && call[1].id)).toEqual(['react-me', 'zap1', 'status1']);
   });
 });
+
+// 初期取得の自己回復 (回帰固定):
+// fetchMore 側の歯抜けは scan floor で守られているが、初期取得の finalize は
+// 「届いた分だけでマージ+底揃え」するため、全リレーの EOSE が揃わないまま
+// タイムアウトで確定すると、密なリレーのページが欠けたままリストの内側に
+// 歯抜けが残る (v1.154.26 テスト環境、アプデ直後の初回ロードで発生)。
+// 不完全な時は未完了リレーだけを1回だけ取り直し、union をマージしてから
+// 確定することをここで固定する。
+describe('setupFeedFetcher hist self-recovery', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    mocks.subOnce.mockReset();
+    mocks.subOnce.mockReturnValue(vi.fn());
+    globalThis.localStorage = { getItem: vi.fn(() => null) };
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('re-fetches only the relays that never EOSEd and merges their events', () => {
+    const state = {
+      relays: ['wss://dense.example', 'wss://sparse.example'],
+      feeds: { home: { list: [], map: new Map() } }
+    };
+    const onHistFinalize = vi.fn();
+    setupFeedFetcher({
+      state,
+      feedId: 'home',
+      histFilters: [{ kinds: [1], limit: 25 }],
+      liveFilters: null,
+      relays: ['wss://dense.example', 'wss://sparse.example'],
+      addToFeed: vi.fn(),
+      scheduleRender: vi.fn(),
+      onHistFinalize
+    });
+    expect(mocks.subOnce).toHaveBeenCalledTimes(2);
+    const denseCb = mocks.subOnce.mock.calls[0][3];
+    const sparseCb = mocks.subOnce.mock.calls[1][3];
+
+    // 密なリレーは完走、過疎リレーは無応答 (EOSE なし)
+    denseCb({ id: 'd1', kind: 1, pubkey: 'x', created_at: 1000, tags: [] }, 'wss://dense.example', false);
+    denseCb({ id: 'd2', kind: 1, pubkey: 'x', created_at: 900, tags: [] }, 'wss://dense.example', false);
+    denseCb(null, 'wss://dense.example', true);
+    expect(onHistFinalize).not.toHaveBeenCalled();
+
+    // セーフティタイムアウト → 不完全なので未完了リレーだけ取り直す
+    vi.advanceTimersByTime(3000);
+    expect(mocks.subOnce).toHaveBeenCalledTimes(3);
+    expect(mocks.subOnce.mock.calls[2][1]).toBe('home_hist_wss://sparse.example');
+    expect(mocks.subOnce.mock.calls[2][4]).toEqual(['wss://sparse.example']);
+    expect(onHistFinalize).not.toHaveBeenCalled();
+
+    // 取り直し分が届いて EOSE → union がマージされて確定する
+    const retryCb = mocks.subOnce.mock.calls[2][3];
+    retryCb({ id: 's1', kind: 1, pubkey: 'y', created_at: 950, tags: [] }, 'wss://sparse.example', false);
+    retryCb(null, 'wss://sparse.example', true);
+
+    expect(onHistFinalize).toHaveBeenCalledTimes(1);
+    expect(state.feeds.home.list.map((e) => e.id)).toEqual(['d1', 's1', 'd2']);
+    // 取り直し前の古いコールバックから遅れて done が来ても二重確定しない
+    sparseCb(null, 'wss://sparse.example', true);
+    expect(onHistFinalize).toHaveBeenCalledTimes(1);
+  });
+
+  it('retries at most once and finalizes with what arrived when a relay stays silent', () => {
+    const state = {
+      relays: ['wss://silent.example'],
+      feeds: { home: { list: [], map: new Map() } }
+    };
+    const onHistFinalize = vi.fn();
+    setupFeedFetcher({
+      state,
+      feedId: 'home',
+      histFilters: [{ kinds: [1], limit: 25 }],
+      liveFilters: null,
+      relays: ['wss://silent.example'],
+      addToFeed: vi.fn(),
+      scheduleRender: vi.fn(),
+      onHistFinalize
+    });
+    const cb = mocks.subOnce.mock.calls[0][3];
+    cb({ id: 'only', kind: 1, pubkey: 'x', created_at: 500, tags: [] }, 'wss://silent.example', false);
+
+    vi.advanceTimersByTime(3000);
+    expect(mocks.subOnce).toHaveBeenCalledTimes(2);
+    expect(onHistFinalize).not.toHaveBeenCalled();
+
+    // 2回目のタイムアウトで確定する (3回目の購読はしない)
+    vi.advanceTimersByTime(3000);
+    expect(mocks.subOnce).toHaveBeenCalledTimes(2);
+    expect(onHistFinalize).toHaveBeenCalledTimes(1);
+    expect(state.feeds.home.list.map((e) => e.id)).toEqual(['only']);
+  });
+
+  it('does not retry when every relay EOSEd', () => {
+    const state = {
+      relays: ['wss://relay.example'],
+      feeds: { home: { list: [], map: new Map() } }
+    };
+    const onHistFinalize = vi.fn();
+    setupFeedFetcher({
+      state,
+      feedId: 'home',
+      histFilters: [{ kinds: [1], limit: 25 }],
+      liveFilters: null,
+      relays: ['wss://relay.example'],
+      addToFeed: vi.fn(),
+      scheduleRender: vi.fn(),
+      onHistFinalize
+    });
+    const cb = mocks.subOnce.mock.calls[0][3];
+    cb({ id: 'p1', kind: 1, pubkey: 'x', created_at: 700, tags: [] }, 'wss://relay.example', false);
+    cb(null, 'wss://relay.example', true);
+    expect(onHistFinalize).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(10000);
+    expect(mocks.subOnce).toHaveBeenCalledTimes(1);
+  });
+});

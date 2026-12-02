@@ -339,6 +339,16 @@ export function setupFeedFetcher(opts) {
 
   let histFinished = false;
   let liveUnsub = null;
+  // 初期取得の自己回復: 全リレーの EOSE が揃わないまま finalize すると、
+  // 届いた分だけでマージ+底揃えされ、密なリレーのページが欠けたまま
+  // リストの内側に歯抜けが残る (アプデ直後の初回ロード等、遅い取得で発生。
+  // fetchMore 側は scan floor で守られているが初期取得にはその仕組みがない)。
+  // 不完全な時は未完了リレーだけを対象に1回だけ取り直して完了を待つ。
+  // バッファと直接挿入済みの状態イベントは蓄積を続けるため、取り直し分は
+  // union に足されるだけでよい。
+  let histRetryUsed = false;
+  let histIncompleteCheck = null; // () => boolean (取得側が設定)
+  let histRetryFetch = null;      // () => void    (取得側が設定)
 
   const absorbHistEvent = (ev, relay) => {
     if (!ev) return;
@@ -374,6 +384,18 @@ export function setupFeedFetcher(opts) {
         perRelayUnsubs.clear();
       } catch (e) { }
       return;
+    }
+    // 不完全な初期取得は1回だけ取り直す (自己回復)。ここでは確定させず、
+    // histFinished を戻して未完了リレーの取り直しに委ねる。
+    if (!histRetryUsed && typeof histIncompleteCheck === 'function' && typeof histRetryFetch === 'function') {
+      let incomplete = false;
+      try { incomplete = histIncompleteCheck(); } catch (e) { }
+      if (incomplete) {
+        histRetryUsed = true;
+        histFinished = false;
+        try { histRetryFetch(); } catch (e) { }
+        return;
+      }
     }
     try {
       if (histBufferMode && histBuffer.size > 0) {
@@ -418,49 +440,78 @@ export function setupFeedFetcher(opts) {
       let unsubAll = null;
       const doneRelays = new Set();
       const relayCount = Array.isArray(getReadRelays(state.relays)) ? getReadRelays(state.relays).length : 0;
-      try {
-        unsubAll = subOnce(state, feedId + '_hist', histFilters, (ev, relay, done) => {
-          try { absorbHistEvent(ev, relay); } catch (e) { }
-          try {
-            if (done && relay) {
-              doneRelays.add(relay);
-              if (relayCount === 0 || doneRelays.size >= relayCount) finalize();
-            }
-          } catch (e) { }
-        }, getReadRelays(state.relays));
-      } catch (e) { }
-      const to = setTimeout(() => { try { finalize(); if (typeof unsubAll === 'function') unsubAll(); } catch (e) { } }, histTimeout);
-      const orig = unsubAll;
-      unsubAll = function () { try { if (orig) orig(); } catch (e) { } try { clearTimeout(to); } catch (e) { } };
-      perRelayUnsubs.add(unsubAll);
+      const subscribeHistAll = () => {
+        let rawUnsub = null;
+        try {
+          rawUnsub = subOnce(state, feedId + '_hist', histFilters, (ev, relay, done) => {
+            try { absorbHistEvent(ev, relay); } catch (e) { }
+            try {
+              if (done && relay) {
+                doneRelays.add(relay);
+                if (relayCount === 0 || doneRelays.size >= relayCount) finalize();
+              }
+            } catch (e) { }
+          }, getReadRelays(state.relays));
+        } catch (e) { }
+        const to = setTimeout(() => { try { finalize(); if (typeof unsubAll === 'function') unsubAll(); } catch (e) { } }, histTimeout);
+        const orig = rawUnsub;
+        unsubAll = function () { try { if (orig) orig(); } catch (e) { } try { clearTimeout(to); } catch (e) { } };
+        perRelayUnsubs.add(unsubAll);
+      };
+      subscribeHistAll();
+      histIncompleteCheck = () => relayCount > 0 && doneRelays.size < relayCount;
+      histRetryFetch = () => {
+        try { if (typeof unsubAll === 'function') unsubAll(); } catch (e) { }
+        subscribeHistAll();
+      };
     } else {
       // リレーごとに個別購読（フィルタは統合）
-      let finishedSubs = 0;
+      const doneRelays = new Set();
       const expected = relayList.length;
+      const unsubByRelay = new Map();
       if (expected === 0) {
         finalize();
         return;
       }
-      relayList.forEach(relay => {
-        try {
-          const key = feedId + '_hist_' + relay;
-          const unsub = subOnce(state, key, histFilters, (ev, r, done) => {
-            try { absorbHistEvent(ev, r); } catch (e) { }
-            try { if (done) { finishedSubs += 1; } } catch (e) { }
-            try {
-              if (done) {
-                if (finishedSubs >= expected) {
-                  finalize();
-                }
+      const subscribeHistRelay = (relay) => {
+        const key = feedId + '_hist_' + relay;
+        const unsub = subOnce(state, key, histFilters, (ev, r, done) => {
+          try { absorbHistEvent(ev, r); } catch (e) { }
+          try {
+            if (done) {
+              doneRelays.add(relay);
+              if (doneRelays.size >= expected) {
+                finalize();
               }
-            } catch (e) { }
-          }, [relay]);
-          perRelayUnsubs.add(unsub);
-        } catch (e) { }
+            }
+          } catch (e) { }
+        }, [relay]);
+        unsubByRelay.set(relay, unsub);
+        perRelayUnsubs.add(unsub);
+      };
+      relayList.forEach(relay => {
+        try { subscribeHistRelay(relay); } catch (e) { }
       });
       // セーフティタイムアウト
-      const to = setTimeout(() => { try { finalize(); } catch (e) { } }, histTimeout);
-      perRelayUnsubs.add(() => { try { clearTimeout(to); } catch (e) { } });
+      const armSafetyTimeout = () => {
+        const to = setTimeout(() => { try { finalize(); } catch (e) { } }, histTimeout);
+        perRelayUnsubs.add(() => { try { clearTimeout(to); } catch (e) { } });
+      };
+      armSafetyTimeout();
+      histIncompleteCheck = () => expected > 0 && doneRelays.size < expected;
+      histRetryFetch = () => {
+        // EOSE が来なかったリレーだけを取り直す。古い購読はプール側の
+        // oneshot タイマーで閉じられているが、残っていれば畳んでから張る。
+        for (const relay of relayList) {
+          if (doneRelays.has(relay)) continue;
+          try {
+            const stale = unsubByRelay.get(relay);
+            if (typeof stale === 'function' && !stale.__invoked) { stale.__invoked = true; stale(); }
+          } catch (e) { }
+          try { subscribeHistRelay(relay); } catch (e) { }
+        }
+        armSafetyTimeout();
+      };
     }
     }
   } catch (e) {
