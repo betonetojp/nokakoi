@@ -154,11 +154,30 @@ export function setupSettingsGroupAccordion() {
             for (const other of groups) {
               try { if (other !== g && other.open) other.open = false; } catch (e) { }
             }
+            alignOpenedSectionTop(g);
           } catch (e) { }
         });
       } catch (e) { }
     }
   } catch (e) { }
+}
+
+// 開いたセクションの上端が画面外（上）に出ていたら、画面上端へ揃える。
+// 上のセクションが閉じるとその分だけ全体が繰り上がり、開いたセクションの
+// 上端が画面の上に消えてしまうため。閉じるアニメーション（::details-content
+// の block-size トランジション 0.25s）で位置が動き続けるので、即時と
+// アニメーション後の2回チェックし、上端が見えているときは何もしない。
+function alignOpenedSectionTop(el) {
+  const check = () => {
+    try {
+      if (!el.open) return;
+      if (el.getBoundingClientRect().top < 8) {
+        el.scrollIntoView({ block: 'start', behavior: 'auto' });
+      }
+    } catch (e) { }
+  };
+  try { requestAnimationFrame(check); } catch (e) { check(); }
+  setTimeout(check, 300);
 }
 
 export function setupSettingsPanelToggle() {
