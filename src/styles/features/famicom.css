@@ -438,7 +438,10 @@ body.famicom-mode .topbar {
 }
 
 body.famicom-mode.theme-light .topbar {
-  border-bottom: none !important;
+  /* タブバーの上端の線はトップバー側に引く。トップバー (z-index:100) は
+     スクロール時にタブバー (z-index:10) の上端へ被さるため、タブ側に
+     引いた線は隠れてしまう。太い帯ではなくタブ枠と同じ 2px にする */
+  border-bottom: 2px solid var(--fc-dark-red) !important;
   background-color: var(--fc-cream) !important;
   box-shadow: none !important;
 }
@@ -463,9 +466,7 @@ body.famicom-mode .tabs {
 
 body.famicom-mode.theme-light .tabs {
   background-color: var(--fc-cream) !important;
-  /* ライトではタブバー上端にも枠線がないと、クリーム地に溶けて締まらない。
-     上下とも同じ 2px エンジでコマンドバーの枠として見せる */
-  border-top: 2px solid var(--fc-dark-red) !important;
+  /* 上端の線はトップバー側 (被さっても隠れない方) に引いてある */
   border-bottom: 2px solid var(--fc-dark-red) !important;
 }
 
