@@ -80,7 +80,7 @@
   "displayMode.famicom": "Famicom (8-bit)",
   "displayMode.gameboy": "Game Boy (4-shade green)",
   "displayMode.snack": "Snack (neon)",
-  "displayMode.monochrome": "Monochrome",
+  "displayMode.monochrome": "Black & White",
   "simpleDisplayMode": "Compact view",
   "glassEffect": "Transparency effects",
   "homeDisplayQuick.title": "Quick display settings",

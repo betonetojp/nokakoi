@@ -66,3 +66,11 @@ body.monochrome-mode img,
 body.monochrome-mode video {
   filter: grayscale(1) !important;
 }
+
+/* Unicode 絵文字は画像ではなく色付きグリフで描画されるため、テキストを
+   含む器 (投稿カード・タブ) ごとグレースケール化して色を落とす。
+   絵文字ピッカーの中は「選ぶ道具」なので色を残す */
+body.monochrome-mode .event-card,
+body.monochrome-mode .tab {
+  filter: grayscale(1);
+}

@@ -62,7 +62,7 @@ body.famicom-mode .account-modal-content,
 body.famicom-mode .debug-modal-content,
 body.famicom-mode .channel-sidebar,
 body.famicom-mode .channel-main-view {
-  border: 3px double var(--fc-white) !important;
+  border: 3px solid var(--fc-white) !important;
   border-radius: 0 !important;
   box-shadow: 3px 3px 0 var(--fc-black) !important;
   background-color: var(--fc-black) !important;
@@ -78,7 +78,7 @@ body.famicom-mode.theme-light .account-modal-content,
 body.famicom-mode.theme-light .debug-modal-content,
 body.famicom-mode.theme-light .channel-sidebar,
 body.famicom-mode.theme-light .channel-main-view {
-  border: 3px double var(--fc-dark-red) !important;
+  border: 3px solid var(--fc-dark-red) !important;
   border-radius: 0 !important;
   box-shadow: 3px 3px 0 var(--fc-dark-red) !important;
   background-color: var(--fc-cream-panel) !important;
@@ -415,13 +415,13 @@ body.famicom-mode.theme-light .petname-badge {
    トップバー & ヘッダー
    -------------------------------------------------------------------------- */
 body.famicom-mode .topbar {
-  border-bottom: 3px double var(--fc-white) !important;
+  border-bottom: 3px solid var(--fc-white) !important;
   background-color: var(--fc-black) !important;
   box-shadow: 0 4px 0 var(--fc-black) !important;
 }
 
 body.famicom-mode.theme-light .topbar {
-  border-bottom: 3px double var(--fc-dark-red) !important;
+  border-bottom: 3px solid var(--fc-dark-red) !important;
   background-color: var(--fc-cream) !important;
   box-shadow: 0 3px 0 var(--fc-dark-red) !important;
 }

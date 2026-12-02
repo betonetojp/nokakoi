@@ -80,7 +80,7 @@
   "displayMode.famicom": "ファミコン (8-bit)",
   "displayMode.gameboy": "ゲームボーイ (4階調グリーン)",
   "displayMode.snack": "スナック (ネオン)",
-  "displayMode.monochrome": "モノクロ",
+  "displayMode.monochrome": "白黒",
   "simpleDisplayMode": "コンパクト表示",
   "glassEffect": "透明効果",
   "homeDisplayQuick.title": "表示のクイック設定",
