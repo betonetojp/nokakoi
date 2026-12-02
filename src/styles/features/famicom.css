@@ -463,6 +463,9 @@ body.famicom-mode .tabs {
 
 body.famicom-mode.theme-light .tabs {
   background-color: var(--fc-cream) !important;
+  /* ライトではタブバー上端にも枠線がないと、クリーム地に溶けて締まらない。
+     上下とも同じ 2px エンジでコマンドバーの枠として見せる */
+  border-top: 2px solid var(--fc-dark-red) !important;
   border-bottom: 2px solid var(--fc-dark-red) !important;
 }
 
