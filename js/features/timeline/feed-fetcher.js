@@ -160,6 +160,67 @@ export function applyPerFilterUntil(state, feedId, baseFilters, fallbackUntil = 
   }
 }
 
+function normalizeRelayKey(url) {
+  return (typeof url === 'string') ? url.trim().replace(/\/+$/, '') : '';
+}
+
+// 追加取得ラウンドの「走査済み境界」(scan floor) を求める。
+//
+// updatePerFilterUntil は全フィルターの until を保持リストの底に揃える。
+// 初期取得では「フィルターの limit = 保持件数」の不変条件がこれを安全に
+// しているが、追加取得のラウンドではその前提が崩れることがある: 過疎で
+// 遅いリレーが古い単発イベント (古いメンション投稿や Zap レシート等) を
+// 返し、それが保持リストの底になると、密なリレー側がまだ limit 件の
+// ページで到達していない区間の投稿まで底が飛び、歯抜けになる
+// (2026-12-02 再発分。kind:9735 の底除外だけでは防げない経路)。
+//
+// そこで、EOSE まで完了したリレーについて「フィルター × リレー」で
+// limit 件ちょうど返ってきたページは、その最古イベントまで走査済みと
+// みなし、カーソルの底はその証拠のある境界 (最も新しいもの) より下へは
+// 進めない。表示への追加自体は従来どおり行われるため、古いイベントは
+// 見えたままになり、次のページで間の区間が再走査されて穴が埋まる。
+// 証拠が無い (フルページが無い) 場合は null を返し、従来の底揃えに任せる。
+export function computeMoreScanFloor(rawEntries, completedRelays, filters) {
+  try {
+    if (!Array.isArray(rawEntries) || !Array.isArray(filters) || !filters.length) return null;
+    const completed = new Set();
+    if (completedRelays) {
+      for (const r of completedRelays) {
+        const k = normalizeRelayKey(r);
+        if (k) completed.add(k);
+      }
+    }
+    if (!completed.size) return null;
+    let floor = null;
+    for (let i = 0; i < filters.length; i++) {
+      const filter = filters[i];
+      const limit = filter && typeof filter.limit === 'number' ? filter.limit : null;
+      if (limit == null || limit <= 0) continue;
+      const byRelay = new Map();
+      for (const entry of rawEntries) {
+        const ev = entry && entry.ev;
+        const relayKey = normalizeRelayKey(entry && entry.relay);
+        if (!ev || !relayKey || !completed.has(relayKey)) continue;
+        if (!matchesFilter(ev, filter)) continue;
+        let agg = byRelay.get(relayKey);
+        if (!agg) { agg = { count: 0, minTs: null }; byRelay.set(relayKey, agg); }
+        agg.count += 1;
+        if (typeof ev.created_at === 'number' && (agg.minTs == null || ev.created_at < agg.minTs)) {
+          agg.minTs = ev.created_at;
+        }
+      }
+      for (const agg of byRelay.values()) {
+        if (agg.count >= limit && agg.minTs != null) {
+          if (floor == null || agg.minTs > floor) floor = agg.minTs;
+        }
+      }
+    }
+    return floor;
+  } catch (e) {
+    return null;
+  }
+}
+
 function mergeHistBufferIntoFeed(state, feedId, histBuffer, histKeepLimit) {
   const feed = state.feeds[feedId];
   if (!feed) return;
@@ -454,6 +515,9 @@ export function fetchMore(opts) {
     const perRelayTimeout = Math.max(eventsTimeout || 10000, 3000);
     let settled = false;
     let globalMinScannedTs = null;
+    // 最終ラウンドの生返却 (リレー帰属つき) と完了リレー集合。
+    // finalizeMore で scan floor を計算するために保持する。
+    let lastRoundScan = null;
 
     // 再入を避けつつ収集済み unsubscribe を安全に実行
     const cleanupAll = () => {
@@ -528,6 +592,24 @@ export function fetchMore(opts) {
           }
         }
       } catch (e) { }
+      // 走査済み境界より下へカーソルを進めない (computeMoreScanFloor 参照)。
+      // 底揃えで perFilterUntil が証拠のある境界より古くなっていたら引き戻す。
+      // paginationUntil は「1件も増えなかったページ」の前進用なので、境界の
+      // 1秒下までは許す (境界ちょうどで止めると同じ区間を繰り返し走査する)。
+      try {
+        const feed = state && state.feeds && state.feeds[feedId];
+        const floor = lastRoundScan
+          ? computeMoreScanFloor(lastRoundScan.entries, lastRoundScan.completedRelays, lastRoundScan.filters)
+          : null;
+        if (feed && floor != null) {
+          if (Array.isArray(feed.perFilterUntil)) {
+            feed.perFilterUntil = feed.perFilterUntil.map(t => (typeof t === 'number' && t < floor) ? floor : t);
+          }
+          if (typeof feed.paginationUntil === 'number' && feed.paginationUntil < floor - 1) {
+            feed.paginationUntil = floor - 1;
+          }
+        }
+      } catch (e) { }
       cleanupAll();
       // abort リスナーを解除
       try { if (abortListener && controller && controller.signal) controller.signal.removeEventListener('abort', abortListener); } catch (e) { }
@@ -560,6 +642,8 @@ export function fetchMore(opts) {
       let roundRawCount = 0;
       let roundMinScannedTs = null;
       const roundRawMap = new Map();
+      const roundRelayById = new Map();
+      const roundCompletedRelays = new Set();
       let finishedSubs = 0;
       let roundTimer = null;
 
@@ -597,6 +681,13 @@ export function fetchMore(opts) {
 
         // フィルタ通過イベントが1件以上あるか、リレーからの返却が0件（枯渇）、または最大走査ラウンドに達した場合は完了
         if (moreBuffer.size > 0 || roundRawCount === 0 || round >= maxRounds || controller.signal.aborted || roundMinScannedTs == null) {
+          try {
+            lastRoundScan = {
+              entries: rawEvents.map(ev => ({ ev, relay: roundRelayById.get(ev && ev.id) })),
+              completedRelays: roundCompletedRelays,
+              filters: currentFilters
+            };
+          } catch (e) { }
           finalizeMore();
         } else {
           // 次のラウンド: until を roundMinScannedTs - 1 に更新してさらに過去を探索
@@ -618,9 +709,11 @@ export function fetchMore(opts) {
           unsubAll = subOnce(state, key, currentFilters, (ev, relay, done) => {
             if (ev && ev.id) {
               roundRawMap.set(ev.id, ev);
+              if (relay) roundRelayById.set(ev.id, relay);
             }
             if (done && relay) {
               doneRelays.add(relay);
+              roundCompletedRelays.add(relay);
               if (relayCount === 0 || doneRelays.size >= relayCount) {
                 checkRoundDone();
               }
@@ -641,8 +734,10 @@ export function fetchMore(opts) {
           const unsub = subOnce(state, key, currentFilters, (ev, r, done) => {
             if (ev && ev.id) {
               roundRawMap.set(ev.id, ev);
+              if (r) roundRelayById.set(ev.id, r);
             }
             if (done) {
+              roundCompletedRelays.add(relay);
               finishedSubs += 1;
               if (finishedSubs >= expected) {
                 checkRoundDone();

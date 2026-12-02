@@ -7,7 +7,7 @@ vi.mock('../../core/relay.js', () => ({
   getReadRelays: vi.fn(() => ['wss://relay.example'])
 }));
 
-import { fetchMore, setupFeedFetcher, updatePerFilterUntil, applyPerFilterUntil, abortAllFetchMore } from './feed-fetcher.js';
+import { fetchMore, setupFeedFetcher, updatePerFilterUntil, applyPerFilterUntil, abortAllFetchMore, computeMoreScanFloor } from './feed-fetcher.js';
 
 describe('feed fetcher logical keys', () => {
   beforeEach(() => {
@@ -629,5 +629,129 @@ describe('paging invariant: sparse auxiliary events cannot drag the bottom', () 
     const keptIds = new Set(kept.map(e => e.id));
     const hole = events.filter(e => e.pubkey === FOLLOW && e.created_at > cursor && !keptIds.has(e.id));
     expect(hole).toEqual([]);
+  });
+});
+
+// 回帰 (2026-12-02 再発分): 過疎で遅いリレーを追加していると、追加取得の
+// ラウンドにそのリレーの古いイベント（古いメンション投稿や Zap レシート）が
+// 混ざり、保持リストの底が何ヶ月も前まで飛んで全フィルターの until が
+// そこに揃ってしまう。密なリレー側のフォロー投稿はその区間をまだ走査
+// しきっていない（limit 件のページが底まで届いていない）ため、間の投稿が
+// 二度と取得されず歯抜けになる。
+// 対策: EOSE まで完了したリレーについて「フィルター × リレー」で limit 件
+// ちょうど返ってきたページは、その最古イベントまで走査済みとみなせる。
+// カーソルの底はその証拠のある境界より下へは進めない（表示への追加は従来
+// どおり行い、古いイベント自体は見えるままとする）。
+describe('fetchMore scan floor: sparse relay cannot drag cursors past scanned ground', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    mocks.subOnce.mockReset();
+    mocks.subOnce.mockReturnValue(vi.fn());
+    globalThis.localStorage = { getItem: vi.fn(() => null) };
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const ME = 'me_pubkey';
+  const FOLLOW = 'follow_pubkey';
+  const DENSE = 'wss://dense.example';
+  const SPARSE = 'wss://sparse.example';
+
+  const makeFilters = () => ([
+    { kinds: [1], authors: [FOLLOW], limit: 2, until: 9000 },
+    { kinds: [1, 9735], '#p': [ME], limit: 2, until: 9000 },
+    { kinds: [9735], '#P': [ME], limit: 2, until: 9000 }
+  ]);
+
+  const makeState = () => {
+    const shown = [{ id: 'p0', kind: 1, pubkey: FOLLOW, created_at: 9000, tags: [] }];
+    return {
+      relays: [DENSE, SPARSE],
+      feeds: { home: { list: shown.slice(), map: new Map(shown.map((ev) => [ev.id, ev])) } }
+    };
+  };
+
+  it('keeps cursors at the dense relay scan boundary even when a sparse relay adds old events', async () => {
+    const state = makeState();
+    const filters = makeFilters();
+    const promise = fetchMore({
+      state,
+      feedId: 'home',
+      filters,
+      relays: [DENSE, SPARSE],
+      startListLength: 1,
+      addToFeed: vi.fn(),
+      scheduleRender: vi.fn(),
+      eventsFetchLimit: 50
+    });
+
+    const cbDense = mocks.subOnce.mock.calls[0][3];
+    const cbSparse = mocks.subOnce.mock.calls[1][3];
+
+    // 密なリレー: フォローフィルターは limit ちょうど (2件) を返し EOSE。
+    // 走査済みの境界は 8800 まで。
+    cbDense({ id: 'p1', kind: 1, pubkey: FOLLOW, created_at: 8900, tags: [] }, DENSE, false);
+    cbDense({ id: 'p2', kind: 1, pubkey: FOLLOW, created_at: 8800, tags: [] }, DENSE, true);
+
+    // 過疎リレー: 古いメンション投稿と古い Zap レシートだけを返し EOSE。
+    // このリレーにはフォロー投稿も残っている想定だが、このラウンドの
+    // 返却には含まれていない（遅延・上限での切捨てを模擬）。
+    cbSparse({ id: 'old-mention', kind: 1, pubkey: 'someone', created_at: 1000, tags: [['p', ME]] }, SPARSE, false);
+    cbSparse({ id: 'old-zap', kind: 9735, pubkey: 'wallet', created_at: 900, tags: [['P', ME]] }, SPARSE, true);
+
+    const res = await promise;
+    // 古いイベントも表示には追加される
+    expect(res.appendedCount).toBe(4);
+    const ids = state.feeds.home.list.map((ev) => ev.id);
+    expect(ids).toContain('old-mention');
+    expect(ids).toContain('old-zap');
+
+    // しかしカーソルは走査済み境界 8800 より下へは進まない
+    expect(state.feeds.home.perFilterUntil).toEqual([8800, 8800, 8800]);
+    const nextFilters = applyPerFilterUntil(state, 'home', makeFilters(), 9000);
+    expect(nextFilters[0].until).toBe(8800);
+  });
+
+  it('keeps the legacy alignment when no relay returned a full page for any filter', async () => {
+    const state = makeState();
+    const filters = makeFilters();
+    const promise = fetchMore({
+      state,
+      feedId: 'home',
+      filters,
+      relays: [DENSE, SPARSE],
+      startListLength: 1,
+      addToFeed: vi.fn(),
+      scheduleRender: vi.fn(),
+      eventsFetchLimit: 50
+    });
+
+    const cbDense = mocks.subOnce.mock.calls[0][3];
+    const cbSparse = mocks.subOnce.mock.calls[1][3];
+
+    // 密なリレーも limit 未満しか返さない（= そのフィルターは走査し尽くした）
+    cbDense({ id: 'p1', kind: 1, pubkey: FOLLOW, created_at: 8900, tags: [] }, DENSE, true);
+    cbSparse({ id: 'old-mention', kind: 1, pubkey: 'someone', created_at: 1000, tags: [['p', ME]] }, SPARSE, true);
+
+    await promise;
+    // フルページの証拠が無いので、従来どおりリストの底 (1000) に揃う
+    expect(state.feeds.home.perFilterUntil).toEqual([1000, 1000, 1000]);
+  });
+
+  it('computeMoreScanFloor uses only completed relays and full pages', () => {
+    const filters = makeFilters();
+    const entries = [
+      { ev: { id: 'a', kind: 1, pubkey: FOLLOW, created_at: 8900, tags: [] }, relay: DENSE },
+      { ev: { id: 'b', kind: 1, pubkey: FOLLOW, created_at: 8800, tags: [] }, relay: DENSE },
+      { ev: { id: 'c', kind: 1, pubkey: FOLLOW, created_at: 500, tags: [] }, relay: SPARSE }
+    ];
+    // SPARSE は未完了なので、その古いイベントは境界の証拠にならない
+    expect(computeMoreScanFloor(entries, new Set([DENSE]), filters)).toBe(8800);
+    // 両方完了していても、SPARSE 側は 1 件 (< limit) なので境界は変わらない
+    expect(computeMoreScanFloor(entries, new Set([DENSE, SPARSE]), filters)).toBe(8800);
+    // 完了リレーが無ければ証拠なし
+    expect(computeMoreScanFloor(entries, new Set(), filters)).toBeNull();
   });
 });
