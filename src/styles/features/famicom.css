@@ -1,23 +1,39 @@
 /* ==========================================================================
    Famicom / NES 8-bit Retro Mode
+   8-bit の原則: ベタ塗りのみ (半透明合成なし)、角丸なし、ベベルなし、
+   アニメーションは steps のカクカク点滅だけ。
+   モチーフはテーマで分ける: ダーク = NES (海外版: グレー+黒+赤)、
+   ライト = ファミコン (日本版: クリーム+赤+ゴールド)。
    ========================================================================== */
 
+/* ダーク: NES モチーフ */
 body.famicom-mode {
-  --fc-black: #000000;
-  --fc-white: #ffffff;
-  --fc-red: #c41e3a;
-  --fc-gold: #e6b422;
-  --fc-blue: #0070ec;
-  --fc-dark-red: #821124;
+  --fc-black: #101010;
+  --fc-white: #d8d8d8;
+  --fc-red: #e60012;
+  --fc-gold: #ffffff;
+  --fc-blue: #7c7c7c;
+  --fc-dark-red: #9e0010;
   --fc-cream: #f2ece1;
   --fc-cream-panel: #fcfaf6;
-  --fc-gray: #7c7c7c;
+  --fc-gray: #585858;
 
   font-family: 'DotGothic16', monospace, sans-serif !important;
   letter-spacing: 0.05em;
   -webkit-font-smoothing: none;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: geometricPrecision;
+}
+
+/* ライト: ファミコンモチーフ */
+body.famicom-mode.theme-light {
+  --fc-black: #000000;
+  --fc-white: #ffffff;
+  --fc-red: #c41e3a;
+  --fc-gold: #e6b422;
+  --fc-blue: #0070ec;
+  --fc-dark-red: #821124;
+  --fc-gray: #7c7c7c;
 }
 
 /* 全要素のフォント統一 */
@@ -47,7 +63,7 @@ body.famicom-mode .debug-modal-content,
 body.famicom-mode .channel-sidebar,
 body.famicom-mode .channel-main-view {
   border: 3px double var(--fc-white) !important;
-  border-radius: 4px !important;
+  border-radius: 0 !important;
   box-shadow: 3px 3px 0 var(--fc-black) !important;
   background-color: var(--fc-black) !important;
   color: var(--fc-white) !important;
@@ -63,8 +79,8 @@ body.famicom-mode.theme-light .debug-modal-content,
 body.famicom-mode.theme-light .channel-sidebar,
 body.famicom-mode.theme-light .channel-main-view {
   border: 3px double var(--fc-dark-red) !important;
-  border-radius: 4px !important;
-  box-shadow: 3px 3px 0 rgba(130, 17, 36, 0.25) !important;
+  border-radius: 0 !important;
+  box-shadow: 3px 3px 0 var(--fc-dark-red) !important;
   background-color: var(--fc-cream-panel) !important;
   color: #1a1a1a !important;
 }
@@ -73,13 +89,13 @@ body.famicom-mode.theme-light .channel-main-view {
 body.famicom-mode .channel-chat-header,
 body.famicom-mode .channel-search-results {
   background-color: var(--fc-black) !important;
-  border-color: rgba(255, 255, 255, 0.3) !important;
+  border-color: var(--fc-gray) !important;
 }
 
 body.famicom-mode.theme-light .channel-chat-header,
 body.famicom-mode.theme-light .channel-search-results {
   background-color: var(--fc-cream-panel) !important;
-  border-color: rgba(130, 17, 36, 0.2) !important;
+  border-color: var(--fc-dark-red) !important;
 }
 
 /* フィード表示は他タブと同じ地色。一覧カードの枠は残す */
@@ -101,7 +117,7 @@ body.famicom-mode .channel-info-local-notice,
 body.famicom-mode .channel-info-creator-row {
   background-color: #111111 !important;
   border: 1px solid var(--fc-white) !important;
-  border-radius: 2px !important;
+  border-radius: 0 !important;
   color: var(--fc-white) !important;
 }
 
@@ -110,7 +126,7 @@ body.famicom-mode.theme-light .channel-info-local-notice,
 body.famicom-mode.theme-light .channel-info-creator-row {
   background-color: #ffffff !important;
   border: 1px solid var(--fc-dark-red) !important;
-  border-radius: 2px !important;
+  border-radius: 0 !important;
   color: #1a1a1a !important;
 }
 
@@ -118,11 +134,11 @@ body.famicom-mode.theme-light .channel-info-creator-row {
    イベントカード（タイムライン投稿・角1ドットへこみ）
    -------------------------------------------------------------------------- */
 body.famicom-mode .event-card {
-  border: 2px solid rgba(255, 255, 255, 0.35) !important;
-  border-radius: 3px !important;
+  border: 2px solid var(--fc-gray) !important;
+  border-radius: 0 !important;
   box-shadow: 2px 2px 0 var(--fc-black) !important;
   margin-bottom: 8px !important;
-  background: rgba(0, 0, 0, 0.6) !important;
+  background: #1c1c1c !important;
   transition: transform 0.08s ease, border-color 0.08s ease;
 }
 
@@ -131,16 +147,16 @@ body.famicom-mode .event-card:hover {
 }
 
 body.famicom-mode.theme-light .event-card {
-  border: 2px solid rgba(130, 17, 36, 0.3) !important;
-  border-radius: 3px !important;
-  box-shadow: 2px 2px 0 rgba(130, 17, 36, 0.15) !important;
+  border: 2px solid var(--fc-dark-red) !important;
+  border-radius: 0 !important;
+  box-shadow: 2px 2px 0 var(--fc-dark-red) !important;
   background: #ffffff !important;
   color: #1a1a1a !important;
 }
 
 body.famicom-mode.theme-light .event-card:hover {
   border-color: var(--fc-dark-red) !important;
-  box-shadow: 2px 2px 0 rgba(130, 17, 36, 0.3) !important;
+  box-shadow: 2px 2px 0 var(--fc-dark-red) !important;
 }
 
 /* 引用・返信・リポスト枠 */
@@ -148,16 +164,16 @@ body.famicom-mode .reply-preview-container,
 body.famicom-mode .event-quote-wrap,
 body.famicom-mode .repost-indicator {
   border: 1px dashed var(--fc-white) !important;
-  border-radius: 2px !important;
-  background: rgba(0, 0, 0, 0.4) !important;
+  border-radius: 0 !important;
+  background: #000000 !important;
 }
 
 body.famicom-mode.theme-light .reply-preview-container,
 body.famicom-mode.theme-light .event-quote-wrap,
 body.famicom-mode.theme-light .repost-indicator {
   border: 1px dashed var(--fc-dark-red) !important;
-  border-radius: 2px !important;
-  background: rgba(130, 17, 36, 0.04) !important;
+  border-radius: 0 !important;
+  background: var(--fc-cream) !important;
   color: #1a1a1a !important;
 }
 
@@ -167,11 +183,10 @@ body.famicom-mode.theme-light .repost-indicator {
 body.famicom-mode button,
 body.famicom-mode .btn,
 body.famicom-mode a.secondary,
-body.famicom-mode .tab,
 body.famicom-mode .btn-react,
 body.famicom-mode .quick-reaction {
   border: 2px solid var(--fc-white) !important;
-  border-radius: 2px !important;
+  border-radius: 0 !important;
   box-shadow: 2px 2px 0 var(--fc-black) !important;
   background-color: #1a1a1a !important;
   color: var(--fc-white) !important;
@@ -192,7 +207,6 @@ body.famicom-mode a.secondary:hover {
 body.famicom-mode button:active,
 body.famicom-mode .btn:active,
 body.famicom-mode a.secondary:active,
-body.famicom-mode .tab.active,
 body.famicom-mode .btn-react:active {
   box-shadow: 0 0 0 var(--fc-black) !important;
   transform: translate(2px, 2px) !important;
@@ -204,12 +218,11 @@ body.famicom-mode .btn-react:active {
 body.famicom-mode.theme-light button,
 body.famicom-mode.theme-light .btn,
 body.famicom-mode.theme-light a.secondary,
-body.famicom-mode.theme-light .tab,
 body.famicom-mode.theme-light .btn-react,
 body.famicom-mode.theme-light .quick-reaction {
   border: 2px solid var(--fc-dark-red) !important;
-  border-radius: 2px !important;
-  box-shadow: 2px 2px 0 rgba(130, 17, 36, 0.3) !important;
+  border-radius: 0 !important;
+  box-shadow: 2px 2px 0 var(--fc-dark-red) !important;
   background-color: var(--fc-cream-panel) !important;
   color: var(--fc-dark-red) !important;
 }
@@ -225,44 +238,11 @@ body.famicom-mode.theme-light a.secondary:hover {
 body.famicom-mode.theme-light button:active,
 body.famicom-mode.theme-light .btn:active,
 body.famicom-mode.theme-light a.secondary:active,
-body.famicom-mode.theme-light .tab.active,
 body.famicom-mode.theme-light .btn-react:active {
   box-shadow: 0 0 0 transparent !important;
   transform: translate(2px, 2px) !important;
   background-color: var(--fc-dark-red) !important;
   color: var(--fc-white) !important;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  body.famicom-mode .tab:hover {
-    background-color: #333333 !important;
-    border-color: var(--fc-gold) !important;
-    color: var(--fc-gold) !important;
-  }
-  body.famicom-mode.theme-light .tab:hover {
-    background-color: #fff0f3 !important;
-    border-color: var(--fc-red) !important;
-    color: var(--fc-red) !important;
-  }
-}
-
-
-/* アクティブタブ */
-body.famicom-mode .tab.active::after {
-  display: none !important;
-}
-body.famicom-mode .tab.active {
-  border-color: var(--fc-gold) !important;
-  background-color: var(--fc-dark-red) !important;
-  color: var(--fc-white) !important;
-  box-shadow: inset 1px 1px 0 var(--fc-white) !important;
-}
-
-body.famicom-mode.theme-light .tab.active {
-  border-color: var(--fc-dark-red) !important;
-  background-color: var(--fc-dark-red) !important;
-  color: var(--fc-white) !important;
-  box-shadow: inset 1px 1px 0 rgba(255, 255, 255, 0.4) !important;
 }
 
 /* プライマリボタン（投稿ボタンなど） */
@@ -271,7 +251,7 @@ body.famicom-mode #publishPostBtn,
 body.famicom-mode #loginSubmitBtn {
   background-color: var(--fc-red) !important;
   border-color: var(--fc-white) !important;
-  border-radius: 2px !important;
+  border-radius: 0 !important;
   color: var(--fc-white) !important;
 }
 
@@ -288,7 +268,7 @@ body.famicom-mode.theme-light #loginSubmitBtn {
   background-color: var(--fc-dark-red) !important;
   border-color: var(--fc-dark-red) !important;
   color: var(--fc-white) !important;
-  box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.25) !important;
+  box-shadow: 2px 2px 0 #000000 !important;
 }
 
 body.famicom-mode.theme-light button.primary:hover,
@@ -308,10 +288,10 @@ body.famicom-mode input[type="number"],
 body.famicom-mode textarea,
 body.famicom-mode select {
   border: 2px solid var(--fc-white) !important;
-  border-radius: 2px !important;
+  border-radius: 0 !important;
   background-color: var(--fc-black) !important;
   color: var(--fc-white) !important;
-  box-shadow: inset 2px 2px 0 rgba(0, 0, 0, 0.8) !important;
+  box-shadow: none !important;
 }
 
 body.famicom-mode.theme-light input[type="text"],
@@ -320,10 +300,10 @@ body.famicom-mode.theme-light input[type="number"],
 body.famicom-mode.theme-light textarea,
 body.famicom-mode.theme-light select {
   border: 2px solid var(--fc-dark-red) !important;
-  border-radius: 2px !important;
+  border-radius: 0 !important;
   background-color: #ffffff !important;
   color: #111111 !important;
-  box-shadow: inset 2px 2px 0 rgba(0, 0, 0, 0.08) !important;
+  box-shadow: none !important;
 }
 
 body.famicom-mode input[type="checkbox"],
@@ -392,6 +372,15 @@ body.famicom-mode .composer-preview-media img {
   transition: filter 0.12s steps(2, start), transform 0.12s ease;
 }
 
+/* アバターはドット絵の額縁 (ベタ枠+角なし) で囲う */
+body.famicom-mode .avatar {
+  border: 2px solid var(--fc-white) !important;
+  border-radius: 0 !important;
+}
+body.famicom-mode.theme-light .avatar {
+  border-color: var(--fc-dark-red) !important;
+}
+
 /* ホバー・タップ時は元画像をクリアに表示（親切設計） */
 body.famicom-mode img:hover,
 body.famicom-mode img:active,
@@ -434,7 +423,7 @@ body.famicom-mode .topbar {
 body.famicom-mode.theme-light .topbar {
   border-bottom: 3px double var(--fc-dark-red) !important;
   background-color: var(--fc-cream) !important;
-  box-shadow: 0 3px 0 rgba(130, 17, 36, 0.15) !important;
+  box-shadow: 0 3px 0 var(--fc-dark-red) !important;
 }
 
 body.famicom-mode .brand-text {
@@ -444,7 +433,7 @@ body.famicom-mode .brand-text {
 
 body.famicom-mode.theme-light .brand-text {
   color: var(--fc-dark-red) !important;
-  text-shadow: 2px 2px 0 rgba(130, 17, 36, 0.2);
+  text-shadow: 2px 2px 0 var(--fc-dark-red);
 }
 
 /* --------------------------------------------------------------------------
@@ -462,6 +451,55 @@ body.famicom-mode.theme-light .tabs {
 
 body.famicom-mode.theme-light .tabs-scroller {
   background-color: transparent !important;
+}
+
+/* タブ本体: RPG のコマンド選択。ボタンとは分離し、選択中は反転+▶カーソル。
+   点滅は steps でカクッと切り替える (ヌルヌルしたアニメーションは8-bitじゃない) */
+@keyframes fc-cursor-blink {
+  0%, 49% { opacity: 1; }
+  50%, 100% { opacity: 0; }
+}
+body.famicom-mode .tab {
+  border: none !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  background: transparent !important;
+  color: var(--fc-white) !important;
+  transform: none !important;
+  transition: none !important;
+}
+body.famicom-mode .tab.active {
+  background: var(--fc-white) !important;
+  color: var(--fc-black) !important;
+}
+body.famicom-mode .tab.active::before {
+  content: '▶';
+  margin-right: 4px;
+  animation: fc-cursor-blink 0.9s steps(1) infinite;
+}
+body.famicom-mode .tab.active::after {
+  display: none !important;
+}
+body.famicom-mode.theme-light .tab {
+  color: var(--fc-dark-red) !important;
+}
+body.famicom-mode.theme-light .tab.active {
+  background: var(--fc-dark-red) !important;
+  color: var(--fc-white) !important;
+}
+@media (hover: hover) and (pointer: fine) {
+  body.famicom-mode .tab:hover {
+    color: var(--fc-red) !important;
+  }
+  body.famicom-mode .tab.active:hover {
+    color: var(--fc-black) !important;
+  }
+  body.famicom-mode.theme-light .tab:hover {
+    color: var(--fc-red) !important;
+  }
+  body.famicom-mode.theme-light .tab.active:hover {
+    color: var(--fc-white) !important;
+  }
 }
 
 /* --------------------------------------------------------------------------
@@ -496,7 +534,7 @@ body.famicom-mode.theme-light * {
 
   body.famicom-mode.theme-light ::-webkit-scrollbar-track {
     background: var(--fc-cream);
-    border: 1px solid rgba(130, 17, 36, 0.2);
+    border: 1px solid var(--fc-dark-red);
   }
 
   body.famicom-mode ::-webkit-scrollbar-thumb {
@@ -526,7 +564,7 @@ body.famicom-mode.theme-light * {
 body.famicom-mode .toast,
 body.famicom-mode .toast-container > div {
   border: 2px solid var(--fc-white) !important;
-  border-radius: 2px !important;
+  border-radius: 0 !important;
   background: var(--fc-black) !important;
   box-shadow: 4px 4px 0 var(--fc-red) !important;
   color: var(--fc-white) !important;
@@ -535,7 +573,7 @@ body.famicom-mode .toast-container > div {
 body.famicom-mode.theme-light .toast,
 body.famicom-mode.theme-light .toast-container > div {
   border: 2px solid var(--fc-dark-red) !important;
-  border-radius: 2px !important;
+  border-radius: 0 !important;
   background: var(--fc-cream-panel) !important;
   box-shadow: 3px 3px 0 var(--fc-dark-red) !important;
   color: var(--fc-dark-red) !important;
@@ -543,14 +581,14 @@ body.famicom-mode.theme-light .toast-container > div {
 
 body.famicom-mode .reaction-badge {
   border: 1px solid var(--fc-white) !important;
-  border-radius: 2px !important;
+  border-radius: 0 !important;
   background: #222222 !important;
   color: var(--fc-gold) !important;
 }
 
 body.famicom-mode.theme-light .reaction-badge {
   border: 1px solid var(--fc-dark-red) !important;
-  border-radius: 2px !important;
+  border-radius: 0 !important;
   background: #fff0f3 !important;
   color: var(--fc-dark-red) !important;
 }

@@ -23,11 +23,49 @@ export function applySimpleDisplayMode(enabled) {
   } catch (e) { }
 }
 
-export function applyFamicomMode(enabled) {
+// 表示モード (見た目の着せ替え)。設定は displayMode ('normal' | 'famicom' |
+// 'gameboy' | 'snack' | 'monochrome') で保持し、body クラスで切り替える。
+// gameboy は famicom の構造CSSを共有し、パレットだけ差し替える。
+// 旧 famicomMode (真偽値) は移行用フォールバックとして読み続ける。
+export const DISPLAY_MODES = ['normal', 'famicom', 'gameboy', 'snack', 'monochrome'];
+const DISPLAY_MODE_CLASSES = ['famicom-mode', 'gameboy-mode', 'snack-mode', 'monochrome-mode'];
+
+export function resolveDisplayMode(settings) {
+  const mode = settings && typeof settings.displayMode === 'string' ? settings.displayMode : '';
+  if (DISPLAY_MODES.includes(mode)) return mode;
+  if (settings && settings.famicomMode === true) return 'famicom';
+  return 'normal';
+}
+
+export function applyDisplayMode(mode) {
   try {
-    if (enabled) document.body.classList.add('famicom-mode');
-    else document.body.classList.remove('famicom-mode');
+    for (const cls of DISPLAY_MODE_CLASSES) document.body.classList.remove(cls);
+    if (mode === 'famicom') document.body.classList.add('famicom-mode');
+    else if (mode === 'gameboy') document.body.classList.add('famicom-mode', 'gameboy-mode');
+    else if (mode === 'snack') document.body.classList.add('snack-mode');
+    else if (mode === 'monochrome') document.body.classList.add('monochrome-mode');
   } catch (e) { }
+}
+
+export function applyFamicomMode(enabled) {
+  applyDisplayMode(enabled ? 'famicom' : 'normal');
+}
+
+export function syncDisplayModeRadios(mode) {
+  try {
+    document.querySelectorAll('input[name="displayMode"]').forEach((el) => {
+      el.checked = el.value === mode;
+    });
+  } catch (e) { }
+}
+
+export function setDisplayMode(settingsManager, mode) {
+  const next = DISPLAY_MODES.includes(mode) ? mode : 'normal';
+  settingsManager.set('displayMode', next);
+  // 旧キーはブート時のフォールバック用に追随させる
+  settingsManager.set('famicomMode', next === 'famicom');
+  applyDisplayMode(next);
+  syncDisplayModeRadios(next);
 }
 
 export function syncDisplayCheckbox(id, checked) {
@@ -45,9 +83,7 @@ export function setSimpleDisplayModeEnabled(settingsManager, enabled) {
 }
 
 export function setFamicomModeEnabled(settingsManager, enabled) {
-  settingsManager.set('famicomMode', enabled);
-  applyFamicomMode(enabled);
-  syncDisplayCheckbox('famicomModeCheck', enabled);
+  setDisplayMode(settingsManager, enabled ? 'famicom' : 'normal');
 }
 
 export function applyGlassEffect(enabled) {
@@ -379,13 +415,16 @@ export function setupDisplaySettings(settingsManager, restartFeeds, resetScrollT
     };
   }
 
-  const famicomModeCheck = $('famicomModeCheck');
-  if (famicomModeCheck) {
-    famicomModeCheck.checked = settingsManager.settings.famicomMode === true;
-    applyFamicomMode(famicomModeCheck.checked);
-    famicomModeCheck.onchange = function () {
-      setFamicomModeEnabled(settingsManager, famicomModeCheck.checked);
-    };
+  const displayModeRadios = document.querySelectorAll('input[name="displayMode"]');
+  if (displayModeRadios.length) {
+    const currentMode = resolveDisplayMode(settingsManager.settings);
+    applyDisplayMode(currentMode);
+    syncDisplayModeRadios(currentMode);
+    displayModeRadios.forEach((radio) => {
+      radio.onchange = function () {
+        if (radio.checked) setDisplayMode(settingsManager, radio.value);
+      };
+    });
   }
 
   showAvatarsCheck.checked = settingsManager.settings.showAvatars !== false;
@@ -911,10 +950,10 @@ export function refreshAllDisplaySettingsUI(settingsManager) {
     syncDisplayCheckbox('glassEffectCheck', glass);
     syncDisplayCheckbox('homeDisplayQuickGlassEffectCheck', glass);
 
-    // 1-3. ファミコンモード
-    const famicom = s.famicomMode === true;
-    applyFamicomMode(famicom);
-    syncDisplayCheckbox('famicomModeCheck', famicom);
+    // 1-3. 表示モード
+    const displayMode = resolveDisplayMode(s);
+    applyDisplayMode(displayMode);
+    syncDisplayModeRadios(displayMode);
 
     // 2. タイムラインメディア
     const media = s.showTimelineMedia === true;

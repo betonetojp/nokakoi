@@ -1,0 +1,68 @@
+/* ==========================================================================
+   Monochrome Mode
+   色を全部捨ててグレースケールだけにする。テーマ変数の差し替え+画像の
+   グレースケール化。ライト/ダークは通常テーマの明暗を引き継ぐ。
+   ========================================================================== */
+
+body[class].monochrome-mode {
+  --bg-base: #0a0a0a;
+  --panel-base: #171717;
+  --topbar-bg-base: rgba(10, 10, 10, 0.95);
+  --glass-bg-base: rgba(23, 23, 23, 0.8);
+  --tab-bg-base: rgba(10, 10, 10, 0.85);
+  --text: #ececec;
+  --muted: #9a9a9a;
+  --border: #262626;
+  --panel-hover: #202020;
+  --button-text: #0a0a0a;
+
+  --accent: #d4d4d4;
+  --accent-muted: rgba(255, 255, 255, 0.1);
+  --accent-focus: rgba(255, 255, 255, 0.22);
+  --border-accent: rgba(255, 255, 255, 0.25);
+
+  --reply-bg: rgba(255, 255, 255, 0.05);
+  --reply-border: rgba(255, 255, 255, 0.3);
+  --reaction-bg: rgba(255, 255, 255, 0.05);
+  --reaction-border: rgba(255, 255, 255, 0.3);
+  --repost-bg: rgba(255, 255, 255, 0.05);
+  --repost-border: rgba(255, 255, 255, 0.3);
+  --quote-bg: rgba(255, 255, 255, 0.05);
+  --quote-border: rgba(255, 255, 255, 0.3);
+  --channel-bg: rgba(255, 255, 255, 0.05);
+  --channel-border: rgba(255, 255, 255, 0.3);
+}
+
+body[class].monochrome-mode.theme-light {
+  --bg-base: #f4f4f4;
+  --panel-base: #ffffff;
+  --topbar-bg-base: rgba(244, 244, 244, 0.95);
+  --glass-bg-base: rgba(255, 255, 255, 0.82);
+  --tab-bg-base: rgba(244, 244, 244, 0.85);
+  --text: #111111;
+  --muted: #5f5f5f;
+  --border: #dedede;
+  --panel-hover: #eeeeee;
+  --button-text: #ffffff;
+
+  --accent: #262626;
+  --accent-muted: rgba(0, 0, 0, 0.07);
+  --accent-focus: rgba(0, 0, 0, 0.18);
+  --border-accent: rgba(0, 0, 0, 0.22);
+
+  --reply-bg: rgba(0, 0, 0, 0.04);
+  --reply-border: rgba(0, 0, 0, 0.25);
+  --reaction-bg: rgba(0, 0, 0, 0.04);
+  --reaction-border: rgba(0, 0, 0, 0.25);
+  --repost-bg: rgba(0, 0, 0, 0.04);
+  --repost-border: rgba(0, 0, 0, 0.25);
+  --quote-bg: rgba(0, 0, 0, 0.04);
+  --quote-border: rgba(0, 0, 0, 0.25);
+  --channel-bg: rgba(0, 0, 0, 0.04);
+  --channel-border: rgba(0, 0, 0, 0.25);
+}
+
+body.monochrome-mode img,
+body.monochrome-mode video {
+  filter: grayscale(1) !important;
+}

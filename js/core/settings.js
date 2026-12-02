@@ -32,6 +32,7 @@ export class SettingsManager {
       simpleDisplayMode: true,
       glassEffect: true,
       famicomMode: false,
+      displayMode: 'normal',
       showAvatars: true,
       showTimelineMedia: false,
       autoExpandSteganography: false,

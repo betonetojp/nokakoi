@@ -1,0 +1,52 @@
+/* ==========================================================================
+   Snack Mode (ネオン)
+   夜のスナックの看板: 深い紫の闇にピンクと水色のネオン。
+   店内はいつも夜なので、ライト/ダークどちらのテーマでも同じ夜配色にする。
+   配色はテーマ変数の差し替えが本体で、グロー (発光) はアクセントにだけ足す。
+   ========================================================================== */
+
+body[class].snack-mode,
+body[class].snack-mode.theme-light {
+  --bg-base: #120e24;
+  --panel-base: #1e1842;
+  --topbar-bg-base: rgba(18, 14, 36, 0.95);
+  --glass-bg-base: rgba(30, 24, 66, 0.8);
+  --tab-bg-base: rgba(18, 14, 36, 0.85);
+  --text: #f5efff;
+  --muted: #a79fd0;
+  --border: #372b6b;
+  --panel-hover: #2a2160;
+  --button-text: #ffffff;
+
+  --accent: #ff5da2;
+  --accent-muted: rgba(255, 93, 162, 0.14);
+  --accent-focus: rgba(255, 93, 162, 0.3);
+  --border-accent: rgba(255, 93, 162, 0.4);
+
+  --reply-bg: rgba(255, 93, 162, 0.08);
+  --reply-border: rgba(255, 93, 162, 0.4);
+  --reaction-bg: rgba(255, 190, 80, 0.08);
+  --reaction-border: rgba(255, 190, 80, 0.4);
+  --repost-bg: rgba(80, 255, 190, 0.07);
+  --repost-border: rgba(80, 255, 190, 0.35);
+  --quote-bg: rgba(150, 120, 255, 0.09);
+  --quote-border: rgba(150, 120, 255, 0.4);
+  --channel-bg: rgba(89, 227, 255, 0.08);
+  --channel-border: rgba(89, 227, 255, 0.4);
+}
+
+/* ネオンのグローは看板と目印にだけ */
+body.snack-mode .brand-text {
+  color: #ff8fc0 !important;
+  text-shadow: 0 0 10px rgba(255, 93, 162, 0.75), 0 0 26px rgba(255, 93, 162, 0.4);
+}
+
+body.snack-mode .tab.active {
+  color: #59e3ff !important;
+  text-shadow: 0 0 8px rgba(89, 227, 255, 0.8);
+}
+
+body.snack-mode button.primary,
+body.snack-mode #publishPostBtn {
+  box-shadow: 0 0 14px rgba(255, 93, 162, 0.45);
+}

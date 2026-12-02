@@ -31,8 +31,16 @@ function isLight(theme) {
 function updateThemeColor() {
   try {
     const settings = readSettings();
-    if (settings.famicomMode && document.body) {
-      document.body.classList.add('famicom-mode');
+    if (document.body) {
+      // 表示モードの早期適用 (設定UIより先にクラスを付けてチラつきを防ぐ)。
+      // displayMode が正で、旧 famicomMode は移行用フォールバック。
+      const mode = (typeof settings.displayMode === 'string' && settings.displayMode)
+        ? settings.displayMode
+        : (settings.famicomMode ? 'famicom' : 'normal');
+      if (mode === 'famicom') document.body.classList.add('famicom-mode');
+      else if (mode === 'gameboy') document.body.classList.add('famicom-mode', 'gameboy-mode');
+      else if (mode === 'snack') document.body.classList.add('snack-mode');
+      else if (mode === 'monochrome') document.body.classList.add('monochrome-mode');
     }
     if (typeof settings.fontSize === 'number' || (typeof settings.fontSize === 'string' && settings.fontSize.trim() !== '')) {
       const parsedFontSize = Number(settings.fontSize);
