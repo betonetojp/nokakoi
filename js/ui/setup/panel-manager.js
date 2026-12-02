@@ -1,7 +1,7 @@
 import { hideComposerForOverlay, restoreComposerFromOverlay } from '../../features/post/composer-scroll.js';
 
 export let _suppressRestore = false;
-export const _panelIds = ['displayPanel', 'relayPanel'];
+export const _panelIds = ['settingsPanel'];
 
 export function hideComposer() {
   hideComposerForOverlay();
@@ -16,12 +16,15 @@ export function restoreComposer() {
 
 export function collapseSettingsPanels() {
   try {
-    const dp = document.getElementById('displayPanel');
-    if (dp && dp.tagName && dp.tagName.toLowerCase() === 'details' && dp.open) dp.open = false;
-  } catch (e) { }
-  try {
-    const rp = document.getElementById('relayPanel');
-    if (rp && rp.tagName && rp.tagName.toLowerCase() === 'details' && rp.open) rp.open = false;
+    try {
+      const sp = document.getElementById('settingsPanel');
+      if (sp && sp.tagName && sp.tagName.toLowerCase() === 'details' && sp.open) sp.open = false;
+    } catch (e) { }
+    try {
+      for (const g of document.querySelectorAll('#settingsPanel > details')) {
+        try { if (g.open) g.open = false; } catch (e) { }
+      }
+    } catch (e) { }
   } catch (e) { }
   try { setTimeout(() => { try { try { restoreComposer(); } catch (ee) { } } catch (e) { } try { restoreComposer(); } catch (ee) { } }, 50); } catch (e) { try { restoreComposer(); } catch (ee) { } }
 }
@@ -139,7 +142,29 @@ export function observePanel(el) {
   } catch (e) { }
 }
 
+// 設定内の各セクション（リレー設定＋機能グループ）は排他アコーディオン: 1つ開いたら他は閉じる
+export function setupSettingsGroupAccordion() {
+  try {
+    const groups = Array.from(document.querySelectorAll('#settingsPanel > details'));
+    for (const g of groups) {
+      try {
+        g.addEventListener('toggle', () => {
+          try {
+            if (!g.open) return;
+            for (const other of groups) {
+              try { if (other !== g && other.open) other.open = false; } catch (e) { }
+            }
+          } catch (e) { }
+        });
+      } catch (e) { }
+    }
+  } catch (e) { }
+}
+
 export function setupSettingsPanelToggle() {
+  try {
+    setupSettingsGroupAccordion();
+  } catch (e) { }
   try {
     for (const id of _panelIds) {
       try {

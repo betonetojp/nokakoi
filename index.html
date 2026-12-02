@@ -47,322 +47,334 @@
 
   <main class="container">
     <section class="panel">
-      <details id="relayPanel">
-        <summary data-i18n="relays.title">リレー設定</summary>
-        <p class="muted" data-i18n="relays.summary">リレーごとにread（読み込み）/write（書き込み）を設定できます。</p>
-        <div class="editor-tabs mb-12">
-          <button type="button" class="editor-tab active" id="tabRelayCurrent" data-i18n="editor.snapshot.tab_current">編集</button>
-          <button type="button" class="editor-tab" id="tabRelaySaved" data-i18n="editor.snapshot.tab_saved">バックアップ一覧</button>
-        </div>
-        <div id="relayCurrentSection">
-          <div class="row align-center space-between mb-12">
-            <span id="relayCountBadge" class="muted text-sm"></span>
-            <button id="saveRelaySnapshotBtn" class="secondary text-sm" type="button" data-i18n="editor.snapshot.save_btn">現在の状態をバックアップ</button>
+      <details id="settingsPanel">
+        <summary data-i18n="settings.title">設定</summary>
+        <details id="relayPanel" class="settings-group">
+          <summary data-i18n="relays.title">リレー設定</summary>
+          <p class="muted" data-i18n="relays.summary">リレーごとにread（読み込み）/write（書き込み）を設定できます。</p>
+          <div class="editor-tabs mb-12">
+            <button type="button" class="editor-tab active" id="tabRelayCurrent" data-i18n="editor.snapshot.tab_current">編集</button>
+            <button type="button" class="editor-tab" id="tabRelaySaved" data-i18n="editor.snapshot.tab_saved">バックアップ一覧</button>
           </div>
-          <div id="relayList"></div>
-          <div class="row flex-wrap gap-8">
-            <button id="addRelay" class="secondary" type="button" data-i18n="relays.add">リレーを追加</button>
-            <button id="importRelayKind10002" class="secondary" type="button" data-i18n="relays.importKind10002">kind:10002から読み込む</button>
-            <button id="publishKind10002Btn" type="button" data-i18n="relay.publish_kind10002">kind:10002を上書き発行</button>
-            <button id="saveRelays" type="button" data-i18n="relays.saveAndReconnect">ローカルに保存して再接続</button>
-            <button id="resetRelays" class="secondary" type="button" data-i18n="relays.reset">初期値に戻す</button>
-          </div>
-        </div>
-        <div id="relaySavedSection" hidden>
-          <div id="relaySnapshotsContainer" class="relay-snapshots-container"></div>
-        </div>
-        <div class="row">
-          <button id="openGlobalRelayModalBtn" class="secondary" type="button" data-i18n="globalRelay.title">グローバルリレー設定</button>
-        </div>
-        <div id="relayStatus" class="muted"></div>
-      </details>
-    </section>
-
-    <section class="panel">
-      <details id="displayPanel">
-        <summary data-i18n="display.title">表示設定</summary>
-        <div class="mt-12">
-          <label class="setting-row">
-            <span data-i18n="theme.label">テーマ</span>
-            <select id="themeSelect">
-              <option value="system" data-i18n="theme.system">自動（システム）</option>
-              <option value="dark" data-i18n="theme.dark">ダーク</option>
-              <option value="light" data-i18n="theme.light">ライト</option>
-            </select>
-          </label>
-        </div>
-        <div class="mt-12">
-          <label class="setting-row">
-            <span data-i18n="colorTheme.label">カラーテーマ</span>
-            <select id="colorThemeSelect">
-              <option value="pink" data-i18n="colorTheme.pink">ピンク</option>
-              <option value="blue" data-i18n="colorTheme.blue">ブルー</option>
-              <option value="purple" data-i18n="colorTheme.purple">パープル</option>
-              <option value="green" data-i18n="colorTheme.green">グリーン</option>
-              <option value="orange" data-i18n="colorTheme.orange">オレンジ</option>
-              <option value="gray" data-i18n="colorTheme.gray">モノクロ</option>
-            </select>
-          </label>
-        </div>
-        <div class="mt-12">
-          <label class="setting-row">
-            <span data-i18n="bgBrightness.label">背景の明るさ</span>
-            <div class="flex-align-center gap-8">
-              <input type="range" id="bgBrightnessInput" min="50" max="150" value="100" step="5" class="settings-range-input">
-              <span id="bgBrightnessValue" class="muted settings-brightness-value">100%</span>
+          <div id="relayCurrentSection">
+            <div class="row align-center space-between mb-12">
+              <span id="relayCountBadge" class="muted text-sm"></span>
+              <button id="saveRelaySnapshotBtn" class="secondary text-sm" type="button" data-i18n="editor.snapshot.save_btn">現在の状態をバックアップ</button>
             </div>
-          </label>
-        </div>
-        <div class="mt-12">
-          <div class="setting-row">
-            <label for="fontSizeInput" data-i18n="fontSize.label">文字サイズ</label>
-            <div class="flex-align-center gap-8 settings-font-size-controls">
-              <input type="range" id="fontSizeInput" min="12" max="22" value="16" step="1" class="settings-range-input">
-              <span id="fontSizeValue" class="muted settings-font-size-value">16px</span>
-              <button id="fontSizeResetBtn" type="button" class="secondary small" data-i18n="fontSize.reset">既定</button>
+            <div id="relayList"></div>
+            <div class="row flex-wrap gap-8">
+              <button id="addRelay" class="secondary" type="button" data-i18n="relays.add">リレーを追加</button>
+              <button id="importRelayKind10002" class="secondary" type="button" data-i18n="relays.importKind10002">kind:10002から読み込む</button>
+              <button id="publishKind10002Btn" type="button" data-i18n="relay.publish_kind10002">kind:10002を上書き発行</button>
+              <button id="saveRelays" type="button" data-i18n="relays.saveAndReconnect">ローカルに保存して再接続</button>
+              <button id="resetRelays" class="secondary" type="button" data-i18n="relays.reset">初期値に戻す</button>
             </div>
           </div>
-        </div>
-        <div class="mt-12">
-          <label class="setting-row">
-            <span>言語 / Language</span>
-            <select id="langSelect">
-              <option value="ja">日本語</option>
-              <option value="en">English</option>
-            </select>
-          </label>
-        </div>
-
-        <!-- タブ設定コンテナ -->
-        <fieldset class="settings-fieldset">
-          <legend data-i18n="tabs.settings">タブ設定</legend>
-          <div id="tabSettingsList" class="flex-col"></div>
-        </fieldset>
-        <div class="settings-row--wrap mt-8">
-          <button id="openOmochatSettingsModalBtn" class="secondary" type="button" data-i18n="omochat.settings.title">omochat設定</button>
-          <button id="openReactionSettingsModalBtn" class="secondary" type="button" data-i18n="reaction.default.title">リアクション設定</button>
-        </div>
-        <div class="mt-8">
-          <label class="setting-row-clickable">
-            <span data-i18n="previewMaxLength">省略文字数</span>
-            <input type="number" id="previewMaxLengthInput" min="10" max="100000" step="10" class="settings-input-narrow">
-          </label>
-        </div>
-        <div class="mt-8">
-          <label class="setting-row-clickable">
-            <span data-i18n="maxEvents">最大保持件数</span>
-            <input type="number" id="maxEventsInput" min="50" max="5000" step="50" class="settings-input-narrow">
-          </label>
-        </div>
-        <div class="mt-8">
-          <label class="setting-row-clickable">
-            <input type="checkbox" id="alwaysUseNip22CommentCheck">
-            <span data-i18n="alwaysUseNip22Comment">すべての返信を NIP-22 (kind:1111) で送信する (実験中)</span>
-          </label>
-        </div>
-
-        <div class="mt-12">
-          <label class="setting-row-clickable">
-            <input type="checkbox" id="simpleDisplayModeCheck">
-            <span data-i18n="simpleDisplayMode">コンパクト表示</span>
-          </label>
-        </div>
-        <div class="mt-8">
-          <label class="setting-row-clickable">
-            <input type="checkbox" id="glassEffectCheck">
-            <span data-i18n="glassEffect">透明効果</span>
-          </label>
-        </div>
-        <div class="mt-8">
-          <label class="setting-row-clickable">
-            <input type="checkbox" id="famicomModeCheck">
-            <span data-i18n="famicomMode">ファミコンモード (8-bit)</span>
-          </label>
-        </div>
-        <div class="mt-8">
-          <label class="setting-row-clickable">
-            <input type="checkbox" id="showAvatarsCheck" checked>
-            <span data-i18n="showAvatars">プロフィール画像を表示</span>
-          </label>
-        </div>
-        <div class="mt-8">
-          <label class="setting-row-clickable">
-            <input type="checkbox" id="showTimelineMediaCheck">
-            <span data-i18n="showTimelineMedia">画像・動画をインライン表示</span>
-          </label>
-        </div>
-        <div class="mt-8">
-          <label class="setting-row-clickable">
-            <input type="checkbox" id="showCustomEmojiCheck" checked>
-            <span data-i18n="showCustomEmoji">カスタム絵文字を表示</span>
-          </label>
-        </div>
-        <div class="mt-8">
-          <label class="setting-row-clickable">
-            <input type="checkbox" id="autoExpandSteganographyCheck">
-            <span data-i18n="autoExpandSteganography">セクシー餃子を自動展開</span>
-          </label>
-        </div>
-        <div class="mt-8">
-          <label class="setting-row-clickable">
-            <input type="checkbox" id="showMusicStatusCheck" checked>
-            <span data-i18n="showMusicStatus">Now Playingを表示</span>
-          </label>
-        </div>
-
-
-        <div class="mt-8">
-          <label class="setting-row-clickable">
-            <input type="checkbox" id="showHomeOmochatCheck">
-            <span data-i18n="showHomeOmochat">ホームにomochatを表示</span>
-          </label>
-        </div>
-        <div class="mt-8">
-          <label class="setting-row-clickable">
-            <input type="checkbox" id="showHomeReactionsCheck">
-            <span data-i18n="showHomeReactions">ホームにリアクションを表示</span>
-          </label>
-        </div>
-        <div class="mt-8">
-          <label class="setting-row-clickable">
-            <input type="checkbox" id="showHomeChannelCheck">
-            <span data-i18n="showHomeChannel">ホームにチャンネル投稿を表示</span>
-          </label>
-        </div>
-        <div class="mt-8">
-          <label class="setting-row-clickable">
-            <input type="checkbox" id="showHomeRepost16Check">
-            <span data-i18n="showHomeRepost16">ホームに汎用リポストを表示</span>
-          </label>
-        </div>
-        <div class="mt-8">
-          <label class="setting-row-clickable">
-            <input type="checkbox" id="showProfileReactionsCheck">
-            <span data-i18n="showProfileReactions">プロフィールにリアクションを表示</span>
-          </label>
-        </div>
-        <div class="mt-8">
-          <label class="setting-row-clickable">
-            <input type="checkbox" id="showProfileChannelCheck">
-            <span data-i18n="showProfileChannel">プロフィールにチャンネル投稿を表示</span>
-          </label>
-        </div>
-        <div class="mt-8">
-          <label class="setting-row-clickable">
-            <input type="checkbox" id="showProfileRepost16Check">
-            <span data-i18n="showProfileRepost16">プロフィールに汎用リポストを表示</span>
-          </label>
-        </div>
-        <div class="mt-8">
-          <label class="setting-row-clickable">
-            <input type="checkbox" id="showProfileBannerCheck">
-            <span data-i18n="showProfileBanner">プロフィールにバナーを表示</span>
-          </label>
-        </div>
-        <div class="mt-8">
-          <label class="setting-row-clickable">
-            <input type="checkbox" id="disableBlinkCheck">
-            <span data-i18n="disableBlink">点滅通知を使用しない</span>
-          </label>
-        </div>
-        <div class="mt-8">
-          <label class="setting-row-clickable">
-            <input type="checkbox" id="mentionBackgroundNotificationCheck">
-            <span data-i18n="mentionBackgroundNotification">ブラウザ通知（PC向け）</span>
-          </label>
-        </div>
-        <div class="mt-8">
-          <label class="setting-row-clickable">
-            <input type="checkbox" id="fetchFollowEmojiCheck">
-            <span data-i18n="fetchFollowEmoji">フォロイーのkind:10030参照絵文字も取得する</span>
-          </label>
-        </div>
-        <div class="mt-8">
-          <label class="setting-row-clickable">
-            <input type="checkbox" id="showReceivedDeltaCheck" checked>
-            <span data-i18n="showReceivedDelta">live受信時の端末時計との差分を表示</span>
-          </label>
-        </div>
-        <div class="mt-12">
-          <label class="setting-row-clickable">
-            <input type="checkbox" id="showClientNameCheck" checked>
-            <span data-i18n="showClientName">クライアント名を表示</span>
-          </label>
-        </div>
-        <div class="mt-12">
-          <label class="setting-row-clickable">
-            <input type="checkbox" id="attachClientNameCheck" checked>
-            <span data-i18n="attachClientName">投稿にクライアント名を付ける</span>
-          </label>
-        </div>
-        <div class="mt-12">
-          <div class="mt-8 setting-row">
-            <label for="clientNameInput" class="text-sm" data-i18n="clientNameLabel">クライアント名</label>
-            <input type="text" id="clientNameInput" value="nokakoi" maxlength="32">
+          <div id="relaySavedSection" hidden>
+            <div id="relaySnapshotsContainer" class="relay-snapshots-container"></div>
           </div>
-        </div>
-        <div class="mt-12">
-          <label for="postLinkTitleInput" class="text-sm mr-8" data-i18n="postLinkTitleLabel">投稿連携アプリ名</label>
-          <input type="text" id="postLinkTitleInput" name="post-link-title" maxlength="32" autocomplete="off">
-        </div>
-        <div class="mt-12">
-          <label for="postLinkUrlInput" class="text-sm mr-8" data-i18n="postLinkUrlLabel">投稿連携URL</label>
-          <input type="text" id="postLinkUrlInput" name="post-link-url" maxlength="128" autocomplete="url" spellcheck="false">
-          <span id="postLinkSaveStatus" class="muted"></span>
-        </div>
-        <div class="mt-8 setting-row settings-indent">
-          <label class="setting-row-clickable">
-            <input type="checkbox" id="postLinkOpenNewTabCheck">
-            <span data-i18n="postlink.open_in_new_tab">新しいタブで開く</span>
-          </label>
-        </div>
-        <div class="mt-8 settings-indent">
-          <button id="clearEhagakiWhitelistBtn" class="secondary" type="button" data-i18n="ehagaki.clear_whitelist">投稿連携の署名要求許可をすべて取り消す</button>
-          <span id="clearEhagakiWhitelistStatus" class="muted settings-status-inline"></span>
-        </div>
-        <div class="mt-12">
-          <label for="eventLinkTitleInput" class="text-sm mr-8" data-i18n="eventLinkTitleLabel">イベント表示連携アプリ名</label>
-          <input type="text" id="eventLinkTitleInput" name="event-link-title" maxlength="32" autocomplete="off">
-        </div>
-        <div class="mt-12">
-          <label for="eventLinkUrlInput" class="text-sm mr-8" data-i18n="eventLinkUrlLabel">イベント表示連携URL</label>
-          <input type="text" id="eventLinkUrlInput" name="event-link-url" maxlength="128" autocomplete="url" spellcheck="false">
-          <span id="eventLinkSaveStatus" class="muted"></span>
-        </div>
-        <div class="mt-16">
-          <button id="openFollowEditModalBtn" type="button" data-i18n="editor.follow.title">フォローリストを編集</button>
-        </div>
-        <div class="mt-16">
-          <div class="flex-row gap-8 align-center wrap mb-4">
-            <button id="fetchMuteListBtn" type="button" data-i18n="fetchMuteList">ミュートリストを取得</button>
-            <button id="openMuteEditModalBtn" type="button" data-i18n="editor.mute.title">ミュートリストを編集</button>
-            <span id="fetchMuteListStatus" class="muted settings-status-inline"></span>
+          <div class="row">
+            <button id="openGlobalRelayModalBtn" class="secondary" type="button" data-i18n="globalRelay.title">グローバルリレー設定</button>
           </div>
-          <div id="muteCounts" class="muted text-sm mt-4" hidden>
-            <div><span data-i18n="mute.public_label">公開ミュート：</span> <span id="mutePubPublicCount">0</span> users / <span id="muteWordPublicCount">0</span> words</div>
-            <div><span data-i18n="mute.private_label">非公開ミュート：</span> <span id="mutePubPrivateCount">0</span> users / <span id="muteWordPrivateCount">0</span> words</div>
+          <div id="relayStatus" class="muted"></div>
+        </details>
+        <details class="settings-group">
+          <summary data-i18n="settings.group.appearance">見た目とタブ</summary>
+          <div class="mt-12">
+            <label class="setting-row">
+              <span data-i18n="theme.label">テーマ</span>
+              <select id="themeSelect">
+                <option value="system" data-i18n="theme.system">自動（システム）</option>
+                <option value="dark" data-i18n="theme.dark">ダーク</option>
+                <option value="light" data-i18n="theme.light">ライト</option>
+              </select>
+            </label>
           </div>
-        </div>
-        <!-- NWC設定。type=password だと Chrome が直前のURL欄をユーザー名として保存しようとする -->
-        <form id="nwcSettingsForm" class="mt-12" autocomplete="off">
-          <fieldset class="settings-fieldset">
-            <legend data-i18n="nwc.title">NWC (Nostr Wallet Connect)</legend>
-            <p class="muted text-sm" data-i18n="nwc.summary">NWC接続URI (nostr+walletconnect://...) を設定すると、投稿から直接Zapを送れるようになります。</p>
-            <div class="flex-col gap-8">
-              <input type="text" id="nwcUriInput" name="nwc-uri" autocomplete="off" spellcheck="false" autocapitalize="none" autocorrect="off" data-lpignore="true" data-1p-ignore data-form-type="other" data-i18n-placeholder="nwc.placeholder" placeholder="nostr+walletconnect://..." class="settings-input-wide nwc-uri-input" style="width: 100%; box-sizing: border-box; padding: 6px;">
-              <div class="row gap-8">
-                <button id="saveNwcBtn" type="button" class="secondary" data-i18n="save">保存</button>
-                <button id="deleteNwcBtn" class="secondary btn-danger" type="button" data-i18n="delete">削除</button>
+          <div class="mt-12">
+            <label class="setting-row">
+              <span data-i18n="colorTheme.label">カラーテーマ</span>
+              <select id="colorThemeSelect">
+                <option value="pink" data-i18n="colorTheme.pink">ピンク</option>
+                <option value="blue" data-i18n="colorTheme.blue">ブルー</option>
+                <option value="purple" data-i18n="colorTheme.purple">パープル</option>
+                <option value="green" data-i18n="colorTheme.green">グリーン</option>
+                <option value="orange" data-i18n="colorTheme.orange">オレンジ</option>
+                <option value="gray" data-i18n="colorTheme.gray">モノクロ</option>
+              </select>
+            </label>
+          </div>
+          <div class="mt-12">
+            <label class="setting-row">
+              <span data-i18n="bgBrightness.label">背景の明るさ</span>
+              <div class="flex-align-center gap-8">
+                <input type="range" id="bgBrightnessInput" min="50" max="150" value="100" step="5" class="settings-range-input">
+                <span id="bgBrightnessValue" class="muted settings-brightness-value">100%</span>
               </div>
-              <div id="nwcStatus" class="muted text-sm"></div>
+            </label>
+          </div>
+          <div class="mt-12">
+            <div class="setting-row">
+              <label for="fontSizeInput" data-i18n="fontSize.label">文字サイズ</label>
+              <div class="flex-align-center gap-8 settings-font-size-controls">
+                <input type="range" id="fontSizeInput" min="12" max="22" value="16" step="1" class="settings-range-input">
+                <span id="fontSizeValue" class="muted settings-font-size-value">16px</span>
+                <button id="fontSizeResetBtn" type="button" class="secondary small" data-i18n="fontSize.reset">既定</button>
+              </div>
             </div>
+          </div>
+          <div class="mt-12">
+            <label class="setting-row">
+              <span>言語 / Language</span>
+              <select id="langSelect">
+                <option value="ja">日本語</option>
+                <option value="en">English</option>
+              </select>
+            </label>
+          </div>
+          <div class="mt-12">
+            <label class="setting-row-clickable">
+              <input type="checkbox" id="simpleDisplayModeCheck">
+              <span data-i18n="simpleDisplayMode">コンパクト表示</span>
+            </label>
+          </div>
+          <div class="mt-8">
+            <label class="setting-row-clickable">
+              <input type="checkbox" id="glassEffectCheck">
+              <span data-i18n="glassEffect">透明効果</span>
+            </label>
+          </div>
+          <div class="mt-8">
+            <label class="setting-row-clickable">
+              <input type="checkbox" id="famicomModeCheck">
+              <span data-i18n="famicomMode">ファミコンモード (8-bit)</span>
+            </label>
+          </div>
+          <!-- タブ設定コンテナ -->
+          <fieldset class="settings-fieldset">
+            <legend data-i18n="tabs.settings">タブ設定</legend>
+            <div id="tabSettingsList" class="flex-col"></div>
           </fieldset>
-        </form>
+          <div class="settings-row--wrap mt-8">
+            <button id="openOmochatSettingsModalBtn" class="secondary" type="button" data-i18n="omochat.settings.title">omochat設定</button>
+            <button id="openReactionSettingsModalBtn" class="secondary" type="button" data-i18n="reaction.default.title">リアクション設定</button>
+          </div>
+        </details>
+        <details class="settings-group">
+          <summary data-i18n="settings.group.timeline">タイムラインとプロフィール</summary>
+          <div class="mt-8">
+            <label class="setting-row-clickable">
+              <input type="checkbox" id="showAvatarsCheck" checked>
+              <span data-i18n="showAvatars">プロフィール画像を表示</span>
+            </label>
+          </div>
+          <div class="mt-8">
+            <label class="setting-row-clickable">
+              <input type="checkbox" id="showTimelineMediaCheck">
+              <span data-i18n="showTimelineMedia">画像・動画をインライン表示</span>
+            </label>
+          </div>
+          <div class="mt-8">
+            <label class="setting-row-clickable">
+              <input type="checkbox" id="showCustomEmojiCheck" checked>
+              <span data-i18n="showCustomEmoji">カスタム絵文字を表示</span>
+            </label>
+          </div>
+          <div class="mt-8">
+            <label class="setting-row-clickable">
+              <input type="checkbox" id="autoExpandSteganographyCheck">
+              <span data-i18n="autoExpandSteganography">セクシー餃子を自動展開</span>
+            </label>
+          </div>
+          <div class="mt-8">
+            <label class="setting-row-clickable">
+              <input type="checkbox" id="showMusicStatusCheck" checked>
+              <span data-i18n="showMusicStatus">Now Playingを表示</span>
+            </label>
+          </div>
 
-        <div class="mt-24">
-          <button id="clearCacheBtn" class="secondary" type="button" data-i18n="clearCache">キャッシュをクリア</button>
-          <span id="clearCacheStatus" class="muted settings-status-inline"></span>
-        </div>
+
+          <div class="mt-8">
+            <label class="setting-row-clickable">
+              <input type="checkbox" id="showHomeOmochatCheck">
+              <span data-i18n="showHomeOmochat">ホームにomochatを表示</span>
+            </label>
+          </div>
+          <div class="mt-8">
+            <label class="setting-row-clickable">
+              <input type="checkbox" id="showHomeReactionsCheck">
+              <span data-i18n="showHomeReactions">ホームにリアクションを表示</span>
+            </label>
+          </div>
+          <div class="mt-8">
+            <label class="setting-row-clickable">
+              <input type="checkbox" id="showHomeChannelCheck">
+              <span data-i18n="showHomeChannel">ホームにチャンネル投稿を表示</span>
+            </label>
+          </div>
+          <div class="mt-8">
+            <label class="setting-row-clickable">
+              <input type="checkbox" id="showHomeRepost16Check">
+              <span data-i18n="showHomeRepost16">ホームに汎用リポストを表示</span>
+            </label>
+          </div>
+          <div class="mt-8">
+            <label class="setting-row-clickable">
+              <input type="checkbox" id="showProfileReactionsCheck">
+              <span data-i18n="showProfileReactions">プロフィールにリアクションを表示</span>
+            </label>
+          </div>
+          <div class="mt-8">
+            <label class="setting-row-clickable">
+              <input type="checkbox" id="showProfileChannelCheck">
+              <span data-i18n="showProfileChannel">プロフィールにチャンネル投稿を表示</span>
+            </label>
+          </div>
+          <div class="mt-8">
+            <label class="setting-row-clickable">
+              <input type="checkbox" id="showProfileRepost16Check">
+              <span data-i18n="showProfileRepost16">プロフィールに汎用リポストを表示</span>
+            </label>
+          </div>
+          <div class="mt-8">
+            <label class="setting-row-clickable">
+              <input type="checkbox" id="showProfileBannerCheck">
+              <span data-i18n="showProfileBanner">プロフィールにバナーを表示</span>
+            </label>
+          </div>
+          <div class="mt-8">
+            <label class="setting-row-clickable">
+              <span data-i18n="previewMaxLength">省略文字数</span>
+              <input type="number" id="previewMaxLengthInput" min="10" max="100000" step="10" class="settings-input-narrow">
+            </label>
+          </div>
+          <div class="mt-8">
+            <label class="setting-row-clickable">
+              <span data-i18n="maxEvents">最大保持件数</span>
+              <input type="number" id="maxEventsInput" min="50" max="5000" step="50" class="settings-input-narrow">
+            </label>
+          </div>
+        </details>
+        <details class="settings-group">
+          <summary data-i18n="settings.group.notifications">通知</summary>
+          <div class="mt-8">
+            <label class="setting-row-clickable">
+              <input type="checkbox" id="disableBlinkCheck">
+              <span data-i18n="disableBlink">点滅通知を使用しない</span>
+            </label>
+          </div>
+          <div class="mt-8">
+            <label class="setting-row-clickable">
+              <input type="checkbox" id="mentionBackgroundNotificationCheck">
+              <span data-i18n="mentionBackgroundNotification">ブラウザ通知（PC向け）</span>
+            </label>
+          </div>
+        </details>
+        <details class="settings-group">
+          <summary data-i18n="settings.group.posting">投稿と連携</summary>
+          <div class="mt-8">
+            <label class="setting-row-clickable">
+              <input type="checkbox" id="alwaysUseNip22CommentCheck">
+              <span data-i18n="alwaysUseNip22Comment">すべての返信を NIP-22 (kind:1111) で送信する (実験中)</span>
+            </label>
+          </div>
+          <div class="mt-12">
+            <label class="setting-row-clickable">
+              <input type="checkbox" id="showClientNameCheck" checked>
+              <span data-i18n="showClientName">クライアント名を表示</span>
+            </label>
+          </div>
+          <div class="mt-12">
+            <label class="setting-row-clickable">
+              <input type="checkbox" id="attachClientNameCheck" checked>
+              <span data-i18n="attachClientName">投稿にクライアント名を付ける</span>
+            </label>
+          </div>
+          <div class="mt-12">
+            <div class="mt-8 setting-row">
+              <label for="clientNameInput" class="text-sm" data-i18n="clientNameLabel">クライアント名</label>
+              <input type="text" id="clientNameInput" value="nokakoi" maxlength="32">
+            </div>
+          </div>
+          <div class="mt-12">
+            <label for="postLinkTitleInput" class="text-sm mr-8" data-i18n="postLinkTitleLabel">投稿連携アプリ名</label>
+            <input type="text" id="postLinkTitleInput" name="post-link-title" maxlength="32" autocomplete="off">
+          </div>
+          <div class="mt-12">
+            <label for="postLinkUrlInput" class="text-sm mr-8" data-i18n="postLinkUrlLabel">投稿連携URL</label>
+            <input type="text" id="postLinkUrlInput" name="post-link-url" maxlength="128" autocomplete="url" spellcheck="false">
+            <span id="postLinkSaveStatus" class="muted"></span>
+          </div>
+          <div class="mt-8 setting-row settings-indent">
+            <label class="setting-row-clickable">
+              <input type="checkbox" id="postLinkOpenNewTabCheck">
+              <span data-i18n="postlink.open_in_new_tab">新しいタブで開く</span>
+            </label>
+          </div>
+          <div class="mt-8 settings-indent">
+            <button id="clearEhagakiWhitelistBtn" class="secondary" type="button" data-i18n="ehagaki.clear_whitelist">投稿連携の署名要求許可をすべて取り消す</button>
+            <span id="clearEhagakiWhitelistStatus" class="muted settings-status-inline"></span>
+          </div>
+          <div class="mt-12">
+            <label for="eventLinkTitleInput" class="text-sm mr-8" data-i18n="eventLinkTitleLabel">イベント表示連携アプリ名</label>
+            <input type="text" id="eventLinkTitleInput" name="event-link-title" maxlength="32" autocomplete="off">
+          </div>
+          <div class="mt-12">
+            <label for="eventLinkUrlInput" class="text-sm mr-8" data-i18n="eventLinkUrlLabel">イベント表示連携URL</label>
+            <input type="text" id="eventLinkUrlInput" name="event-link-url" maxlength="128" autocomplete="url" spellcheck="false">
+            <span id="eventLinkSaveStatus" class="muted"></span>
+          </div>
+        </details>
+        <details class="settings-group">
+          <summary data-i18n="settings.group.lists">リストとミュート</summary>
+          <div class="mt-16">
+            <button id="openFollowEditModalBtn" type="button" data-i18n="editor.follow.title">フォローリストを編集</button>
+          </div>
+          <div class="mt-16">
+            <div class="flex-row gap-8 align-center wrap mb-4">
+              <button id="fetchMuteListBtn" type="button" data-i18n="fetchMuteList">ミュートリストを取得</button>
+              <button id="openMuteEditModalBtn" type="button" data-i18n="editor.mute.title">ミュートリストを編集</button>
+              <span id="fetchMuteListStatus" class="muted settings-status-inline"></span>
+            </div>
+            <div id="muteCounts" class="muted text-sm mt-4" hidden>
+              <div><span data-i18n="mute.public_label">公開ミュート：</span> <span id="mutePubPublicCount">0</span> users / <span id="muteWordPublicCount">0</span> words</div>
+              <div><span data-i18n="mute.private_label">非公開ミュート：</span> <span id="mutePubPrivateCount">0</span> users / <span id="muteWordPrivateCount">0</span> words</div>
+            </div>
+          </div>
+        </details>
+        <details class="settings-group">
+          <summary data-i18n="settings.group.zap">Zap と詳細</summary>
+          <!-- NWC設定。type=password だと Chrome が直前のURL欄をユーザー名として保存しようとする -->
+          <form id="nwcSettingsForm" class="mt-12" autocomplete="off">
+            <fieldset class="settings-fieldset">
+              <legend data-i18n="nwc.title">NWC (Nostr Wallet Connect)</legend>
+              <p class="muted text-sm" data-i18n="nwc.summary">NWC接続URI (nostr+walletconnect://...) を設定すると、投稿から直接Zapを送れるようになります。</p>
+              <div class="flex-col gap-8">
+                <input type="text" id="nwcUriInput" name="nwc-uri" autocomplete="off" spellcheck="false" autocapitalize="none" autocorrect="off" data-lpignore="true" data-1p-ignore data-form-type="other" data-i18n-placeholder="nwc.placeholder" placeholder="nostr+walletconnect://..." class="settings-input-wide nwc-uri-input" style="width: 100%; box-sizing: border-box; padding: 6px;">
+                <div class="row gap-8">
+                  <button id="saveNwcBtn" type="button" class="secondary" data-i18n="save">保存</button>
+                  <button id="deleteNwcBtn" class="secondary btn-danger" type="button" data-i18n="delete">削除</button>
+                </div>
+                <div id="nwcStatus" class="muted text-sm"></div>
+              </div>
+            </fieldset>
+          </form>
+          <div class="mt-8">
+            <label class="setting-row-clickable">
+              <input type="checkbox" id="fetchFollowEmojiCheck">
+              <span data-i18n="fetchFollowEmoji">フォロイーのkind:10030参照絵文字も取得する</span>
+            </label>
+          </div>
+          <div class="mt-8">
+            <label class="setting-row-clickable">
+              <input type="checkbox" id="showReceivedDeltaCheck" checked>
+              <span data-i18n="showReceivedDelta">live受信時の端末時計との差分を表示</span>
+            </label>
+          </div>
+          <div class="mt-24">
+            <button id="clearCacheBtn" class="secondary" type="button" data-i18n="clearCache">キャッシュをクリア</button>
+            <span id="clearCacheStatus" class="muted settings-status-inline"></span>
+          </div>
+        </details>
       </details>
     </section>
 

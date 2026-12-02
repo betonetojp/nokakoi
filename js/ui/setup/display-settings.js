@@ -431,7 +431,7 @@ export function setupDisplaySettings(settingsManager, restartFeeds, resetScrollT
   if (alwaysUseNip22CommentCheck) alwaysUseNip22CommentCheck.checked = settingsManager.settings.alwaysUseNip22Comment === true;
   if (clientNameInput) clientNameInput.value = settingsManager.settings.clientName || 'nokakoi';
 
-  try { if (window && window.settingsComposerManager) window.settingsComposerManager.registerContainer(document.getElementById('displayPanel')); } catch (e) { }
+  try { if (window && window.settingsComposerManager) window.settingsComposerManager.registerContainer(document.getElementById('settingsPanel')); } catch (e) { }
 
   if (showClientNameCheck) {
     showClientNameCheck.onchange = function () {

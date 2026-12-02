@@ -59,6 +59,17 @@
   transform: translateY(-50%) rotate(90deg);
 }
 
+/* 設定内の各セクション（リレー設定・機能グループ、排他アコーディオン） */
+.panel details.settings-group {
+  border-top: 1px solid var(--border);
+  margin-top: 4px;
+  padding: 4px 0 2px;
+}
+.panel details.settings-group > summary {
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+
 .panel details > *:not(summary) {
   animation: fadeSlideIn 0.2s ease-out;
 }
