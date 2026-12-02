@@ -93,6 +93,13 @@
     block-size: auto;
     opacity: 1;
   }
+  /* 設定内だけ: 閉じるアニメーションを切る（開く時は従来通り）。
+     閉状態のルールに transition: none を置くと、閉じる瞬間は
+     トランジションが効かず即閉じになる。排他アコーディオンの
+     切替でレイアウトが即確定し、上端揃えも一発で決まる */
+  #settingsPanel details:not([open])::details-content {
+    transition: none;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
