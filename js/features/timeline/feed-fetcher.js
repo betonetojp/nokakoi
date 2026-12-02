@@ -164,25 +164,36 @@ function normalizeRelayKey(url) {
   return (typeof url === 'string') ? url.trim().replace(/\/+$/, '') : '';
 }
 
-// 追加取得ラウンドの「走査済み境界」(scan floor) を求める。
+// 追加取得ラウンドの「走査済み境界」(scan floor) をフィルターごとに求める。
 //
 // updatePerFilterUntil は全フィルターの until を保持リストの底に揃える。
 // 初期取得では「フィルターの limit = 保持件数」の不変条件がこれを安全に
-// しているが、追加取得のラウンドではその前提が崩れることがある: 過疎で
-// 遅いリレーが古い単発イベント (古いメンション投稿や Zap レシート等) を
-// 返し、それが保持リストの底になると、密なリレー側がまだ limit 件の
-// ページで到達していない区間の投稿まで底が飛び、歯抜けになる
+// しているが、追加取得のラウンドではその前提が崩れる: 過疎リレーが古い
+// ページ (何ヶ月も前の投稿や Zap レシート) を返し、それが保持リストの底に
+// なると、密なリレー側がまだ走査していない区間まで底が飛んで歯抜けになる
 // (2026-12-02 再発分。kind:9735 の底除外だけでは防げない経路)。
 //
-// そこで、EOSE まで完了したリレーについて「フィルター × リレー」で
-// limit 件ちょうど返ってきたページは、その最古イベントまで走査済みと
-// みなし、カーソルの底はその証拠のある境界 (最も新しいもの) より下へは
-// 進めない。表示への追加自体は従来どおり行われるため、古いイベントは
-// 見えたままになり、次のページで間の区間が再走査されて穴が埋まる。
-// 証拠が無い (フルページが無い) 場合は null を返し、従来の底揃えに任せる。
-export function computeMoreScanFloor(rawEntries, completedRelays, filters) {
+// v1.154.20 の単一 floor (全フィルター共通・フルページのみが証拠) では、
+// (1) フルページが別フィルターのものだけの時にそのフィルターが守られない、
+// (2) 密なリレーが EOSE 前に切れてフルページが無い時に証拠なしとして
+// 底揃えが素通しになる、の2経路が残った (2026-12-02 再々発分)。
+// そこでフィルターごとに、そのラウンドで実際に証明できた走査範囲だけを
+// 信用する。各リレーの寄与は次のとおり:
+// - EOSE まで完了し limit 件返した (フルページ): 最古イベントまで走査済み。
+// - EOSE まで完了し limit 未満 (0件を含む): そのフィルターは返し尽くした
+//   (枯渇)。制約にならない。
+// - EOSE 前に切れたがイベントは届いた: イベントは新しい順に届くため、
+//   届いた最古イベントまでは走査済みとみなせる。
+// - EOSE 前に切れ、イベントも届いていない: そのリレーの区間は未走査。
+//   カーソルはラウンド開始時の until より先へは進めない。
+// フィルターの floor は全リレーの寄与の最大値 (最も浅い境界)。全リレーが
+// 枯渇したフィルターは制約なし (null) で、従来の底揃えに任せる (union が
+// 完全なので安全)。表示への追加自体は従来どおり行われるため、古い
+// イベントは見えたままになり、次のページで間の区間が再走査されて穴が
+// 埋まる。
+export function computeMoreScanFloors(rawEntries, completedRelays, filters, queriedRelays) {
   try {
-    if (!Array.isArray(rawEntries) || !Array.isArray(filters) || !filters.length) return null;
+    if (!Array.isArray(filters) || !filters.length) return [];
     const completed = new Set();
     if (completedRelays) {
       for (const r of completedRelays) {
@@ -190,17 +201,26 @@ export function computeMoreScanFloor(rawEntries, completedRelays, filters) {
         if (k) completed.add(k);
       }
     }
-    if (!completed.size) return null;
-    let floor = null;
-    for (let i = 0; i < filters.length; i++) {
-      const filter = filters[i];
-      const limit = filter && typeof filter.limit === 'number' ? filter.limit : null;
-      if (limit == null || limit <= 0) continue;
+    const universe = new Set();
+    if (Array.isArray(queriedRelays)) {
+      for (const r of queriedRelays) {
+        const k = normalizeRelayKey(r);
+        if (k) universe.add(k);
+      }
+    }
+    const entries = Array.isArray(rawEntries) ? rawEntries : [];
+    for (const entry of entries) {
+      const k = normalizeRelayKey(entry && entry.relay);
+      if (k) universe.add(k);
+    }
+    return filters.map((filter) => {
+      const limit = filter && typeof filter.limit === 'number' && filter.limit > 0 ? filter.limit : null;
+      const until = filter && typeof filter.until === 'number' ? filter.until : null;
       const byRelay = new Map();
-      for (const entry of rawEntries) {
+      for (const entry of entries) {
         const ev = entry && entry.ev;
         const relayKey = normalizeRelayKey(entry && entry.relay);
-        if (!ev || !relayKey || !completed.has(relayKey)) continue;
+        if (!ev || !relayKey) continue;
         if (!matchesFilter(ev, filter)) continue;
         let agg = byRelay.get(relayKey);
         if (!agg) { agg = { count: 0, minTs: null }; byRelay.set(relayKey, agg); }
@@ -209,15 +229,25 @@ export function computeMoreScanFloor(rawEntries, completedRelays, filters) {
           agg.minTs = ev.created_at;
         }
       }
-      for (const agg of byRelay.values()) {
-        if (agg.count >= limit && agg.minTs != null) {
-          if (floor == null || agg.minTs > floor) floor = agg.minTs;
+      let floor = null;
+      for (const relayKey of universe) {
+        const agg = byRelay.get(relayKey);
+        const count = agg ? agg.count : 0;
+        const minTs = agg ? agg.minTs : null;
+        let constraint = null; // null = 制約なし (枯渇)
+        if (completed.has(relayKey)) {
+          if (limit != null && count >= limit && minTs != null) constraint = minTs;
+        } else if (count > 0 && minTs != null) {
+          constraint = minTs;
+        } else if (until != null) {
+          constraint = until;
         }
+        if (constraint != null && (floor == null || constraint > floor)) floor = constraint;
       }
-    }
-    return floor;
+      return floor;
+    });
   } catch (e) {
-    return null;
+    return [];
   }
 }
 
@@ -592,21 +622,29 @@ export function fetchMore(opts) {
           }
         }
       } catch (e) { }
-      // 走査済み境界より下へカーソルを進めない (computeMoreScanFloor 参照)。
-      // 底揃えで perFilterUntil が証拠のある境界より古くなっていたら引き戻す。
-      // paginationUntil は「1件も増えなかったページ」の前進用なので、境界の
-      // 1秒下までは許す (境界ちょうどで止めると同じ区間を繰り返し走査する)。
+      // 走査済み境界より下へカーソルを進めない (computeMoreScanFloors 参照)。
+      // 底揃えで perFilterUntil がフィルターごとの証拠のある境界より古く
+      // なっていたら引き戻す。paginationUntil は perFilterUntil の最小値の
+      // 1秒下までは許す (それより古いと、applyPerFilterUntil の上限として
+      // 引き戻したカーソルまで下げてしまう)。
       try {
         const feed = state && state.feeds && state.feeds[feedId];
-        const floor = lastRoundScan
-          ? computeMoreScanFloor(lastRoundScan.entries, lastRoundScan.completedRelays, lastRoundScan.filters)
+        const floors = lastRoundScan
+          ? computeMoreScanFloors(lastRoundScan.entries, lastRoundScan.completedRelays, lastRoundScan.filters, lastRoundScan.queriedRelays)
           : null;
-        if (feed && floor != null) {
+        if (feed && Array.isArray(floors) && floors.length) {
           if (Array.isArray(feed.perFilterUntil)) {
-            feed.perFilterUntil = feed.perFilterUntil.map(t => (typeof t === 'number' && t < floor) ? floor : t);
+            feed.perFilterUntil = feed.perFilterUntil.map((t, i) => {
+              const f = floors[i];
+              return (typeof f === 'number' && (typeof t !== 'number' || t < f)) ? f : t;
+            });
           }
-          if (typeof feed.paginationUntil === 'number' && feed.paginationUntil < floor - 1) {
-            feed.paginationUntil = floor - 1;
+          if (typeof feed.paginationUntil === 'number' && Array.isArray(feed.perFilterUntil)) {
+            const cursors = feed.perFilterUntil.filter(t => typeof t === 'number');
+            if (cursors.length) {
+              const minCursor = Math.min.apply(null, cursors);
+              if (feed.paginationUntil < minCursor - 1) feed.paginationUntil = minCursor - 1;
+            }
           }
         }
       } catch (e) { }
@@ -685,7 +723,8 @@ export function fetchMore(opts) {
             lastRoundScan = {
               entries: rawEvents.map(ev => ({ ev, relay: roundRelayById.get(ev && ev.id) })),
               completedRelays: roundCompletedRelays,
-              filters: currentFilters
+              filters: currentFilters,
+              queriedRelays: relayList.length ? relayList.slice() : (getReadRelays(state.relays) || [])
             };
           } catch (e) { }
           finalizeMore();

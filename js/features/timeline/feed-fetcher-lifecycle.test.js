@@ -7,7 +7,7 @@ vi.mock('../../core/relay.js', () => ({
   getReadRelays: vi.fn(() => ['wss://relay.example'])
 }));
 
-import { fetchMore, setupFeedFetcher, updatePerFilterUntil, applyPerFilterUntil, abortAllFetchMore, computeMoreScanFloor } from './feed-fetcher.js';
+import { fetchMore, setupFeedFetcher, updatePerFilterUntil, applyPerFilterUntil, abortAllFetchMore, computeMoreScanFloors } from './feed-fetcher.js';
 
 describe('feed fetcher logical keys', () => {
   beforeEach(() => {
@@ -642,6 +642,11 @@ describe('paging invariant: sparse auxiliary events cannot drag the bottom', () 
 // ちょうど返ってきたページは、その最古イベントまで走査済みとみなせる。
 // カーソルの底はその証拠のある境界より下へは進めない（表示への追加は従来
 // どおり行い、古いイベント自体は見えるままとする）。
+// v1.154.25: 単一 floor では (1) フルページが別フィルターのものだけの時、
+// (2) 密なリレーが EOSE 前に切れてフルページ自体が無い時、に防げなかった
+// ため、フィルターごとの走査証拠に厳密化した。EOSE 前に切れたリレーでも
+// 届いた分は新しい順の途中まで走査済みとみなし、1件も届いていないリレーは
+// そのフィルターのカーソルをラウンド開始位置に留める。
 describe('fetchMore scan floor: sparse relay cannot drag cursors past scanned ground', () => {
   beforeEach(() => {
     vi.useFakeTimers();
@@ -708,8 +713,10 @@ describe('fetchMore scan floor: sparse relay cannot drag cursors past scanned gr
     expect(ids).toContain('old-mention');
     expect(ids).toContain('old-zap');
 
-    // しかしカーソルは走査済み境界 8800 より下へは進まない
-    expect(state.feeds.home.perFilterUntil).toEqual([8800, 8800, 8800]);
+    // フォローフィルターのカーソルは走査済み境界 8800 より下へは進まない。
+    // メンション / Zap フィルターは両リレーとも EOSE で返し尽くしている
+    // (枯渇 = union が完全) ため制約がなく、自分たちの底 1000 まで進んでよい。
+    expect(state.feeds.home.perFilterUntil).toEqual([8800, 1000, 1000]);
     const nextFilters = applyPerFilterUntil(state, 'home', makeFilters(), 9000);
     expect(nextFilters[0].until).toBe(8800);
   });
@@ -740,18 +747,79 @@ describe('fetchMore scan floor: sparse relay cannot drag cursors past scanned gr
     expect(state.feeds.home.perFilterUntil).toEqual([1000, 1000, 1000]);
   });
 
-  it('computeMoreScanFloor uses only completed relays and full pages', () => {
+  it('holds cursors when a busy relay never completes and a sparse relay returns an old page', async () => {
+    // 再々発の実形 (2026-12-02): 密なリレーは EOSE 前に切れて (プールの
+    // oneshot タイマー等) フォロー投稿を途中までしか返せず、過疎リレーだけが
+    // EOSE して古いページ (古いメンション投稿 + limit 件ちょうどの古い Zap
+    // レシート) を返す。旧実装では唯一のフルページが Zap フィルターのもの
+    // (底 900) で floor が底揃え (1000) より古く、クランプが効かずに全
+    // カーソルが 1000 まで落ちていた。
+    const state = makeState();
+    const filters = makeFilters();
+    const promise = fetchMore({
+      state,
+      feedId: 'home',
+      filters,
+      relays: [DENSE, SPARSE],
+      startListLength: 1,
+      addToFeed: vi.fn(),
+      scheduleRender: vi.fn(),
+      eventsFetchLimit: 50,
+      eventsTimeout: 3000
+    });
+
+    const cbDense = mocks.subOnce.mock.calls[0][3];
+    const cbSparse = mocks.subOnce.mock.calls[1][3];
+
+    // 密なリレー: フォロー投稿を1件返したところで切れる (EOSE なし)。
+    // 届いた分で走査済みなのは 8900 まで。
+    cbDense({ id: 'p1', kind: 1, pubkey: FOLLOW, created_at: 8900, tags: [] }, DENSE, false);
+
+    // 過疎リレー: 古いメンション投稿と、limit 件ちょうどの古い Zap
+    // レシートを返して EOSE。
+    cbSparse({ id: 'old-mention', kind: 1, pubkey: 'someone', created_at: 1000, tags: [['p', ME]] }, SPARSE, false);
+    cbSparse({ id: 'old-zap1', kind: 9735, pubkey: 'wallet', created_at: 950, tags: [['P', ME]] }, SPARSE, false);
+    cbSparse({ id: 'old-zap2', kind: 9735, pubkey: 'wallet', created_at: 900, tags: [['P', ME]] }, SPARSE, true);
+
+    // 密なリレーは完了しないので、ラウンドはタイムアウトで確定する
+    vi.advanceTimersByTime(3000);
+    const res = await promise;
+
+    // 古いイベントも表示には追加される
+    expect(res.appendedCount).toBe(4);
+    const ids = state.feeds.home.list.map((ev) => ev.id);
+    expect(ids).toContain('old-mention');
+    expect(ids).toContain('old-zap1');
+    expect(ids).toContain('old-zap2');
+
+    // フォローは届いた分 (8900) まで、メンションと Zap は密なリレーが
+    // 1件も返していないのでラウンド開始位置 (9000) に留まる。
+    // 過疎リレーのフルページ (Zap, 底 900) は他フィルターを守らないし、
+    // 自分のフィルターも開始位置より先へは進めない。
+    expect(state.feeds.home.perFilterUntil).toEqual([8900, 9000, 9000]);
+    const nextFilters = applyPerFilterUntil(state, 'home', makeFilters(), 9000);
+    expect(nextFilters.map((f) => f.until)).toEqual([8900, 9000, 9000]);
+  });
+
+  it('computeMoreScanFloors judges coverage per filter and per relay', () => {
     const filters = makeFilters();
     const entries = [
       { ev: { id: 'a', kind: 1, pubkey: FOLLOW, created_at: 8900, tags: [] }, relay: DENSE },
       { ev: { id: 'b', kind: 1, pubkey: FOLLOW, created_at: 8800, tags: [] }, relay: DENSE },
       { ev: { id: 'c', kind: 1, pubkey: FOLLOW, created_at: 500, tags: [] }, relay: SPARSE }
     ];
-    // SPARSE は未完了なので、その古いイベントは境界の証拠にならない
-    expect(computeMoreScanFloor(entries, new Set([DENSE]), filters)).toBe(8800);
-    // 両方完了していても、SPARSE 側は 1 件 (< limit) なので境界は変わらない
-    expect(computeMoreScanFloor(entries, new Set([DENSE, SPARSE]), filters)).toBe(8800);
-    // 完了リレーが無ければ証拠なし
-    expect(computeMoreScanFloor(entries, new Set(), filters)).toBeNull();
+    // DENSE だけ EOSE: フォローは DENSE のフルページ (8800) が境界。
+    // SPARSE の古い1件は途中まで届いた分として 500 を主張するが最大値で負ける。
+    // 他フィルターは SPARSE が未完了で0件 = 未走査なので開始位置 9000 に留まる。
+    expect(computeMoreScanFloors(entries, new Set([DENSE]), filters, [DENSE, SPARSE]))
+      .toEqual([8800, 9000, 9000]);
+    // 両方 EOSE: SPARSE のフォローは limit 未満 = 枯渇で制約なし。
+    // 他フィルターも両リレー枯渇 (0件) なので制約なし (null = 底揃えに任せる)。
+    expect(computeMoreScanFloors(entries, new Set([DENSE, SPARSE]), filters, [DENSE, SPARSE]))
+      .toEqual([8800, null, null]);
+    // どちらも EOSE なし: 届いた分は新しい順の途中まで走査済みとみなす。
+    // フォローは DENSE の届いた最古 (8800) が境界、他は0件で開始位置に留まる。
+    expect(computeMoreScanFloors(entries, new Set(), filters, [DENSE, SPARSE]))
+      .toEqual([8800, 9000, 9000]);
   });
 });
