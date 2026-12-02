@@ -25,8 +25,6 @@
 @import "./features/navigation.css";
 @import "./features/editor.css";
 @import "./features/famicom.css";
-@import "./features/gameboy.css";
-@import "./features/monochrome.css";
 
 @import "./utilities/animations.css";
 @import "./utilities/helpers.css";

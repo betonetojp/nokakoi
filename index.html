@@ -145,27 +145,10 @@
             </label>
           </div>
           <div class="mt-8">
-            <details class="settings-subgroup">
-              <summary data-i18n="displayMode">ナードモード</summary>
-              <div class="settings-subgroup-body">
-                <label class="setting-row-clickable">
-                  <input type="radio" name="displayMode" value="normal" checked>
-                  <span data-i18n="displayMode.normal">通常</span>
-                </label>
-                <label class="setting-row-clickable">
-                  <input type="radio" name="displayMode" value="famicom">
-                  <span data-i18n="displayMode.famicom">ファミコン (8-bit)</span>
-                </label>
-                <label class="setting-row-clickable">
-                  <input type="radio" name="displayMode" value="gameboy">
-                  <span data-i18n="displayMode.gameboy">ゲームボーイ (4階調グリーン)</span>
-                </label>
-                <label class="setting-row-clickable">
-                  <input type="radio" name="displayMode" value="monochrome">
-                  <span data-i18n="displayMode.monochrome">白黒</span>
-                </label>
-              </div>
-            </details>
+            <label class="setting-row-clickable">
+              <input type="checkbox" id="famicomModeCheck">
+              <span data-i18n="famicomMode">ファミコンモード</span>
+            </label>
           </div>
           <!-- タブ設定コンテナ -->
           <fieldset class="settings-fieldset">

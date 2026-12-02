@@ -391,7 +391,10 @@ body.famicom-mode.theme-light .account-avatar,
 body.famicom-mode.theme-light .channel-info-creator-avatar,
 body.famicom-mode.theme-light .editor-list-avatar,
 body.famicom-mode.theme-light .nostr-preview-avatar {
-  border-color: var(--fc-dark-red) !important;
+  /* 枠も img と一緒に減色フィルタ (#fc-3color-filter) を通るため、
+     エンジ #821124 のままでは量子化で鮮やかな赤 (約 rgb(221,0,0)) に
+     化けてしまう。フィルタ後にエンジへ着地する補正値を使う */
+  border-color: #6e0014 !important;
 }
 
 /* ホバー・タップ時は元画像をクリアに表示（親切設計） */
@@ -466,22 +469,10 @@ body.famicom-mode.theme-light .tabs-scroller {
   background-color: transparent !important;
 }
 
-/* タブバー端のフェード (mask のグラデーション) は 8-bit じゃないので外す。
-   代わりに右端へ市松模様 (網掛け) の帯を置いて「まだ続きがある」感を出す */
+/* タブバー端のフェード (mask のグラデーション) は 8-bit じゃないので外す */
 body.famicom-mode .tabs-scroller {
   -webkit-mask-image: none !important;
   mask-image: none !important;
-}
-body.famicom-mode .tabs::after {
-  content: '';
-  position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  width: 12px;
-  pointer-events: none;
-  background-image: repeating-conic-gradient(var(--fc-gray) 0% 25%, transparent 0% 50%);
-  background-size: 4px 4px;
 }
 
 /* タブ本体: RPG のコマンド選択。ボタンとは分離し、選択中は反転+▶カーソル。

@@ -23,12 +23,12 @@ export function applySimpleDisplayMode(enabled) {
   } catch (e) { }
 }
 
-// 表示モード (見た目の着せ替え)。設定は displayMode ('normal' | 'famicom' |
-// 'gameboy' | 'monochrome') で保持し、body クラスで切り替える。
-// gameboy は famicom の構造CSSを共有し、パレットだけ差し替える。
+// 表示モード (見た目の着せ替え)。設定は displayMode ('normal' | 'famicom')
+// で保持し、body クラスで切り替える。ゲームボーイ/白黒モードは v1.154.31 で
+// 廃止したため、それらが保存されている場合は 'normal' にフォールバックする。
 // 旧 famicomMode (真偽値) は移行用フォールバックとして読み続ける。
-export const DISPLAY_MODES = ['normal', 'famicom', 'gameboy', 'monochrome'];
-const DISPLAY_MODE_CLASSES = ['famicom-mode', 'gameboy-mode', 'monochrome-mode'];
+export const DISPLAY_MODES = ['normal', 'famicom'];
+const DISPLAY_MODE_CLASSES = ['famicom-mode'];
 
 export function resolveDisplayMode(settings) {
   const mode = settings && typeof settings.displayMode === 'string' ? settings.displayMode : '';
@@ -41,8 +41,6 @@ export function applyDisplayMode(mode) {
   try {
     for (const cls of DISPLAY_MODE_CLASSES) document.body.classList.remove(cls);
     if (mode === 'famicom') document.body.classList.add('famicom-mode');
-    else if (mode === 'gameboy') document.body.classList.add('famicom-mode', 'gameboy-mode');
-    else if (mode === 'monochrome') document.body.classList.add('monochrome-mode');
   } catch (e) { }
 }
 
@@ -51,11 +49,9 @@ export function applyFamicomMode(enabled) {
 }
 
 export function syncDisplayModeRadios(mode) {
-  try {
-    document.querySelectorAll('input[name="displayMode"]').forEach((el) => {
-      el.checked = el.value === mode;
-    });
-  } catch (e) { }
+  // UI は単一チェックボックス (famicomModeCheck) に戻ったため、
+  // ファミコンの ON/OFF としてチェック状態を同期する
+  syncDisplayCheckbox('famicomModeCheck', mode === 'famicom');
 }
 
 export function setDisplayMode(settingsManager, mode) {
@@ -414,16 +410,14 @@ export function setupDisplaySettings(settingsManager, restartFeeds, resetScrollT
     };
   }
 
-  const displayModeRadios = document.querySelectorAll('input[name="displayMode"]');
-  if (displayModeRadios.length) {
+  const famicomModeCheck = document.getElementById('famicomModeCheck');
+  if (famicomModeCheck) {
     const currentMode = resolveDisplayMode(settingsManager.settings);
     applyDisplayMode(currentMode);
-    syncDisplayModeRadios(currentMode);
-    displayModeRadios.forEach((radio) => {
-      radio.onchange = function () {
-        if (radio.checked) setDisplayMode(settingsManager, radio.value);
-      };
-    });
+    famicomModeCheck.checked = currentMode === 'famicom';
+    famicomModeCheck.onchange = function () {
+      setDisplayMode(settingsManager, famicomModeCheck.checked ? 'famicom' : 'normal');
+    };
   }
 
   showAvatarsCheck.checked = settingsManager.settings.showAvatars !== false;

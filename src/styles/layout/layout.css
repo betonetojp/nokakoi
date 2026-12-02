@@ -75,33 +75,6 @@
   scroll-margin-top: 8px;
 }
 
-/* 設定グループ内の下位階層 (モード選択など)。排他アコーディオンの対象は
-   #settingsPanel 直下だけなので、これは独立に開閉できる */
-.panel details.settings-subgroup {
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 2px 10px 6px;
-}
-.panel details.settings-subgroup > summary {
-  padding-top: 6px;
-  padding-bottom: 6px;
-  font-weight: 600;
-}
-.panel .settings-subgroup-body {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 4px 0 4px 4px;
-}
-/* 閉じたサブグループに開いた分の高さが残るブラウザの癖への保険:
-   閉じている時は内容を消し、::details-content の高さも 0 に固定する */
-.panel details.settings-subgroup:not([open]) > .settings-subgroup-body {
-  display: none;
-}
-.panel details.settings-subgroup:not([open])::details-content {
-  block-size: 0 !important;
-}
-
 .panel details > *:not(summary) {
   animation: fadeSlideIn 0.2s ease-out;
 }

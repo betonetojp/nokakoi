@@ -9,10 +9,16 @@ describe('display mode', () => {
   });
 
   it('resolveDisplayMode prefers a valid displayMode', () => {
-    expect(resolveDisplayMode({ displayMode: 'monochrome' })).toBe('monochrome');
-    expect(resolveDisplayMode({ displayMode: 'snack' })).toBe('normal');
-    expect(resolveDisplayMode({ displayMode: 'gameboy', famicomMode: true })).toBe('gameboy');
+    expect(resolveDisplayMode({ displayMode: 'famicom' })).toBe('famicom');
     expect(resolveDisplayMode({ displayMode: 'normal', famicomMode: true })).toBe('normal');
+  });
+
+  it('resolveDisplayMode falls back for retired modes', () => {
+    // ゲームボーイ/白黒/スナックは廃止済み。保存値が残っていても通常に戻す
+    expect(resolveDisplayMode({ displayMode: 'gameboy' })).toBe('normal');
+    expect(resolveDisplayMode({ displayMode: 'monochrome' })).toBe('normal');
+    expect(resolveDisplayMode({ displayMode: 'snack' })).toBe('normal');
+    expect(resolveDisplayMode({ displayMode: 'gameboy', famicomMode: true })).toBe('famicom');
   });
 
   it('resolveDisplayMode migrates the legacy famicomMode flag', () => {
@@ -25,20 +31,14 @@ describe('display mode', () => {
   it('applyDisplayMode switches body classes exclusively', () => {
     applyDisplayMode('famicom');
     expect(document.body.classList.contains('famicom-mode')).toBe(true);
-    expect(document.body.classList.contains('gameboy-mode')).toBe(false);
-
-    applyDisplayMode('gameboy');
-    // gameboy は famicom の構造CSSを共有するため両方のクラスが付く
-    expect(document.body.classList.contains('famicom-mode')).toBe(true);
-    expect(document.body.classList.contains('gameboy-mode')).toBe(true);
-
-    applyDisplayMode('monochrome');
-    expect(document.body.classList.contains('famicom-mode')).toBe(false);
-    expect(document.body.classList.contains('gameboy-mode')).toBe(false);
-    expect(document.body.classList.contains('monochrome-mode')).toBe(true);
 
     applyDisplayMode('normal');
-    expect(document.body.classList.contains('monochrome-mode')).toBe(false);
+    expect(document.body.classList.contains('famicom-mode')).toBe(false);
+
+    // 廃止済みモード名では何も付かない
+    applyDisplayMode('gameboy');
+    expect(document.body.classList.contains('famicom-mode')).toBe(false);
+    expect(document.body.classList.contains('gameboy-mode')).toBe(false);
   });
 
   it('setDisplayMode persists the mode and keeps the legacy flag in sync', () => {
@@ -48,9 +48,13 @@ describe('display mode', () => {
     expect(settingsManager.set).toHaveBeenCalledWith('famicomMode', true);
     expect(document.body.classList.contains('famicom-mode')).toBe(true);
 
-    setDisplayMode(settingsManager, 'monochrome');
-    expect(settingsManager.set).toHaveBeenCalledWith('displayMode', 'monochrome');
+    setDisplayMode(settingsManager, 'normal');
+    expect(settingsManager.set).toHaveBeenCalledWith('displayMode', 'normal');
     expect(settingsManager.set).toHaveBeenCalledWith('famicomMode', false);
-    expect(document.body.classList.contains('monochrome-mode')).toBe(true);
+    expect(document.body.classList.contains('famicom-mode')).toBe(false);
+
+    // 廃止済みモード名は normal として保存される
+    setDisplayMode(settingsManager, 'gameboy');
+    expect(settingsManager.set).toHaveBeenCalledWith('displayMode', 'normal');
   });
 });

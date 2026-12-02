@@ -38,8 +38,6 @@ function updateThemeColor() {
         ? settings.displayMode
         : (settings.famicomMode ? 'famicom' : 'normal');
       if (mode === 'famicom') document.body.classList.add('famicom-mode');
-      else if (mode === 'gameboy') document.body.classList.add('famicom-mode', 'gameboy-mode');
-      else if (mode === 'monochrome') document.body.classList.add('monochrome-mode');
     }
     if (typeof settings.fontSize === 'number' || (typeof settings.fontSize === 'string' && settings.fontSize.trim() !== '')) {
       const parsedFontSize = Number(settings.fontSize);
