@@ -431,15 +431,16 @@ body.famicom-mode.theme-light .petname-badge {
    トップバー & ヘッダー
    -------------------------------------------------------------------------- */
 body.famicom-mode .topbar {
-  border-bottom: 3px solid var(--fc-white) !important;
+  /* タブバーとの間の太い線は引かない (区切りはタブバー下の線だけ) */
+  border-bottom: none !important;
   background-color: var(--fc-black) !important;
-  box-shadow: 0 4px 0 var(--fc-black) !important;
+  box-shadow: none !important;
 }
 
 body.famicom-mode.theme-light .topbar {
-  border-bottom: 3px solid var(--fc-dark-red) !important;
+  border-bottom: none !important;
   background-color: var(--fc-cream) !important;
-  box-shadow: 0 3px 0 var(--fc-dark-red) !important;
+  box-shadow: none !important;
 }
 
 body.famicom-mode .brand-text {
@@ -501,6 +502,22 @@ body.famicom-mode .tab.active::before {
 }
 body.famicom-mode .tab.active::after {
   display: none !important;
+}
+/* 新着ドット: ::before は選択中タブの ▶ カーソルと競合するため、
+   ファミコン側でも明示する (ドットがある時はカーソルよりドット優先)。
+   8-bit らしく丸ではなく四角いピクセルにする */
+body.famicom-mode .tab.has-new-dot::before {
+  content: '';
+  display: block;
+  position: absolute;
+  top: 8px;
+  right: 6px;
+  width: 8px;
+  height: 8px;
+  background: var(--fc-red) !important;
+  border-radius: 0;
+  z-index: 1;
+  pointer-events: none;
 }
 body.famicom-mode.theme-light .tab {
   color: var(--fc-dark-red) !important;
