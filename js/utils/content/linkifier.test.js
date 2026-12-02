@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { NOSTR_URI_REGEX } from './text-preview.js';
+import { NOSTR_URI_REGEX, URL_REGEX, trimUrlTrailing } from './text-preview.js';
 import { linkifyText } from './linkifier.js';
 
 describe('NOSTR_URI_REGEX', () => {
@@ -59,6 +59,43 @@ describe('linkifyText', () => {
     expect(result).not.toContain('nostr-quote');
     expect(result).not.toContain('data-uri');
     expect(result).toContain(note);
+  });
+});
+
+describe('URL trailing punctuation', () => {
+  it('URL_REGEX does not swallow a closing 」 bracket', () => {
+    const text = '『https://nokakoi.com/docs/relays/』を見て';
+    const matches = Array.from(text.matchAll(URL_REGEX));
+    expect(matches).toHaveLength(1);
+    expect(matches[0][0]).toBe('https://nokakoi.com/docs/relays/');
+  });
+
+  it('linkifyText keeps 」 outside the link', () => {
+    const result = linkifyText('「https://nokakoi.com/docs/relays/」');
+    expect(result).toContain('href="https://nokakoi.com/docs/relays/"');
+    expect(result).not.toContain('relays/」');
+  });
+
+  it('linkifyText excludes 。、！？ after a URL', () => {
+    expect(linkifyText('これ https://example.com/a 。'))
+      .toContain('href="https://example.com/a"');
+    expect(linkifyText('これ https://example.com/a、次'))
+      .toContain('href="https://example.com/a"');
+    expect(linkifyText('すごい https://example.com/a！'))
+      .toContain('href="https://example.com/a"');
+  });
+
+  it('trimUrlTrailing strips a trailing period but keeps balanced parens', () => {
+    expect(trimUrlTrailing('https://example.com/a.')).toBe('https://example.com/a');
+    expect(trimUrlTrailing('https://example.com/a)')).toBe('https://example.com/a');
+    expect(trimUrlTrailing('https://en.wikipedia.org/wiki/Foo_(bar)'))
+      .toBe('https://en.wikipedia.org/wiki/Foo_(bar)');
+    expect(trimUrlTrailing('https://example.com/a）')).toBe('https://example.com/a');
+  });
+
+  it('linkifyText excludes an unbalanced closing paren', () => {
+    const result = linkifyText('（https://example.com/a）');
+    expect(result).toContain('href="https://example.com/a"');
   });
 });
 

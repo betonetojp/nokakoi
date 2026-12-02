@@ -1,7 +1,39 @@
 /**
  * URL検出用の正規表現
+ * 日本語の文区切り・括弧 (、。！？「」『』【】〔〕〈〉《》) は URL の一部として
+ * 取り込まない (「https://example.com/」の 」 までリンクになる問題への対処)。
+ * 丸括弧は URL 内で使われることがあるため正規表現では除外せず、
+ * trimUrlTrailing で対応バランスを見て末尾だけ切り離す。
  */
-export const URL_REGEX = /(https?:\/\/[^\s<>"{}|\\^`[\]]+)/gi;
+export const URL_REGEX = /(https?:\/\/[^\s<>"{}|\\^`[\]、。．，！？「」『』【】〔〕〈〉《》]+)/gi;
+
+const URL_TRAILING_PUNCT = new Set([
+  '.', ',', ';', ':', '!', '?',
+  '。', '、', '．', '，', '！', '？',
+  '」', '『', '』', '】', '〕', '｝', '〉', '》', '"', "'", '”', '’',
+]);
+
+/**
+ * URL の末尾に紛れ込んだ文の区切り文字を切り離して返す。
+ * 閉じ丸括弧は、URL 内の開き括弧より多い分だけ切り離す
+ * (https://en.wikipedia.org/wiki/Foo_(bar) のような URL を壊さないため)。
+ */
+export function trimUrlTrailing(url) {
+  let end = url.length;
+  while (end > 0) {
+    const ch = url[end - 1];
+    if (URL_TRAILING_PUNCT.has(ch)) { end--; continue; }
+    if (ch === ')' || ch === '）') {
+      const open = ch === ')' ? '(' : '（';
+      const head = url.slice(0, end);
+      const opens = head.split(open).length - 1;
+      const closes = head.split(ch).length - 1;
+      if (closes > opens) { end--; continue; }
+    }
+    break;
+  }
+  return url.slice(0, end);
+}
 
 /**
  * Nostr URI用の正規表現

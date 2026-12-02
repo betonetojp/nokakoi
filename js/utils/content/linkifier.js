@@ -1,7 +1,7 @@
 import { escapeHtml } from '../utils.js';
 import { t } from '../i18n.js';
 import { getNip19 as getNip19Compat } from '../../core/nostr-compat.js';
-import { URL_REGEX, NOSTR_URI_REGEX, EMOJI_SHORTCODE_REGEX } from './text-preview.js';
+import { URL_REGEX, NOSTR_URI_REGEX, EMOJI_SHORTCODE_REGEX, trimUrlTrailing } from './text-preview.js';
 import { sanitizeUrlCandidate } from '../sanitize-url.js';
 
 export function isImageUrl(url) {
@@ -110,10 +110,13 @@ export function linkifyText(text, emojiTags = [], options = {}) {
     const urlRegex = new RegExp(URL_REGEX.source, URL_REGEX.flags);
     let match;
     while ((match = urlRegex.exec(line)) !== null) {
+      // 末尾に紛れた文区切り (「…」の 」 や文末のピリオド等) はリンクに含めない
+      const urlText = trimUrlTrailing(match[0]);
+      if (!urlText) continue;
       matches.push({
         index: match.index,
-        length: match[0].length,
-        text: match[0],
+        length: urlText.length,
+        text: urlText,
         type: 'url'
       });
     }
