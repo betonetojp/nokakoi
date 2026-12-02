@@ -342,7 +342,13 @@ export function setupFeedFetcher(opts) {
 
   const absorbHistEvent = (ev, relay) => {
     if (!ev) return;
-    if (ev.kind === 30315 || ev.kind === 9735) {
+    // 状態データとして使う kind はバッファを経由せず addToFeed へ直接渡す。
+    // バッファ経由だと保持件数で切り捨てられたイベントの状態適用が走らず、
+    // マークが欠ける (30315: 音楽ステータス / 9735: Zap 済み状態 /
+    // 自分の kind:7: リアクション済み状態。Zap レシートに揃えた扱い)。
+    let isOwnReaction = false;
+    try { isOwnReaction = ev.kind === 7 && !!ev.pubkey && ev.pubkey === (localStorage.getItem('pubkey') || ''); } catch (e) { }
+    if (ev.kind === 30315 || ev.kind === 9735 || isOwnReaction) {
       try { if (typeof addToFeed === 'function') addToFeed(feedId, ev, null, relay); } catch (e) { }
       return;
     }
@@ -416,11 +422,6 @@ export function setupFeedFetcher(opts) {
         unsubAll = subOnce(state, feedId + '_hist', histFilters, (ev, relay, done) => {
           try { absorbHistEvent(ev, relay); } catch (e) { }
           try {
-            if (ev && ev.kind === 7 && ev.pubkey && ev.pubkey === (localStorage.getItem('pubkey') || '')) {
-              // 何もしない
-            }
-          } catch (e) { }
-          try {
             if (done && relay) {
               doneRelays.add(relay);
               if (relayCount === 0 || doneRelays.size >= relayCount) finalize();
@@ -445,11 +446,6 @@ export function setupFeedFetcher(opts) {
           const key = feedId + '_hist_' + relay;
           const unsub = subOnce(state, key, histFilters, (ev, r, done) => {
             try { absorbHistEvent(ev, r); } catch (e) { }
-            try {
-              if (ev && ev.kind === 7 && ev.pubkey && ev.pubkey === (localStorage.getItem('pubkey') || '')) {
-                // 何もしない
-              }
-            } catch (e) { }
             try { if (done) { finishedSubs += 1; } } catch (e) { }
             try {
               if (done) {
@@ -471,9 +467,6 @@ export function setupFeedFetcher(opts) {
     try {
       subOnce(state, feedId + '_hist', histFilters, (ev, relay, done) => {
         absorbHistEvent(ev, relay);
-        if (ev && ev.kind === 7 && ev.pubkey && ev.pubkey === (localStorage.getItem('pubkey') || '')) {
-          // 何もしない
-        }
         if (done) finalize();
       }, usedRelays);
     } catch (ee) { }

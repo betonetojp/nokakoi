@@ -618,7 +618,8 @@ export function saveZappedEvent(eventId) {
     const ids = saved ? JSON.parse(saved) : [];
     if (!ids.includes(eventId)) {
       ids.push(eventId);
-      localStorage.setItem(key, JSON.stringify(ids));
+      // リアクション保存 (userReactions) と揃えて最新1000件のみ保持する
+      localStorage.setItem(key, JSON.stringify(ids.slice(-1000)));
     }
   } catch (e) {
     console.warn('[Zap] Failed to save zapped event to cache:', e);

@@ -18,7 +18,9 @@ import {
   loadZapAmountHistory,
   getLastZapAmount,
   rememberZapAmount,
-  removeZapAmount
+  removeZapAmount,
+  saveZappedEvent,
+  loadZappedEvents
 } from './zap.js';
 
 describe('Zap Service Helpers', () => {
@@ -291,6 +293,27 @@ describe('Zap Service Helpers', () => {
       expect(getLastZapAmount()).toBe(50);
       expect(removeZapAmount(50)).toEqual([21]);
       expect(getLastZapAmount()).toBeNull();
+    });
+  });
+
+  describe('zapped event store', () => {
+    beforeEach(() => {
+      const store = new Map([['pubkey', 'sender']]);
+      globalThis.localStorage = {
+        getItem: (key) => (store.has(key) ? store.get(key) : null),
+        setItem: (key, value) => store.set(key, String(value)),
+        removeItem: (key) => store.delete(key)
+      };
+    });
+
+    it('keeps only the newest 1000 zapped event ids, matching the reaction store cap', () => {
+      for (let i = 0; i < 1001; i++) saveZappedEvent('note' + i);
+      saveZappedEvent('note1000');
+      const state = {};
+      loadZappedEvents(state);
+      expect(state.zappedEventIds.size).toBe(1000);
+      expect(state.zappedEventIds.has('note0')).toBe(false);
+      expect(state.zappedEventIds.has('note1000')).toBe(true);
     });
   });
 });

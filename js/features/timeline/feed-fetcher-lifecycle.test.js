@@ -823,3 +823,54 @@ describe('fetchMore scan floor: sparse relay cannot drag cursors past scanned gr
       .toEqual([8800, 9000, 9000]);
   });
 });
+
+// 回帰: 初期取得で自分の kind:7 がバッファ経由になると、保持件数で
+// 切り捨てられたリアクションの状態適用 (addToFeed 内の saveUserReaction 等)
+// が走らず、リロード後に自分のリアクションマークが欠けることがあった。
+// Zap レシート (9735) に揃えて、自分の kind:7 も addToFeed へ直接渡す。
+describe('setupFeedFetcher hist absorb routing', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    mocks.subOnce.mockReset();
+    mocks.subOnce.mockReturnValue(vi.fn());
+    globalThis.localStorage = {
+      getItem: vi.fn((key) => (key === 'pubkey' ? 'me_pubkey' : null))
+    };
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('routes own reactions straight to addToFeed and buffers normal posts and others reactions', () => {
+    const state = {
+      relays: ['wss://relay.example'],
+      feeds: { home: { list: [], map: new Map() } }
+    };
+    const addToFeed = vi.fn();
+    setupFeedFetcher({
+      state,
+      feedId: 'home',
+      histFilters: [{ kinds: [1, 7, 9735, 30315] }],
+      liveFilters: null,
+      relays: ['wss://relay.example'],
+      addToFeed,
+      scheduleRender: vi.fn()
+    });
+
+    const cb = mocks.subOnce.mock.calls[0][3];
+    const relay = 'wss://relay.example';
+
+    // 通常の投稿と他人のリアクションはバッファ行き (addToFeed は呼ばれない)
+    cb({ id: 'post1', kind: 1, pubkey: 'someone', created_at: 100, tags: [] }, relay, false);
+    cb({ id: 'react-other', kind: 7, pubkey: 'someone', created_at: 101, tags: [['e', 'post1']] }, relay, false);
+    expect(addToFeed).not.toHaveBeenCalled();
+
+    // 自分のリアクション・Zap レシート・ステータスは状態適用のため直接渡す
+    cb({ id: 'react-me', kind: 7, pubkey: 'me_pubkey', created_at: 102, tags: [['e', 'post1']] }, relay, false);
+    cb({ id: 'zap1', kind: 9735, pubkey: 'wallet', created_at: 103, tags: [] }, relay, false);
+    cb({ id: 'status1', kind: 30315, pubkey: 'someone', created_at: 104, tags: [] }, relay, false);
+
+    expect(addToFeed.mock.calls.map((call) => call[1] && call[1].id)).toEqual(['react-me', 'zap1', 'status1']);
+  });
+});

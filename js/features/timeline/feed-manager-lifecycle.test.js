@@ -89,6 +89,23 @@ import {
   handleTabChange
 } from './feed-manager.js';
 
+// notification-sync は feed-manager から動的 import される。実物は
+// state.pool.subscribeMany 前提で非同期にリレー取得を行い、失敗時の
+// console.warn がテスト終了後 (ワーカー teardown 中) に届くと vitest の
+// ログ転送競合 (EnvironmentTeardownError) で CI が落ちることがあるため、
+// このファイルでは同期処理をモックにして検証対象から外す。
+vi.mock('../notifications/notification-sync.js', () => ({
+  NOTIFICATION_SYNC_KIND: 30078,
+  NOTIFICATION_SYNC_D_TAG: 'nokakoi/notifications',
+  parseMentionLastViewedContent: vi.fn(() => null),
+  buildMentionLastViewedContent: vi.fn(() => ''),
+  isNotificationSyncEvent: vi.fn(() => false),
+  mergeMentionLastViewed: vi.fn((local) => local),
+  syncMentionLastViewedFromRelay: vi.fn(() => Promise.resolve(false)),
+  scheduleMentionLastViewedPublish: vi.fn(),
+  markMentionLastViewedSynced: vi.fn()
+}));
+
 function createSettings(values) {
   return {
     settings: values,
