@@ -16,7 +16,7 @@
   transition: background 0.2s;
 }
 .relay-option:hover {
-  background: rgba(124, 147, 255, 0.1);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
 }
 .relay-option input[type="radio"] { cursor: pointer; }
 .relay-option span { font-size: 0.9em; word-break: break-all; }

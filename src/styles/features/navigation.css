@@ -69,7 +69,7 @@ body.theme-light .scroll-to-top.has-new {
 .scroll-to-top.dragging {
   cursor: grabbing;
   transform: translateX(-50%) scale(1.15);
-  box-shadow: 0 8px 20px rgba(124, 147, 255, 0.7);
+  box-shadow: 0 8px 20px color-mix(in srgb, var(--accent) 70%, transparent);
   opacity: 0.95;
 }
 .scroll-to-top.dragging {

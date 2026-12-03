@@ -1002,10 +1002,10 @@ export function refreshAllDisplaySettingsUI(settingsManager) {
         const parsed = parseNwcUri(s.nwcUri);
         if (parsed) {
           nwcStatus.textContent = t('settings.nwc.status_connected', { pubkey: parsed.walletPubkey.slice(0, 8) });
-          nwcStatus.style.color = 'var(--success, green)';
+          nwcStatus.style.color = 'var(--success)';
         } else {
           nwcStatus.textContent = t('settings.nwc.status_invalid');
-          nwcStatus.style.color = 'var(--danger, red)';
+          nwcStatus.style.color = 'var(--danger)';
         }
       } else {
         nwcStatus.textContent = t('settings.nwc.status_unconfigured');

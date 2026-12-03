@@ -31,6 +31,11 @@
   --text-danger: var(--danger);
   --status-warn: var(--warn);
 
+  /* スクロールバー */
+  --scrollbar-track: #151820;
+  --scrollbar-thumb: #232633;
+  --scrollbar-thumb-hover: #444b5a;
+
   /* カード配色 (ダークテーマ用: ギラツキを排除した落ち着いたトーン) */
   --reply-bg: rgba(226, 135, 178, 0.07);
   --reply-border: rgba(226, 135, 178, 0.35);
@@ -97,6 +102,10 @@ body.theme-light {
   --quote-border: rgba(107, 76, 154, 0.28);
   --channel-bg: rgba(59, 98, 155, 0.05);
   --channel-border: rgba(59, 98, 155, 0.28);
+
+  /* スクロールバー */
+  --scrollbar-track: #f0f0f4;
+  --scrollbar-thumb: #cfcfd6;
 }
 
 /* ---------------------------------

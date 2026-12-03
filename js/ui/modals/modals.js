@@ -115,7 +115,7 @@ function updateReactionPreview(modal, input) {
   if (isRelativeOrLocalEmojiUrl(resolved.url)) {
     const warn = document.createElement('div');
     warn.className = 'status-warning muted mt-4';
-    warn.style.color = 'var(--status-warn, #f59e0b)';
+    warn.style.color = 'var(--status-warn)';
     warn.style.fontSize = '0.85em';
     warn.style.lineHeight = '1.4';
     warn.textContent = t('reaction.warning.relative_or_local_url');

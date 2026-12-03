@@ -87,9 +87,9 @@ body.theme-light #mediaContainer {
 }
 
 /* スクロールバー設定 */
-.modal-body::-webkit-scrollbar { width: 6px; background: #151820; }
-.modal-body::-webkit-scrollbar-thumb { background: #232633; border-radius: 3px; }
-.modal-body::-webkit-scrollbar-thumb:hover { background: #444b5a; }
+.modal-body::-webkit-scrollbar { width: 6px; background: var(--scrollbar-track); }
+.modal-body::-webkit-scrollbar-thumb { background: var(--scrollbar-thumb); border-radius: 3px; }
+.modal-body::-webkit-scrollbar-thumb:hover { background: var(--scrollbar-thumb-hover); }
 
 /* lightテーマでモーダル系スクロールバーの主張を弱める */
 body.theme-light #eventModalContent,
@@ -99,7 +99,7 @@ body.theme-light #profileAbout,
 body.theme-light #mediaContainer,
 body.theme-light .modal-body,
 body.theme-light .emoji-shortcode-suggest {
-  scrollbar-color: #cfcfd6 #f0f0f4;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
 }
 body.theme-light #eventModalContent::-webkit-scrollbar,
 body.theme-light #jsonContent::-webkit-scrollbar,
@@ -118,7 +118,7 @@ body.theme-light #profileAbout::-webkit-scrollbar-thumb,
 body.theme-light #mediaContainer::-webkit-scrollbar-thumb,
 body.theme-light .modal-body::-webkit-scrollbar-thumb,
 body.theme-light .emoji-shortcode-suggest::-webkit-scrollbar-thumb {
-  background: #cfcfd6;
+  background: var(--scrollbar-thumb);
   border-radius: 4px;
 }
 body.theme-light #eventModalContent::-webkit-scrollbar-track,
@@ -128,7 +128,7 @@ body.theme-light #profileAbout::-webkit-scrollbar-track,
 body.theme-light #mediaContainer::-webkit-scrollbar-track,
 body.theme-light #modal-body::-webkit-scrollbar-track,
 body.theme-light .emoji-shortcode-suggest::-webkit-scrollbar-track {
-  background: #f0f0f4;
+  background: var(--scrollbar-track);
 }
 
 #mediaContainer {
@@ -138,11 +138,11 @@ body.theme-light .emoji-shortcode-suggest::-webkit-scrollbar-track {
   max-height: 70vh;
   text-align: center;
   scrollbar-width: thin;
-  scrollbar-color: #232633 #151820;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
 }
-#mediaContainer::-webkit-scrollbar { width: 6px; background: #151820; }
-#mediaContainer::-webkit-scrollbar-thumb { background: #232633; border-radius: 3px; }
-#mediaContainer::-webkit-scrollbar-thumb:hover { background: #444b5a; }
+#mediaContainer::-webkit-scrollbar { width: 6px; background: var(--scrollbar-track); }
+#mediaContainer::-webkit-scrollbar-thumb { background: var(--scrollbar-thumb); border-radius: 3px; }
+#mediaContainer::-webkit-scrollbar-thumb:hover { background: var(--scrollbar-thumb-hover); }
 #mediaContainer img,
 #mediaContainer video {
   width: auto;
@@ -159,18 +159,18 @@ body.theme-light #mediaContainer {
   max-height: 70vh;
   text-align: center;
   scrollbar-width: thin;
-  scrollbar-color: #cfcfd6 #f0f0f4;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
 }
 body.theme-light #mediaContainer::-webkit-scrollbar {
   width: 8px;
   height: 8px;
 }
 body.theme-light #mediaContainer::-webkit-scrollbar-thumb {
-  background: #cfcfd6;
+  background: var(--scrollbar-thumb);
   border-radius: 4px;
 }
 body.theme-light #mediaContainer::-webkit-scrollbar-track {
-  background: #f0f0f4;
+  background: var(--scrollbar-track);
 }
 
 /* モバイルでは余白をさらに抑えて表示領域を広げる */
@@ -212,19 +212,19 @@ body.theme-light #mediaContainer::-webkit-scrollbar-track {
   flex: 1 1 auto;
   overflow-y: auto;
   scrollbar-width: thin;
-  scrollbar-color: #232633 #151820;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
 }
 body.theme-light #eventModalContent {
   background: #fff !important;
   color: #0f172a !important;
-  scrollbar-color: #cfcfd6 #f0f0f4 !important;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track) !important;
 }
 body.theme-light #eventModalContent::-webkit-scrollbar {
   width: 8px;
-  background: #f0f0f4 !important;
+  background: var(--scrollbar-track) !important;
 }
 body.theme-light #eventModalContent::-webkit-scrollbar-thumb {
-  background: #cfcfd6 !important;
+  background: var(--scrollbar-thumb) !important;
   border-radius: 4px;
 }
 

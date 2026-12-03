@@ -19,8 +19,8 @@ html, body {
   gap: 8px;
   padding: 8px 16px;
   background: var(--bg-panel, rgba(30, 30, 30, 0.94));
-  color: var(--text, #ffffff);
-  border: 1px solid var(--border, rgba(255, 255, 255, 0.16));
+  color: var(--text);
+  border: 1px solid var(--border);
   border-radius: 9999px;
   box-shadow: 0 4px 18px rgba(0, 0, 0, 0.35);
   font-size: 0.8125rem;
@@ -46,8 +46,8 @@ body.theme-light .ptr-indicator {
 }
 
 .ptr-indicator.ptr-ready {
-  color: var(--primary, #38bdf8);
-  border-color: var(--primary, #38bdf8);
+  color: var(--accent);
+  border-color: var(--accent);
   box-shadow: 0 4px 20px rgba(56, 189, 248, 0.3);
 }
 

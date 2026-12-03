@@ -253,7 +253,7 @@ body.theme-light .editor-confirm-dialog {
 }
 
 .editor-list-item:hover {
-  background-color: var(--panel-hover, rgba(255, 255, 255, 0.03));
+  background-color: var(--panel-hover);
 }
 
 .editor-list-avatar {
@@ -278,7 +278,7 @@ body.theme-light .editor-confirm-dialog {
 }
 
 .editor-list-info:hover {
-  background-color: var(--panel-hover, rgba(255, 255, 255, 0.06));
+  background-color: var(--panel-hover);
 }
 
 .editor-list-name {
@@ -379,13 +379,13 @@ body.theme-light .editor-confirm-dialog {
 @media (hover: hover) and (pointer: fine) {
   .editor-tab:hover {
     color: var(--text);
-    background: var(--panel-hover, rgba(255, 255, 255, 0.05));
+    background: var(--panel-hover);
   }
 }
 
 .editor-tab.active {
   color: var(--text);
-  background: var(--accent-muted, rgba(124, 165, 216, 0.15));
+  background: var(--accent-muted);
   font-weight: 600;
 }
 
@@ -403,7 +403,7 @@ body.theme-light .editor-confirm-dialog {
 }
 
 .snapshot-card:hover {
-  border-color: var(--border-accent, var(--accent));
+  border-color: var(--border-accent);
 }
 
 .snapshot-header {

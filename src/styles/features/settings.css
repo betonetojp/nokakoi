@@ -43,7 +43,7 @@
   transition: background 0.15s;
 }
 .history-row:hover {
-  background: var(--panel-hover, #222);
+  background: var(--panel-hover);
 }
 .history-label {
   flex: 1;

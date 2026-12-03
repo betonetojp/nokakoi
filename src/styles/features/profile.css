@@ -94,14 +94,14 @@
   border: 1px solid var(--border);
 }
 .btn-follow-toggle.not-following:hover {
-  background: rgba(124, 147, 255, 0.08);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
   color: var(--accent);
   border-color: var(--accent);
 }
 .btn-follow-toggle.following {
   background: var(--accent-muted);
   color: var(--accent);
-  border: 1px solid rgba(124, 147, 255, 0.25);
+  border: 1px solid color-mix(in srgb, var(--accent) 25%, transparent);
 }
 .btn-follow-toggle.following.mutual {
   background: color-mix(in srgb, var(--success) 15%, transparent);
@@ -132,7 +132,7 @@
   border: 1px solid var(--border);
 }
 .btn-follow-list:hover {
-  background: rgba(124, 147, 255, 0.08);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
   color: var(--accent);
   border-color: var(--accent);
 }
@@ -170,7 +170,7 @@
 .profile-accordion {
   margin-bottom: 8px;
   border-radius: 6px;
-  background: rgba(124, 147, 255, 0.04);
+  background: color-mix(in srgb, var(--accent) 4%, transparent);
   border: 1px solid var(--border);
   overflow: hidden;
   flex: 0 0 auto;
@@ -182,12 +182,12 @@
   cursor: pointer;
   user-select: none;
   color: var(--text);
-  background: rgba(124, 147, 255, 0.08);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
   outline: none;
   transition: background 0.15s ease;
 }
 .profile-accordion-summary:hover {
-  background: rgba(124, 147, 255, 0.14);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
 }
 .profile-accordion[open] .profile-accordion-summary {
   border-bottom: 1px solid var(--border);
@@ -258,7 +258,7 @@
 }
 .nip05-status.checking {
   color: var(--muted);
-  background: rgba(124, 147, 255, 0.1);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
 }
 .nip05-status.valid {
   color: var(--success);
@@ -279,7 +279,7 @@
   overflow-y: auto;
   margin-bottom: 8px;
   border-radius: 6px;
-  background: rgba(124, 147, 255, 0.04);
+  background: color-mix(in srgb, var(--accent) 4%, transparent);
 }
 
 #profileModal .modal-body {

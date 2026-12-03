@@ -112,13 +112,13 @@
 
 #userInfo:hover,
 #userInfo:focus-visible {
-  color: var(--accent, #4a90e2);
-  background-color: var(--panel-hover, rgba(128, 128, 128, 0.12));
+  color: var(--accent);
+  background-color: var(--panel-hover);
   border-color: transparent;
   text-decoration: underline;
 }
 #userInfo:focus-visible {
-  outline: 2px solid var(--accent, #4a90e2);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 #relayStatus {
@@ -172,25 +172,25 @@ body.theme-light .debug-pre {
   font-size: 0.85em;
   line-height: 1.4;
   scrollbar-width: thin;
-  scrollbar-color: #232633 #151820;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
 }
-#debugContent::-webkit-scrollbar { width: 6px; background: #151820; }
-#debugContent::-webkit-scrollbar-thumb { background: #232633; border-radius: 3px; }
-#debugContent::-webkit-scrollbar-thumb:hover { background: #444b5a; }
+#debugContent::-webkit-scrollbar { width: 6px; background: var(--scrollbar-track); }
+#debugContent::-webkit-scrollbar-thumb { background: var(--scrollbar-thumb); border-radius: 3px; }
+#debugContent::-webkit-scrollbar-thumb:hover { background: var(--scrollbar-thumb-hover); }
 
 body.theme-light #debugContent {
-  scrollbar-color: #cfcfd6 #f0f0f4;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
 }
 body.theme-light #debugContent::-webkit-scrollbar {
   width: 8px;
   height: 8px;
 }
 body.theme-light #debugContent::-webkit-scrollbar-thumb {
-  background: #cfcfd6;
+  background: var(--scrollbar-thumb);
   border-radius: 4px;
 }
 body.theme-light #debugContent::-webkit-scrollbar-track {
-  background: #f0f0f4;
+  background: var(--scrollbar-track);
 }
 
 .json-pre {
@@ -224,11 +224,11 @@ body.theme-light .json-pre {
   word-wrap: break-word;
   overflow-wrap: break-word;
   scrollbar-width: thin;
-  scrollbar-color: #232633 #151820;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
 }
-#jsonContent::-webkit-scrollbar { width: 6px; background: #151820; }
-#jsonContent::-webkit-scrollbar-thumb { background: #232633; border-radius: 3px; }
-#jsonContent::-webkit-scrollbar-thumb:hover { background: #444b5a; }
+#jsonContent::-webkit-scrollbar { width: 6px; background: var(--scrollbar-track); }
+#jsonContent::-webkit-scrollbar-thumb { background: var(--scrollbar-thumb); border-radius: 3px; }
+#jsonContent::-webkit-scrollbar-thumb:hover { background: var(--scrollbar-thumb-hover); }
 #jsonNevent {
   font-size: 0.8em;
   color: var(--muted);
@@ -352,7 +352,7 @@ body.theme-light .read-more-btn {
   padding: 0 2px;
   border-radius: 4px;
   font-size: 0.95em;
-  color: var(--text, #fff);
+  color: var(--text);
   white-space: pre-wrap;
   word-break: break-word;
   overflow-wrap: anywhere;

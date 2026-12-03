@@ -171,7 +171,7 @@ function renderKeyGenScreen(state, settings, settingsManager, onLoginSuccess, re
         <span style="font-size:0.9em; font-weight:bold;">${t('keygen.confirm_backup')}</span>
       </label>
 
-      <div id="keygenSaveSection" style="margin-top:12px; padding:10px; background:var(--bg-secondary, var(--panel-hover, rgba(128,128,128,0.08))); border:1px solid var(--border, rgba(128,128,128,0.2)); border-radius:6px;" class="d-none">
+      <div id="keygenSaveSection" style="margin-top:12px; padding:10px; background:var(--bg-secondary, var(--panel-hover)); border:1px solid var(--border); border-radius:6px;" class="d-none">
         <label class="nsec-save-label">
           <input type="checkbox" id="keygenSaveCheck" checked>
           <span style="font-size:0.9em; font-weight:bold;">${t('keygen.save_option')}</span>

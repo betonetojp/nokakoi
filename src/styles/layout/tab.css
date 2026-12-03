@@ -1,7 +1,7 @@
 .tabs {
   position: sticky;
   top: 0;
-  background: var(--tab-bg, rgba(11, 12, 16, 0.82));
+  background: var(--tab-bg);
   padding: 0;
   /* composer（z-index:20）とモーダルを tabs より前面に保つ */
   z-index: 10;

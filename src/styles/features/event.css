@@ -806,7 +806,7 @@ body.theme-light .reply-to.zap .reply-marker img.icon {
   left: 0;
   right: 0;
   height: 52px;
-  background: linear-gradient(to bottom, rgba(0, 0, 0, 0) 0%, var(--panel, var(--bg)) 95%);
+  background: linear-gradient(to bottom, rgba(0, 0, 0, 0) 0%, var(--panel) 95%);
   display: flex;
   align-items: flex-end;
   justify-content: flex-start;
@@ -815,7 +815,7 @@ body.theme-light .reply-to.zap .reply-marker img.icon {
 }
 
 .article-quote-read-more {
-  background: var(--panel, var(--bg)) !important;
+  background: var(--panel) !important;
   color: var(--muted) !important;
   font-size: 0.8em !important;
   font-weight: 500 !important;
@@ -831,7 +831,7 @@ body.theme-light .reply-to.zap .reply-marker img.icon {
 }
 
 .article-quote-read-more:hover:not(:disabled) {
-  background: var(--panel, var(--bg)) !important;
+  background: var(--panel) !important;
   color: var(--text) !important;
   border-color: rgba(128, 128, 128, 0.4) !important;
 }

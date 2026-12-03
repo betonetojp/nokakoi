@@ -206,7 +206,7 @@ export function showZapModal(recipientName, recipientAddress, onConfirm) {
     const amount = parseInt(amountInput.value, 10);
     if (isNaN(amount) || amount <= 0) {
       statusEl.textContent = t('zap.modal.error_amount');
-      statusEl.style.color = 'var(--danger, red)';
+      statusEl.style.color = 'var(--danger)';
       return;
     }
 
@@ -244,7 +244,7 @@ export function showZapModal(recipientName, recipientAddress, onConfirm) {
       }
 
       statusEl.textContent = t('zap.modal.success');
-      statusEl.style.color = 'var(--success, green)';
+      statusEl.style.color = 'var(--success)';
       setTimeout(() => {
         closeModal();
       }, 1000);
@@ -254,7 +254,7 @@ export function showZapModal(recipientName, recipientAddress, onConfirm) {
       statusEl.textContent = timedOut
         ? t('zap.modal.invoice_timeout')
         : (err.message || t('zap.modal.failed'));
-      statusEl.style.color = 'var(--danger, red)';
+      statusEl.style.color = 'var(--danger)';
       confirmBtn.disabled = false;
       if (walletBtn) walletBtn.disabled = false;
       cancelBtn.disabled = false;

@@ -154,7 +154,7 @@ body,
 
 .info-hub-actions-section,
 .info-hub-debug-section {
-  border-top: 1px solid var(--border, rgba(255, 255, 255, 0.1));
+  border-top: 1px solid var(--border);
   display: flex;
   flex-wrap: wrap;
   gap: 8px;

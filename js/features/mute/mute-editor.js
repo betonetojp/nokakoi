@@ -978,7 +978,7 @@ export async function openMuteEditor(state) {
         </div>
         <div class="snapshot-meta mb-8 row align-center gap-8">
           <span>🕒 ${formatDateStr(snap.createdAt)}</span>
-          <span style="font-size:0.75rem; padding:2px 8px; border-radius:12px; background:var(--panel-hover, rgba(255,255,255,0.08)); border:1px solid var(--border);">
+          <span style="font-size:0.75rem; padding:2px 8px; border-radius:12px; background:var(--panel-hover); border:1px solid var(--border);">
             🔐 ${snap.encryptionMode === 'nip04' ? 'NIP-04' : 'NIP-44 (v2)'}
           </span>
         </div>

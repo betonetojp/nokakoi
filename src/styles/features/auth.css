@@ -72,8 +72,8 @@
   gap: 12px;
   padding: 12px 14px;
   border-radius: 8px;
-  border: 1px solid var(--border, rgba(128, 128, 128, 0.2));
-  background: var(--bg-secondary, var(--panel-hover, rgba(128, 128, 128, 0.08)));
+  border: 1px solid var(--border);
+  background: var(--bg-secondary, var(--panel-hover));
   color: var(--text);
   cursor: pointer;
   transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
@@ -82,8 +82,8 @@
 }
 
 .login-method-card:hover {
-  background: var(--bg-hover, var(--panel-base, rgba(128, 128, 128, 0.15)));
-  border-color: var(--accent, #4a90e2);
+  background: var(--bg-hover, var(--panel-base));
+  border-color: var(--accent);
   transform: translateY(-1px);
 }
 
@@ -104,12 +104,12 @@
 .login-method-title {
   font-weight: bold;
   font-size: 1.05em;
-  color: var(--text, inherit);
+  color: var(--text);
 }
 
 .login-method-desc {
   font-size: 0.85em;
-  color: var(--muted, #777);
+  color: var(--muted);
 }
 
 /* アカウント管理モーダル */
@@ -150,7 +150,7 @@
 
 .account-export-nsec-title {
   font-size: 0.95em;
-  color: var(--text, inherit);
+  color: var(--text);
 }
 
 .account-export-nsec-warning {
@@ -172,7 +172,7 @@
 
 .account-modal-divider {
   border: 0;
-  border-top: 1px solid var(--border, #333);
+  border-top: 1px solid var(--border);
   margin: 16px 0;
 }
 
@@ -189,12 +189,12 @@
   justify-content: space-between;
   padding: 12px 14px;
   border-radius: 8px;
-  border: 1px solid var(--border, #333);
+  border: 1px solid var(--border);
   background: var(--bg-secondary, rgba(255, 255, 255, 0.03));
 }
 
 .account-list-item.active {
-  border-color: var(--accent, #4a90e2);
+  border-color: var(--accent);
   background: var(--bg-hover, rgba(74, 144, 226, 0.08));
 }
 
@@ -207,7 +207,7 @@ body[data-theme="light"] .login-method-card {
 
 body[data-theme="light"] .login-method-card:hover {
   background: #f8fafc;
-  border-color: var(--accent, #4a90e2);
+  border-color: var(--accent);
 }
 
 body[data-theme="light"] #keygenSaveSection,
@@ -251,7 +251,7 @@ body[data-theme="light"] #autoLoginOptions {
 
 .account-user-meta {
   font-size: 0.8em;
-  color: var(--muted, #aaa);
+  color: var(--muted);
 }
 
 .account-actions {

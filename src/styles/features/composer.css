@@ -8,7 +8,7 @@
   left: 0; right: 0; bottom: 0;
   width: min(860px, calc(100% - 16px));
   margin: 0 auto 0 auto;
-  background: var(--glass-bg, rgba(20, 22, 32, 0.78));
+  background: var(--glass-bg);
   border: 1px solid var(--border);
   border-bottom: none;
   border-top-left-radius: 12px; border-top-right-radius: 12px;
@@ -101,7 +101,7 @@ body.theme-light #composer.floating button.secondary:hover {
   gap: 6px;
   font-size: 0.85rem;
   font-weight: normal;
-  color: var(--muted, #888);
+  color: var(--muted);
   margin-left: 6px;
   vertical-align: middle;
   cursor: pointer;
@@ -117,8 +117,8 @@ body.theme-light #composer.floating button.secondary:hover {
 
 .composer-account-info:hover,
 .composer-account-info:focus-visible {
-  color: var(--accent, #4a90e2);
-  background-color: var(--panel-hover, rgba(128, 128, 128, 0.12));
+  color: var(--accent);
+  background-color: var(--panel-hover);
   text-decoration: underline;
   outline: none;
 }
@@ -141,7 +141,7 @@ body.theme-light #composer.floating button.secondary:hover {
 .btn-cancel-reply {
   background: transparent;
   border: none;
-  color: var(--muted, #888);
+  color: var(--muted);
   cursor: pointer;
   padding: 0 4px;
   font-size: 0.9rem;
@@ -242,7 +242,7 @@ body.theme-light #composer.floating button.secondary:hover {
 }
 .nostr-preview-label {
   font-weight: 600;
-  color: var(--muted, #888);
+  color: var(--muted);
   font-size: 0.9em;
   white-space: nowrap;
 }
@@ -257,7 +257,7 @@ body.theme-light #composer.floating button.secondary:hover {
   align-items: center;
   gap: 4px;
   padding: 2px 8px;
-  background: var(--bg, #fff);
+  background: var(--bg);
   border: 1px solid var(--border);
   border-radius: 12px;
   cursor: pointer;
@@ -292,7 +292,7 @@ body.theme-light #composer.floating button.secondary:hover {
   padding-top: 4px;
 }
 .nostr-convert-hint {
-  color: var(--accent, #e5a710);
+  color: var(--accent);
 }
 .nostr-convert-buttons {
   display: flex;
@@ -325,7 +325,7 @@ body.theme-light #composer.floating button.secondary:hover {
   font-size: inherit;
   color: var(--text);
   border: 1px solid var(--border);
-  background: var(--bg, #fff);
+  background: var(--bg);
   cursor: pointer;
   padding: 2px 8px;
   border-radius: 12px;
@@ -351,7 +351,7 @@ body.theme-light #composer.floating button.secondary:hover {
 /* トグル可能チップ: アクティブ（通知オン） */
 .reply-recipient-chip.is-active:not(.is-author) {
   border-color: var(--accent);
-  background: var(--bg, #fff);
+  background: var(--bg);
   opacity: 1;
 }
 
@@ -365,12 +365,12 @@ body.theme-light #composer.floating button.secondary:hover {
   opacity: 0.55;
   border-style: dashed;
   background: transparent;
-  color: var(--muted, #888);
+  color: var(--muted);
 }
 
 .reply-recipient-chip.is-muted:hover {
   opacity: 0.85;
-  border-color: var(--muted, #888);
+  border-color: var(--muted);
 }
 
 .reply-recipient-badge {
@@ -386,7 +386,7 @@ body.theme-light #composer.floating button.secondary:hover {
 /* すりガラス（半透明）無効化設定時 */
 body.no-glass-effect #composer.composer-floating,
 body.no-glass-effect #composer.floating {
-  background: var(--panel-base, #141620);
+  background: var(--panel-base);
   background: var(--panel);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
@@ -395,7 +395,7 @@ body.no-glass-effect #composer.floating {
 
 body.no-glass-effect.theme-light #composer.composer-floating,
 body.no-glass-effect.theme-light #composer.floating {
-  background: var(--panel-base, #ffffff);
+  background: var(--panel-base);
   background: var(--panel);
   border-color: var(--border);
   box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.08);

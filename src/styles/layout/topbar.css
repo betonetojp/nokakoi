@@ -3,7 +3,7 @@
   top: -50px;
   z-index: 100;
   border-bottom: 1px solid var(--border);
-  background: var(--glass-bg, rgba(20, 22, 32, 0.78));
+  background: var(--glass-bg);
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
   -webkit-backdrop-filter: blur(16px) saturate(180%);
   backdrop-filter: blur(16px) saturate(180%);

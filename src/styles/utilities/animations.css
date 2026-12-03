@@ -33,11 +33,11 @@
     border-color: var(--accent);
   }
   50% {
-    box-shadow: 0 0 0 8px rgba(124, 165, 216, 0);
+    box-shadow: 0 0 0 8px rgb(from var(--accent) r g b / 0);
     border-color: var(--accent);
   }
   100% {
-    box-shadow: 0 0 0 0 rgba(124, 165, 216, 0);
+    box-shadow: 0 0 0 0 rgb(from var(--accent) r g b / 0);
     border-color: var(--accent);
   }
 }
@@ -48,11 +48,11 @@
     border-color: var(--accent);
   }
   50% {
-    box-shadow: 0 0 0 8px rgba(194, 65, 114, 0);
+    box-shadow: 0 0 0 8px rgb(from var(--accent) r g b / 0);
     border-color: var(--accent);
   }
   100% {
-    box-shadow: 0 0 0 0 rgba(194, 65, 114, 0);
+    box-shadow: 0 0 0 0 rgb(from var(--accent) r g b / 0);
     border-color: var(--accent);
   }
 }
