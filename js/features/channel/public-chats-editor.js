@@ -11,7 +11,7 @@ import { getCustomJoinedChannels } from './channel-membership.js';
 import { resolveChannelRootIdInput } from './channel-search.js';
 import { describeLatestFetchProgress } from '../../core/replaceable-event.js';
 import { isReadOnlyAccount } from '../../core/account-manager.js';
-import { showToast } from '../../utils/utils.js';
+import { showToast, renderIconHtml } from '../../utils/utils.js';
 import { t } from '../../utils/i18n.js';
 
 const SNAPSHOTS_KEY_BASE = 'public_chats_snapshots';
@@ -380,7 +380,7 @@ export async function openPublicChatsEditor(state, options = {}) {
           ${t('editor.snapshot.save_btn') || '現在の状態をバックアップ'}
         </button>
       </div>
-      ${!canEditPrivate ? `<div class="editor-confirm-msg p-8 mb-12" style="background:var(--panel); border:1px solid var(--border); border-radius:var(--radius-sm); font-size:0.85rem;">⚠️ ${t('channel.editor.protected_notice') || t('editor.mute.protected_notice')}</div>` : ''}
+      ${!canEditPrivate ? `<div class="editor-confirm-msg p-8 mb-12" style="background:var(--panel); border:1px solid var(--border); border-radius:var(--radius-sm); font-size:0.85rem;">${renderIconHtml('warn', { className: 'icon icon-sm icon-inline' })}${t('channel.editor.protected_notice') || t('editor.mute.protected_notice')}</div>` : ''}
       <div class="editor-tabs mb-12">
         <button type="button" class="editor-tab ${listSection === 'public' ? 'active' : ''}" id="tabPubChatsPublic">
           ${t('channel.editor.tab_public') || '公開チャンネル (tags)'}
@@ -603,7 +603,7 @@ export async function openPublicChatsEditor(state, options = {}) {
           <input type="text" class="snapshot-title-input" value="${escapeHtml(snap.name || '')}" placeholder="${t('editor.snapshot.name_placeholder') || 'バックアップ名'}">
           <span class="snapshot-meta">${t('channel.editor.snapshot_counts', { pub: pubCount, priv: privCount }) || `${pubCount} / ${privCount}`}</span>
         </div>
-        <div class="snapshot-meta mb-8">🕒 ${formatDate(snap.createdAt)}</div>
+        <div class="snapshot-meta mb-8">${renderIconHtml('clock', { className: 'icon icon-sm icon-inline' })}${formatDate(snap.createdAt)}</div>
         <div class="snapshot-actions">
           <button type="button" class="restore-snap-btn">${t('editor.snapshot.restore') || '編集画面に読み込む'}</button>
           <button type="button" class="secondary delete-snap-btn">${t('editor.snapshot.delete') || '削除'}</button>

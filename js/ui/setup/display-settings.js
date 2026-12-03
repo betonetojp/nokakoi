@@ -13,6 +13,7 @@ import { clearGeoRelayCache } from '../../features/relay/geo-relay-directory.js'
 import { getMuteSetting, setMuteSetting } from '../../features/mute/mute.js';
 import { refreshEventsMuteState, invalidateMuteConfigCache } from '../renderers/render-helpers.js';
 import { setupSettingsSummarySync, updateSettingsGroupSummaries } from './settings-summary.js';
+import { playFamicomSfx } from '../../utils/famicom-sfx.js';
 
 export let _settingsManagerRef = null;
 export let _restartFeedsRef = null;
@@ -55,10 +56,13 @@ export function resolveDisplayMode(settings) {
 export function applyDisplayMode(mode) {
   try {
     for (const cls of DISPLAY_MODE_CLASSES) document.body.classList.remove(cls);
-    if (mode === 'famicom') {
+    const isFamicom = mode === 'famicom';
+    if (isFamicom) {
       document.body.classList.add('famicom-mode');
       ensureFamicomFontLoaded();
     }
+    const sfxRow = document.getElementById('famicomSfxRow');
+    if (sfxRow) sfxRow.hidden = !isFamicom;
   } catch (e) { }
 }
 
@@ -69,7 +73,12 @@ export function applyFamicomMode(enabled) {
 export function syncDisplayModeRadios(mode) {
   // UI は単一チェックボックス (famicomModeCheck) に戻ったため、
   // ファミコンの ON/OFF としてチェック状態を同期する
-  syncDisplayCheckbox('famicomModeCheck', mode === 'famicom');
+  const isFamicom = mode === 'famicom';
+  syncDisplayCheckbox('famicomModeCheck', isFamicom);
+  try {
+    const sfxRow = document.getElementById('famicomSfxRow');
+    if (sfxRow) sfxRow.hidden = !isFamicom;
+  } catch (e) { }
 }
 
 export function setDisplayMode(settingsManager, mode) {
@@ -453,12 +462,23 @@ export function setupDisplaySettings(settingsManager, restartFeeds, resetScrollT
   }
 
   const famicomModeCheck = document.getElementById('famicomModeCheck');
+  const famicomSfxRow = document.getElementById('famicomSfxRow');
+  const famicomSfxCheck = document.getElementById('famicomSfxCheck');
   if (famicomModeCheck) {
     const currentMode = resolveDisplayMode(settingsManager.settings);
     applyDisplayMode(currentMode);
     famicomModeCheck.checked = currentMode === 'famicom';
+    if (famicomSfxRow) famicomSfxRow.hidden = currentMode !== 'famicom';
     famicomModeCheck.onchange = function () {
       setDisplayMode(settingsManager, famicomModeCheck.checked ? 'famicom' : 'normal');
+    };
+  }
+  if (famicomSfxCheck) {
+    famicomSfxCheck.checked = settingsManager.settings.famicomSfx === true;
+    famicomSfxCheck.onchange = function () {
+      const enabled = famicomSfxCheck.checked;
+      settingsManager.set('famicomSfx', enabled);
+      if (enabled) playFamicomSfx('toggle', { force: true });
     };
   }
 
@@ -1022,6 +1042,7 @@ export function refreshAllDisplaySettingsUI(settingsManager) {
     const displayMode = resolveDisplayMode(s);
     applyDisplayMode(displayMode);
     syncDisplayModeRadios(displayMode);
+    syncDisplayCheckbox('famicomSfxCheck', s.famicomSfx === true);
 
     // 2. タイムラインメディア
     const media = s.showTimelineMedia === true;

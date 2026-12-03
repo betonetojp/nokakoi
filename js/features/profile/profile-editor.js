@@ -7,6 +7,7 @@ import { fetchLatestEvent, backupEvent, publishReplaceableEvent, describeLatestF
 import { t } from '../../utils/i18n.js';
 import { getNip19 } from '../../core/nostr-compat.js';
 import { showConfirmModal } from '../../ui/modals/modals.js';
+import { renderIconHtml } from '../../utils/utils.js';
 
 // 編集対象フィールド定義
 const PROFILE_FIELDS = [
@@ -516,7 +517,7 @@ export function renderProfileSnapshotsUI(container, pubkey, onApply) {
     card.innerHTML = `
       <div class="snapshot-header row align-center space-between gap-8 mb-4">
         <div class="row align-center gap-8" style="flex:1;">
-          ${pictureUrl ? `<img src="${pictureUrl}" style="width:28px; height:28px; border-radius:50%; object-fit:cover;">` : '<span style="font-size:1.2rem;">👤</span>'}
+          ${pictureUrl ? `<img src="${pictureUrl}" style="width:28px; height:28px; border-radius:50%; object-fit:cover;">` : `<span style="display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;">${renderIconHtml('user', { className: 'icon' })}</span>`}
           <input type="text" class="snapshot-title-input font-bold" value="${snap.name || dName}" placeholder="${t('editor.snapshot.name_placeholder')}" style="flex:1; border:1px solid transparent; background:transparent; color:inherit;">
         </div>
       </div>

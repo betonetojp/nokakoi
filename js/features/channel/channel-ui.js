@@ -13,7 +13,7 @@ import { openEhagakiWithChannel } from '../post/postlink.js';
 import { setChannelTarget, hideComposerForUnselectedChannel, revealComposerForSelectedChannel } from '../post/composer.js';
 import { showConfirmModal } from '../../ui/modals/modals.js';
 import { t } from '../../utils/i18n.js';
-import { escapeHtml, replaceBadgeEmoji, showToast } from '../../utils/utils.js';
+import { escapeHtml, replaceBadgeEmoji, renderIconHtml, showToast } from '../../utils/utils.js';
 import { sanitizeUrlCandidate } from '../../utils/sanitize-url.js';
 import { showMediaViewer } from '../../ui/media-viewer.js';
 import { displayNameWithUsername, loadProfile } from '../profile/profile.js';
@@ -122,7 +122,7 @@ export function initChannelView(container, state, settingsManager = null) {
                 <div class="channel-title-actions">
                   <button type="button" id="channelMetaEditBtn" class="secondary micro-btn d-none" title="${t('channel.meta.edit') || '編集'}">${t('channel.meta.edit') || '編集'}</button>
                   <button type="button" id="channelInfoBtn" class="secondary micro-btn" title="${t('channel.info.open') || '情報'}">${t('channel.info.open') || '情報'}</button>
-                  <button type="button" id="channelPinBtn" class="secondary micro-btn" title="${t('channel.pin_to_tab') || 'タブにピン留め'}">📌</button>
+                  <button type="button" id="channelPinBtn" class="secondary micro-btn" title="${t('channel.pin_to_tab') || 'タブにピン留め'}">${renderIconHtml('pin', { className: 'icon icon-sm' })}</button>
                 </div>
               </div>
             </div>
@@ -332,7 +332,7 @@ function renderChannelCreatorHtml(creatorPubkey, state) {
 
   const avatarHtml = avatarUrl
     ? `<img src="${escapeHtml(avatarUrl)}" alt="avatar" class="channel-info-creator-avatar" loading="lazy" />`
-    : `<div class="channel-info-creator-avatar" style="display:flex;align-items:center;justify-content:center;background:var(--border);color:var(--muted);font-size:16px;">👤</div>`;
+    : `<div class="channel-info-creator-avatar" style="display:flex;align-items:center;justify-content:center;background:var(--border);color:var(--muted);">${renderIconHtml('user', { className: 'icon' })}</div>`;
 
   const mainName = replaceBadgeEmoji(escapeHtml(names.main || shortenChannelEventId(creatorPubkey)));
   const subName = names.sub ? `@${escapeHtml(names.sub)}` : '';
@@ -399,7 +399,7 @@ function openChannelInfoModal() {
       <div class="channel-info-section mt-16">
         <div class="muted text-sm mb-4">${t('channel.meta.relays') || 'リレー'}</div>
         ${relays.length
-          ? `<div class="channel-relays-list">${relays.map((r) => `<span class="channel-relay-badge">📡 ${escapeText(r)}</span>`).join(' ')}</div>`
+          ? `<div class="channel-relays-list">${relays.map((r) => `<span class="channel-relay-badge">${renderIconHtml('antenna', { className: 'icon icon-sm icon-inline' })}${escapeText(r)}</span>`).join(' ')}</div>`
           : `<div class="muted text-sm">${t('channel.info.empty_relays') || 'リレー指定はありません'}</div>`}
       </div>
     `;
@@ -559,7 +559,7 @@ function renderChannelListItems(listEl, statusEl, publicEntries, options = {}) {
     itemBtn.innerHTML = `
       <span class="channel-item-name"># ${label}</span>
       <span class="channel-item-badges">
-        ${entry.isPrivate ? '<span class="channel-item-badge">🔒</span>' : ''}
+        ${entry.isPrivate ? `<span class="channel-item-badge">${renderIconHtml('lock', { className: 'icon icon-sm' })}</span>` : ''}
         ${localBadge}
       </span>
     `;

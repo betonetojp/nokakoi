@@ -13,6 +13,7 @@ import { isReadOnlyAccount } from '../../core/account-manager.js';
 import { cacheEvent } from '../../core/state.js';
 import { isValidHex64, parseNostrYoEvent, canReplyNostrYo } from '../../utils/helpers/nostr-yo.js';
 import { getNip07PublicKey, signNip07Event } from '../../core/nip07.js';
+import { playFamicomSfx } from '../../utils/famicom-sfx.js';
 
 function reportActionFailure(message, statusEl) {
   if (statusEl) statusEl.textContent = message || '';
@@ -532,6 +533,7 @@ export async function publishNote(state, content, statusEl, options) {
 
     if (statusEl) statusEl.textContent = t('publish.sending');
     await awaitAny(pubs);
+    playFamicomSfx('publish');
 
     if (statusEl) statusEl.textContent = t('publish.posted');
     return true;
@@ -628,6 +630,7 @@ export async function reactToEvent(state, targetEv, sym = '+') {
 
     const pubs = await effectiveState.pool.publish(writeRelays, ev);
     await awaitAny(pubs);
+    playFamicomSfx('react');
     return true;
   } catch (e) {
     console.warn('[Actions] リアクション送信失敗', e);
@@ -1208,6 +1211,7 @@ export async function replyToEvent(state, targetEv, text, options = {}) {
 
     const pubs = await effectiveState.pool.publish(writeRelays, ev);
     await awaitAny(pubs);
+    playFamicomSfx('publish');
     return true;
   } catch (e) {
     // signer 利用可否の障害解析向け追加ログ

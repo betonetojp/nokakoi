@@ -93,7 +93,12 @@ body.theme-light #composer.floating button.secondary:hover {
   margin: 0 !important;
 }
 
-.composer-spacer-btn { margin-left: auto; }
+.composer-spacer-btn {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
 
 .composer-account-info {
   display: inline-flex;
@@ -374,6 +379,9 @@ body.theme-light #composer.floating button.secondary:hover {
 }
 
 .reply-recipient-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   font-size: 0.9em;
   line-height: 1;
   margin-left: 2px;

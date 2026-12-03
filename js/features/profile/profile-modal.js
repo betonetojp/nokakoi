@@ -2,7 +2,7 @@
 // プロフィールモーダル
 // ============================================================================
 
-import { $, escapeHtml, fmtTime, showToast } from '../../utils/utils.js';
+import { $, escapeHtml, fmtTime, renderIconHtml, createIconEl, showToast } from '../../utils/utils.js';
 import { sanitizeUrlCandidate } from '../../utils/sanitize-url.js';
 import { subOnce, getReadRelays, relayConnect, profileIndexerRelays } from '../../core/relay.js';
 import { getSimplePool, getNip19 } from '../../core/nostr-compat.js';
@@ -395,7 +395,7 @@ export function showProfileModal(state, pubkey, nip19, settings, settingsManager
         const checkingText = t('profile.nip05.checking') || '検証中...';
         metadataItems.push({
           label: t('profile.nip05') || 'NIP-05',
-          html: `<span class="nip05-val" title="${escapeHtml(strVal)}">${escapeHtml(displayVal)}</span><span class="nip05-status checking" title="${escapeHtml(checkingText)}">⌛ ${escapeHtml(checkingText)}</span>`,
+          html: `<span class="nip05-val" title="${escapeHtml(strVal)}">${escapeHtml(displayVal)}</span><span class="nip05-status checking" title="${escapeHtml(checkingText)}">${renderIconHtml('hourglass', { className: 'icon icon-sm icon-inline' })}${escapeHtml(checkingText)}</span>`,
           rawVal: strVal,
           isNip05: true
         });
@@ -475,7 +475,7 @@ export function showProfileModal(state, pubkey, nip19, settings, settingsManager
           zapBtn.title = t('zap.button.title') || 'Zapを送信';
           zapBtn.setAttribute('aria-label', zapBtn.title);
           const zapIcon = document.createElement('img');
-          zapIcon.src = 'icon/zap.svg';
+          zapIcon.src = 'icon/zap.png';
           zapIcon.alt = '';
           zapIcon.className = 'icon-btn';
           zapBtn.appendChild(zapIcon);
@@ -507,7 +507,10 @@ export function showProfileModal(state, pubkey, nip19, settings, settingsManager
                 nip05StatusEl.title = t('profile.nip05.valid') || '検証済み';
               } else {
                 nip05StatusEl.className = 'nip05-status invalid';
-                nip05StatusEl.textContent = '⚠️ ' + (t('profile.nip05.invalid') || '不明');
+                nip05StatusEl.replaceChildren(
+                  createIconEl('warn', { className: 'icon icon-sm icon-inline' }),
+                  document.createTextNode(t('profile.nip05.invalid') || '不明')
+                );
                 nip05StatusEl.title = t('profile.nip05.invalid') || '不明';
               }
             });

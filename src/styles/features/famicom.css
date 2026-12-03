@@ -267,7 +267,8 @@ body.famicom-mode.theme-light .color-theme-swatch.is-active {
 }
 
 body.famicom-mode .color-theme-swatch-chips span,
-body.famicom-mode .color-theme-swatch[data-color-theme="okramodoki"] .color-theme-swatch-chips span {
+body.famicom-mode .color-theme-swatch[data-color-theme="okramodoki"] .color-theme-swatch-chips span,
+body.famicom-mode .relay-status-dot {
   border-radius: 0 !important;
 }
 
@@ -516,15 +517,23 @@ body.famicom-mode .custom-emoji:hover {
 }
 
 /* アイコン類 */
-body.famicom-mode .brand-icon {
+body.famicom-mode img.brand-icon {
   image-rendering: pixelated;
-  filter: contrast(110%);
+  filter: invert(1);
+}
+body.famicom-mode.theme-light img.brand-icon {
+  filter: none;
 }
 
+body.famicom-mode .icon,
 body.famicom-mode .icon-btn,
 body.famicom-mode .editor-petname-badge {
   image-rendering: pixelated;
   filter: none;
+}
+
+body.famicom-mode:not(.theme-light) #zapConfirm img.icon.icon-on-accent {
+  filter: invert(1);
 }
 
 body.famicom-mode .petname-badge {
@@ -786,4 +795,49 @@ body.famicom-mode.theme-light a.secondary:focus-visible,
 body.famicom-mode.theme-light .info-hub-link:focus-visible {
   outline: 2px dashed var(--fc-dark-red) !important;
   outline-offset: 2px;
+}
+
+body.famicom-mode .timeline-filter-bar {
+  border: 2px solid var(--fc-white) !important;
+  border-radius: 0 !important;
+  background: var(--fc-black) !important;
+  box-shadow: 2px 2px 0 var(--fc-black) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+body.famicom-mode.theme-light .timeline-filter-bar {
+  border: 2px solid var(--fc-dark-red) !important;
+  border-radius: 0 !important;
+  background: var(--fc-cream-panel) !important;
+  box-shadow: 2px 2px 0 var(--fc-dark-red) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+body.famicom-mode .timeline-filter-chip.is-active,
+body.famicom-mode .timeline-filter-toggle.is-active {
+  border-color: var(--fc-gold) !important;
+  color: var(--fc-gold) !important;
+}
+
+body.famicom-mode.theme-light .timeline-filter-chip.is-active,
+body.famicom-mode.theme-light .timeline-filter-toggle.is-active {
+  border-color: var(--fc-red) !important;
+  background-color: #fff0f3 !important;
+  color: var(--fc-red) !important;
+}
+
+body.famicom-mode .shortcut-kbd {
+  border-radius: 0 !important;
+  border-color: var(--fc-white) !important;
+  background: #1a1a1a !important;
+  color: var(--fc-gold) !important;
+}
+
+body.famicom-mode.theme-light .shortcut-kbd {
+  border-radius: 0 !important;
+  border-color: var(--fc-dark-red) !important;
+  background: #ffffff !important;
+  color: var(--fc-dark-red) !important;
 }

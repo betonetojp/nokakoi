@@ -45,6 +45,12 @@ body.no-glass-effect .topbar {
   border-radius: var(--radius-sm);
   object-fit: contain;
 }
+body:not(.theme-light) img.brand-icon {
+  filter: invert(1);
+}
+body.theme-light img.brand-icon {
+  filter: none;
+}
 .brand-text { font-size: 0.82rem; font-weight: 600; }
 .topbar .actions {
   display: flex;

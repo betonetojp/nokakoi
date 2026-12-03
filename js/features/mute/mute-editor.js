@@ -10,7 +10,7 @@ import { displayNameWithUsername, loadProfile, isAvatarsEnabled } from '../profi
 import { refreshEventsMuteState, invalidateMuteConfigCache } from '../../ui/renderers/render-helpers.js';
 import { signer } from '../../core/signer.js';
 import { isReadOnlyAccount } from '../../core/account-manager.js';
-import { showToast } from '../../utils/utils.js';
+import { showToast, createIconEl, renderIconHtml } from '../../utils/utils.js';
 import {
   getNip07PublicKey,
   nip07Nip04Decrypt,
@@ -738,7 +738,10 @@ export function updateMuteButtonState(state, buttonEl, targetPubkey) {
     buttonEl.textContent = t('editor.mute.muting') || 'ミュート中';
     buttonEl.className = 'btn-mute-toggle muting';
   } else {
-    buttonEl.textContent = t('editor.mute.mute') || '🔇 ミュート';
+    buttonEl.replaceChildren(
+      createIconEl('mute', { className: 'icon icon-sm icon-inline' }),
+      document.createTextNode(t('editor.mute.mute') || 'ミュート')
+    );
     buttonEl.className = 'btn-mute-toggle not-muted';
   }
 }
@@ -977,9 +980,9 @@ export async function openMuteEditor(state) {
           <span class="snapshot-meta">${userCount} Users / ${wordCount} Words</span>
         </div>
         <div class="snapshot-meta mb-8 row align-center gap-8">
-          <span>🕒 ${formatDateStr(snap.createdAt)}</span>
-          <span style="font-size:0.75rem; padding:2px 8px; border-radius:var(--radius-md); background:var(--panel-hover); border:1px solid var(--border);">
-            🔐 ${snap.encryptionMode === 'nip04' ? 'NIP-04' : 'NIP-44 (v2)'}
+          <span class="row align-center gap-4">${renderIconHtml('clock', { className: 'icon icon-sm' })}${formatDateStr(snap.createdAt)}</span>
+          <span class="row align-center gap-4" style="font-size:0.75rem; padding:2px 8px; border-radius:var(--radius-md); background:var(--panel-hover); border:1px solid var(--border);">
+            ${renderIconHtml('lock', { className: 'icon icon-sm' })}${snap.encryptionMode === 'nip04' ? 'NIP-04' : 'NIP-44 (v2)'}
           </span>
         </div>
         <div class="snapshot-actions">
@@ -1061,7 +1064,7 @@ export async function openMuteEditor(state) {
           </select>
         </label>
       </div>
-      ${!parsed.canEditPrivate ? `<div class="editor-confirm-msg p-8 mb-12" style="background:var(--panel); border:1px solid var(--border); border-radius:var(--radius-sm); font-size:0.85rem;">⚠️ ${t('editor.mute.protected_notice')}</div>` : ''}
+      ${!parsed.canEditPrivate ? `<div class="editor-confirm-msg p-8 mb-12" style="background:var(--panel); border:1px solid var(--border); border-radius:var(--radius-sm); font-size:0.85rem;">${renderIconHtml('warn', { className: 'icon icon-sm icon-inline' })}${t('editor.mute.protected_notice')}</div>` : ''}
       <div class="editor-tabs">
         <button type="button" class="editor-tab ${activeTab === 'public' ? 'active' : ''}" id="tabMutePublic">
           ${t('editor.mute.tab_public') || 'Public Mute'}

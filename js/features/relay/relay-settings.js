@@ -9,14 +9,110 @@ import { showConfirmModal } from '../../ui/modals/modals.js';
 import { t } from '../../utils/i18n.js';
 import { createRelaySnapshot, renderRelaySnapshotsUI } from './relay-snapshots.js';
 import { publishDefaultNip65RelayList } from '../../core/replaceable-event.js';
+import { getRelayFromPool } from '../../core/relay/relay-connection.js';
+import { relayStates } from '../../core/relay/relay-state.js';
+
+const RELAY_HEALTH_CHECK_BASE_URL = 'https://nokakoi.com/docs/relays/';
+
+const STATUS_TITLE_FALLBACKS = {
+  connected: '接続中',
+  connecting: '接続試行中',
+  disconnected: '切断',
+  unknown: '状態不明'
+};
+
+let _relayDotStateRef = null;
+let _relayDotTimer = null;
+let _relayPoolListenerBound = false;
+
+/**
+ * 単一リレーの現在の接続状態を判定する
+ */
+export function resolveRelayConnectionStatus(state, url) {
+  const trimmed = typeof url === 'string' ? url.trim() : '';
+  if (!trimmed) return 'unknown';
+
+  const effectiveState = state || (typeof window !== 'undefined' ? window.__nostrState : null);
+  try {
+    const poolRelay = getRelayFromPool(effectiveState && effectiveState.pool, trimmed);
+    const ws = poolRelay && poolRelay.ws;
+    if (ws && typeof ws.readyState === 'number') {
+      if (ws.readyState === 1) return 'connected';
+      if (ws.readyState === 0) return 'connecting';
+      if (ws.readyState === 2 || ws.readyState === 3) return 'disconnected';
+    }
+  } catch (e) { }
+
+  try {
+    const noSlash = trimmed.replace(/\/+$/, '');
+    const rs = relayStates.get(trimmed) || relayStates.get(noSlash) || relayStates.get(noSlash + '/');
+    if (rs && typeof rs.connected === 'boolean') {
+      return rs.connected ? 'connected' : 'disconnected';
+    }
+  } catch (e) { }
+
+  return 'unknown';
+}
+
+function getRelayStatusTitle(status) {
+  const key = `relays.status.${status}`;
+  const translated = t(key);
+  return translated !== key ? translated : (STATUS_TITLE_FALLBACKS[status] || '');
+}
+
+/**
+ * リレー一覧からリレー健康診断ページの URL を組み立てる
+ */
+export function buildRelayHealthCheckUrl(relays) {
+  if (!Array.isArray(relays) || relays.length === 0) {
+    return RELAY_HEALTH_CHECK_BASE_URL;
+  }
+  const seen = new Set();
+  const urls = [];
+  for (const item of relays) {
+    const raw = typeof item === 'string' ? item : (item && item.url ? item.url : '');
+    const trimmed = String(raw || '').trim();
+    if (!/^wss?:\/\//i.test(trimmed)) continue;
+    const normalized = trimmed.replace(/\/+$/, '');
+    if (!normalized || seen.has(normalized)) continue;
+    seen.add(normalized);
+    urls.push(normalized);
+  }
+  if (!urls.length) return RELAY_HEALTH_CHECK_BASE_URL;
+  return `${RELAY_HEALTH_CHECK_BASE_URL}?relays=${encodeURIComponent(urls.join(','))}`;
+}
+
+/**
+ * 既に描画されている .relay-item 内の接続ドットだけを最新化する
+ */
+export function refreshRelayStatusDots(state = null) {
+  try {
+    const container = document.getElementById('relayList');
+    if (!container) return;
+    const effectiveState = state || _relayDotStateRef || (typeof window !== 'undefined' ? window.__nostrState : null);
+    const items = container.querySelectorAll('.relay-item');
+    items.forEach(item => {
+      const dot = item.querySelector('.relay-status-dot');
+      if (!dot) return;
+      const input = item.querySelector('[data-field="url"]');
+      const url = (input && input.value ? input.value : (dot.dataset ? dot.dataset.relayUrl : '')) || '';
+      const status = resolveRelayConnectionStatus(effectiveState, url);
+      dot.className = `relay-status-dot relay-status-dot--${status}`;
+      dot.dataset.relayUrl = url.trim();
+      dot.title = getRelayStatusTitle(status);
+    });
+  } catch (e) { }
+}
 
 /**
  * リレーリストUIを描画
  * ---- 修正: innerHTML を直接使わず DOM API で要素を構築（XSS 対策）
  */
-export function renderRelayList(relays) {
+export function renderRelayList(relays, state = null) {
   const container = $('#relayList');
   if (!container) return;
+
+  const effectiveState = state || _relayDotStateRef || (typeof window !== 'undefined' ? window.__nostrState : null);
 
   const countBadge = document.getElementById('relayCountBadge');
   if (countBadge) {
@@ -29,6 +125,15 @@ export function renderRelayList(relays) {
     const item = document.createElement('div');
     item.className = 'relay-item';
     item.dataset.index = index;
+
+    // 接続状態ドット
+    const dot = document.createElement('span');
+    const relayUrl = relay && relay.url ? relay.url : '';
+    const connStatus = resolveRelayConnectionStatus(effectiveState, relayUrl);
+    dot.className = `relay-status-dot relay-status-dot--${connStatus}`;
+    dot.dataset.relayUrl = String(relayUrl).trim();
+    dot.title = getRelayStatusTitle(connStatus);
+    dot.setAttribute('aria-hidden', 'true');
 
     // URL入力欄
     const urlInput = document.createElement('input');
@@ -72,6 +177,7 @@ export function renderRelayList(relays) {
     removeBtn.textContent = '×';
 
     // 既定順で要素追加
+    item.appendChild(dot);
     item.appendChild(urlInput);
     item.appendChild(readLabel);
     item.appendChild(writeLabel);
@@ -120,17 +226,60 @@ function getRelayListFromUI() {
  * リレー設定パネルのセットアップ
  */
 export function setupRelaySettingsUI(state, relayConnect, getSimplePool, restartFeeds) {
+  _relayDotStateRef = state;
   const container = $('#relayList');
   const addBtn = $('#addRelay');
   const saveBtn = $('#saveRelays');
   const resetBtn = $('#resetRelays');
 
   if (container) {
-    container.__renderRelayList = () => renderRelayList(state.relays);
+    container.__renderRelayList = () => renderRelayList(state.relays, state);
   }
 
   // 初期描画
-  renderRelayList(state.relays);
+  renderRelayList(state.relays, state);
+
+  // リレー健康診断連携ボタン
+  const openRelayHealthBtn = document.getElementById('openRelayHealthBtn');
+  if (openRelayHealthBtn) {
+    openRelayHealthBtn.onclick = () => {
+      const current = getRelayListFromUI();
+      const targetUrl = buildRelayHealthCheckUrl(current.length ? current : (state && state.relays));
+      window.open(targetUrl, '_blank', 'noopener,noreferrer');
+    };
+  }
+
+  // リレー接続状態ドットの同期（パネルを開いている間だけ定期更新）
+  const relayPanel = document.getElementById('relayPanel');
+  const syncRelayDotTimer = () => {
+    if (_relayDotTimer) {
+      clearInterval(_relayDotTimer);
+      _relayDotTimer = null;
+    }
+    if (relayPanel && relayPanel.open) {
+      refreshRelayStatusDots(_relayDotStateRef);
+      _relayDotTimer = setInterval(() => {
+        if (!relayPanel.open) {
+          clearInterval(_relayDotTimer);
+          _relayDotTimer = null;
+          return;
+        }
+        refreshRelayStatusDots(_relayDotStateRef);
+      }, 3000);
+    }
+  };
+  if (relayPanel && relayPanel.dataset && relayPanel.dataset.dotSyncBound !== '1') {
+    relayPanel.dataset.dotSyncBound = '1';
+    relayPanel.addEventListener('toggle', syncRelayDotTimer);
+  }
+  syncRelayDotTimer();
+
+  if (typeof window !== 'undefined' && !_relayPoolListenerBound) {
+    _relayPoolListenerBound = true;
+    window.addEventListener('relay:poolReady', () => {
+      refreshRelayStatusDots(_relayDotStateRef);
+    });
+  }
 
   // リレー追加ボタン
   if (addBtn) {

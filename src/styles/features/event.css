@@ -110,21 +110,36 @@ body.theme-light .event-actions-react .btn-react[data-reacted="true"] {
 .btn-zap {
   transition: transform 0.2s !important;
 }
-.btn-zap img {
-  filter: grayscale(100%) opacity(30%) !important;
-  transition: filter 0.2s !important;
+body:not(.theme-light) .btn-zap img {
+  filter: invert(1);
+  opacity: 0.65;
+  transition: filter 0.2s, opacity 0.2s;
+}
+body.theme-light .btn-zap img {
+  filter: none;
+  opacity: 0.65;
+  transition: filter 0.2s, opacity 0.2s;
 }
 .btn-zap:hover {
   transform: scale(1.15) !important;
 }
-.btn-zap:hover img {
-  filter: none !important;
-  opacity: 1 !important;
+body:not(.theme-light) .btn-zap:hover img {
+  filter: invert(1);
+  opacity: 1;
 }
-.btn-zap[data-zapped="true"] img,
-.btn-zap.zapped img {
-  filter: drop-shadow(0 0 3px rgba(255, 215, 0, 0.95)) !important;
-  opacity: 1 !important;
+body.theme-light .btn-zap:hover img {
+  filter: none;
+  opacity: 1;
+}
+body:not(.theme-light) .btn-zap[data-zapped="true"] img,
+body:not(.theme-light) .btn-zap.zapped img {
+  filter: invert(1) drop-shadow(0 0 3px rgba(255, 215, 0, 0.95));
+  opacity: 1;
+}
+body.theme-light .btn-zap[data-zapped="true"] img,
+body.theme-light .btn-zap.zapped img {
+  filter: drop-shadow(0 0 3px rgba(217, 155, 0, 0.9));
+  opacity: 1;
 }
 /* .event-actions-react button の display:inline-flex !important より強く隠す */
 .event-actions-react button.btn-zap.d-none {
@@ -316,12 +331,22 @@ body.theme-light .media-inline-overlay {
   height: 16px;
   vertical-align: middle;
   display: inline-block;
+  flex-shrink: 0;
+}
+.icon-sm {
+  width: 14px;
+  height: 14px;
+}
+.icon-inline {
+  margin-right: 4px;
+  vertical-align: -0.18em;
 }
 .icon-btn {
   width: 18px;
   height: 18px;
   vertical-align: middle;
   display: inline-block;
+  flex-shrink: 0;
 }
 
 body:not(.theme-light) img.icon,
@@ -331,6 +356,14 @@ body:not(.theme-light) img.icon-btn {
 body.theme-light img.icon,
 body.theme-light img.icon-btn {
   filter: none;
+}
+body:not(.theme-light) img.icon.icon-on-accent,
+body:not(.theme-light) img.icon-btn.icon-on-accent {
+  filter: none;
+}
+body.theme-light img.icon.icon-on-accent,
+body.theme-light img.icon-btn.icon-on-accent {
+  filter: invert(1);
 }
 
 .event-actions-react button img.icon-btn,
@@ -423,11 +456,6 @@ body.theme-light img.icon-btn {
 }
 .channel .reply-marker {
   color: var(--channel-border);
-}
-.reply-to.zap .reply-marker img,
-body:not(.theme-light) .reply-to.zap .reply-marker img.icon,
-body.theme-light .reply-to.zap .reply-marker img.icon {
-  filter: none;
 }
 .reply-to.zap .zap-header {
   font-size: 0.9em;

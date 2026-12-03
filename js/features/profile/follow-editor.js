@@ -10,7 +10,7 @@ import { getReadRelays, relayConnect, profileIndexerRelays } from '../../core/re
 import { displayNameWithUsername, loadProfile, updateNameDom, isAvatarsEnabled } from './profile.js';
 import { bringModalToFront } from '../../ui/setup/modal-helper.js';
 import { isReadOnlyAccount } from '../../core/account-manager.js';
-import { showToast } from '../../utils/utils.js';
+import { showToast, renderIconHtml } from '../../utils/utils.js';
 
 const SNAPSHOTS_KEY_BASE = 'follow_list_snapshots';
 
@@ -1050,7 +1050,7 @@ export async function openFollowEditor(state) {
           <span class="snapshot-meta">${t('editor.snapshot.count', { n: pTagsCount }) || `${pTagsCount} follows`}</span>
         </div>
         <div class="snapshot-meta">
-          <span>🕒 ${formatDate(snap.createdAt)}</span>
+          <span>${renderIconHtml('clock', { className: 'icon icon-sm icon-inline' })}${formatDate(snap.createdAt)}</span>
         </div>
         <div class="snapshot-actions">
           <button type="button" class="restore-snap-btn">${t('editor.snapshot.restore') || 'Apply List'}</button>

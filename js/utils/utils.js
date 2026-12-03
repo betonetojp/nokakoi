@@ -16,6 +16,8 @@ export {
   isRelativeOrLocalEmojiUrl,
   contrastColorForBg,
   resolveThemeButtonBg,
+  renderIconHtml,
+  createIconEl,
   replaceBadgeEmoji,
   fmtTime,
   formatLoadBeforeTime,

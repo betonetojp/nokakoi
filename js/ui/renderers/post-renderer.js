@@ -1,4 +1,4 @@
-import { escapeHtml, fmtTime, processHiddenTagChars, buildReactionEmojiTags, replaceBadgeEmoji, showToast } from '../../utils/utils.js';
+import { escapeHtml, fmtTime, processHiddenTagChars, buildReactionEmojiTags, replaceBadgeEmoji, renderIconHtml, showToast } from '../../utils/utils.js';
 import { sanitizeUrlCandidate } from '../../utils/sanitize-url.js';
 import { showZapModal } from '../modals/zap-modal.js';
 import { sendZap, getEventDisplayPubkey } from '../../features/zap/zap.js';
@@ -371,7 +371,7 @@ function buildEventNameBlockHtml(state, ev, settings, names, statusHtml) {
     if (ev.tags) {
       const gTag = ev.tags.find(t => t[0] === 'g');
       if (gTag && gTag[1]) {
-        namePrimaryHtml += '<span class="username omochat-geohash" data-geohash="' + escapeHtml(gTag[1]) + '" style="margin-left:4px; opacity:0.8; cursor:pointer;">📍' + escapeHtml(gTag[1]) + '</span>';
+        namePrimaryHtml += '<span class="username omochat-geohash" data-geohash="' + escapeHtml(gTag[1]) + '" style="margin-left:4px; opacity:0.8; cursor:pointer;">' + renderIconHtml('location', { className: 'icon icon-sm icon-inline' }) + escapeHtml(gTag[1]) + '</span>';
       }
     }
   } else if (names.sub) {
@@ -1159,7 +1159,7 @@ export function renderEvent(state, ev, nip19, settings, settingsManager, reactTo
     nameBlockHtml +
     (localStorage.getItem('pubkey') && !isReadOnly && ev.kind !== 20000 ?
       '<div class="event-actions-react">' +
-      '<button' + zappedAttr + ' type="button" data-i18n-title="zap.button.title"><img src="icon/zap.svg" alt="" class="icon-btn" data-i18n-alt="zap.button.title"></button>' +
+      '<button' + zappedAttr + ' type="button" data-i18n-title="zap.button.title"><img src="icon/zap.png" alt="" class="icon-btn" data-i18n-alt="zap.button.title"></button>' +
       '<button class="btn-react" type="button" data-i18n-title="reaction.button.title"><img src="icon/star.png" alt="" class="icon-btn" data-i18n-alt="reaction.button.title"></button>' +
       '</div>' : '') +
     '</div>';

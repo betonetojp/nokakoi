@@ -2,6 +2,8 @@ import { isReadOnlyAccount } from '../core/account-manager.js';
 import { showToast } from '../utils/utils.js';
 import { t } from '../utils/i18n.js';
 import { isFeedLoading } from './reload-handler.js';
+import { openTimelineFilter, closeTimelineFilter, isTimelineFilterOpen } from './timeline-filter.js';
+import { toggleShortcutHelpModal } from './modals/shortcut-help.js';
 
 // ============================================================================
 // キーボードショートカット管理
@@ -73,7 +75,8 @@ export function setupKeyboardShortcuts(state, options) {
     if (!activeFeed) return [];
     return Array.from(activeFeed.querySelectorAll('.event')).filter(el =>
       el.style.display !== 'none' &&
-      !el.classList.contains('muted-hidden')
+      !el.classList.contains('muted-hidden') &&
+      !el.classList.contains('feed-filter-hidden')
     );
   }
 
@@ -85,7 +88,9 @@ export function setupKeyboardShortcuts(state, options) {
     const activeFeed = document.querySelector('.feed.active');
     if (!activeFeed) return [];
     return Array.from(activeFeed.querySelectorAll('.event')).filter(el =>
-      el.style.display !== 'none' && !el.classList.contains('muted-hidden')
+      el.style.display !== 'none' &&
+      !el.classList.contains('muted-hidden') &&
+      !el.classList.contains('feed-filter-hidden')
     );
   }
 
@@ -233,13 +238,36 @@ export function setupKeyboardShortcuts(state, options) {
         clearReplyTarget();
         return;
       }
+      const openModals = Array.from(document.querySelectorAll('.modal:not([hidden])'));
+      if (openModals.length === 0 && isTimelineFilterOpen()) {
+        e.preventDefault();
+        closeTimelineFilter({ clear: true });
+        return;
+      }
     }
 
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const tag = document.activeElement ? document.activeElement.tagName : '';
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (document.activeElement && document.activeElement.isContentEditable)) return;
     const visibleModals = Array.from(document.querySelectorAll('.modal:not([hidden])'));
+
+    // ?キー: ショートカット一覧モーダルを開閉
+    if (e.key === '?') {
+      if (visibleModals.some(modal => !['shortcutHelpModal', 'profileModal', 'eventModal'].includes(modal.id))) return;
+      e.preventDefault();
+      toggleShortcutHelpModal();
+      return;
+    }
+
     if (visibleModals.some(modal => modal.id !== 'profileModal' && modal.id !== 'eventModal')) return;
+
+    // /キー: タイムライン絞り込みバーを開く
+    if (e.key === '/') {
+      if (visibleModals.length > 0) return;
+      e.preventDefault();
+      openTimelineFilter();
+      return;
+    }
     const isNavKey = e.key === 'w' || e.key === 'W' || e.key === 's' || e.key === 'S';
     const eventsBeforeSync = isNavKey ? getVisibleEvents() : null;
     const hadValidSelectionBeforeSync = !!(eventsBeforeSync && _selectedEventEl && eventsBeforeSync.includes(_selectedEventEl));

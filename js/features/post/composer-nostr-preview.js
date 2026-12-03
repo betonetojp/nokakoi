@@ -1,4 +1,4 @@
-import { escapeHtml, replaceBadgeEmoji } from '../../utils/utils.js';
+import { escapeHtml, replaceBadgeEmoji, createIconEl } from '../../utils/utils.js';
 import { t } from '../../utils/i18n.js';
 import { getNip19 } from '../../core/nostr-compat.js';
 import { displayName, isAvatarsEnabled } from '../profile/profile.js';
@@ -233,7 +233,7 @@ export function setupComposerNostrPreview(state, noteInput, composer) {
 
         const icon = document.createElement('span');
         icon.className = 'nostr-preview-icon';
-        icon.textContent = '💬';
+        icon.appendChild(createIconEl('reply', { className: 'icon icon-sm' }));
         chip.appendChild(icon);
 
         const ev = findEventById(state, q.eventId);
@@ -299,7 +299,9 @@ export function setupComposerNostrPreview(state, noteInput, composer) {
 
       const hint = document.createElement('span');
       hint.className = 'nostr-preview-label nostr-convert-hint';
-      hint.textContent = t('composer.convertHint') || '💡 nostr: を付与';
+      const hintText = (t('composer.convertHint') || 'nostr: を付与').replace(/^💡\s*/, '');
+      hint.appendChild(createIconEl('bulb', { className: 'icon icon-sm icon-inline' }));
+      hint.appendChild(document.createTextNode(hintText));
       convertRow.appendChild(hint);
 
       const btnGroup = document.createElement('div');

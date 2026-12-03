@@ -110,3 +110,29 @@
 .relay-remove-btn {
   padding: 4px 8px;
 }
+
+.relay-status-dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--muted);
+  opacity: 0.45;
+}
+.relay-status-dot--connected {
+  background: var(--success);
+  opacity: 1;
+}
+.relay-status-dot--connecting {
+  background: var(--warn);
+  opacity: 1;
+}
+.relay-status-dot--disconnected {
+  background: var(--danger);
+  opacity: 1;
+}
+.relay-status-dot--unknown {
+  background: var(--muted);
+  opacity: 0.45;
+}

@@ -88,10 +88,18 @@
 }
 
 .login-method-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
   font-size: 1.6em;
   flex-shrink: 0;
   width: 36px;
   text-align: center;
+}
+
+.login-method-icon img.icon {
+  width: 24px;
+  height: 24px;
 }
 
 .login-method-info {

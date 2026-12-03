@@ -279,7 +279,7 @@ describe('reply-recipients & selective p-tag reply & quote', () => {
       expect(quoteChip.dataset.pubkey).toBe(bobPubkey);
       expect(quoteChip.classList.contains('is-quote')).toBe(true);
       expect(quoteChip.classList.contains('is-muted')).toBe(true); // default off!
-      expect(quoteChip.querySelector('.reply-recipient-badge').textContent).toBe('🔕');
+      expect(quoteChip.querySelector('.reply-recipient-badge img')?.getAttribute('src')).toBe('icon/bell-off.png');
 
       // Initially activePubkeys is empty because quote author is off by default
       expect(manager.getActivePubkeys().size).toBe(0);
@@ -288,13 +288,13 @@ describe('reply-recipients & selective p-tag reply & quote', () => {
       quoteChip.click();
       expect(manager.getActivePubkeys()).toEqual(new Set([bobPubkey]));
       expect(quoteChip.classList.contains('is-active')).toBe(true);
-      expect(quoteChip.querySelector('.reply-recipient-badge').textContent).toBe('🔔');
+      expect(quoteChip.querySelector('.reply-recipient-badge img')?.getAttribute('src')).toBe('icon/bell.png');
 
       // Click again to turn OFF
       quoteChip.click();
       expect(manager.getActivePubkeys().size).toBe(0);
       expect(quoteChip.classList.contains('is-muted')).toBe(true);
-      expect(quoteChip.querySelector('.reply-recipient-badge').textContent).toBe('🔕');
+      expect(quoteChip.querySelector('.reply-recipient-badge img')?.getAttribute('src')).toBe('icon/bell-off.png');
     });
 
     it('dynamically displays quote chips when multiple quotes exist in noteInput text', () => {
@@ -335,7 +335,7 @@ describe('reply-recipients & selective p-tag reply & quote', () => {
       expect(updatedChips).toHaveLength(2);
       const bobChipAfter = Array.from(updatedChips).find(c => c.dataset.pubkey === chips[0].dataset.pubkey);
       expect(bobChipAfter.classList.contains('is-active')).toBe(true);
-      expect(bobChipAfter.querySelector('.reply-recipient-badge').textContent).toBe('🔔');
+      expect(bobChipAfter.querySelector('.reply-recipient-badge img')?.getAttribute('src')).toBe('icon/bell.png');
     });
   });
 

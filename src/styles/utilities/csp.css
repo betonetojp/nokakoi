@@ -109,7 +109,21 @@ body,
   font-weight: bold;
 }
 
+.info-hub-modal-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.info-hub-brand-icon {
+  width: 22px;
+  height: 22px;
+}
+
 .info-hub-section-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   margin-bottom: 8px;
   font-size: 0.85em;
   letter-spacing: 0.05em;

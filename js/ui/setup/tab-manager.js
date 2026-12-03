@@ -1,10 +1,12 @@
 import { t, applyTranslations } from '../../utils/i18n.js';
+import { createIconEl } from '../../utils/utils.js';
 import { showOmochatSettingsModal, showConfirmModal } from '../modals/modals.js';
 import { clearReplyTarget, setChannelTarget, clearChannelTarget } from '../../features/post/composer.js';
 import { shortenChannelEventId, fetchChannelMetadata } from '../../features/channel/channel.js';
 import { subscribeChannelFeed, unsubscribeAllChannelFeeds } from '../../features/channel/channel-feed.js';
 import { setMentionBlink } from './mention-blink.js';
 import { showHomeDisplayQuickModal } from './display-settings.js';
+import { playFamicomSfx } from '../../utils/famicom-sfx.js';
 import { getAppState, updateTabVisibility, getSettingsManager } from '../../core/app-context.js';
 import { writeMentionLastViewed } from '../../utils/mention-last-viewed.js';
 import {
@@ -376,8 +378,10 @@ export function activateTab(tabOrId, settingsManager, options = {}) {
         if (typeof document === 'undefined') return;
         const tabsBar = document.querySelector('.tabs');
         const tabsBarHeight = tabsBar ? tabsBar.getBoundingClientRect().height : 0;
+        const filterBar = document.getElementById('timelineFilterBar');
+        const filterBarHeight = (filterBar && !filterBar.hidden) ? filterBar.getBoundingClientRect().height : 0;
         try {
-          const top = targetFeed.getBoundingClientRect().top + window.scrollY - tabsBarHeight;
+          const top = Math.max(0, targetFeed.getBoundingClientRect().top + window.scrollY - tabsBarHeight - filterBarHeight);
           window.scrollTo({ top, behavior: 'auto' });
         } catch (e) { }
       }, 50);
@@ -435,6 +439,9 @@ export function activateTab(tabOrId, settingsManager, options = {}) {
   }
 
   if (emitChange) {
+    if (!isSameTab) {
+      playFamicomSfx('tab');
+    }
     try {
       window.dispatchEvent(new CustomEvent('tab:changed', {
         detail: { ...eventDetail, tab: tabId }
@@ -533,7 +540,10 @@ export function setupTabs(settingsManager, preserveActive = false, options = {})
     } else if (cfg.labelKey) {
       if (cfg.id === 'bitchat') {
         const gh = settingsManager.get('omochatGeohash') || 'xn';
-        btn.textContent = '📍' + gh;
+        btn.replaceChildren(
+          createIconEl('location', { className: 'icon icon-sm icon-inline' }),
+          document.createTextNode(gh)
+        );
       } else if (cfg.id === 'global') {
         btn.textContent = t(cfg.labelKey);
       } else {

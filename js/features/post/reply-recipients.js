@@ -1,4 +1,9 @@
-import { escapeHtml, replaceBadgeEmoji } from '../../utils/utils.js';
+import { escapeHtml, replaceBadgeEmoji, createIconEl } from '../../utils/utils.js';
+
+function setRecipientBadgeIcon(badge, isActive) {
+  if (!badge) return;
+  badge.replaceChildren(createIconEl(isActive ? 'bell' : 'bell-off', { className: 'icon icon-sm' }));
+}
 import { t } from '../../utils/i18n.js';
 import { getNip19 } from '../../core/nostr-compat.js';
 import { displayName, isAvatarsEnabled } from '../profile/profile.js';
@@ -370,7 +375,7 @@ export class ReplyRecipientsManager {
         ? (t('composer.quoteRecipientToggleOff') || '引用先（クリックして通知をオフ）')
         : (t('composer.replyRecipientToggleOff') || 'クリックして通知をオフ');
       const badge = chip.querySelector('.reply-recipient-badge');
-      if (badge) badge.textContent = '🔔';
+      setRecipientBadgeIcon(badge, true);
     } else {
       chip.classList.remove('is-active');
       chip.classList.add('is-muted');
@@ -378,7 +383,7 @@ export class ReplyRecipientsManager {
         ? (t('composer.quoteRecipientToggleOn') || '引用先（クリックして通知をオン）')
         : (t('composer.replyRecipientToggleOn') || 'クリックして通知をオン');
       const badge = chip.querySelector('.reply-recipient-badge');
-      if (badge) badge.textContent = '🔕';
+      setRecipientBadgeIcon(badge, false);
     }
   }
 
@@ -448,7 +453,7 @@ export class ReplyRecipientsManager {
 
       const badge = document.createElement('span');
       badge.className = 'reply-recipient-badge';
-      badge.textContent = isAuthor ? '🔔' : (isActive ? '🔔' : '🔕');
+      setRecipientBadgeIcon(badge, isAuthor || isActive);
       chip.appendChild(badge);
 
       this.chipsContainer.appendChild(chip);

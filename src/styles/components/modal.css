@@ -398,3 +398,65 @@ body.theme-light #eventModalContent::-webkit-scrollbar-thumb {
   font-size: 0.85rem;
   opacity: 0.7;
 }
+
+/* キーボードショートカット一覧モーダル */
+.shortcut-help-sections {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 14px 18px;
+}
+
+.shortcut-help-section-title {
+  margin: 0 0 8px;
+  font-size: 0.8rem;
+  letter-spacing: 0.04em;
+}
+
+.shortcut-help-list {
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.shortcut-help-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.88rem;
+}
+
+.shortcut-help-row dt {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.shortcut-help-row dd {
+  margin: 0;
+  color: var(--text);
+  text-align: right;
+}
+
+.shortcut-kbd {
+  display: inline-block;
+  padding: 1px 6px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+  font-size: 0.8rem;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--text);
+  background: var(--bg-secondary);
+  border: 1px solid var(--border);
+  border-bottom-width: 2px;
+  border-radius: var(--radius-sm);
+}
+
+.shortcut-help-footer {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}

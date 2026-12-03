@@ -539,8 +539,47 @@ $("#nip55Btn").onclick = ()=>{
     importFromHex(result.toLowerCase());
   }
 })();
+/* クエリ (?relays=... または ?npub=...) 経由の取り込み */
+function handleInitialQueryImport(){
+  const params = new URLSearchParams(location.search);
+  const relaysParam = params.get("relays");
+  if(relaysParam){
+    const seen = new Set();
+    const incoming = [];
+    for(const raw of relaysParam.split(",")){
+      const trimmed = raw.trim();
+      if(!/^wss?:\/\//i.test(trimmed)) continue;
+      const normalized = trimmed.replace(/\/+$/, "");
+      if(!normalized || seen.has(normalized)) continue;
+      seen.add(normalized);
+      incoming.push(normalized);
+    }
+    history.replaceState(null, "", location.pathname);
+    if(incoming.length){
+      const norm = s => (s || "").replace(/\/+$/, "");
+      relays = [...incoming, ...relays.filter(r => !seen.has(norm(r)))];
+      localStorage.setItem("relayHealth.relays", JSON.stringify(relays));
+      $("#importStatus").textContent = `nokakoi から渡された ${incoming.length} 件のリレーを先頭に追加して計測します`;
+    }
+  }
+  const npubParam = params.get("npub");
+  if(npubParam){
+    history.replaceState(null, "", location.pathname);
+    try{
+      const hex = npubToHex(npubParam);
+      $("#npubInput").value = hexToNpub(hex);
+      importFromHex(hex);
+      return true;
+    }catch(e){
+      $("#importStatus").textContent = e.message;
+    }
+  }
+  return false;
+}
 renderDict();
-checkAll();
+if(!handleInitialQueryImport()){
+  checkAll();
+}
 </script>
 </body>
 </html>

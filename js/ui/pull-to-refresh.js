@@ -3,6 +3,7 @@
 // ============================================================================
 
 import { t } from '../utils/i18n.js';
+import { createIconEl } from '../utils/utils.js';
 
 let _cleanupFn = null;
 
@@ -161,7 +162,7 @@ export function setupPullToRefresh() {
         indicator.style.opacity = '1';
         if (textEl) textEl.textContent = t('ptr.refreshing') || '更新中...';
         if (iconEl) {
-          iconEl.textContent = '🔄';
+          iconEl.replaceChildren(createIconEl('reload', { className: 'icon' }));
           iconEl.style.transform = 'none';
         }
 

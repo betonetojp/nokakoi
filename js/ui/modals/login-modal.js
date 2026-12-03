@@ -1,4 +1,4 @@
-import { $ } from '../../utils/utils.js';
+import { $, renderIconHtml } from '../../utils/utils.js';
 import { t, applyTranslations } from '../../utils/i18n.js';
 import { nsecLoginPrompt } from '../../core/auth/nsec-auth.js';
 import { showNip46LoginModal } from '../../core/auth/nip46-auth.js';
@@ -44,7 +44,7 @@ async function renderMethodSelection(state, settings, settingsManager, onLoginSu
   const methods = [
     {
       id: 'nsec',
-      icon: '🔑',
+      icon: 'key',
       titleKey: 'login.modal.nsec',
       descKey: 'login.modal.nsec_desc',
       action: () => {
@@ -54,7 +54,7 @@ async function renderMethodSelection(state, settings, settingsManager, onLoginSu
     },
     {
       id: 'nip46',
-      icon: '🔗',
+      icon: 'link',
       titleKey: 'login.modal.nip46',
       descKey: 'login.modal.nip46_desc',
       action: () => {
@@ -64,7 +64,7 @@ async function renderMethodSelection(state, settings, settingsManager, onLoginSu
     },
     {
       id: 'nip07',
-      icon: '🌐',
+      icon: 'globe',
       titleKey: 'login.modal.nip07',
       descKey: 'login.modal.nip07_desc',
       action: async () => {
@@ -78,7 +78,7 @@ async function renderMethodSelection(state, settings, settingsManager, onLoginSu
     },
     {
       id: 'keygen',
-      icon: '✨',
+      icon: 'sparkle',
       titleKey: 'login.modal.keygen',
       descKey: 'login.modal.keygen_desc',
       action: () => {
@@ -87,7 +87,7 @@ async function renderMethodSelection(state, settings, settingsManager, onLoginSu
     },
     {
       id: 'read_only',
-      icon: '👀',
+      icon: 'eye',
       titleKey: 'login.modal.read_only',
       descKey: 'login.modal.read_only_desc',
       action: () => {
@@ -103,7 +103,7 @@ async function renderMethodSelection(state, settings, settingsManager, onLoginSu
     if (accList && accList.accounts && accList.accounts.length > 0) {
       methods.unshift({
         id: 'saved_accounts',
-        icon: '👥',
+        icon: 'users',
         titleKey: 'account.modal.title',
         descKey: 'login.modal.saved_accounts_desc',
         action: () => {
@@ -123,7 +123,7 @@ async function renderMethodSelection(state, settings, settingsManager, onLoginSu
     card.type = 'button';
     card.className = 'login-method-card';
     card.innerHTML = `
-      <div class="login-method-icon">${m.icon}</div>
+      <div class="login-method-icon">${renderIconHtml(m.icon, { className: 'icon' })}</div>
       <div class="login-method-info">
         <div class="login-method-title">${t(m.titleKey)}</div>
         <div class="login-method-desc">${t(m.descKey)}</div>
@@ -177,7 +177,7 @@ function renderKeyGenScreen(state, settings, settingsManager, onLoginSuccess, re
           <span style="font-size:0.9em; font-weight:bold;">${t('keygen.save_option')}</span>
         </label>
         <p id="keygenUnsavedWarning" style="color:var(--warn); font-size:0.8em; margin:4px 0 8px 24px;" class="d-none">
-          ⚠️ ${t('keygen.save_warning')}
+          ${renderIconHtml('warn', { className: 'icon icon-sm icon-inline' })}${t('keygen.save_warning')}
         </p>
 
         <div id="keygenAutoLoginOptions" style="margin-top:8px; margin-left:24px;">

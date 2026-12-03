@@ -99,7 +99,8 @@ describe('profile zap receipt cards', () => {
     expect(html).toContain('reply-to zap');
     expect(html).toContain('zap-header');
     expect(html).toContain('zap-header-prefix');
-    expect(html).toContain('⚡ 100sats from');
+    expect(html).toContain('icon/zap.png');
+    expect(html).toContain('100sats from');
     expect(html).toContain('nostr-link nostr-npub name');
     expect(html).toContain('data-pubkey="sender"');
     expect(html).toContain('@べったん');
@@ -144,7 +145,8 @@ describe('profile zap receipt cards', () => {
       expect(html).toContain('reply-to zap');
       expect(html).toContain('zap-header');
       expect(html).toContain('zap-header-prefix');
-      expect(html).toContain('⚡ 2sats to');
+      expect(html).toContain('icon/zap.png');
+      expect(html).toContain('2sats to');
       expect(html).toContain('nostr-link nostr-npub name');
       expect(html).toContain('data-pubkey="eadef7c9066f48df0f96f7a07778bc024c0f7f7332e98d6cad0d550b2ed2623a"');
       expect(html).toContain('petname-badge');

@@ -310,7 +310,7 @@ describe('renderArticleQuote', () => {
     expect(html).toContain('テスト記事タイトル');
     expect(html).toContain('記事の概要文です');
     expect(html).toContain('https://example.com/thumb.jpg');
-    expect(html).toContain('📄');
+    expect(html).toContain('icon/note.png');
   });
 
   it('falls back to content heading if title tag is absent', async () => {

@@ -1,4 +1,4 @@
-import { escapeHtml, replaceBadgeEmoji, processHiddenTagChars } from '../utils.js';
+import { escapeHtml, replaceBadgeEmoji, processHiddenTagChars, renderIconHtml } from '../utils.js';
 import { sanitizeUrlCandidate } from '../sanitize-url.js';
 import { showMediaViewer } from '../../ui/media-viewer.js';
 import { t } from '../i18n.js';
@@ -746,7 +746,7 @@ export async function renderChannelQuote(state, event, nip19) {
 
   const picHtml = picture
     ? `<img src="${escapeHtml(picture)}" class="channel-quote-picture" alt="" loading="lazy" />`
-    : `<div class="channel-quote-picture-placeholder">💬</div>`;
+    : `<div class="channel-quote-picture-placeholder">${renderIconHtml('reply', { className: 'icon' })}</div>`;
 
   const { displayName, npubShort } = await import('../../features/profile/profile.js');
   let author = displayName(state, event.pubkey, nip19);
@@ -761,7 +761,7 @@ export async function renderChannelQuote(state, event, nip19) {
 
   return '<div class="event-quote channel-quote" data-channel-id="' + escapeHtml(rootId) + '" data-event-id="' + escapeHtml(event.id || '') + '">' +
     '<div class="event-quote-header">' +
-    '<span class="reply-marker">💬</span>' +
+    '<span class="reply-marker">' + renderIconHtml('reply', { className: 'icon' }) + '</span>' +
     '<span class="event-quote-label" data-pubkey="' + escapeHtml(event.pubkey || '') + '">' + labelText + '</span>' +
     '</div>' +
     '<div class="channel-quote-body">' +
@@ -815,7 +815,7 @@ export async function renderEmojiPackQuote(state, event, nip19) {
 
   return '<div class="event-quote emoji-pack-quote" data-event-id="' + escapeHtml(event.id || '') + '">' +
     '<div class="event-quote-header">' +
-    '<span class="reply-marker">🎨</span>' +
+    '<span class="reply-marker">' + renderIconHtml('palette', { className: 'icon' }) + '</span>' +
     '<span class="event-quote-label" data-pubkey="' + escapeHtml(event.pubkey || '') + '">' + labelText + '</span>' +
     '</div>' +
     '<div class="emoji-pack-body">' +
@@ -914,7 +914,7 @@ export async function renderArticleQuote(state, event, nip19, settings) {
 
   return '<div class="event-quote article-quote" data-event-id="' + escapeHtml(event.id || '') + '">' +
     '<div class="event-quote-header">' +
-    '<span class="reply-marker">📄</span>' +
+    '<span class="reply-marker">' + renderIconHtml('note', { className: 'icon' }) + '</span>' +
     '<span class="event-quote-label" data-pubkey="' + escapeHtml(event.pubkey || '') + '">' + labelText + '</span>' +
     '</div>' +
     innerHtml +

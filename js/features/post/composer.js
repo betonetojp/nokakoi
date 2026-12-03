@@ -2,7 +2,7 @@
 // 投稿欄管理
 // ============================================================================
 
-import { $, escapeHtml, replaceBadgeEmoji, showToast } from '../../utils/utils.js';
+import { $, escapeHtml, replaceBadgeEmoji, renderIconHtml, showToast } from '../../utils/utils.js';
 import { displayName } from '../profile/profile.js';
 import { t, applyTranslations } from '../../utils/i18n.js';
 import { attachEmojiShortcodeSuggest } from '../emoji/emoji-shortcode-suggest.js';
@@ -331,8 +331,8 @@ export function setGeohashTarget(geohash) {
   composerTitle.textContent = t('composer.title'); // 通常投稿タイトル
 
   // 詳細表示（例: "📍{geohash}に投稿"）
-  const format = t('composer.geohash_target_format') || '📍{geohash}に投稿';
-  const displayHtml = format.replace('{geohash}', `<b>${escapeHtml(currentGeohashTarget)}</b>`);
+  const format = (t('composer.geohash_target_format') || '{geohash}に投稿').replace(/^📍\s*/, '');
+  const displayHtml = renderIconHtml('location', { className: 'icon icon-sm icon-inline' }) + format.replace('{geohash}', `<b>${escapeHtml(currentGeohashTarget)}</b>`);
   replyContextContent.innerHTML = displayHtml;
 
   // プレースホルダー更新

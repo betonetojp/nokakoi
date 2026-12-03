@@ -31,6 +31,8 @@ import { setupPostLinkUI, updatePostLinkButtonAndModal } from '../features/post/
 import { setupEhagakiPublicChatsPicker } from '../ui/ehagaki-public-chats-picker.js';
 import { t, detectBrowserLang, initI18n, applyTranslations } from '../utils/i18n.js';
 import { setupKeyboardShortcuts } from '../ui/keyboard-shortcuts.js';
+import { setupTimelineFilter } from '../ui/timeline-filter.js';
+import { setupShortcutHelpModal } from '../ui/modals/shortcut-help.js';
 import { initFeedRenderer, renderFeed } from '../features/timeline/feed-renderer.js';
 import { shouldConnectOmochatOnBoot } from '../features/timeline/omochat-lifecycle.js';
 import { getInfiniteScrollObserver, setupInfiniteScrollObserver } from '../boot/infinite-scroll.js';
@@ -481,6 +483,18 @@ export async function initApp() {
     });
   } catch (e) {
     console.warn('[Main] setupKeyboardShortcuts に失敗', e);
+  }
+
+  try {
+    setupTimelineFilter();
+  } catch (e) {
+    console.warn('[Main] setupTimelineFilter に失敗', e);
+  }
+
+  try {
+    setupShortcutHelpModal();
+  } catch (e) {
+    console.warn('[Main] setupShortcutHelpModal に失敗', e);
   }
 
   // DOM 準備後に title/tooltips など属性の翻訳を適用

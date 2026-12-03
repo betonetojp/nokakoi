@@ -96,3 +96,76 @@ body.no-glass-effect .scroll-to-top:hover {
     bottom: 16px;
   }
 }
+
+/* ===============================
+   ローカルタイムライン絞り込みバー
+   =============================== */
+.event.feed-filter-hidden {
+  display: none !important;
+}
+
+.timeline-filter-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.timeline-filter-toggle.is-active {
+  border-color: var(--accent) !important;
+  color: var(--accent) !important;
+  background: var(--accent-muted) !important;
+}
+
+.timeline-filter-bar {
+  position: sticky;
+  top: var(--timeline-filter-top, 46px);
+  z-index: 9;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px 10px;
+  margin: 0 0 6px;
+  scroll-margin-top: calc(var(--timeline-filter-top, 46px) + 6px);
+  background: var(--tab-bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  -webkit-backdrop-filter: blur(16px) saturate(180%);
+  backdrop-filter: blur(16px) saturate(180%);
+}
+
+body.no-glass-effect .timeline-filter-bar {
+  background: var(--panel);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.timeline-filter-input {
+  flex: 1 1 180px;
+  min-width: 0;
+  padding: 6px 10px;
+  font-size: 0.9rem;
+}
+
+.timeline-filter-chip {
+  padding: 5px 10px;
+  font-size: 0.82rem;
+  white-space: nowrap;
+}
+
+.timeline-filter-chip.is-active {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--accent-muted);
+}
+
+.timeline-filter-count {
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.timeline-filter-close {
+  padding: 4px 10px;
+  line-height: 1.2;
+}

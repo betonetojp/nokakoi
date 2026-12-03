@@ -1,3 +1,39 @@
+function escapeIconAttr(val) {
+  return String(val ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+/**
+ * モノクロアイコン img の HTML 文字列を生成する
+ */
+export function renderIconHtml(name, { alt = '', className = 'icon', ext = 'png' } = {}) {
+  const safeName = String(name || '').replace(/[^a-zA-Z0-9_-]/g, '');
+  const safeExt = String(ext || 'png').replace(/[^a-zA-Z0-9]/g, '');
+  const safeClass = escapeIconAttr(className);
+  const safeAlt = escapeIconAttr(alt);
+  const ariaHidden = alt === '' ? ' aria-hidden="true"' : '';
+  return `<img src="icon/${safeName}.${safeExt}" alt="${safeAlt}" class="${safeClass}"${ariaHidden}>`;
+}
+
+/**
+ * モノクロアイコン img 要素を生成する
+ */
+export function createIconEl(name, { alt = '', className = 'icon', ext = 'png' } = {}) {
+  const safeName = String(name || '').replace(/[^a-zA-Z0-9_-]/g, '');
+  const safeExt = String(ext || 'png').replace(/[^a-zA-Z0-9]/g, '');
+  const img = document.createElement('img');
+  img.src = `icon/${safeName}.${safeExt}`;
+  img.alt = alt;
+  img.className = className;
+  if (alt === '') {
+    img.setAttribute('aria-hidden', 'true');
+  }
+  return img;
+}
+
 export function replaceBadgeEmoji(html) {
   if (typeof html !== 'string') return html;
   return html.replace(/\u200B📛/g, '<span class="icon petname-badge" role="img" aria-label="📛"></span>');

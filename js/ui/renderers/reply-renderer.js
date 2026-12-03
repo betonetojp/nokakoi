@@ -1,7 +1,7 @@
 import { getZapReceiptAmountSats, getZapReceiptSenderPubkey, getZapReceiptRecipientPubkey, isOutgoingZapReceiptFor } from '../../features/zap/zap.js';
 import { findEventById } from '../../core/state.js';
 import { displayName, npubShort } from '../../features/profile/profile.js';
-import { escapeHtml, replaceBadgeEmoji, showToast } from '../../utils/utils.js';
+import { escapeHtml, replaceBadgeEmoji, renderIconHtml, showToast } from '../../utils/utils.js';
 import { linkifyText, getEffectiveTextLength, getPreviewWithFullLinksAndEmojis, getNip19 } from '../../utils/url-parser.js';
 import { t } from '../../utils/i18n.js';
 import { MAX_PREVIEW_LINES } from '../../config/constants.js';
@@ -124,14 +124,14 @@ function renderZapReceiptBannerHtml(state, ev, nip19, extraAttrs, extraInner) {
   const extra = extraInner || '';
 
   const amountStr = sats > 0 ? (sats === 1 ? '1sat' : `${sats}sats`) : 'Zap';
-  const prefixText = `⚡ ${amountStr} ${direction} `;
+  const prefixText = `${amountStr} ${direction} `;
   const authorLinkHtml = renderZapReceiptAuthorLinkHtml(state, targetPubkey || senderPubkey, nip19);
 
   const commentHtml = comment ? linkifyText(comment, ev && ev.tags ? ev.tags : [], { inlineMedia: false }) : '';
 
   let html = '<div class="reply-to zap"' + attrs + '>';
   html += '<div class="zap-header">';
-  html += '<span class="zap-header-prefix">' + escapeHtml(prefixText) + '</span>';
+  html += '<span class="zap-header-prefix">' + renderIconHtml('zap', { alt: '⚡', className: 'icon icon-sm icon-inline' }) + escapeHtml(prefixText) + '</span>';
   html += authorLinkHtml;
   html += '</div>';
 
@@ -360,7 +360,7 @@ export function renderReplyContext(state, ev, nip19, settings) {
         '<div class="channel-quote-body">' +
         pictureHtml +
         '<div class="channel-quote-info">' +
-        '<div class="channel-quote-title">📢 ' + replaceBadgeEmoji(escapeHtml(channelName)) + '</div>' +
+        '<div class="channel-quote-title">' + renderIconHtml('megaphone', { className: 'icon icon-sm icon-inline' }) + replaceBadgeEmoji(escapeHtml(channelName)) + '</div>' +
         (about ? '<div class="channel-quote-about">' + replaceBadgeEmoji(escapeHtml(about)) + '</div>' : '') +
         '</div>' +
         '</div>' +
@@ -380,7 +380,7 @@ export function renderReplyContext(state, ev, nip19, settings) {
       return `<span class="emoji-pack-item" title=":${code}:"><img src="${escapeHtml(url)}" alt=":${code}:" loading="lazy" /></span>`;
     }).join('');
     replyContentHtml = '<div class="emoji-pack-inner">' +
-      '<div class="emoji-pack-title">✨ ' + replaceBadgeEmoji(escapeHtml(packTitle)) + '</div>' +
+      '<div class="emoji-pack-title">' + renderIconHtml('sparkle', { className: 'icon icon-sm icon-inline' }) + replaceBadgeEmoji(escapeHtml(packTitle)) + '</div>' +
       (gridHtml ? '<div class="emoji-pack-grid" style="margin-top:4px;">' + gridHtml + '</div>' : '') +
       '</div>';
   } else if (!Number.isFinite(replyToKind) || !TEXT_CONTENT_KINDS.has(replyToKind)) {

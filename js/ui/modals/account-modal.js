@@ -3,7 +3,7 @@
  * アカウント管理モーダル
  */
 
-import { $, escapeHtml, replaceBadgeEmoji } from '../../utils/utils.js';
+import { $, escapeHtml, replaceBadgeEmoji, renderIconHtml } from '../../utils/utils.js';
 import { t, applyTranslations } from '../../utils/i18n.js';
 import { getAccountList, switchAccount, removeAccount } from '../../core/account-manager.js';
 import { logout } from '../../core/auth/auth-core.js';
@@ -185,11 +185,11 @@ function renderAccountModal(state, settings, settingsManager, authCallbacks) {
     <!-- 最上部アクション: プロフィール編集・秘密鍵表示・ログアウト -->
     <div class="account-modal-top-actions">
       <button type="button" class="secondary" id="accountEditProfileBtn">
-        ${t('account.modal.edit_profile')}
+        ${renderIconHtml('edit', { className: 'icon icon-sm icon-inline' })}${escapeHtml(t('account.modal.edit_profile'))}
       </button>
       ${showExportNsec ? `
       <button type="button" class="secondary" id="accountExportNsecBtn">
-        ${t('account.modal.export_nsec')}
+        ${renderIconHtml('key', { className: 'icon icon-sm icon-inline' })}${escapeHtml(t('account.modal.export_nsec'))}
       </button>
       ` : ''}
       <button type="button" class="secondary btn-danger" id="accountLogoutBtn">
@@ -388,13 +388,13 @@ function renderAccountModal(state, settings, settingsManager, authCallbacks) {
         : '';
 
       const methodMap = {
-        'nip07': t('account.method.nip07'),
-        'nsec': t('account.method.password'),
-        'nsec-passkey': t('account.method.passkey'),
-        'nip46': t('account.method.nip46'),
-        'read-only': t('account.method.read_only')
+        'nip07': { icon: 'globe', label: t('account.method.nip07') },
+        'nsec': { icon: 'key', label: t('account.method.password') },
+        'nsec-passkey': { icon: 'lock', label: t('account.method.passkey') },
+        'nip46': { icon: 'link', label: t('account.method.nip46') },
+        'read-only': { icon: 'eye', label: t('account.method.read_only') }
       };
-      const methodLabel = methodMap[acc.loginMethod] || t('account.method.unsaved');
+      const methodInfo = methodMap[acc.loginMethod] || { icon: 'warn', label: t('account.method.unsaved') };
 
       item.innerHTML = `
         <div class="account-item-main">
@@ -404,7 +404,7 @@ function renderAccountModal(state, settings, settingsManager, authCallbacks) {
               ${isCurrent ? '✓ ' : ''}${nameHtml}
             </div>
             <div class="account-user-meta">
-              ${methodLabel} ${isCurrent ? `(${t('account.modal.active')})` : ''}
+              ${renderIconHtml(methodInfo.icon, { className: 'icon icon-sm icon-inline' })}${escapeHtml(methodInfo.label)} ${isCurrent ? `(${escapeHtml(t('account.modal.active'))})` : ''}
             </div>
           </div>
         </div>

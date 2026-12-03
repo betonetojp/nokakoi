@@ -3,6 +3,7 @@
 // ============================================================================
 
 import { t, getLang, applyTranslations } from '../../utils/i18n.js';
+import { createIconEl } from '../../utils/utils.js';
 import { loadRelaysForAccount } from '../../core/relay.js';
 import { SUPPORTED_LANGUAGES, shouldDisplayGlobalEvent } from '../timeline/lang-filter.js';
 
@@ -256,9 +257,10 @@ export function showGlobalRelaySelector(state, settingsManager, onSelect) {
     lInput.checked = currentSelected.has(lang.code);
 
     const lSpan = document.createElement('span');
-    const flagPrefix = lang.flag ? `${lang.flag} ` : (lang.code === 'und' ? '🌐 ' : '');
-    if (flagPrefix) {
-      lSpan.appendChild(document.createTextNode(flagPrefix));
+    if (lang.flag) {
+      lSpan.appendChild(document.createTextNode(`${lang.flag} `));
+    } else if (lang.code === 'und') {
+      lSpan.appendChild(createIconEl('globe', { className: 'icon icon-sm icon-inline' }));
     }
     const lText = document.createElement('span');
     lText.setAttribute('data-i18n', `globalRelay.lang_${lang.code}`);
