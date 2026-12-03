@@ -2,7 +2,7 @@ button {
   background: var(--accent);
   color: var(--button-text);
   border: none;
-  border-radius: 8px;
+  border-radius: var(--radius-pill);
   padding: 8px 16px;
   font-weight: 600;
   cursor: pointer;

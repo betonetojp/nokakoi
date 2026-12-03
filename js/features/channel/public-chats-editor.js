@@ -380,7 +380,7 @@ export async function openPublicChatsEditor(state, options = {}) {
           ${t('editor.snapshot.save_btn') || '現在の状態をバックアップ'}
         </button>
       </div>
-      ${!canEditPrivate ? `<div class="editor-confirm-msg p-8 mb-12" style="background:var(--panel); border:1px solid var(--border); border-radius:6px; font-size:0.85rem;">⚠️ ${t('channel.editor.protected_notice') || t('editor.mute.protected_notice')}</div>` : ''}
+      ${!canEditPrivate ? `<div class="editor-confirm-msg p-8 mb-12" style="background:var(--panel); border:1px solid var(--border); border-radius:var(--radius-sm); font-size:0.85rem;">⚠️ ${t('channel.editor.protected_notice') || t('editor.mute.protected_notice')}</div>` : ''}
       <div class="editor-tabs mb-12">
         <button type="button" class="editor-tab ${listSection === 'public' ? 'active' : ''}" id="tabPubChatsPublic">
           ${t('channel.editor.tab_public') || '公開チャンネル (tags)'}

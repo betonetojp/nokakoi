@@ -1,5 +1,5 @@
 textarea, input[type="text"], input[type="password"], input[type="number"], input[type="url"], input[type="email"], select {
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   border: 1px solid var(--border);
   background: var(--panel);
   color: var(--text);
@@ -32,7 +32,7 @@ textarea {
   font-size: 1rem;
   text-align: center;
   padding: 4px;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   flex-shrink: 0;
 }
 .steganography-emoji-history {
@@ -51,7 +51,7 @@ textarea {
   font-size: 1rem;
   background: var(--panel);
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   cursor: pointer;
   transition: all 0.15s ease;
   user-select: none;
@@ -75,7 +75,7 @@ select {
   background: var(--panel);
   color: var(--text);
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   padding: 8px 12px;
   cursor: pointer;
   font-family: inherit;
@@ -109,7 +109,7 @@ input[type="range"] {
   appearance: none;
   accent-color: var(--accent);
   height: 6px;
-  border-radius: 9999px;
+  border-radius: var(--radius-pill);
   background: var(--border);
   outline: none;
   border: none;

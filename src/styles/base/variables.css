@@ -36,6 +36,20 @@
   --scrollbar-thumb: #232633;
   --scrollbar-thumb-hover: #444b5a;
 
+  /* 角丸スケール: 小物 / カード / 大きな面 / 丸薬型 */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-pill: 999px;
+
+  /* 汎用面・補助文字色（かつて未定義のまま使われていた変数の正式定義） */
+  --bg-secondary: color-mix(in srgb, var(--text) 8%, transparent);
+  --bg-hover: var(--panel-hover);
+  --bg-panel: rgba(30, 30, 30, 0.94);
+  --text-muted: var(--muted);
+  --text-secondary: var(--muted);
+  --accent-contrast: var(--button-text);
+
   /* カード配色 (ダークテーマ用: ギラツキを排除した落ち着いたトーン) */
   --reply-bg: rgba(226, 135, 178, 0.07);
   --reply-border: rgba(226, 135, 178, 0.35);

@@ -171,7 +171,7 @@ function renderKeyGenScreen(state, settings, settingsManager, onLoginSuccess, re
         <span style="font-size:0.9em; font-weight:bold;">${t('keygen.confirm_backup')}</span>
       </label>
 
-      <div id="keygenSaveSection" style="margin-top:12px; padding:10px; background:var(--bg-secondary, var(--panel-hover)); border:1px solid var(--border); border-radius:6px;" class="d-none">
+      <div id="keygenSaveSection" style="margin-top:12px; padding:10px; background:var(--bg-secondary); border:1px solid var(--border); border-radius:var(--radius-sm);" class="d-none">
         <label class="nsec-save-label">
           <input type="checkbox" id="keygenSaveCheck" checked>
           <span style="font-size:0.9em; font-weight:bold;">${t('keygen.save_option')}</span>
@@ -379,7 +379,7 @@ function renderReadOnlyScreen(state, settings, settingsManager, onLoginSuccess, 
   content.innerHTML = `
     <div style="margin-bottom: 12px;">
       <h3 style="margin-top:0; margin-bottom:8px;">${t('readonly.title')}</h3>
-      <p style="font-size:0.85em; margin:0 0 12px; color:var(--text-secondary, #888);">${t('readonly.desc')}</p>
+      <p style="font-size:0.85em; margin:0 0 12px; color:var(--text-secondary);">${t('readonly.desc')}</p>
       
       <div class="readonly-display" style="margin-bottom:12px;">
         <label class="modal-field-label" for="readOnlyPubkeyInput">${t('readonly.input_label')}</label>

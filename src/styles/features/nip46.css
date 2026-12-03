@@ -9,7 +9,7 @@
   border: 1px solid var(--border);
   background: var(--bg);
   color: var(--text);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   cursor: pointer;
   font-size: 0.9em;
   transition: background 0.2s, border-color 0.2s;
@@ -36,7 +36,7 @@ body.theme-light .nip46-tab.active {
   margin: 16px 0;
   background: white;
   padding: 16px;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
 }
 .nip46-uri-input {
   flex: 1;
@@ -46,7 +46,7 @@ body.theme-light .nip46-tab.active {
 #nip46QrCode {
   background: white;
   padding: 16px;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   display: inline-block;
   text-align: center;
   margin: 16px 0;
@@ -64,7 +64,7 @@ body.theme-light .nip46-tab.active {
   background: var(--bg);
   border: 1px solid var(--border);
   padding: 8px;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   color: var(--muted);
 }
 
@@ -73,7 +73,7 @@ body.theme-light .nip46-tab.active {
   border: 1px solid var(--border);
   color: var(--text);
   padding: 6px 8px;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   font-size: 0.9em;
 }
 

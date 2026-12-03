@@ -978,7 +978,7 @@ export async function openMuteEditor(state) {
         </div>
         <div class="snapshot-meta mb-8 row align-center gap-8">
           <span>🕒 ${formatDateStr(snap.createdAt)}</span>
-          <span style="font-size:0.75rem; padding:2px 8px; border-radius:12px; background:var(--panel-hover); border:1px solid var(--border);">
+          <span style="font-size:0.75rem; padding:2px 8px; border-radius:var(--radius-md); background:var(--panel-hover); border:1px solid var(--border);">
             🔐 ${snap.encryptionMode === 'nip04' ? 'NIP-04' : 'NIP-44 (v2)'}
           </span>
         </div>
@@ -1061,7 +1061,7 @@ export async function openMuteEditor(state) {
           </select>
         </label>
       </div>
-      ${!parsed.canEditPrivate ? `<div class="editor-confirm-msg p-8 mb-12" style="background:var(--panel); border:1px solid var(--border); border-radius:6px; font-size:0.85rem;">⚠️ ${t('editor.mute.protected_notice')}</div>` : ''}
+      ${!parsed.canEditPrivate ? `<div class="editor-confirm-msg p-8 mb-12" style="background:var(--panel); border:1px solid var(--border); border-radius:var(--radius-sm); font-size:0.85rem;">⚠️ ${t('editor.mute.protected_notice')}</div>` : ''}
       <div class="editor-tabs">
         <button type="button" class="editor-tab ${activeTab === 'public' ? 'active' : ''}" id="tabMutePublic">
           ${t('editor.mute.tab_public') || 'Public Mute'}

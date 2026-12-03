@@ -73,7 +73,7 @@ body.theme-light .tabs {
   right: 16px;
   height: 3.5px;
   background: var(--accent);
-  border-radius: 9999px;
+  border-radius: var(--radius-pill);
 }
 @media (max-width: 420px) {
   .tab {

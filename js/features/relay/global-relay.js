@@ -195,7 +195,7 @@ export function showGlobalRelaySelector(state, settingsManager, onSelect) {
   const langEnableHint = document.createElement('div');
   langEnableHint.setAttribute('data-i18n', 'globalRelay.lang_filter_hint');
   langEnableHint.style.fontSize = '0.8em';
-  langEnableHint.style.color = 'var(--text-muted, #888)';
+  langEnableHint.style.color = 'var(--text-muted)';
   langEnableHint.style.paddingLeft = '24px';
   langEnableHint.style.marginTop = '-2px';
   langEnableHint.style.marginBottom = '6px';
@@ -290,7 +290,7 @@ export function showGlobalRelaySelector(state, settingsManager, onSelect) {
   const langUndHint = document.createElement('div');
   langUndHint.setAttribute('data-i18n', 'globalRelay.lang_und_hint');
   langUndHint.style.fontSize = '0.8em';
-  langUndHint.style.color = 'var(--text-muted, #888)';
+  langUndHint.style.color = 'var(--text-muted)';
   langUndHint.style.paddingLeft = '4px';
   langUndHint.style.marginTop = '6px';
   langOptionsContainer.appendChild(langUndHint);

@@ -12,13 +12,13 @@
   padding: 4px;
   background: var(--panel);
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.25);
   scrollbar-width: thin;
   scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
 }
 .emoji-shortcode-suggest::-webkit-scrollbar { width: 6px; background: var(--scrollbar-track); }
-.emoji-shortcode-suggest::-webkit-scrollbar-thumb { background: var(--scrollbar-thumb); border-radius: 3px; }
+.emoji-shortcode-suggest::-webkit-scrollbar-thumb { background: var(--scrollbar-thumb); border-radius: var(--radius-sm); }
 .emoji-shortcode-suggest::-webkit-scrollbar-thumb:hover { background: var(--scrollbar-thumb-hover); }
 .emoji-shortcode-suggest[hidden] {
   display: none !important;
@@ -28,7 +28,7 @@
   width: auto;
   padding: 4px;
   border: none;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: transparent;
   color: inherit;
   font: inherit;
@@ -66,7 +66,7 @@
 .quick-reaction {
   background: var(--panel);
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   padding: 8px 12px;
   font-size: 1rem;
   cursor: pointer;

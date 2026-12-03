@@ -18,10 +18,10 @@ html, body {
   justify-content: center;
   gap: 8px;
   padding: 8px 16px;
-  background: var(--bg-panel, rgba(30, 30, 30, 0.94));
+  background: var(--bg-panel);
   color: var(--text);
   border: 1px solid var(--border);
-  border-radius: 9999px;
+  border-radius: var(--radius-pill);
   box-shadow: 0 4px 18px rgba(0, 0, 0, 0.35);
   font-size: 0.8125rem;
   font-weight: 600;

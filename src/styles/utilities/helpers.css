@@ -80,7 +80,7 @@
   margin-left: 8px;
   cursor: pointer;
   border: none;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   background: transparent;
   color: inherit;
   font: inherit;
@@ -153,7 +153,7 @@
   background: #222;
   color: #eee;
   padding: 12px;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   overflow: auto;
   max-height: 60vh;
   font-size: 0.85em;
@@ -166,7 +166,7 @@ body.theme-light .debug-pre {
 }
 #debugContent {
   padding: 12px;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   overflow: auto;
   max-height: 60vh;
   font-size: 0.85em;
@@ -175,7 +175,7 @@ body.theme-light .debug-pre {
   scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
 }
 #debugContent::-webkit-scrollbar { width: 6px; background: var(--scrollbar-track); }
-#debugContent::-webkit-scrollbar-thumb { background: var(--scrollbar-thumb); border-radius: 3px; }
+#debugContent::-webkit-scrollbar-thumb { background: var(--scrollbar-thumb); border-radius: var(--radius-sm); }
 #debugContent::-webkit-scrollbar-thumb:hover { background: var(--scrollbar-thumb-hover); }
 
 body.theme-light #debugContent {
@@ -187,7 +187,7 @@ body.theme-light #debugContent::-webkit-scrollbar {
 }
 body.theme-light #debugContent::-webkit-scrollbar-thumb {
   background: var(--scrollbar-thumb);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
 }
 body.theme-light #debugContent::-webkit-scrollbar-track {
   background: var(--scrollbar-track);
@@ -197,7 +197,7 @@ body.theme-light #debugContent::-webkit-scrollbar-track {
   background: #0f1220;
   color: var(--text);
   padding: 12px;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   overflow: auto;
   max-height: 60vh;
   font-size: 0.85em;
@@ -213,7 +213,7 @@ body.theme-light .json-pre {
 }
 #jsonContent {
   padding: 12px;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   overflow: auto;
   max-height: 60vh;
   font-size: 0.85em;
@@ -227,7 +227,7 @@ body.theme-light .json-pre {
   scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
 }
 #jsonContent::-webkit-scrollbar { width: 6px; background: var(--scrollbar-track); }
-#jsonContent::-webkit-scrollbar-thumb { background: var(--scrollbar-thumb); border-radius: 3px; }
+#jsonContent::-webkit-scrollbar-thumb { background: var(--scrollbar-thumb); border-radius: var(--radius-sm); }
 #jsonContent::-webkit-scrollbar-thumb:hover { background: var(--scrollbar-thumb-hover); }
 #jsonNevent {
   font-size: 0.8em;
@@ -274,7 +274,7 @@ body.theme-light .json-pre {
   z-index: 99999;
   background: var(--panel);
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
   min-width: 180px;
   max-width: 320px;
@@ -293,7 +293,7 @@ body.theme-light .json-pre {
   font-size: 0.8em !important;
   font-weight: 500 !important;
   border: 1px solid rgba(128, 128, 128, 0.22) !important;
-  border-radius: 4px !important;
+  border-radius: var(--radius-sm) !important;
   padding: 2px 6px !important;
   cursor: pointer;
   margin-top: 4px !important;
@@ -322,7 +322,7 @@ body.theme-light .read-more-btn {
   position: relative;
   display: inline-block;
   cursor: pointer;
-  border-radius: 3px;
+  border-radius: var(--radius-sm);
   outline: 1.5px dashed rgba(255, 180, 0, 0.65);
   padding: 0 1px;
   transition: outline-color 0.2s;
@@ -338,7 +338,7 @@ body.theme-light .read-more-btn {
   vertical-align: top;
   padding: 4px 8px;
   margin: 2px 0;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   outline: none;
   border: 1.5px dashed rgba(255, 180, 0, 0.65);
   transition: border-color 0.2s;
@@ -350,7 +350,7 @@ body.theme-light .read-more-btn {
   display: inline;
   margin-left: 2px;
   padding: 0 2px;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   font-size: 0.95em;
   color: var(--text);
   white-space: pre-wrap;

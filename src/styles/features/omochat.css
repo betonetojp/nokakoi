@@ -47,5 +47,5 @@
 .btn-omochat-h:hover,
 .btn-omochat-t:hover {
   background: var(--accent-muted);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
 }

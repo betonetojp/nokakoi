@@ -71,9 +71,9 @@
   align-items: center;
   gap: 12px;
   padding: 12px 14px;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   border: 1px solid var(--border);
-  background: var(--bg-secondary, var(--panel-hover));
+  background: var(--bg-secondary);
   color: var(--text);
   cursor: pointer;
   transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
@@ -82,7 +82,7 @@
 }
 
 .login-method-card:hover {
-  background: var(--bg-hover, var(--panel-base));
+  background: var(--bg-hover);
   border-color: var(--accent);
   transform: translateY(-1px);
 }
@@ -132,9 +132,9 @@
   gap: 8px;
   padding: 12px;
   margin-bottom: 16px;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   border: 1px solid color-mix(in srgb, var(--warn) 45%, transparent);
-  background: var(--bg-secondary, color-mix(in srgb, var(--warn) 8%, transparent));
+  background: color-mix(in srgb, var(--warn) 8%, transparent);
 }
 
 .account-export-nsec-panel[hidden] {
@@ -188,14 +188,14 @@
   align-items: center;
   justify-content: space-between;
   padding: 12px 14px;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   border: 1px solid var(--border);
-  background: var(--bg-secondary, rgba(255, 255, 255, 0.03));
+  background: var(--bg-secondary);
 }
 
 .account-list-item.active {
   border-color: var(--accent);
-  background: var(--bg-hover, rgba(74, 144, 226, 0.08));
+  background: var(--bg-hover);
 }
 
 /* ライトテーマ時のカード・モーダル背景の最適化 */

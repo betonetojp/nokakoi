@@ -69,7 +69,7 @@ button img,
 }
 ::-webkit-scrollbar-thumb {
   background: var(--border);
-  border-radius: 9999px;
+  border-radius: var(--radius-pill);
   transition: background-color 0.2s ease;
 }
 ::-webkit-scrollbar-thumb:hover {

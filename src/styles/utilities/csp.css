@@ -68,7 +68,7 @@ body,
   padding: 8px;
   overflow-y: auto;
   background: rgba(0, 0, 0, 0.05);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
 }
 
 .ehagaki-confirm-content-label {
@@ -124,7 +124,7 @@ body,
   white-space: pre-wrap;
   word-break: break-all;
   background: rgba(255, 255, 255, 0.05);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
 }
 
 .info-hub-links {
@@ -144,7 +144,7 @@ body,
   color: var(--color-text);
   text-decoration: none;
   background: rgba(255, 255, 255, 0.05);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
 }
 
 .info-hub-link-origin {
