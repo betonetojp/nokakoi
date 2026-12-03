@@ -75,7 +75,7 @@
   "bgBrightness.label": "背景の明るさ",
   "fontSize.label": "文字サイズ",
   "fontSize.reset": "既定",
-  "famicomMode": "ファミコンモード (8-bit)",
+  "famicomMode": "ファミコンモード",
   "simpleDisplayMode": "コンパクト表示",
   "glassEffect": "透明効果",
   "homeDisplayQuick.title": "表示のクイック設定",
