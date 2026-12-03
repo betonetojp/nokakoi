@@ -73,6 +73,28 @@
 .panel details.settings-group > summary {
   padding-top: 6px;
   padding-bottom: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.settings-group-title {
+  flex-shrink: 0;
+}
+.settings-group-summary {
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+  text-align: right;
+  transition: opacity 0.15s ease;
+}
+.panel details.settings-group[open] > summary .settings-group-summary {
+  opacity: 0;
+  pointer-events: none;
 }
 /* 開いたセクションを画面上端へ揃えるとき、上端が sticky なトップバーの
    残り（top:-50px で数px見える）に隠れないよう少し余白を取る */

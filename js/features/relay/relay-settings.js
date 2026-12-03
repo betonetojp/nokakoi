@@ -79,6 +79,12 @@ export function renderRelayList(relays) {
 
     container.appendChild(item);
   });
+
+  try {
+    if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+      window.dispatchEvent(new CustomEvent('nokakoi:settings-summary-dirty'));
+    }
+  } catch (e) { }
 }
 
 /**

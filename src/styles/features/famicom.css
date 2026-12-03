@@ -255,6 +255,22 @@ body.famicom-mode.theme-light .btn-react:active {
   color: var(--fc-white) !important;
 }
 
+body.famicom-mode .color-theme-swatch.is-active {
+  border-color: var(--fc-gold) !important;
+  color: var(--fc-gold) !important;
+}
+
+body.famicom-mode.theme-light .color-theme-swatch.is-active {
+  border-color: var(--fc-red) !important;
+  background-color: #fff0f3 !important;
+  color: var(--fc-red) !important;
+}
+
+body.famicom-mode .color-theme-swatch-chips span,
+body.famicom-mode .color-theme-swatch[data-color-theme="okramodoki"] .color-theme-swatch-chips span {
+  border-radius: 0 !important;
+}
+
 /* プライマリボタン（投稿ボタンなど） */
 body.famicom-mode button.primary,
 body.famicom-mode #publishBtn,

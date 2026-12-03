@@ -47,7 +47,7 @@
       <details id="settingsPanel">
         <summary data-i18n="settings.title">設定</summary>
         <details id="relayPanel" class="settings-group">
-          <summary data-i18n="relays.title">リレー設定</summary>
+          <summary><span class="settings-group-title" data-i18n="relays.title">リレー設定</span><span class="settings-group-summary" id="settingsSummaryRelays" aria-hidden="true"></span></summary>
           <p class="muted" data-i18n="relays.summary">リレーごとにread（読み込み）/write（書き込み）を設定できます。</p>
           <div class="editor-tabs mb-12">
             <button type="button" class="editor-tab active" id="tabRelayCurrent" data-i18n="editor.snapshot.tab_current">編集</button>
@@ -77,7 +77,7 @@
           <div id="relayStatus" class="muted"></div>
         </details>
         <details class="settings-group">
-          <summary data-i18n="settings.group.appearance">見た目とタブ</summary>
+          <summary><span class="settings-group-title" data-i18n="settings.group.appearance">見た目とタブ</span><span class="settings-group-summary" id="settingsSummaryAppearance" aria-hidden="true"></span></summary>
           <div class="mt-12">
             <label class="setting-row">
               <span data-i18n="theme.label">テーマ</span>
@@ -88,19 +88,38 @@
               </select>
             </label>
           </div>
-          <div class="mt-12">
-            <label class="setting-row">
-              <span data-i18n="colorTheme.label">カラーテーマ</span>
-              <select id="colorThemeSelect">
-                <option value="pink" data-i18n="colorTheme.pink">ピンク</option>
-                <option value="blue" data-i18n="colorTheme.blue">ブルー</option>
-                <option value="purple" data-i18n="colorTheme.purple">パープル</option>
-                <option value="green" data-i18n="colorTheme.green">グリーン</option>
-                <option value="orange" data-i18n="colorTheme.orange">オレンジ</option>
-                <option value="gray" data-i18n="colorTheme.gray">モノクロ</option>
-                <option value="okramodoki" data-i18n="colorTheme.okramodoki">オクラモドキ</option>
-              </select>
-            </label>
+          <div class="mt-12 color-theme-field">
+            <span id="colorThemeLabel" class="color-theme-label" data-i18n="colorTheme.label">カラーテーマ</span>
+            <div id="colorThemePicker" class="color-theme-picker" role="radiogroup" aria-labelledby="colorThemeLabel">
+              <button type="button" class="color-theme-swatch" role="radio" aria-checked="false" data-color-theme="pink">
+                <span class="color-theme-swatch-chips" aria-hidden="true"><span class="chip-bg"></span><span class="chip-panel"></span><span class="chip-accent"></span></span>
+                <span class="color-theme-swatch-name" data-i18n="colorTheme.pink">ピンク</span>
+              </button>
+              <button type="button" class="color-theme-swatch" role="radio" aria-checked="false" data-color-theme="blue">
+                <span class="color-theme-swatch-chips" aria-hidden="true"><span class="chip-bg"></span><span class="chip-panel"></span><span class="chip-accent"></span></span>
+                <span class="color-theme-swatch-name" data-i18n="colorTheme.blue">ブルー</span>
+              </button>
+              <button type="button" class="color-theme-swatch" role="radio" aria-checked="false" data-color-theme="purple">
+                <span class="color-theme-swatch-chips" aria-hidden="true"><span class="chip-bg"></span><span class="chip-panel"></span><span class="chip-accent"></span></span>
+                <span class="color-theme-swatch-name" data-i18n="colorTheme.purple">パープル</span>
+              </button>
+              <button type="button" class="color-theme-swatch" role="radio" aria-checked="false" data-color-theme="green">
+                <span class="color-theme-swatch-chips" aria-hidden="true"><span class="chip-bg"></span><span class="chip-panel"></span><span class="chip-accent"></span></span>
+                <span class="color-theme-swatch-name" data-i18n="colorTheme.green">グリーン</span>
+              </button>
+              <button type="button" class="color-theme-swatch" role="radio" aria-checked="false" data-color-theme="orange">
+                <span class="color-theme-swatch-chips" aria-hidden="true"><span class="chip-bg"></span><span class="chip-panel"></span><span class="chip-accent"></span></span>
+                <span class="color-theme-swatch-name" data-i18n="colorTheme.orange">オレンジ</span>
+              </button>
+              <button type="button" class="color-theme-swatch" role="radio" aria-checked="false" data-color-theme="gray">
+                <span class="color-theme-swatch-chips" aria-hidden="true"><span class="chip-bg"></span><span class="chip-panel"></span><span class="chip-accent"></span></span>
+                <span class="color-theme-swatch-name" data-i18n="colorTheme.gray">モノクロ</span>
+              </button>
+              <button type="button" class="color-theme-swatch" role="radio" aria-checked="false" data-color-theme="okramodoki">
+                <span class="color-theme-swatch-chips" aria-hidden="true"><span class="chip-bg"></span><span class="chip-panel"></span><span class="chip-accent"></span></span>
+                <span class="color-theme-swatch-name" data-i18n="colorTheme.okramodoki">オクラモドキ</span>
+              </button>
+            </div>
           </div>
           <div class="mt-12">
             <label class="setting-row">
@@ -158,7 +177,7 @@
           </div>
         </details>
         <details class="settings-group">
-          <summary data-i18n="settings.group.timeline">タイムラインとプロフィール</summary>
+          <summary><span class="settings-group-title" data-i18n="settings.group.timeline">タイムラインとプロフィール</span><span class="settings-group-summary" id="settingsSummaryTimeline" aria-hidden="true"></span></summary>
           <div class="mt-8">
             <label class="setting-row-clickable">
               <input type="checkbox" id="showAvatarsCheck" checked>
@@ -245,7 +264,7 @@
           </div>
         </details>
         <details class="settings-group">
-          <summary data-i18n="settings.group.notifications">通知</summary>
+          <summary><span class="settings-group-title" data-i18n="settings.group.notifications">通知</span><span class="settings-group-summary" id="settingsSummaryNotifications" aria-hidden="true"></span></summary>
           <div class="mt-8">
             <label class="setting-row-clickable">
               <input type="checkbox" id="disableBlinkCheck">
@@ -260,7 +279,7 @@
           </div>
         </details>
         <details class="settings-group">
-          <summary data-i18n="settings.group.posting">投稿と連携</summary>
+          <summary><span class="settings-group-title" data-i18n="settings.group.posting">投稿と連携</span><span class="settings-group-summary" id="settingsSummaryPosting" aria-hidden="true"></span></summary>
           <div class="mt-8">
             <label class="setting-row-clickable">
               <input type="checkbox" id="alwaysUseNip22CommentCheck">
@@ -315,7 +334,7 @@
           </div>
         </details>
         <details class="settings-group">
-          <summary data-i18n="settings.group.lists">リストとミュート</summary>
+          <summary><span class="settings-group-title" data-i18n="settings.group.lists">リストとミュート</span><span class="settings-group-summary" id="settingsSummaryLists" aria-hidden="true"></span></summary>
           <div class="mt-16">
             <button id="openFollowEditModalBtn" type="button" data-i18n="editor.follow.title">フォローリストを編集</button>
           </div>
@@ -332,7 +351,7 @@
           </div>
         </details>
         <details class="settings-group">
-          <summary data-i18n="settings.group.zap">Zap と詳細</summary>
+          <summary><span class="settings-group-title" data-i18n="settings.group.zap">Zap と詳細</span><span class="settings-group-summary" id="settingsSummaryZap" aria-hidden="true"></span></summary>
           <!-- NWC設定。type=password だと Chrome が直前のURL欄をユーザー名として保存しようとする -->
           <form id="nwcSettingsForm" class="mt-12" autocomplete="off">
             <fieldset class="settings-fieldset">

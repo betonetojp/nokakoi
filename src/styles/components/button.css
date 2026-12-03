@@ -64,7 +64,8 @@ button:not(
   .nip46-tab,
   .emoji-shortcode-suggest-item,
   .channel-list-item,
-  .channel-search-result-item
+  .channel-search-result-item,
+  .color-theme-swatch
 ) {
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
 }
@@ -90,7 +91,8 @@ button:not(
   .nip46-tab,
   .emoji-shortcode-suggest-item,
   .channel-list-item,
-  .channel-search-result-item
+  .channel-search-result-item,
+  .color-theme-swatch
 ):hover:not(:disabled) {
   box-shadow: 0 4px 16px color-mix(in srgb, var(--accent) 35%, transparent);
 }

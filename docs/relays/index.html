@@ -3,12 +3,15 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="light dark">
 <title>リレー健康診断 — nokakoi.com</title>
 <style>
   :root{
-    --bg:#faf7f2; --card:#ffffff; --ink:#2b2622; --muted:#8a7f74;
+    color-scheme: light dark;
+    --bg:#faf7f2; --card:#ffffff; --input-bg:#ffffff; --ink:#2b2622; --muted:#8a7f74;
     --accent:#e879a6; --accent-soft:#fdeef4; --line:#eadfd4;
     --ok:#3d9970; --warn:#d9a441; --bad:#d9534f; --chip:#f3ece4;
+    --desc:#55483f; --probed-bg:#eef7f1; --hl-bg:#fff7d6; --dot-idle:#cccccc;
   }
   *{box-sizing:border-box}
   body{margin:0;background:var(--bg);color:var(--ink);
@@ -19,17 +22,17 @@
   h2{font-size:1.15rem;margin:40px 0 12px;border-left:5px solid var(--accent);padding-left:10px}
   .sub{color:var(--muted);margin:0 0 20px}
   .toolbar{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0 20px}
-  .toolbar input{flex:1;min-width:220px;padding:9px 12px;border:1px solid var(--line);border-radius:10px;font-size:1rem;background:#fff}
-  button{padding:9px 16px;border:1px solid var(--line);border-radius:10px;background:#fff;cursor:pointer;font-size:.95rem}
+  .toolbar input{flex:1;min-width:220px;padding:9px 12px;border:1px solid var(--line);border-radius:10px;font-size:1rem;background:var(--input-bg);color:var(--ink)}
+  button{padding:9px 16px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);cursor:pointer;font-size:.95rem}
   button.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:700}
   button:hover{filter:brightness(.97)}
   .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:14px}
   .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;position:relative}
   .card h3{margin:0 28px 2px 0;font-size:1.05rem;word-break:break-all}
   .card .url{color:var(--muted);font-size:.82rem;word-break:break-all}
-  .card .desc{font-size:.88rem;color:#55483f;margin:8px 0}
+  .card .desc{font-size:.88rem;color:var(--desc);margin:8px 0}
   .remove{position:absolute;top:10px;right:10px;border:none;background:none;color:var(--muted);font-size:1.1rem;padding:2px 6px}
-  .dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:#ccc;margin-right:6px;vertical-align:middle}
+  .dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--dot-idle);margin-right:6px;vertical-align:middle}
   .dot.ok{background:var(--ok)} .dot.warn{background:var(--warn)} .dot.bad{background:var(--bad)}
   .status{font-weight:700}
   dl.metrics{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;font-size:.9rem;margin:10px 0}
@@ -38,15 +41,15 @@
   .nip{font-size:.78rem;background:var(--chip);border:1px solid var(--line);border-radius:999px;
     padding:1px 9px;cursor:pointer;white-space:nowrap}
   .nip.known{background:var(--accent-soft);border-color:var(--accent)}
-  .nip.probed{border-style:dashed;border-color:var(--ok);background:#eef7f1}
+  .nip.probed{border-style:dashed;border-color:var(--ok);background:var(--probed-bg)}
   .nip small{color:var(--muted)}
-  table.dict{width:100%;border-collapse:collapse;background:#fff;border:1px solid var(--line);border-radius:14px;overflow:hidden}
+  table.dict{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
   table.dict th,table.dict td{padding:9px 12px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;font-size:.92rem}
   table.dict th{background:var(--accent-soft)}
-  table.dict tr.hl td{background:#fff7d6}
+  table.dict tr.hl td{background:var(--hl-bg)}
   .use{font-size:.75rem;background:var(--chip);border-radius:6px;padding:1px 7px;margin-right:4px;white-space:nowrap}
-  .note{background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px 18px;font-size:.92rem}
-  .import-box{background:#fff;border:1px solid var(--accent);border-radius:14px;padding:16px 18px 6px;margin:16px 0 20px}
+  .note{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 18px;font-size:.92rem}
+  .import-box{background:var(--card);border:1px solid var(--accent);border-radius:14px;padding:16px 18px 6px;margin:16px 0 20px}
   .import-box p{margin:6px 0;font-size:.94rem}
   .import-box ul{margin:6px 0 12px;padding-left:20px;font-size:.94rem}
   .note li{margin:4px 0}
@@ -56,6 +59,33 @@
   .sp-slow{color:var(--warn);font-weight:700}
   .sp-vslow{color:var(--bad);font-weight:700}
   footer{color:var(--muted);font-size:.85rem;margin-top:40px;text-align:center}
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#121318; --card:#1a1c24; --input-bg:#14161e; --ink:#e6e8f0; --muted:#94a0b4;
+      --accent:#e287b2; --accent-soft:rgba(226,135,178,.16); --line:#2a2e3d;
+      --ok:#34d399; --warn:#fbbf24; --bad:#f87171; --chip:#232735;
+      --desc:#b8c0d0; --probed-bg:rgba(52,211,153,.14); --hl-bg:rgba(251,191,36,.22); --dot-idle:#525a6e;
+    }
+    button.primary{color:#121318}
+    button:hover{filter:brightness(1.08)}
+  }
+  @media (max-width: 640px){
+    table.dict{background:transparent;border:none;border-radius:0;overflow:visible}
+    table.dict,table.dict tbody{display:block}
+    table.dict thead{display:none}
+    table.dict tr{
+      display:grid;grid-template-columns:auto 1fr;gap:4px 10px;align-items:baseline;
+      background:var(--card);border:1px solid var(--line);border-radius:12px;
+      padding:12px 14px;margin-bottom:10px
+    }
+    table.dict td{display:block;border-bottom:none;padding:0;font-size:.9rem}
+    table.dict td.dict-num{white-space:nowrap}
+    table.dict td.dict-name{font-weight:600}
+    table.dict td.dict-desc{grid-column:1 / -1;color:var(--desc);margin-top:2px}
+    table.dict td.dict-use{grid-column:1 / -1;margin-top:4px}
+    table.dict tr.hl{border-color:var(--warn);background:var(--hl-bg)}
+    table.dict tr.hl td{background:transparent}
+  }
 </style>
 </head>
 <body>
@@ -156,7 +186,7 @@ function renderDict(){
   tb.innerHTML = Object.keys(NIP_DICT).map(n=>{
     const [name, desc, use] = NIP_DICT[n];
     const badges = (use.includes("k")?'<span class="use">nokakoi</span>':"") + (use.includes("a")?'<span class="use">nokandro</span>':"");
-    return `<tr id="nip-${n}"><td><strong>NIP-${n}</strong></td><td>${name}</td><td>${desc}</td><td>${badges || "—"}</td></tr>`;
+    return `<tr id="nip-${n}"><td class="dict-num"><strong>NIP-${n}</strong></td><td class="dict-name">${name}</td><td class="dict-desc">${desc}</td><td class="dict-use">${badges || "—"}</td></tr>`;
   }).join("");
 }
 function gotoNip(n){

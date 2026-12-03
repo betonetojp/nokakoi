@@ -12,6 +12,7 @@ import { bringModalToFront } from './modal-helper.js';
 import { clearGeoRelayCache } from '../../features/relay/geo-relay-directory.js';
 import { getMuteSetting, setMuteSetting } from '../../features/mute/mute.js';
 import { refreshEventsMuteState, invalidateMuteConfigCache } from '../renderers/render-helpers.js';
+import { setupSettingsSummarySync, updateSettingsGroupSummaries } from './settings-summary.js';
 
 export let _settingsManagerRef = null;
 export let _restartFeedsRef = null;
@@ -78,6 +79,27 @@ export function setDisplayMode(settingsManager, mode) {
   settingsManager.set('famicomMode', next === 'famicom');
   applyDisplayMode(next);
   syncDisplayModeRadios(next);
+  updateSettingsGroupSummaries(settingsManager);
+}
+
+export function syncColorThemePicker(colorTheme) {
+  try {
+    const picker = document.getElementById('colorThemePicker');
+    if (!picker) return;
+    const activeTheme = colorTheme || 'pink';
+    const buttons = Array.from(picker.querySelectorAll('.color-theme-swatch'));
+    let matchedAny = false;
+    buttons.forEach(btn => {
+      const isMatch = btn.dataset && btn.dataset.colorTheme === activeTheme;
+      if (isMatch) matchedAny = true;
+      btn.classList.toggle('is-active', isMatch);
+      btn.setAttribute('aria-checked', isMatch ? 'true' : 'false');
+      btn.tabIndex = isMatch ? 0 : -1;
+    });
+    if (!matchedAny && buttons.length > 0) {
+      buttons[0].tabIndex = 0;
+    }
+  } catch (e) { }
 }
 
 export function syncDisplayCheckbox(id, checked) {
@@ -92,6 +114,7 @@ export function setSimpleDisplayModeEnabled(settingsManager, enabled) {
   applySimpleDisplayMode(enabled);
   syncDisplayCheckbox('simpleDisplayModeCheck', enabled);
   syncDisplayCheckbox('homeDisplayQuickCompactCheck', enabled);
+  updateSettingsGroupSummaries(settingsManager);
 }
 
 export function setFamicomModeEnabled(settingsManager, enabled) {
@@ -121,6 +144,7 @@ export function setShowTimelineMediaEnabled(settingsManager, enabled, restartFee
   settingsManager.set('showTimelineMedia', enabled);
   syncDisplayCheckbox('showTimelineMediaCheck', enabled);
   syncDisplayCheckbox('homeDisplayQuickMediaCheck', enabled);
+  updateSettingsGroupSummaries(settingsManager);
   try {
     const feedIds = ['home', 'global', 'mentions', 'me', 'bitchat'];
     let renderedAny = false;
@@ -165,6 +189,7 @@ export function setMuteApplyEnabled(settingsManager, enabled, restartFeeds) {
   } catch (e) { }
   syncDisplayCheckbox('applyMuteCheckbox', enabled);
   syncDisplayCheckbox('homeDisplayQuickMuteCheck', enabled);
+  updateSettingsGroupSummaries(settingsManager);
 
   try {
     const applyMuteCheckbox = document.getElementById('applyMuteCheckbox');
@@ -677,15 +702,46 @@ export function setupDisplaySettings(settingsManager, restartFeeds, resetScrollT
     };
   }
 
-  const colorThemeSelect = $('colorThemeSelect');
-  if (colorThemeSelect) {
+  const colorThemePicker = $('colorThemePicker');
+  if (colorThemePicker) {
     const currentColor = settingsManager.settings.colorTheme || 'pink';
-    colorThemeSelect.value = currentColor;
     applyColorTheme(currentColor);
-    colorThemeSelect.onchange = function () {
-      const v = colorThemeSelect.value;
-      settingsManager.set('colorTheme', v);
-      applyColorTheme(v);
+    syncColorThemePicker(currentColor);
+
+    const activateColorTheme = (nextColor) => {
+      if (!nextColor) return;
+      settingsManager.set('colorTheme', nextColor);
+      applyColorTheme(nextColor);
+      syncColorThemePicker(nextColor);
+      updateSettingsGroupSummaries(settingsManager);
+    };
+
+    const swatches = Array.from(colorThemePicker.querySelectorAll('.color-theme-swatch'));
+    swatches.forEach(btn => {
+      btn.onclick = function () {
+        activateColorTheme(btn.dataset.colorTheme);
+      };
+    });
+
+    colorThemePicker.onkeydown = function (e) {
+      const idx = swatches.indexOf(document.activeElement);
+      if (idx === -1 || !swatches.length) return;
+      let nextIdx = -1;
+      if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+        nextIdx = (idx + 1) % swatches.length;
+      } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+        nextIdx = (idx - 1 + swatches.length) % swatches.length;
+      } else if (e.key === 'Home') {
+        nextIdx = 0;
+      } else if (e.key === 'End') {
+        nextIdx = swatches.length - 1;
+      }
+      if (nextIdx >= 0) {
+        e.preventDefault();
+        const target = swatches[nextIdx];
+        target.focus();
+        activateColorTheme(target.dataset.colorTheme);
+      }
     };
   }
 
@@ -934,6 +990,8 @@ export function setupDisplaySettings(settingsManager, restartFeeds, resetScrollT
       refreshAllZapButtons();
     };
   }
+
+  setupSettingsSummarySync(settingsManager);
 }
 
 export function refreshAllDisplaySettingsUI(settingsManager) {
@@ -997,7 +1055,7 @@ export function refreshAllDisplaySettingsUI(settingsManager) {
 
     // 6. ドロップダウン・テキスト入力項目
     syncVal('themeSelect', s.theme || 'system');
-    syncVal('colorThemeSelect', s.colorTheme || 'gray');
+    syncColorThemePicker(s.colorTheme || 'gray');
     syncVal('mentionNotificationSelect', s.mentionNotificationMode || 'off');
     syncVal('maxEventsSelect', s.maxEvents || 500);
     syncVal('previewMaxLengthSelect', s.previewMaxLength || MAX_PREVIEW_LENGTH);
@@ -1063,6 +1121,8 @@ export function refreshAllDisplaySettingsUI(settingsManager) {
         renderTabSettingsUI(settingsManager, tabSettingsContainer);
       }
     } catch (e) {}
+
+    updateSettingsGroupSummaries(settingsManager);
 
   } catch (e) {
     console.warn('[Settings] refreshAllDisplaySettingsUI エラー:', e);
