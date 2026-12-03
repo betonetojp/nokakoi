@@ -180,7 +180,7 @@ body.theme-light .event-actions-react .btn-react[data-reacted="true"] {
   text-align: left;
   vertical-align: middle;
   padding: 0 6px;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-pill);
   font-size: 0.8em;
   margin-left: 4px;
   white-space: nowrap;
