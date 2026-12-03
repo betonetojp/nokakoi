@@ -29,6 +29,23 @@ function isLight(theme) {
   }
 }
 
+const FAMICOM_FONT_LINK_ID = 'famicomFontLink';
+const FAMICOM_FONT_URL = 'https://fonts.googleapis.com/css2?family=DotGothic16&display=swap';
+
+function ensureFamicomFontLoaded() {
+  try {
+    if (typeof document === 'undefined' || !document.head) return;
+    if (document.getElementById(FAMICOM_FONT_LINK_ID)) return;
+    const link = document.createElement('link');
+    link.id = FAMICOM_FONT_LINK_ID;
+    link.rel = 'stylesheet';
+    link.href = FAMICOM_FONT_URL;
+    document.head.appendChild(link);
+  } catch {
+    // Font injection is a progressive enhancement.
+  }
+}
+
 function updateThemeColor() {
   try {
     const settings = readSettings();
@@ -38,7 +55,10 @@ function updateThemeColor() {
       const mode = (typeof settings.displayMode === 'string' && settings.displayMode)
         ? settings.displayMode
         : (settings.famicomMode ? 'famicom' : 'normal');
-      if (mode === 'famicom') document.body.classList.add('famicom-mode');
+      if (mode === 'famicom') {
+        document.body.classList.add('famicom-mode');
+        ensureFamicomFontLoaded();
+      }
     }
     if (typeof settings.fontSize === 'number' || (typeof settings.fontSize === 'string' && settings.fontSize.trim() !== '')) {
       const parsedFontSize = Number(settings.fontSize);

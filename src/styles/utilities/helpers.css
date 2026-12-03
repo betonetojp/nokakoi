@@ -360,3 +360,47 @@ body.theme-light .read-more-btn {
   vertical-align: baseline;
   user-select: text;
 }
+
+/* トースト通知 */
+#nokakoi-toast-container {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 99999;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.nokakoi-toast {
+  pointer-events: auto;
+  padding: 8px 14px;
+  border-radius: var(--radius-md);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+  font-size: 0.95em;
+  max-width: 80vw;
+  word-break: break-word;
+  background: var(--accent);
+  color: var(--button-text);
+  opacity: 0;
+  transform: translateY(8px);
+  transition: opacity 180ms ease, transform 180ms ease;
+}
+
+.nokakoi-toast.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.nokakoi-toast-error {
+  background: var(--danger);
+  color: #fff;
+}
+
+.nokakoi-toast-success {
+  background: var(--success);
+  color: #fff;
+}

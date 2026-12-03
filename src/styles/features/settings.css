@@ -1,5 +1,7 @@
 .nwc-uri-input {
   -webkit-text-security: disc;
+  width: 100%;
+  padding: 6px;
 }
 
 .tab-order-row {

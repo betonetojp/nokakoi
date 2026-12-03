@@ -29,6 +29,20 @@ export function applySimpleDisplayMode(enabled) {
 // 旧 famicomMode (真偽値) は移行用フォールバックとして読み続ける。
 export const DISPLAY_MODES = ['normal', 'famicom'];
 const DISPLAY_MODE_CLASSES = ['famicom-mode'];
+const FAMICOM_FONT_LINK_ID = 'famicomFontLink';
+const FAMICOM_FONT_URL = 'https://fonts.googleapis.com/css2?family=DotGothic16&display=swap';
+
+export function ensureFamicomFontLoaded() {
+  try {
+    if (typeof document === 'undefined' || !document.head) return;
+    if (document.getElementById(FAMICOM_FONT_LINK_ID)) return;
+    const link = document.createElement('link');
+    link.id = FAMICOM_FONT_LINK_ID;
+    link.rel = 'stylesheet';
+    link.href = FAMICOM_FONT_URL;
+    document.head.appendChild(link);
+  } catch (_e) { }
+}
 
 export function resolveDisplayMode(settings) {
   const mode = settings && typeof settings.displayMode === 'string' ? settings.displayMode : '';
@@ -40,7 +54,10 @@ export function resolveDisplayMode(settings) {
 export function applyDisplayMode(mode) {
   try {
     for (const cls of DISPLAY_MODE_CLASSES) document.body.classList.remove(cls);
-    if (mode === 'famicom') document.body.classList.add('famicom-mode');
+    if (mode === 'famicom') {
+      document.body.classList.add('famicom-mode');
+      ensureFamicomFontLoaded();
+    }
   } catch (e) { }
 }
 

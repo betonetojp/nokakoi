@@ -35,9 +35,9 @@ html, body {
 }
 
 body.theme-light .ptr-indicator {
-  background: rgba(255, 255, 255, 0.96);
-  color: #1f2937;
-  border-color: rgba(0, 0, 0, 0.12);
+  background: var(--bg-panel);
+  color: var(--text);
+  border-color: var(--border);
   box-shadow: 0 4px 18px rgba(0, 0, 0, 0.12);
 }
 
@@ -48,7 +48,7 @@ body.theme-light .ptr-indicator {
 .ptr-indicator.ptr-ready {
   color: var(--accent);
   border-color: var(--accent);
-  box-shadow: 0 4px 20px rgba(56, 189, 248, 0.3);
+  box-shadow: 0 4px 20px color-mix(in srgb, var(--accent) 30%, transparent);
 }
 
 .ptr-indicator.ptr-refreshing {

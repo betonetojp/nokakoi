@@ -45,7 +45,7 @@
   /* 汎用面・補助文字色（かつて未定義のまま使われていた変数の正式定義） */
   --bg-secondary: color-mix(in srgb, var(--text) 8%, transparent);
   --bg-hover: var(--panel-hover);
-  --bg-panel: rgba(30, 30, 30, 0.94);
+  --bg-panel: rgba(20, 22, 32, 0.94);
   --text-muted: var(--muted);
   --text-secondary: var(--muted);
   --accent-contrast: var(--button-text);
@@ -79,10 +79,12 @@ body {
     --topbar-bg: color-mix(in srgb, var(--topbar-bg-base), var(--bg-mix-color) var(--bg-mix-amount));
     --glass-bg: color-mix(in srgb, var(--panel), transparent 22%);
     --tab-bg: color-mix(in srgb, var(--bg), transparent 18%);
+    --bg-panel: color-mix(in srgb, var(--panel) 94%, transparent);
   }
   body.theme-light {
     --glass-bg: color-mix(in srgb, var(--panel), transparent 18%);
     --tab-bg: color-mix(in srgb, var(--bg), transparent 15%);
+    --bg-panel: color-mix(in srgb, var(--panel) 96%, transparent);
   }
 }
 
@@ -93,6 +95,7 @@ body.theme-light {
   --topbar-bg-base: rgba(248, 250, 252, 0.95);
   --glass-bg-base: rgba(255, 255, 255, 0.82);
   --tab-bg-base: rgba(248, 250, 252, 0.85);
+  --bg-panel: rgba(255, 255, 255, 0.96);
   --text: #0f172a;
   --muted: #64748b;
   --border: #e2e8f0;

@@ -82,8 +82,8 @@
 /* lightテーマ時のモーダル/メディアコンテナ背景 */
 body.theme-light .modal-body,
 body.theme-light #mediaContainer {
-  background: #f9fafb !important;
-  color: #0f172a !important;
+  background: var(--panel);
+  color: var(--text);
 }
 
 /* スクロールバー設定 */
@@ -126,7 +126,7 @@ body.theme-light #jsonContent::-webkit-scrollbar-track,
 body.theme-light #profileEvents::-webkit-scrollbar-track,
 body.theme-light #profileAbout::-webkit-scrollbar-track,
 body.theme-light #mediaContainer::-webkit-scrollbar-track,
-body.theme-light #modal-body::-webkit-scrollbar-track,
+body.theme-light .modal-body::-webkit-scrollbar-track,
 body.theme-light .emoji-shortcode-suggest::-webkit-scrollbar-track {
   background: var(--scrollbar-track);
 }
@@ -215,16 +215,16 @@ body.theme-light #mediaContainer::-webkit-scrollbar-track {
   scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
 }
 body.theme-light #eventModalContent {
-  background: #fff !important;
-  color: #0f172a !important;
-  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track) !important;
+  background: transparent;
+  color: var(--text);
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
 }
 body.theme-light #eventModalContent::-webkit-scrollbar {
   width: 8px;
-  background: var(--scrollbar-track) !important;
+  background: var(--scrollbar-track);
 }
 body.theme-light #eventModalContent::-webkit-scrollbar-thumb {
-  background: var(--scrollbar-thumb) !important;
+  background: var(--scrollbar-thumb);
   border-radius: var(--radius-sm);
 }
 
@@ -364,12 +364,37 @@ body.theme-light #eventModalContent::-webkit-scrollbar-thumb {
   align-items: center;
   justify-content: center;
   padding: 8px 16px;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-pill);
   background: var(--accent);
-  color: #0b0c10;
+  color: var(--button-text);
   text-decoration: none;
   font-weight: 600;
 }
-body.theme-light .zap-invoice-open {
-  color: #fff;
+
+.zap-recipient-info {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.zap-recipient-address {
+  font-size: 0.8rem;
+  opacity: 0.7;
+}
+.zap-field {
+  margin-bottom: 12px;
+}
+.zap-field .modal-field-label {
+  font-size: 0.85rem;
+}
+#zapAmountInput,
+#zapCommentInput {
+  width: 100%;
+  padding: 6px;
+}
+#zapModal .row {
+  flex-wrap: wrap;
+}
+#zapStatus {
+  font-size: 0.85rem;
+  opacity: 0.7;
 }

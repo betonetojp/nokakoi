@@ -29,6 +29,11 @@
   color: var(--text);
   font-weight: 600;
 }
+.panel details summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
 .panel details[open] > summary { margin-bottom: 8px; }
 .panel details summary::-webkit-details-marker { color: var(--muted); }
 

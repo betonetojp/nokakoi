@@ -54,12 +54,8 @@ body.famicom-mode.theme-light {
    ウィンドウ・パネル・モーダル（レトロRPGメッセージウィンドウ風・角1ドットへこみ）
    -------------------------------------------------------------------------- */
 body.famicom-mode .panel,
-body.famicom-mode .modal-content,
-body.famicom-mode .composer-container,
-body.famicom-mode .reaction-picker-modal-content,
-body.famicom-mode .info-hub-modal,
-body.famicom-mode .account-modal-content,
-body.famicom-mode .debug-modal-content,
+body.famicom-mode .modal-body,
+body.famicom-mode #composer.composer-floating,
 body.famicom-mode .channel-sidebar,
 body.famicom-mode .channel-main-view {
   border: 3px solid var(--fc-white) !important;
@@ -67,15 +63,13 @@ body.famicom-mode .channel-main-view {
   box-shadow: 3px 3px 0 var(--fc-black) !important;
   background-color: var(--fc-black) !important;
   color: var(--fc-white) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
 }
 
 body.famicom-mode.theme-light .panel,
-body.famicom-mode.theme-light .modal-content,
-body.famicom-mode.theme-light .composer-container,
-body.famicom-mode.theme-light .reaction-picker-modal-content,
-body.famicom-mode.theme-light .info-hub-modal,
-body.famicom-mode.theme-light .account-modal-content,
-body.famicom-mode.theme-light .debug-modal-content,
+body.famicom-mode.theme-light .modal-body,
+body.famicom-mode.theme-light #composer.composer-floating,
 body.famicom-mode.theme-light .channel-sidebar,
 body.famicom-mode.theme-light .channel-main-view {
   border: 3px solid var(--fc-dark-red) !important;
@@ -83,6 +77,8 @@ body.famicom-mode.theme-light .channel-main-view {
   box-shadow: 3px 3px 0 var(--fc-dark-red) !important;
   background-color: var(--fc-cream-panel) !important;
   color: #1a1a1a !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
 }
 
 /* チャンネル内ヘッダー・詳細情報・検索結果のダーク/ライト調整 */
@@ -133,20 +129,25 @@ body.famicom-mode.theme-light .channel-info-creator-row {
 /* --------------------------------------------------------------------------
    イベントカード（タイムライン投稿・角1ドットへこみ）
    -------------------------------------------------------------------------- */
-body.famicom-mode .event-card {
+body.famicom-mode .event {
   border: 2px solid var(--fc-gray) !important;
   border-radius: 0 !important;
   box-shadow: 2px 2px 0 var(--fc-black) !important;
   margin-bottom: 8px !important;
   background: #1c1c1c !important;
-  transition: transform 0.08s ease, border-color 0.08s ease;
+  transition: border-color 0.08s ease;
 }
 
-body.famicom-mode .event-card:hover {
+body.famicom-mode .event:hover {
   border-color: var(--fc-gold) !important;
 }
 
-body.famicom-mode.theme-light .event-card {
+body.famicom-mode .event.event-selected {
+  border-color: var(--fc-gold) !important;
+  box-shadow: 2px 2px 0 var(--fc-red) !important;
+}
+
+body.famicom-mode.theme-light .event {
   border: 2px solid var(--fc-dark-red) !important;
   border-radius: 0 !important;
   box-shadow: 2px 2px 0 var(--fc-dark-red) !important;
@@ -154,23 +155,32 @@ body.famicom-mode.theme-light .event-card {
   color: #1a1a1a !important;
 }
 
-body.famicom-mode.theme-light .event-card:hover {
+body.famicom-mode.theme-light .event:hover {
   border-color: var(--fc-dark-red) !important;
   box-shadow: 2px 2px 0 var(--fc-dark-red) !important;
 }
 
+body.famicom-mode.theme-light .event.event-selected {
+  border-color: var(--fc-red) !important;
+  box-shadow: 2px 2px 0 var(--fc-red) !important;
+}
+
 /* 引用・返信・リポスト枠 */
-body.famicom-mode .reply-preview-container,
-body.famicom-mode .event-quote-wrap,
-body.famicom-mode .repost-indicator {
+body.famicom-mode .reply-to,
+body.famicom-mode .event-quote,
+body.famicom-mode .reply-preview,
+body.famicom-mode .composer-nostr-preview-container,
+body.famicom-mode .reply-recipients-container {
   border: 1px dashed var(--fc-white) !important;
   border-radius: 0 !important;
   background: #000000 !important;
 }
 
-body.famicom-mode.theme-light .reply-preview-container,
-body.famicom-mode.theme-light .event-quote-wrap,
-body.famicom-mode.theme-light .repost-indicator {
+body.famicom-mode.theme-light .reply-to,
+body.famicom-mode.theme-light .event-quote,
+body.famicom-mode.theme-light .reply-preview,
+body.famicom-mode.theme-light .composer-nostr-preview-container,
+body.famicom-mode.theme-light .reply-recipients-container {
   border: 1px dashed var(--fc-dark-red) !important;
   border-radius: 0 !important;
   background: var(--fc-cream) !important;
@@ -247,8 +257,28 @@ body.famicom-mode.theme-light .btn-react:active {
 
 /* プライマリボタン（投稿ボタンなど） */
 body.famicom-mode button.primary,
-body.famicom-mode #publishPostBtn,
-body.famicom-mode #loginSubmitBtn {
+body.famicom-mode #publishBtn,
+body.famicom-mode #composerOpenLoginBtn,
+body.famicom-mode #nsecLoginConfirm,
+body.famicom-mode #confirmYes,
+body.famicom-mode #zapConfirm,
+body.famicom-mode #saveRelays,
+body.famicom-mode #publishKind10002Btn,
+body.famicom-mode #reactionSave,
+body.famicom-mode #reactionSaveAndReact,
+body.famicom-mode #profileEditSaveBtn,
+body.famicom-mode #followEditSaveBtn,
+body.famicom-mode #muteEditSaveBtn,
+body.famicom-mode #publicChatsEditSaveBtn,
+body.famicom-mode #channelCreateSubmitBtn,
+body.famicom-mode #channelMetaEditSaveBtn,
+body.famicom-mode #omochatSaveBtn,
+body.famicom-mode #steganographyConfirm,
+body.famicom-mode #passwordConfirm,
+body.famicom-mode #nip46BunkerConnect,
+body.famicom-mode #nip46OpenApp,
+body.famicom-mode #nip46ProtectWithPasskey,
+body.famicom-mode #ehagakiConfirmYes {
   background-color: var(--fc-red) !important;
   border-color: var(--fc-white) !important;
   border-radius: 0 !important;
@@ -256,15 +286,55 @@ body.famicom-mode #loginSubmitBtn {
 }
 
 body.famicom-mode button.primary:hover,
-body.famicom-mode #publishPostBtn:hover,
-body.famicom-mode #loginSubmitBtn:hover {
+body.famicom-mode #publishBtn:hover,
+body.famicom-mode #composerOpenLoginBtn:hover,
+body.famicom-mode #nsecLoginConfirm:hover,
+body.famicom-mode #confirmYes:hover,
+body.famicom-mode #zapConfirm:hover,
+body.famicom-mode #saveRelays:hover,
+body.famicom-mode #publishKind10002Btn:hover,
+body.famicom-mode #reactionSave:hover,
+body.famicom-mode #reactionSaveAndReact:hover,
+body.famicom-mode #profileEditSaveBtn:hover,
+body.famicom-mode #followEditSaveBtn:hover,
+body.famicom-mode #muteEditSaveBtn:hover,
+body.famicom-mode #publicChatsEditSaveBtn:hover,
+body.famicom-mode #channelCreateSubmitBtn:hover,
+body.famicom-mode #channelMetaEditSaveBtn:hover,
+body.famicom-mode #omochatSaveBtn:hover,
+body.famicom-mode #steganographyConfirm:hover,
+body.famicom-mode #passwordConfirm:hover,
+body.famicom-mode #nip46BunkerConnect:hover,
+body.famicom-mode #nip46OpenApp:hover,
+body.famicom-mode #nip46ProtectWithPasskey:hover,
+body.famicom-mode #ehagakiConfirmYes:hover {
   background-color: #e02b48 !important;
   border-color: var(--fc-gold) !important;
 }
 
 body.famicom-mode.theme-light button.primary,
-body.famicom-mode.theme-light #publishPostBtn,
-body.famicom-mode.theme-light #loginSubmitBtn {
+body.famicom-mode.theme-light #publishBtn,
+body.famicom-mode.theme-light #composerOpenLoginBtn,
+body.famicom-mode.theme-light #nsecLoginConfirm,
+body.famicom-mode.theme-light #confirmYes,
+body.famicom-mode.theme-light #zapConfirm,
+body.famicom-mode.theme-light #saveRelays,
+body.famicom-mode.theme-light #publishKind10002Btn,
+body.famicom-mode.theme-light #reactionSave,
+body.famicom-mode.theme-light #reactionSaveAndReact,
+body.famicom-mode.theme-light #profileEditSaveBtn,
+body.famicom-mode.theme-light #followEditSaveBtn,
+body.famicom-mode.theme-light #muteEditSaveBtn,
+body.famicom-mode.theme-light #publicChatsEditSaveBtn,
+body.famicom-mode.theme-light #channelCreateSubmitBtn,
+body.famicom-mode.theme-light #channelMetaEditSaveBtn,
+body.famicom-mode.theme-light #omochatSaveBtn,
+body.famicom-mode.theme-light #steganographyConfirm,
+body.famicom-mode.theme-light #passwordConfirm,
+body.famicom-mode.theme-light #nip46BunkerConnect,
+body.famicom-mode.theme-light #nip46OpenApp,
+body.famicom-mode.theme-light #nip46ProtectWithPasskey,
+body.famicom-mode.theme-light #ehagakiConfirmYes {
   background-color: var(--fc-dark-red) !important;
   border-color: var(--fc-dark-red) !important;
   color: var(--fc-white) !important;
@@ -272,8 +342,28 @@ body.famicom-mode.theme-light #loginSubmitBtn {
 }
 
 body.famicom-mode.theme-light button.primary:hover,
-body.famicom-mode.theme-light #publishPostBtn:hover,
-body.famicom-mode.theme-light #loginSubmitBtn:hover {
+body.famicom-mode.theme-light #publishBtn:hover,
+body.famicom-mode.theme-light #composerOpenLoginBtn:hover,
+body.famicom-mode.theme-light #nsecLoginConfirm:hover,
+body.famicom-mode.theme-light #confirmYes:hover,
+body.famicom-mode.theme-light #zapConfirm:hover,
+body.famicom-mode.theme-light #saveRelays:hover,
+body.famicom-mode.theme-light #publishKind10002Btn:hover,
+body.famicom-mode.theme-light #reactionSave:hover,
+body.famicom-mode.theme-light #reactionSaveAndReact:hover,
+body.famicom-mode.theme-light #profileEditSaveBtn:hover,
+body.famicom-mode.theme-light #followEditSaveBtn:hover,
+body.famicom-mode.theme-light #muteEditSaveBtn:hover,
+body.famicom-mode.theme-light #publicChatsEditSaveBtn:hover,
+body.famicom-mode.theme-light #channelCreateSubmitBtn:hover,
+body.famicom-mode.theme-light #channelMetaEditSaveBtn:hover,
+body.famicom-mode.theme-light #omochatSaveBtn:hover,
+body.famicom-mode.theme-light #steganographyConfirm:hover,
+body.famicom-mode.theme-light #passwordConfirm:hover,
+body.famicom-mode.theme-light #nip46BunkerConnect:hover,
+body.famicom-mode.theme-light #nip46OpenApp:hover,
+body.famicom-mode.theme-light #nip46ProtectWithPasskey:hover,
+body.famicom-mode.theme-light #ehagakiConfirmYes:hover {
   background-color: var(--fc-red) !important;
   border-color: var(--fc-red) !important;
   color: var(--fc-white) !important;
@@ -361,10 +451,11 @@ body.famicom-mode.theme-light input[type="radio"]:checked::after {
 body.famicom-mode img,
 body.famicom-mode .avatar,
 body.famicom-mode .profile-avatar,
-body.famicom-mode .event-media-img,
-body.famicom-mode .event-media-video,
-body.famicom-mode .custom-emoji,
-body.famicom-mode .composer-preview-media img {
+body.famicom-mode .media-inline img,
+body.famicom-mode .media-inline video,
+body.famicom-mode .media-viewer-img,
+body.famicom-mode .media-viewer-video,
+body.famicom-mode .custom-emoji {
   image-rendering: pixelated;
   image-rendering: -moz-crisp-edges;
   image-rendering: crisp-edges;
@@ -402,7 +493,8 @@ body.famicom-mode img:hover,
 body.famicom-mode img:active,
 body.famicom-mode .avatar:hover,
 body.famicom-mode .profile-avatar:hover,
-body.famicom-mode .event-media-img:hover,
+body.famicom-mode .media-inline img:hover,
+body.famicom-mode .media-viewer-img:hover,
 body.famicom-mode .custom-emoji:hover {
   filter: none !important;
 }
@@ -451,7 +543,7 @@ body.famicom-mode .brand-text {
 
 body.famicom-mode.theme-light .brand-text {
   color: var(--fc-dark-red) !important;
-  text-shadow: 2px 2px 0 var(--fc-dark-red);
+  text-shadow: 2px 2px 0 var(--fc-gold);
 }
 
 /* --------------------------------------------------------------------------
@@ -606,10 +698,10 @@ body.famicom-mode.theme-light * {
 }
 
 /* --------------------------------------------------------------------------
-   トースト通知 & バッジ
+   トースト通知 & バッジ & Pull-to-Refresh & フォーカスリング
    -------------------------------------------------------------------------- */
-body.famicom-mode .toast,
-body.famicom-mode .toast-container > div {
+body.famicom-mode .nokakoi-toast,
+body.famicom-mode #nokakoi-toast-container > .nokakoi-toast {
   border: 2px solid var(--fc-white) !important;
   border-radius: 0 !important;
   background: var(--fc-black) !important;
@@ -617,8 +709,8 @@ body.famicom-mode .toast-container > div {
   color: var(--fc-white) !important;
 }
 
-body.famicom-mode.theme-light .toast,
-body.famicom-mode.theme-light .toast-container > div {
+body.famicom-mode.theme-light .nokakoi-toast,
+body.famicom-mode.theme-light #nokakoi-toast-container > .nokakoi-toast {
   border: 2px solid var(--fc-dark-red) !important;
   border-radius: 0 !important;
   background: var(--fc-cream-panel) !important;
@@ -626,16 +718,56 @@ body.famicom-mode.theme-light .toast-container > div {
   color: var(--fc-dark-red) !important;
 }
 
-body.famicom-mode .reaction-badge {
+body.famicom-mode .client-badge,
+body.famicom-mode .event-time-kind .btn-kind {
   border: 1px solid var(--fc-white) !important;
   border-radius: 0 !important;
   background: #222222 !important;
   color: var(--fc-gold) !important;
 }
 
-body.famicom-mode.theme-light .reaction-badge {
+body.famicom-mode.theme-light .client-badge,
+body.famicom-mode.theme-light .event-time-kind .btn-kind {
   border: 1px solid var(--fc-dark-red) !important;
   border-radius: 0 !important;
   background: #fff0f3 !important;
   color: var(--fc-dark-red) !important;
+}
+
+body.famicom-mode .ptr-indicator {
+  border: 2px solid var(--fc-white) !important;
+  border-radius: 0 !important;
+  background: var(--fc-black) !important;
+  color: var(--fc-white) !important;
+  box-shadow: 2px 2px 0 var(--fc-black) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+body.famicom-mode.theme-light .ptr-indicator {
+  border: 2px solid var(--fc-dark-red) !important;
+  border-radius: 0 !important;
+  background: var(--fc-cream-panel) !important;
+  color: var(--fc-dark-red) !important;
+  box-shadow: 2px 2px 0 var(--fc-dark-red) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+body.famicom-mode button:focus-visible,
+body.famicom-mode .tab:focus-visible,
+body.famicom-mode summary:focus-visible,
+body.famicom-mode a.secondary:focus-visible,
+body.famicom-mode .info-hub-link:focus-visible {
+  outline: 2px dashed var(--fc-gold) !important;
+  outline-offset: 2px;
+}
+
+body.famicom-mode.theme-light button:focus-visible,
+body.famicom-mode.theme-light .tab:focus-visible,
+body.famicom-mode.theme-light summary:focus-visible,
+body.famicom-mode.theme-light a.secondary:focus-visible,
+body.famicom-mode.theme-light .info-hub-link:focus-visible {
+  outline: 2px dashed var(--fc-dark-red) !important;
+  outline-offset: 2px;
 }

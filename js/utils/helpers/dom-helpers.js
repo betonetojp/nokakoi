@@ -1,5 +1,4 @@
 import { t } from '../i18n.js';
-import { resolveThemeButtonBg, contrastColorForBg } from './reaction-helpers.js';
 import { getSettingsManager } from '../../core/app-context.js';
 
 export const $ = (s, r = document) => r.querySelector(s);
@@ -33,63 +32,30 @@ export function showToast(message, options = {}) {
     if (!container) {
       container = document.createElement('div');
       container.id = 'nokakoi-toast-container';
-      container.style.position = 'fixed';
-      container.style.bottom = '24px';
-      container.style.left = '50%';
-      container.style.transform = 'translateX(-50%)';
-      container.style.zIndex = '99999';
-      container.style.display = 'flex';
-      container.style.flexDirection = 'column';
-      container.style.alignItems = 'center';
-      container.style.gap = '8px';
-      container.style.pointerEvents = 'none';
       document.body.appendChild(container);
     }
 
     const toast = document.createElement('div');
     toast.className = 'nokakoi-toast ' + ('nokakoi-toast-' + type);
     toast.textContent = message;
-    toast.style.pointerEvents = 'auto';
-    toast.style.padding = '8px 12px';
-    toast.style.borderRadius = '8px';
-    toast.style.boxShadow = '0 6px 18px rgba(0,0,0,0.45)';
-    toast.style.fontSize = '0.95em';
-    toast.style.maxWidth = '80vw';
-    toast.style.wordBreak = 'break-word';
-    toast.style.opacity = '0';
-    toast.style.transition = 'opacity 180ms ease, transform 180ms ease';
-    toast.style.transform = 'translateY(8px)';
-
-    const bg = resolveThemeButtonBg(type);
-    toast.style.background = bg;
-
-    let textColor = null;
-    try {
-      const pubBtn = document.getElementById('publishBtn');
-      if (pubBtn) {
-        const cs = window.getComputedStyle(pubBtn);
-        if (cs && cs.color) textColor = cs.color;
-      }
-    } catch (e) { textColor = null; }
-    if (!textColor) textColor = contrastColorForBg(bg);
-    toast.style.color = textColor;
 
     container.appendChild(toast);
 
     requestAnimationFrame(() => {
-      try { toast.style.opacity = '1'; toast.style.transform = 'translateY(0)'; } catch (e) { }
+      try { toast.classList.add('is-visible'); } catch (e) { }
     });
 
-    const to = setTimeout(() => {
+    const dismiss = () => {
       try {
-        toast.style.opacity = '0';
-        toast.style.transform = 'translateY(8px)';
+        toast.classList.remove('is-visible');
         setTimeout(() => { try { toast.parentNode && toast.parentNode.removeChild(toast); } catch (e) { } }, 220);
       } catch (e) { }
-    }, duration);
+    };
+
+    const to = setTimeout(dismiss, duration);
 
     toast.addEventListener('click', () => {
-      try { clearTimeout(to); toast.style.opacity = '0'; toast.style.transform = 'translateY(8px)'; setTimeout(() => { try { toast.parentNode && toast.parentNode.removeChild(toast); } catch (e) { } }, 220); } catch (e) { }
+      try { clearTimeout(to); dismiss(); } catch (e) { }
     });
   } catch (e) { console.warn('[Utils] showToast に失敗', e); }
 }

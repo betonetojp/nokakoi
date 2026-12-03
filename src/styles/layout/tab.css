@@ -49,6 +49,10 @@ body.theme-light .tabs {
   transition: color 0.15s ease, background-color 0.15s ease;
   white-space: nowrap;
 }
+.tab:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
 @media (hover: hover) and (pointer: fine) {
   .tab:hover {
     color: var(--text);
@@ -94,7 +98,7 @@ body.theme-light .tabs {
   right: 6px;
   width: 7px;
   height: 7px;
-  background: #ff6b6b;
+  background: var(--danger);
   border-radius: 50%;
   pointer-events: none;
 }

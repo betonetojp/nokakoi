@@ -6,6 +6,7 @@ import { resolveDisplayMode, applyDisplayMode, setDisplayMode } from './display-
 describe('display mode', () => {
   beforeEach(() => {
     document.body.className = '';
+    document.getElementById('famicomFontLink')?.remove();
   });
 
   it('resolveDisplayMode prefers a valid displayMode', () => {
@@ -56,5 +57,19 @@ describe('display mode', () => {
     // 廃止済みモード名は normal として保存される
     setDisplayMode(settingsManager, 'gameboy');
     expect(settingsManager.set).toHaveBeenCalledWith('displayMode', 'normal');
+  });
+
+  it('lazy-loads DotGothic16 font only when famicom mode is applied', () => {
+    applyDisplayMode('normal');
+    expect(document.getElementById('famicomFontLink')).toBeNull();
+
+    applyDisplayMode('famicom');
+    const linksAfterFirst = document.querySelectorAll('#famicomFontLink');
+    expect(linksAfterFirst.length).toBe(1);
+    expect(linksAfterFirst[0].getAttribute('rel')).toBe('stylesheet');
+    expect(linksAfterFirst[0].getAttribute('href')).toContain('DotGothic16');
+
+    applyDisplayMode('famicom');
+    expect(document.querySelectorAll('#famicomFontLink').length).toBe(1);
   });
 });
