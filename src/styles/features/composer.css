@@ -153,7 +153,7 @@ body.theme-light #composer.floating button.secondary:hover {
 }
 
 .btn-cancel-reply:hover {
-  color: var(--text-danger, #ff4d4f);
+  color: var(--text-danger);
 }
 
 .reply-context-label {
@@ -265,7 +265,7 @@ body.theme-light #composer.floating button.secondary:hover {
   transition: opacity 0.15s, border-color 0.15s;
 }
 .nostr-preview-chip:hover {
-  border-color: var(--accent, #fbbf24);
+  border-color: var(--accent);
   opacity: 0.9;
 }
 .nostr-preview-avatar {
@@ -350,13 +350,13 @@ body.theme-light #composer.floating button.secondary:hover {
 
 /* トグル可能チップ: アクティブ（通知オン） */
 .reply-recipient-chip.is-active:not(.is-author) {
-  border-color: var(--accent, #fbbf24);
+  border-color: var(--accent);
   background: var(--bg, #fff);
   opacity: 1;
 }
 
 .reply-recipient-chip.is-active:not(.is-author):hover {
-  border-color: var(--accent, #fbbf24);
+  border-color: var(--accent);
   opacity: 0.9;
 }
 

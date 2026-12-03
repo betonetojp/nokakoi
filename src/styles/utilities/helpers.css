@@ -140,10 +140,10 @@
 }
 
 .status-error {
-  color: #ff4444 !important;
+  color: var(--danger) !important;
 }
 .status-success {
-  color: #4caf50 !important;
+  color: var(--success) !important;
 }
 .status-muted {
   color: var(--muted) !important;

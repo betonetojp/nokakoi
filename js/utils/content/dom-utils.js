@@ -655,7 +655,7 @@ export async function resolveAndRenderQuote(quoteEl, container, showEventModal, 
         link.href = '#';
         link.className = 'nostr-link nostr-event-json';
         link.textContent = `[kind ${event.kind} event]`;
-        link.style.cssText = 'color: #fbbf24; text-decoration: none; border-bottom: 1px solid transparent; font-size: 0.9em;';
+        link.style.cssText = 'color: var(--kind); text-decoration: none; border-bottom: 1px solid transparent; font-size: 0.9em;';
         link.onclick = function (e) {
           e.preventDefault();
           showJsonModal(event);
@@ -670,7 +670,7 @@ export async function resolveAndRenderQuote(quoteEl, container, showEventModal, 
       link.href = '#';
       link.className = 'nostr-link nostr-event-json';
       link.textContent = `[kind ${event.kind} event]`;
-      link.style.cssText = 'color: #fbbf24; text-decoration: none; border-bottom: 1px solid transparent; font-size: 0.9em;';
+      link.style.cssText = 'color: var(--kind); text-decoration: none; border-bottom: 1px solid transparent; font-size: 0.9em;';
       link.onclick = function (e) {
         e.preventDefault();
         showJsonModal(event);

@@ -21,6 +21,16 @@
   --accent-focus: rgba(124, 165, 216, 0.25);
   --border-accent: rgba(124, 165, 216, 0.2);
 
+  /* 状態色（意味トークン）: 状態表示の色はこの4色を正とする。
+     透明度が要る所は color-mix(in srgb, var(--danger) 15%, transparent) の形で派生させる */
+  --danger: #ff4d4f;
+  --warn: #f59e0b;
+  --success: #10b981;
+  --kind: #fbbf24;
+  /* 旧名の互換エイリアス */
+  --text-danger: var(--danger);
+  --status-warn: var(--warn);
+
   /* カード配色 (ダークテーマ用: ギラツキを排除した落ち着いたトーン) */
   --reply-bg: rgba(226, 135, 178, 0.07);
   --reply-border: rgba(226, 135, 178, 0.35);

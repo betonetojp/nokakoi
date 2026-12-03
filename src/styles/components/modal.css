@@ -339,7 +339,7 @@ body.theme-light #eventModalContent::-webkit-scrollbar-thumb {
   box-shadow: none;
 }
 .zap-amount-chip .zap-amount-remove:hover:not(:disabled) {
-  color: #ff4444;
+  color: var(--danger);
   background: var(--panel-hover);
 }
 

@@ -53,8 +53,8 @@
   flex: 0 0 auto;
 }
 .relay-item .btn-remove:hover {
-  background: rgba(255, 0, 0, 0.2);
-  color: #ff4444;
+  background: color-mix(in srgb, var(--danger) 20%, transparent);
+  color: var(--danger);
 }
 
 .candidate-item {
@@ -87,8 +87,8 @@
   border-radius: 4px;
 }
 .btn-remove-cand:hover {
-  background: rgba(255, 0, 0, 0.2);
-  color: #ff4444;
+  background: color-mix(in srgb, var(--danger) 20%, transparent);
+  color: var(--danger);
 }
 
 .relay-row {

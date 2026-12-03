@@ -349,9 +349,9 @@ body.theme-light .editor-confirm-dialog {
 }
 
 .editor-list-actions button.secondary.mutual {
-  background: rgba(16, 185, 129, 0.15);
-  color: #10b981;
-  border-color: rgba(16, 185, 129, 0.35);
+  background: color-mix(in srgb, var(--success) 15%, transparent);
+  color: var(--success);
+  border-color: color-mix(in srgb, var(--success) 35%, transparent);
 }
 
 /* Subtabs inside editor modals */

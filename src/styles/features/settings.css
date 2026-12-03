@@ -57,7 +57,7 @@
   cursor: pointer;
 }
 .history-delete-btn:hover {
-  color: #ff4444;
+  color: var(--danger);
 }
 .history-popup--mobile {
   display: block;
@@ -77,12 +77,12 @@
   padding: 2px 6px;
   font-size: 0.8em;
   line-height: 1;
-  color: var(--danger, #e53935);
+  color: var(--danger);
   border-color: var(--border);
   cursor: pointer;
 }
 .tab-order-remove-btn:hover {
-  background: var(--danger, #e53935);
+  background: var(--danger);
   color: #fff;
-  border-color: var(--danger, #e53935);
+  border-color: var(--danger);
 }

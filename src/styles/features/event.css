@@ -171,9 +171,9 @@ body.theme-light .event-actions-react .btn-react[data-reacted="true"] {
   flex: 0 0 auto;
 }
 .event-time-kind .btn-kind:hover {
-  color: #fbbf24;
-  background: rgba(251, 191, 36, 0.15);
-  border-color: #fbbf24;
+  color: var(--kind);
+  background: color-mix(in srgb, var(--kind) 15%, transparent);
+  border-color: var(--kind);
 }
 .client-badge {
   display: inline-block;
@@ -483,8 +483,8 @@ body.theme-light .reply-to.zap .reply-marker img.icon {
   font-size: 0.9em;
 }
 .actions .btn-json:hover {
-  color: #fbbf24;
-  background: rgba(251, 191, 36, 0.15);
+  color: var(--kind);
+  background: color-mix(in srgb, var(--kind) 15%, transparent);
 }
 
 .content a,
@@ -990,7 +990,7 @@ body.theme-light .article-quote-markdown pre {
 /* ハイライト (<mark>) */
 #eventModalContent mark,
 .article-quote-markdown mark {
-  background-color: rgba(251, 191, 36, 0.28);
+  background-color: color-mix(in srgb, var(--kind) 28%, transparent);
   color: inherit;
   padding: 0.1em 0.35em;
   border-radius: 3px;
@@ -1050,15 +1050,15 @@ body.theme-light .article-quote-markdown pre {
   color: var(--accent);
 }
 .nostr-event-json {
-  color: #fbbf24;
+  color: var(--kind);
   text-decoration: none;
   border-bottom: 1px solid transparent;
   font-size: 0.9em;
   transition: border-color 0.2s;
 }
 .nostr-event-json:hover {
-  border-bottom-color: #fbbf24;
-  color: #fcd34d;
+  border-bottom-color: var(--kind);
+  color: var(--kind);
 }
 
 .reply-to-content a,
@@ -1109,9 +1109,9 @@ button.btn-nevent {
 }
 button.btn-kind:hover,
 button.btn-nevent:hover {
-  color: #fbbf24;
+  color: var(--kind);
   background: var(--accent-muted);
-  border-color: #fbbf24;
+  border-color: var(--kind);
 }
 
 .load-more-btn {

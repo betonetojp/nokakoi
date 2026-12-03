@@ -146,7 +146,7 @@ function renderKeyGenScreen(state, settings, settingsManager, onLoginSuccess, re
   content.innerHTML = `
     <div style="margin-bottom: 12px;">
       <h3 style="margin-top:0; margin-bottom:8px;">${t('keygen.title')}</h3>
-      <p style="color:#ff5555; font-size:0.85em; margin:0 0 12px;">${t('keygen.backup_warning')}</p>
+      <p style="color:var(--danger); font-size:0.85em; margin:0 0 12px;">${t('keygen.backup_warning')}</p>
       
       <div class="keygen-display">
         <div class="keygen-field">
@@ -176,7 +176,7 @@ function renderKeyGenScreen(state, settings, settingsManager, onLoginSuccess, re
           <input type="checkbox" id="keygenSaveCheck" checked>
           <span style="font-size:0.9em; font-weight:bold;">${t('keygen.save_option')}</span>
         </label>
-        <p id="keygenUnsavedWarning" style="color:#eab308; font-size:0.8em; margin:4px 0 8px 24px;" class="d-none">
+        <p id="keygenUnsavedWarning" style="color:var(--warn); font-size:0.8em; margin:4px 0 8px 24px;" class="d-none">
           ⚠️ ${t('keygen.save_warning')}
         </p>
 
@@ -205,7 +205,7 @@ function renderKeyGenScreen(state, settings, settingsManager, onLoginSuccess, re
         </div>
       </div>
 
-      <div id="keygenStatus" style="font-size:0.85em; color:#ffaa00; margin-top:8px;"></div>
+      <div id="keygenStatus" style="font-size:0.85em; color:var(--warn); margin-top:8px;"></div>
     </div>
 
     <div style="display:flex; justify-content:space-between; gap:8px; margin-top:16px;">
@@ -388,7 +388,7 @@ function renderReadOnlyScreen(state, settings, settingsManager, onLoginSuccess, 
         </div>
       </div>
 
-      <div id="readOnlyStatus" style="font-size:0.85em; color:#ffaa00; margin-top:8px; min-height:1.2em;"></div>
+      <div id="readOnlyStatus" style="font-size:0.85em; color:var(--warn); margin-top:8px; min-height:1.2em;"></div>
     </div>
 
     <div style="display:flex; justify-content:space-between; gap:8px; margin-top:16px;">

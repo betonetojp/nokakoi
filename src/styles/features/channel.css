@@ -195,7 +195,7 @@
 
 .channel-list-remove:hover {
   opacity: 1;
-  color: #ff4d4f;
+  color: var(--danger);
   box-shadow: none !important;
   transform: none !important;
 }

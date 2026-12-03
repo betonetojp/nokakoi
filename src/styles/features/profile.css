@@ -104,14 +104,14 @@
   border: 1px solid rgba(124, 147, 255, 0.25);
 }
 .btn-follow-toggle.following.mutual {
-  background: rgba(16, 185, 129, 0.15);
-  color: #10b981;
-  border-color: rgba(16, 185, 129, 0.35);
+  background: color-mix(in srgb, var(--success) 15%, transparent);
+  color: var(--success);
+  border-color: color-mix(in srgb, var(--success) 35%, transparent);
 }
 .btn-follow-toggle.following:hover {
-  background: rgba(239, 68, 68, 0.12);
-  color: #ef4444;
-  border-color: rgba(239, 68, 68, 0.3);
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
+  color: var(--danger);
+  border-color: color-mix(in srgb, var(--danger) 30%, transparent);
 }
 .btn-follow-list {
   display: inline-flex;
@@ -155,17 +155,17 @@
   border: 1px solid var(--border);
 }
 .btn-mute-toggle.not-muted:hover {
-  background: rgba(245, 158, 11, 0.1);
-  color: #f59e0b;
-  border-color: rgba(245, 158, 11, 0.4);
+  background: color-mix(in srgb, var(--warn) 10%, transparent);
+  color: var(--warn);
+  border-color: color-mix(in srgb, var(--warn) 40%, transparent);
 }
 .btn-mute-toggle.muting {
-  background: rgba(245, 158, 11, 0.15);
-  color: #f59e0b;
-  border: 1px solid rgba(245, 158, 11, 0.4);
+  background: color-mix(in srgb, var(--warn) 15%, transparent);
+  color: var(--warn);
+  border: 1px solid color-mix(in srgb, var(--warn) 40%, transparent);
 }
 .btn-mute-toggle.muting:hover {
-  background: rgba(245, 158, 11, 0.25);
+  background: color-mix(in srgb, var(--warn) 25%, transparent);
 }
 .profile-accordion {
   margin-bottom: 8px;
@@ -261,13 +261,13 @@
   background: rgba(124, 147, 255, 0.1);
 }
 .nip05-status.valid {
-  color: #10b981;
-  background: rgba(16, 185, 129, 0.12);
+  color: var(--success);
+  background: color-mix(in srgb, var(--success) 12%, transparent);
   font-weight: bold;
 }
 .nip05-status.invalid {
-  color: #f59e0b;
-  background: rgba(245, 158, 11, 0.12);
+  color: var(--warn);
+  background: color-mix(in srgb, var(--warn) 12%, transparent);
 }
 .profile-metadata-item .event-actions-react {
   flex-shrink: 0;

@@ -133,8 +133,8 @@
   padding: 12px;
   margin-bottom: 16px;
   border-radius: 8px;
-  border: 1px solid rgba(245, 158, 11, 0.45);
-  background: var(--bg-secondary, rgba(245, 158, 11, 0.08));
+  border: 1px solid color-mix(in srgb, var(--warn) 45%, transparent);
+  background: var(--bg-secondary, color-mix(in srgb, var(--warn) 8%, transparent));
 }
 
 .account-export-nsec-panel[hidden] {
@@ -157,7 +157,7 @@
   margin: 0;
   font-size: 0.85em;
   line-height: 1.45;
-  color: var(--status-warn, #f59e0b);
+  color: var(--status-warn);
 }
 
 .account-modal-bottom-actions {
@@ -262,11 +262,11 @@ body[data-theme="light"] #autoLoginOptions {
 }
 
 .btn-danger {
-  color: #ff5555;
-  border-color: rgba(255, 85, 85, 0.4);
+  color: var(--danger);
+  border-color: color-mix(in srgb, var(--danger) 40%, transparent);
 }
 .btn-danger:hover {
-  background: rgba(255, 85, 85, 0.15);
+  background: color-mix(in srgb, var(--danger) 15%, transparent);
 }
 
 /* 鍵生成モーダル内表示 */
