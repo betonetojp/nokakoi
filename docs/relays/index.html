@@ -1,0 +1,516 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>リレー健康診断 — nokakoi.com</title>
+<style>
+  :root{
+    --bg:#faf7f2; --card:#ffffff; --ink:#2b2622; --muted:#8a7f74;
+    --accent:#e879a6; --accent-soft:#fdeef4; --line:#eadfd4;
+    --ok:#3d9970; --warn:#d9a441; --bad:#d9534f; --chip:#f3ece4;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font-family:"Hiragino Kaku Gothic ProN","Hiragino Sans","Noto Sans JP",system-ui,sans-serif;
+    line-height:1.7;padding:24px 16px 64px}
+  main{max-width:960px;margin:0 auto}
+  h1{font-size:1.6rem;margin:0 0 4px}
+  h2{font-size:1.15rem;margin:40px 0 12px;border-left:5px solid var(--accent);padding-left:10px}
+  .sub{color:var(--muted);margin:0 0 20px}
+  .toolbar{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0 20px}
+  .toolbar input{flex:1;min-width:220px;padding:9px 12px;border:1px solid var(--line);border-radius:10px;font-size:1rem;background:#fff}
+  button{padding:9px 16px;border:1px solid var(--line);border-radius:10px;background:#fff;cursor:pointer;font-size:.95rem}
+  button.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:700}
+  button:hover{filter:brightness(.97)}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:14px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;position:relative}
+  .card h3{margin:0 28px 2px 0;font-size:1.05rem;word-break:break-all}
+  .card .url{color:var(--muted);font-size:.82rem;word-break:break-all}
+  .card .desc{font-size:.88rem;color:#55483f;margin:8px 0}
+  .remove{position:absolute;top:10px;right:10px;border:none;background:none;color:var(--muted);font-size:1.1rem;padding:2px 6px}
+  .dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:#ccc;margin-right:6px;vertical-align:middle}
+  .dot.ok{background:var(--ok)} .dot.warn{background:var(--warn)} .dot.bad{background:var(--bad)}
+  .status{font-weight:700}
+  dl.metrics{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;font-size:.9rem;margin:10px 0}
+  dl.metrics dt{color:var(--muted)} dl.metrics dd{margin:0}
+  .nips{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
+  .nip{font-size:.78rem;background:var(--chip);border:1px solid var(--line);border-radius:999px;
+    padding:1px 9px;cursor:pointer;white-space:nowrap}
+  .nip.known{background:var(--accent-soft);border-color:var(--accent)}
+  .nip.probed{border-style:dashed;border-color:var(--ok);background:#eef7f1}
+  .nip small{color:var(--muted)}
+  table.dict{width:100%;border-collapse:collapse;background:#fff;border:1px solid var(--line);border-radius:14px;overflow:hidden}
+  table.dict th,table.dict td{padding:9px 12px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;font-size:.92rem}
+  table.dict th{background:var(--accent-soft)}
+  table.dict tr.hl td{background:#fff7d6}
+  .use{font-size:.75rem;background:var(--chip);border-radius:6px;padding:1px 7px;margin-right:4px;white-space:nowrap}
+  .note{background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px 18px;font-size:.92rem}
+  .import-box{background:#fff;border:1px solid var(--accent);border-radius:14px;padding:16px 18px 6px;margin:16px 0 20px}
+  .import-box p{margin:6px 0;font-size:.94rem}
+  .import-box ul{margin:6px 0 12px;padding-left:20px;font-size:.94rem}
+  .note li{margin:4px 0}
+  .checked{color:var(--muted);font-size:.85rem}
+  .sp-fast{color:var(--ok);font-weight:700}
+  .sp-normal{color:var(--ink);font-weight:700}
+  .sp-slow{color:var(--warn);font-weight:700}
+  .sp-vslow{color:var(--bad);font-weight:700}
+  footer{color:var(--muted);font-size:.85rem;margin-top:40px;text-align:center}
+</style>
+</head>
+<body>
+<main>
+  <h1>🩺 リレー健康診断</h1>
+  <p class="sub">Nostr のリレーが今元気かどうかを、あなたのブラウザから直接測ります。接続の速さ、対応している機能（NIP）、所在地などをカードで一覧できます。</p>
+
+  <div class="import-box">
+    <h2 style="margin-top:0">あなたの使用リレーを追加</h2>
+    <p>あなたが普段 Nostr で使っているリレーの一覧は、「kind:10002」という仕組みで公開されています。公開鍵（npub）が分かれば、その一覧を取り込んでまとめて健康診断できます。</p>
+    <ul>
+      <li><strong>ブラウザ拡張（NIP-07）を使っている方</strong>: 「拡張から取得」ボタンひとつで、自分の公開鍵を自動で入れられます。</li>
+      <li><strong>Android の方</strong>: 署名アプリ（nokandro、Amber など）からも取得できます。「署名アプリから取得」を押すとアプリが開くので、許可するとこのページに戻って取り込みます。</li>
+      <li><strong>どちらもない方</strong>: npub を手で貼り付ければ大丈夫です。他の人の npub を入れれば、その人の使用リレーも確認できます。</li>
+    </ul>
+    <div class="toolbar" style="margin-bottom:8px">
+      <input id="npubInput" type="text" placeholder="npub1… （公開鍵）" aria-label="npub">
+      <button id="nip07Btn">拡張から取得</button>
+      <button id="nip55Btn">署名アプリから取得</button>
+      <button id="importBtn" class="primary">この公開鍵の使用リレーを取り込む</button>
+    </div>
+    <p class="checked" id="importStatus"></p>
+  </div>
+
+  <div class="toolbar">
+    <input id="relayInput" type="text" placeholder="wss://relay.example.com" aria-label="リレーのURL">
+    <button id="addBtn">リレーを直接追加</button>
+    <button id="recheckBtn" class="primary">全部再チェック</button>
+    <button id="sortBtn">速い順に並び替え</button>
+  </div>
+  <p class="checked" id="checkedAt"></p>
+
+  <div class="grid" id="cards"></div>
+
+  <h2>NIP辞典（番号を押すとここに飛びます）</h2>
+  <p class="sub">NIP は Nostr の拡張ルールの番号です。リレーが対応している NIP が多いほど、使える機能が増えます。<span class="use">nokakoi</span><span class="use">nokandro</span> は、そのアプリが使っている機能の目印です。</p>
+  <table class="dict">
+    <thead><tr><th style="width:86px">番号</th><th style="width:170px">機能</th><th>かんたんな説明</th><th style="width:150px">使うアプリ</th></tr></thead>
+    <tbody id="dictBody"></tbody>
+  </table>
+
+  <h2>このページの見方</h2>
+  <div class="note">
+    <ul>
+      <li><strong>接続 / 応答</strong>: あなたのブラウザからリレーに実際につないで測った時間です。あなたの回線や場所によって変わります。色と評価は「応答」の体感が目安で、500ms 未満＝<span class="sp-fast">速い</span>、1.5秒未満＝普通、3秒未満＝<span class="sp-slow">遅い</span>、3秒以上＝<span class="sp-vslow">かなり遅い</span>、の4段階です（あくまで目安で、海外リレーは距離の分だけ遅くなります）。</li>
+      <li><strong>所在地（申告）</strong>: リレーが自己紹介文書（NIP-11）で公表している国です。運営の拠点が書かれていることもあり、サーバーの場所とは限りません。申告がないリレーもあります。</li>
+      <li><strong>所在地（IP推定）</strong>: リレーのIPアドレスから推定したサーバーの場所です。CDN（中継サービス）の後ろにいるリレーでは中継拠点の場所になるため、申告と食い違うことがあります。食い違い＝嘘ではなく、「運営とサーバーが別々」くらいの意味です。国までが目安で、都市は参考程度に。</li>
+      <li><strong>対応NIPの「実測✓」</strong>: 対応NIPは運営者の自己申告（NIP-11）が基本で、書かれていなくても実際は動くことがあります。そこで NIP-42 / 45 / 50 / 57 は読み取りだけの軽いテストも行い、申告がなくても確認できたものには破線のバッジで「実測✓」を付けます（NIP-50 の実測は「拒否されなかった」程度の参考値です）。逆に申告があっても壊れていることもあるので、接続・応答の実測とあわせて見てください。</li>
+      <li><strong>同じIPのリレーについて</strong>: ブラウザの仕様で、同じIPアドレスへのWebSocket接続は同時に1本ずつしか張れません（順番待ちの時間が測った時間に混ざってしまいます）。そのため、このページではDNSでIPアドレスを調べ、同じIPのリレー（CloudflareなどのCDNの後ろにあるリレーに多い）は順番に、違うIPのリレーは並行して測っています。</li>
+      <li>情報が取れない項目は「—」になります（リレーが自己紹介を公開していない、CORS で読めない等）。</li>
+    </ul>
+  </div>
+
+  <footer>リレー健康診断 — nokakoi.com</footer>
+</main>
+
+<script>
+"use strict";
+/* ============ NIP辞典 ============ */
+/* use: k=nokakoi, a=nokandro */
+const NIP_DICT = {
+  1:["基本プロトコル","投稿・プロフィール・フォローなど、すべての土台になる基本ルール。", "ka"],
+  2:["フォローリスト","誰をフォローしているかの一覧（kind:3）。", "ka"],
+  4:["暗号化DM（旧方式）","昔のダイレクトメッセージの暗号化方式。今は NIP-44 系が主流。", "a"],
+  5:["本人確認（nip05）","「名前@ドメイン」で本人確認する仕組み。", "k"],
+  9:["削除リクエスト","自分の投稿の削除をお願いする仕組み。", ""],
+  10:["返信スレッド","返信や引用のつながりを示す作法。", "k"],
+  11:["リレー情報文書","リレーの自己紹介。このページが読んでいるのがこれ。", ""],
+  15:["保存分の合図（EOSE）","「過去分はここまで送った」というリレーからの合図。", "ka"],
+  18:["リポスト","他人の投稿をそのまま広める仕組み。", "k"],
+  19:["アドレス形式","npub / note など、ID の文字列表現の決まり。", "ka"],
+  23:["長文記事","ブログのような長い文章の投稿。", "k"],
+  25:["リアクション","投稿への「いいね」などの反応。", "ka"],
+  28:["チャンネル","掲示板のようなチャンネル機能。nokakoi のチャンネル投稿はこれ。", "k"],
+  30:["カスタム絵文字","サーバー独自の絵文字を使う仕組み。", "k"],
+  38:["近況ステータス","「音楽を再生中」などのステータス表示。nokandro の Now Playing はこれ。", "ka"],
+  40:["有効期限","投稿に「この日時で消える」という期限を付ける仕組み。", ""],
+  42:["リレー認証（AUTH）","入るのにログイン認証が要るリレーへの入り方。", ""],
+  44:["暗号化（現行方式）","今の標準の暗号化方式。Bunker や DM で使う。", "ka"],
+  45:["件数カウント","フォロワー数など、件数だけを数えて返す仕組み。", ""],
+  46:["リモート署名（Bunker）","鍵を渡さずに、別のアプリへ署名だけさせる仕組み。nokakoi の Bunker ログイン / nokandro の署名者機能。", "ka"],
+  50:["検索","キーワードで投稿を検索する仕組み。", ""],
+  51:["リスト","ミュートリストなど、各種リストの決まり。", "k"],
+  57:["Zap（投げ銭）","ビットコインで投げ銭する仕組みと、その領収書。", "k"],
+  59:["封緘DM（ギフトラップ）","送り主も隠せる、新しい DM の包み方。", ""],
+  65:["リレーリスト","「私はこのリレーを使っています」の公開リスト。", "ka"],
+  70:["保護された投稿","フォロワー以外に広めないで、と印を付けた投稿。", ""],
+  77:["高速同期（Negentropy）","持っている投稿の差分だけを効率よく同期する仕組み。", ""],
+};
+const $ = s => document.querySelector(s);
+const DEFAULT_RELAYS = ["wss://yabu.me","wss://relay-jp.nostr.wirednet.jp","wss://nos.lol","wss://relay.damus.io"];
+const TIMEOUT = 10000;
+let relays = JSON.parse(localStorage.getItem("relayHealth.relays") || "null") || DEFAULT_RELAYS.slice();
+
+/* ============ 辞典描画 ============ */
+function renderDict(){
+  const tb = $("#dictBody");
+  tb.innerHTML = Object.keys(NIP_DICT).map(n=>{
+    const [name, desc, use] = NIP_DICT[n];
+    const badges = (use.includes("k")?'<span class="use">nokakoi</span>':"") + (use.includes("a")?'<span class="use">nokandro</span>':"");
+    return `<tr id="nip-${n}"><td><strong>NIP-${n}</strong></td><td>${name}</td><td>${desc}</td><td>${badges || "—"}</td></tr>`;
+  }).join("");
+}
+function gotoNip(n){
+  const el = document.getElementById("nip-" + n);
+  if(!el) return;
+  el.scrollIntoView({behavior:"smooth", block:"center"});
+  el.classList.add("hl"); setTimeout(()=>el.classList.remove("hl"), 1800);
+}
+
+/* ============ 計測 ============ */
+function withTimeout(promise, ms, label){
+  return Promise.race([promise, new Promise((_,rej)=>setTimeout(()=>rej(new Error(label||"timeout")), ms))]);
+}
+async function fetchNip11(wsUrl){
+  const httpUrl = wsUrl.replace(/^wss:/,"https:").replace(/^ws:/,"http:");
+  const ctl = new AbortController(); const t = setTimeout(()=>ctl.abort(), TIMEOUT);
+  try{
+    const res = await fetch(httpUrl, {headers:{Accept:"application/nostr+json"}, signal:ctl.signal});
+    if(!res.ok) return null;
+    return await res.json();
+  }catch{ return null; } finally{ clearTimeout(t); }
+}
+/* 1回の接続でヘルスチェックと実測プローブ（NIP-42/45/50/57）をまとめて行う */
+function probeRelay(wsUrl){
+  return new Promise(resolve=>{
+    const started = performance.now();
+    let openMs = null, done = false, ws;
+    const probed = {42:false, 45:false, 50:false, 57:false};
+    const pending = new Set(["healthcheck", "zapcheck", "searchcheck", "countcheck"]);
+    let healthNote = null, eoseMs = null;
+    const finish = ()=>{ if(done) return; done = true; clearTimeout(timer);
+      try{ ws && ws.close(); }catch{}
+      if(openMs !== null && eoseMs === null && !healthNote) healthNote = "応答タイムアウト";
+      resolve({ok: openMs !== null, openMs, eoseMs, note: healthNote, probed}); };
+    const settle = (id)=>{ pending.delete(id); if(pending.size === 0) finish(); };
+    try{ ws = new WebSocket(wsUrl); }catch{ return resolve({ok:false, openMs:null, eoseMs:null, probed}); }
+    /* プローブは無言で無視するリレーもあるので、全体を4秒で打ち切る */
+    const timer = setTimeout(finish, 4000);
+    ws.onopen = ()=>{
+      openMs = Math.round(performance.now() - started);
+      ws.send(JSON.stringify(["REQ","healthcheck",{kinds:[1],limit:1}]));
+      ws.send(JSON.stringify(["REQ","zapcheck",{kinds:[9735],limit:1}]));
+      ws.send(JSON.stringify(["REQ","searchcheck",{kinds:[1],search:"test",limit:1}]));
+      ws.send(JSON.stringify(["COUNT","countcheck",{kinds:[1]}]));
+    };
+    ws.onmessage = (ev)=>{
+      let msg; try{ msg = JSON.parse(ev.data); }catch{ return; }
+      const [type, id] = msg;
+      if(type === "AUTH"){ probed[42] = true; return; }
+      if(type === "COUNT" && id === "countcheck"){ probed[45] = true; settle("countcheck"); return; }
+      if(type === "EVENT" && id === "zapcheck"){ probed[57] = true; return; }
+      if(type === "EOSE"){
+        if(id === "healthcheck"){ eoseMs = Math.round(performance.now() - started); settle(id); }
+        else if(id === "searchcheck"){ probed[50] = true; settle(id); }
+        else settle(id);
+        return;
+      }
+      if(type === "CLOSED"){
+        if(id === "healthcheck" && /auth/i.test(String(msg[2] || ""))){ healthNote = "認証が必要"; probed[42] = true; }
+        settle(id); return;
+      }
+    };
+    ws.onerror = ()=>{ if(openMs === null) finish(); };
+    ws.onclose = ()=>{ if(openMs === null) finish(); };
+  });
+}
+async function lookupGeo(wsUrl){
+  try{
+    const host = new URL(wsUrl).hostname;
+    const doh = await withTimeout(fetch(`https://cloudflare-dns.com/dns-query?name=${encodeURIComponent(host)}&type=A`,
+      {headers:{Accept:"application/dns-json"}}).then(r=>r.json()), TIMEOUT);
+    const ip = (doh.Answer || []).find(a=>a.type===1)?.data;
+    if(!ip) return null;
+    const geo = await withTimeout(fetch(`https://ipwho.is/${ip}`).then(r=>r.json()), TIMEOUT);
+    if(!geo || !geo.success) return {ip};
+    return {ip, country: geo.country, countryCode: geo.country_code, city: geo.city};
+  }catch{ return null; }
+}
+
+/* ============ カード描画 ============ */
+function countryLabel(codes){
+  if(!codes || !codes.length) return "—";
+  try{
+    const dn = new Intl.DisplayNames(["ja"], {type:"region"});
+    return codes.map(c=>{ try{ return dn.of(c.toUpperCase()) || c; }catch{ return c; } }).join("、");
+  }catch{ return codes.join(", "); }
+}
+function nipBadges(nips, probed){
+  const declared = new Set(nips || []);
+  const all = new Set(declared);
+  if(probed) for(const n of [42,45,50,57]) if(probed[n]) all.add(n);
+  if(!all.size) return "—";
+  return [...all].sort((a,b)=>a-b).map(n=>{
+    const known = NIP_DICT[n];
+    const isProbed = probed && probed[n] && !declared.has(n);
+    const cls = isProbed ? "probed" : (known ? "known" : "");
+    const label = isProbed ? ` <small>実測✓</small>` : (known ? ` <small>${known[0]}</small>` : "");
+    return `<span class="nip ${cls}" data-nip="${n}" title="${known?known[0]:""}">NIP-${n}${label}</span>`;
+  }).join("");
+}
+function cardSkeleton(url){
+  const el = document.createElement("div");
+  el.className = "card"; el.dataset.url = url;
+  el.innerHTML = `<button class="remove" title="一覧から外す">×</button>
+    <h3>${url.replace(/^wss?:\/\//,"")}</h3><div class="url">${url}</div>
+    <p><span class="dot"></span><span class="status">計測中…</span></p>
+    <dl class="metrics"></dl><div class="nips"></div>`;
+  el.querySelector(".remove").onclick = ()=>{
+    relays = relays.filter(r=>r !== url);
+    localStorage.setItem("relayHealth.relays", JSON.stringify(relays));
+    el.remove();
+    if(!relays.length) showEmptyState();
+  };
+  return el;
+}
+async function checkRelay(url, card){
+  const [info, ws, geo] = await Promise.all([fetchNip11(url), probeRelay(url), lookupGeo(url)]);
+  const statusEl = card.querySelector(".status"), dot = card.querySelector(".dot");
+  if(ws.ok){ dot.className = "dot ok"; statusEl.textContent = "接続OK"; }
+  else if(ws.openMs !== null && ws.openMs !== undefined){ dot.className = "dot warn"; statusEl.textContent = "接続のみ"; }
+  else { dot.className = "dot bad"; statusEl.textContent = "接続できません"; }
+  if(info && info.name) card.querySelector("h3").textContent = info.name;
+  const oldDesc = card.querySelector(".desc"); if(oldDesc) oldDesc.remove();
+  if(info && info.description){
+    const d = document.createElement("p"); d.className = "desc"; d.textContent = info.description;
+    card.querySelector(".url").after(d);
+  }
+  const lim = (info && info.limitation) || {};
+  const speed = (ms)=> ms == null ? "—" :
+    `<span class="${ms < 500 ? "sp-fast" : ms < 1500 ? "sp-normal" : ms < 3000 ? "sp-slow" : "sp-vslow"}">${ms} ms（${ms < 500 ? "速い" : ms < 1500 ? "普通" : ms < 3000 ? "遅い" : "かなり遅い"}）</span>`;
+  const rows = [
+    ["接続", speed(ws.openMs)],
+    ["応答（EOSE）", ws.eoseMs != null ? speed(ws.eoseMs) : (ws.note || "—")],
+    ["所在地（申告）", info ? countryLabel(info.relay_countries) : "—"],
+    ["所在地（IP推定）", geo ? [geo.country, geo.city].filter(Boolean).join(" / ") || "—" : "—"],
+    ["ソフトウェア", info && info.software ? info.software.replace(/^git\+/,"").replace(/\.git$/,"").split("/").slice(-1)[0] + (info.version ? " " + info.version : "") : "—"],
+    ["認証 / 有料", info ? [lim.auth_required ? "認証あり" : null, lim.payment_required ? "有料" : null].filter(Boolean).join("・") || "なし" : "—"],
+  ];
+  card.querySelector("dl.metrics").innerHTML = rows.map(([k,v])=>`<dt>${k}</dt><dd>${v}</dd>`).join("");
+  card.querySelector(".nips").innerHTML = nipBadges(info && info.supported_nips, ws.probed);
+  card.querySelectorAll(".nip").forEach(b=> b.onclick = ()=>gotoNip(b.dataset.nip));
+  card._result = { eose: ws.eoseMs, open: ws.openMs };
+}
+function showEmptyState(){
+  const grid = $("#cards");
+  grid.innerHTML = `<div class="note" style="grid-column:1/-1;text-align:center">
+    <p>リレーが登録されていません。</p>
+    <button id="restoreDefaultsBtn" class="primary">初期リレーに戻す</button>
+  </div>`;
+  $("#restoreDefaultsBtn").onclick = ()=>{
+    relays = DEFAULT_RELAYS.slice();
+    localStorage.setItem("relayHealth.relays", JSON.stringify(relays));
+    checkAll();
+  };
+}
+/* ============ 同一IPグループ化 ============
+   ブラウザは同じIPアドレスへの接続途中のWebSocketを同時に1本しか持てない
+   (RFC 6455 §4.1)。Cloudflare等の同一IPに解決されるリレーを一斉に測ると
+   順番待ちの時間が応答時間に混ざってしまうため、DNSでIPを引いて
+   同じIPのリレーは直列に、別IPのリレーは並行に測る。 */
+const ipCache = new Map();
+async function resolveHostIps(host){
+  if(ipCache.has(host)) return ipCache.get(host);
+  const query = async (type)=>{
+    try{
+      const j = await withTimeout(fetch(`https://cloudflare-dns.com/dns-query?name=${encodeURIComponent(host)}&type=${type}`,
+        {headers:{Accept:"application/dns-json"}}).then(r=>r.json()), TIMEOUT);
+      return (j.Answer || []).filter(a=>a.type===1 || a.type===28).map(a=>a.data);
+    }catch{ return []; }
+  };
+  const ips = new Set([...(await query("A")), ...(await query("AAAA"))]);
+  ipCache.set(host, ips);
+  return ips;
+}
+async function groupRelaysByIp(urls){
+  const hosts = urls.map(u=>{ try{ return new URL(u).hostname; }catch{ return u; } });
+  const ipSets = await Promise.all(hosts.map(h=>resolveHostIps(h)));
+  /* union-find: IPを共有するリレー同士を同じグループにする */
+  const parent = urls.map((_,i)=>i);
+  const find = (x)=> parent[x] === x ? x : (parent[x] = find(parent[x]));
+  const byIp = new Map();
+  ipSets.forEach((set, i)=>{
+    if(!set.size){
+      /* 解決できないホストは安全側で1つの直列グループにまとめる */
+      const key = "__unresolved__";
+      if(byIp.has(key)) parent[find(i)] = find(byIp.get(key));
+      else byIp.set(key, i);
+      return;
+    }
+    for(const ip of set){
+      if(byIp.has(ip)){ const r = find(byIp.get(ip)); if(find(i) !== r) parent[find(i)] = r; }
+      else byIp.set(ip, i);
+    }
+  });
+  const groups = new Map();
+  urls.forEach((u, i)=>{ const r = find(i); if(!groups.has(r)) groups.set(r, []); groups.get(r).push(u); });
+  return [...groups.values()];
+}
+async function checkAll(){
+  const grid = $("#cards"); grid.innerHTML = "";
+  if(!relays.length){ showEmptyState(); $("#checkedAt").textContent = ""; return; }
+  const cards = relays.map(url=>{ const c = cardSkeleton(url); grid.appendChild(c); return [url, c]; });
+  const cardOf = new Map(cards);
+  const groups = await groupRelaysByIp(relays);
+  await Promise.all(groups.map(async g=>{
+    for(const url of g) await checkRelay(url, cardOf.get(url));
+  }));
+  $("#checkedAt").textContent = "最終チェック: " + new Date().toLocaleString("ja-JP");
+}
+$("#addBtn").onclick = ()=>{
+  let v = $("#relayInput").value.trim();
+  if(!v) return;
+  if(!/^wss?:\/\//.test(v)) v = "wss://" + v;
+  v = v.replace(/\/$/, "");
+  const norm = s => (s || "").replace(/\/$/, "");
+  const idx = relays.findIndex(r => norm(r) === v);
+  const grid = $("#cards");
+  if(idx >= 0){
+    /* 既にあるリレーは先頭へ移動して再チェック */
+    relays.splice(idx, 1); relays.unshift(v);
+    localStorage.setItem("relayHealth.relays", JSON.stringify(relays));
+    const card = [...grid.children].find(el => el.dataset && norm(el.dataset.url) === v);
+    if(card){ grid.prepend(card); checkRelay(v, card); }
+    else { const c = cardSkeleton(v); grid.prepend(c); checkRelay(v, c); }
+  }else{
+    relays.unshift(v);
+    localStorage.setItem("relayHealth.relays", JSON.stringify(relays));
+    if($("#restoreDefaultsBtn")) grid.innerHTML = "";
+    const c = cardSkeleton(v); grid.prepend(c); checkRelay(v, c);
+  }
+  $("#relayInput").value = "";
+};
+$("#recheckBtn").onclick = checkAll;
+$("#sortBtn").onclick = ()=>{
+  const grid = $("#cards");
+  const cards = [...grid.querySelectorAll(".card")];
+  if(!cards.length) return;
+  const key = c => { const r = c._result || {}; const v = r.eose != null ? r.eose : r.open; return v != null ? v : Infinity; };
+  cards.sort((a,b)=> key(a) - key(b));
+  cards.forEach(c=> grid.appendChild(c));
+  relays = cards.map(c=> c.dataset.url);
+  localStorage.setItem("relayHealth.relays", JSON.stringify(relays));
+};
+
+/* ============ kind:10002 取り込み ============ */
+const BECH32 = "qpzry9x8gf2tvdw0s3jn54khce6mua7l";
+function npubToHex(input){
+  input = input.trim().replace(/^nostr:/, "");
+  if(/^[0-9a-f]{64}$/i.test(input)) return input.toLowerCase();
+  const pos = input.toLowerCase().lastIndexOf("1");
+  if(pos < 1) throw new Error("npub の形式ではありません");
+  const hrp = input.slice(0, pos).toLowerCase();
+  const data = [...input.slice(pos + 1).toLowerCase()].map(c => BECH32.indexOf(c));
+  if(data.some(v => v < 0)) throw new Error("npub の形式ではありません");
+  const payload = data.slice(0, -6);
+  let acc = 0, bits = 0; const out = [];
+  for(const v of payload){ acc = (acc << 5) | v; bits += 5; while(bits >= 8){ bits -= 8; out.push((acc >> bits) & 0xff); } }
+  if(hrp !== "npub" || out.length !== 32) throw new Error("npub の形式ではありません");
+  return out.map(b => b.toString(16).padStart(2, "0")).join("");
+}
+function fetchRelayListEvent(pubkey){
+  return new Promise(resolve=>{
+    const boot = ["wss://yabu.me", "wss://relay.damus.io"];
+    let best = null, pending = boot.length, done = false;
+    const finish = ()=>{ if(done) return; done = true; resolve(best); };
+    for(const url of boot){
+      let ws;
+      try{ ws = new WebSocket(url); }catch{ if(--pending === 0) finish(); continue; }
+      const to = setTimeout(()=>{ try{ ws.close(); }catch{} if(--pending === 0) finish(); }, 8000);
+      ws.onopen = ()=> ws.send(JSON.stringify(["REQ", "rl", {kinds:[10002], authors:[pubkey], limit:1}]));
+      ws.onmessage = ev => {
+        let m; try{ m = JSON.parse(ev.data); }catch{ return; }
+        if(m[0] === "EVENT" && m[1] === "rl"){ const e = m[2]; if(!best || e.created_at > best.created_at) best = e; }
+        if(m[0] === "EOSE" && m[1] === "rl"){ clearTimeout(to); try{ ws.close(); }catch{} if(--pending === 0) finish(); }
+      };
+      ws.onerror = ()=>{ clearTimeout(to); if(--pending === 0) finish(); };
+    }
+  });
+}
+function hexToNpub(hex){
+  const bytes = [];
+  for(let i = 0; i < hex.length; i += 2) bytes.push(parseInt(hex.slice(i, i + 2), 16));
+  let acc = 0, bits = 0; const words = [];
+  for(const b of bytes){ acc = (acc << 8) | b; bits += 8; while(bits >= 5){ bits -= 5; words.push((acc >> bits) & 31); } }
+  if(bits > 0) words.push((acc << (5 - bits)) & 31);
+  const GEN = [0x3b6a57b2, 0x26508e6d, 0x1ea119fa, 0x3d4233dd, 0x2a1462b3];
+  const hrp = "npub", exp = [];
+  for(const c of hrp) exp.push(c.charCodeAt(0) >> 5);
+  exp.push(0);
+  for(const c of hrp) exp.push(c.charCodeAt(0) & 31);
+  const values = [...exp, ...words, 0, 0, 0, 0, 0, 0];
+  let chk = 1;
+  for(const v of values){ const top = chk >> 25; chk = ((chk & 0x1ffffff) << 5) ^ v;
+    for(let i = 0; i < 5; i++) if((top >> i) & 1) chk ^= GEN[i]; }
+  const pm = chk ^ 1, checksum = [];
+  for(let i = 0; i < 6; i++) checksum.push((pm >> (5 * (5 - i))) & 31);
+  return hrp + "1" + [...words, ...checksum].map(v => BECH32[v]).join("");
+}
+async function importFromHex(hex){
+  const st = $("#importStatus");
+  st.textContent = "使用リレーの一覧（kind:10002）を探しています…";
+  const ev = await fetchRelayListEvent(hex);
+  if(!ev){ st.textContent = "使用リレーの一覧（kind:10002）が見つかりませんでした。この公開鍵の方はリレーリストを公開していないようです。"; return; }
+  let read = 0, write = 0;
+  const mentioned = [];
+  for(const tag of ev.tags || []){
+    if(tag[0] !== "r" || !tag[1]) continue;
+    const url = tag[1].replace(/\/$/, "");
+    if(tag[2] === "read") read++; else if(tag[2] === "write") write++; else { read++; write++; }
+    if(!mentioned.includes(url)) mentioned.push(url);
+  }
+  /* 10002 に載っていたものは（既存でも）10002 の並び順のまま丸ごと先頭へ。それ以外は今の並びを保って後ろに残す */
+  const norm = s => s.replace(/\/$/, "");
+  const added = mentioned.filter(u => !relays.some(r => norm(r) === u)).length;
+  const moved = mentioned.length - added;
+  relays = [...mentioned, ...relays.filter(r => !mentioned.some(u => norm(r) === u))];
+  localStorage.setItem("relayHealth.relays", JSON.stringify(relays));
+  st.textContent = `取り込みました: 読み取り ${read} 件 / 書き込み ${write} 件（新規 ${added} 件を追加${moved ? `、既存 ${moved} 件を上へ移動` : ""}して再チェックします）`;
+  checkAll();
+}
+$("#importBtn").onclick = async ()=>{
+  let hex;
+  try{ hex = npubToHex($("#npubInput").value); }
+  catch(e){ $("#importStatus").textContent = e.message; return; }
+  importFromHex(hex);
+};
+$("#nip07Btn").onclick = async ()=>{
+  const st = $("#importStatus");
+  if(!window.nostr || !window.nostr.getPublicKey){
+    st.textContent = "NIP-07 対応のブラウザ拡張が見つかりません（拡張がこのページで有効な環境で開いてください）。";
+    return;
+  }
+  try{
+    const hex = await window.nostr.getPublicKey();
+    $("#npubInput").value = hexToNpub(hex);
+    importFromHex(hex);
+  }catch{ st.textContent = "拡張からの公開鍵取得がキャンセルされました。"; }
+};
+/* 署名アプリ（NIP-55）: nostrsigner: でアプリを開き、callbackUrl に ?result=<公開鍵hex> で戻ってくる */
+$("#nip55Btn").onclick = ()=>{
+  const cb = location.origin + location.pathname;
+  location.href = "nostrsigner:?type=get_public_key&callbackUrl=" + encodeURIComponent(cb);
+};
+/* 署名アプリから戻ってきた場合の受け取り */
+(function receiveSignerResult(){
+  const result = new URLSearchParams(location.search).get("result");
+  if(result && /^[0-9a-f]{64}$/i.test(result)){
+    history.replaceState(null, "", location.pathname);
+    $("#npubInput").value = hexToNpub(result.toLowerCase());
+    importFromHex(result.toLowerCase());
+  }
+})();
+renderDict();
+checkAll();
+</script>
+</body>
+</html>
