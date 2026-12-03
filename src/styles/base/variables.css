@@ -215,10 +215,10 @@ body.theme-light.color-theme-green {
   --button-text: #ffffff;
 }
 body.theme-light.color-theme-orange {
-  --accent: #c45b28;
-  --accent-muted: rgba(196, 91, 40, 0.08);
-  --accent-focus: rgba(196, 91, 40, 0.2);
-  --border-accent: rgba(196, 91, 40, 0.15);
+  --accent: #b45425;
+  --accent-muted: rgba(180, 84, 37, 0.08);
+  --accent-focus: rgba(180, 84, 37, 0.2);
+  --border-accent: rgba(180, 84, 37, 0.15);
   --button-text: #ffffff;
 }
 body.theme-light.color-theme-gray {

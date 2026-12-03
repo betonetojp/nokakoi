@@ -31,7 +31,7 @@ export const NOKAKOI_THEME_ACCENT_COLORS = {
     blue: '#3b629b',
     purple: '#6b4c9a',
     green: '#2e6b54',
-    orange: '#c45b28',
+    orange: '#b45425',
     gray: '#475569',
     okramodoki: '#2f7466',
   },
