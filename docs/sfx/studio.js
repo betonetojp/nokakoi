@@ -52,7 +52,7 @@
       loadPlayer: 'プレイヤーに読み込む', songMeta: 'BPM {bpm} / {t}トラック / 約{s}秒',
       delSongConfirm: '曲「{n}」を削除します。\n削除リクエスト（kind:5）と空の曲での上書きを全リレーに送信します。\n非対応リレーや保存済みのコピーには残る場合があります。よろしいですか？',
       trackN: 'トラック{n}',
-      editorTitle: '曲エディタ', newSong: '新規作成', bpmLabel: 'BPM:', lenBeats: '長さ（拍）:',
+      editorTitle: '曲エディタ', newSong: '新規作成', bpmLabel: 'BPM:', lenBeats: '長さ（拍）:', rollTitle: 'ピアノロール',
       addTrack: '＋ トラック追加', delTrack: 'このトラックを削除', clearTrack: 'トラックをクリア',
       undoStep: '末尾を消す', hitBtn: '打つ',
       editorEmpty: '曲がありません。「新規作成」か JSON の読み込みで用意してください',
@@ -104,7 +104,7 @@
       loadPlayer: 'Load into player', songMeta: 'BPM {bpm} / {t} tracks / ~{s}s',
       delSongConfirm: 'Delete song "{n}"?\nA deletion request (kind:5) and an empty-song overwrite will be sent to all relays.\nCopies on non-supporting relays or saved elsewhere may remain. Continue?',
       trackN: 'Track {n}',
-      editorTitle: 'Song editor', newSong: 'New song', bpmLabel: 'BPM:', lenBeats: 'Length (beats):',
+      editorTitle: 'Song editor', newSong: 'New song', bpmLabel: 'BPM:', lenBeats: 'Length (beats):', rollTitle: 'Piano roll',
       addTrack: '+ Add track', delTrack: 'Delete this track', clearTrack: 'Clear track',
       undoStep: 'Remove last', hitBtn: 'Hit',
       editorEmpty: 'No song yet. Create a new one or load a JSON.',
@@ -948,6 +948,8 @@
     if (songPlaying.timer) clearTimeout(songPlaying.timer);
     if (songPlaying.btn) songPlaying.btn.textContent = t('play');
     songPlaying = null;
+    rollPlay = null;
+    renderPianoRoll();
     var pb = $('songPlay');
     if (pb) pb.textContent = t('play');
   }
@@ -993,6 +995,8 @@
       else stopSong();
     }, durMs);
     songPlaying = { nodes: nodes, timer: timer, btn: btn || null };
+    rollPlay = { startMs: Date.now(), beatSec: beatSec, totalBeats: songBeats(song) };
+    if ($('songRoll') && window.requestAnimationFrame) requestAnimationFrame(rollTick);
     if (btn) btn.textContent = t('stop');
     var pb = $('songPlay');
     if (pb && btn !== pb) pb.textContent = t('stop');
@@ -1063,6 +1067,7 @@
     renderTrackControls();
     renderSongEditor();
     renderSongPreview();
+    renderPianoRoll();
     var st = $('songEditStatus');
     if (st) {
       var beats = songBeats(song);
@@ -1247,6 +1252,117 @@
   }
 
 
+  /* ================= piano roll (Phase 1: display only) ================= */
+  var rollPlay = null; // {startMs, beatSec, totalBeats}
+  var rollDirty = false;
+  function cssVar(name, fallback) {
+    var v = '';
+    try { v = getComputedStyle(document.documentElement).getPropertyValue(name) || ''; } catch (e) {}
+    return (v && v.trim()) || fallback;
+  }
+  function freqToMidi(f) { return 69 + 12 * (Math.log(f / 440) / Math.log(2)); }
+  function renderPianoRoll(playBeat) {
+    var cv = $('songRoll');
+    if (!cv) return;
+    if (!currentSong) { cv.style.display = 'none'; return; }
+    cv.style.display = 'block';
+    var wrap = cv.parentElement;
+    var availW = (wrap && wrap.clientWidth) || 800;
+    var totalBeats = songBeats(currentSong) || 4;
+    var pxPerBeat = Math.max(10, availW / totalBeats);
+    var labelW = 54;
+    var rulerH = 18;
+    var dpr = window.devicePixelRatio || 1;
+    var lanes = currentSong.tracks.map(function (tr) {
+      if (tr.wave === 'noise') return { tr: tr, noise: true, h: 30, min: 0, max: 0 };
+      var midis = [];
+      tr.steps.forEach(function (n) { if (n[0] > 0) midis.push(freqToMidi(n[0])); });
+      var lo = midis.length ? Math.floor(Math.min.apply(null, midis)) - 1 : 60;
+      var hi = midis.length ? Math.ceil(Math.max.apply(null, midis)) + 1 : 72;
+      return { tr: tr, noise: false, h: Math.max(44, Math.min(76, (hi - lo + 1) * 2.4)), min: lo, max: hi };
+    });
+    var totalH = rulerH + lanes.reduce(function (a, l) { return a + l.h + 4; }, 0);
+    var w = Math.ceil(labelW + totalBeats * pxPerBeat) + 4;
+    if (cv.width !== w * dpr || cv.height !== totalH * dpr) { cv.width = w * dpr; cv.height = totalH * dpr; }
+    var ctx = cv.getContext('2d');
+    if (!ctx) return;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, totalH);
+    var accent = cssVar('--accent', '#b45425');
+    var accentDim = cssVar('--accent-dim', 'rgba(180,84,37,.12)');
+    var border = cssVar('--border', '#ddd6cf');
+    var muted = cssVar('--muted', '#6d6875');
+    var text = cssVar('--text', '#23202b');
+    ctx.font = '11px system-ui, sans-serif';
+    // ruler
+    ctx.fillStyle = muted;
+    for (var b = 0; b <= totalBeats; b += 4) {
+      var x = labelW + b * pxPerBeat;
+      ctx.fillText('' + (b / 4 + 1), x + 3, 12);
+    }
+    var y = rulerH;
+    lanes.forEach(function (lane, ti) {
+      // lane background
+      ctx.fillStyle = ti === songEdit.track ? accentDim : 'transparent';
+      ctx.fillRect(0, y, w, lane.h);
+      ctx.fillStyle = muted;
+      ctx.fillText((ti + 1) + ' ' + lane.tr.wave, 4, y + 14);
+      var rowH = lane.noise ? lane.h - 8 : lane.h / (lane.max - lane.min + 1);
+      // grid: bar / beat lines
+      for (var bb = 0; bb <= totalBeats; bb++) {
+        var gx = labelW + bb * pxPerBeat;
+        ctx.strokeStyle = bb % 4 === 0 ? border : accentDim;
+        ctx.beginPath(); ctx.moveTo(gx, y); ctx.lineTo(gx, y + lane.h); ctx.stroke();
+      }
+      if (!lane.noise) {
+        // C rows + labels
+        for (var m = lane.min; m <= lane.max; m++) {
+          if (m % 12 === 0) {
+            var ry = y + (lane.max - m) * rowH;
+            ctx.strokeStyle = border;
+            ctx.beginPath(); ctx.moveTo(labelW, ry); ctx.lineTo(w, ry); ctx.stroke();
+            ctx.fillStyle = muted;
+            var noteNames = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+            ctx.fillText(noteNames[((m % 12) + 12) % 12] + (Math.floor(m / 12) - 1), 4, ry + rowH - 3);
+          }
+        }
+      }
+      // notes
+      var t = 0;
+      lane.tr.steps.forEach(function (n) {
+        if (n[0] > 0) {
+          var nx = labelW + t * pxPerBeat;
+          var nw = Math.max(2, n[1] * pxPerBeat - 1);
+          ctx.fillStyle = accent;
+          if (lane.noise) {
+            ctx.fillRect(nx, y + 4, nw, lane.h - 8);
+          } else {
+            var row = lane.max - Math.round(freqToMidi(n[0]));
+            ctx.fillRect(nx, y + row * rowH + 1, nw, Math.max(2, rowH - 2));
+          }
+        }
+        t += n[1];
+      });
+      y += lane.h + 4;
+    });
+    // playhead
+    if (playBeat !== undefined && playBeat !== null) {
+      var px = labelW + Math.min(playBeat, totalBeats) * pxPerBeat;
+      ctx.strokeStyle = text;
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(px, 0); ctx.lineTo(px, totalH); ctx.stroke();
+      ctx.lineWidth = 1;
+    }
+    rollDirty = false;
+  }
+  function rollTick() {
+    if (!songPlaying || !rollPlay) { renderPianoRoll(); return; }
+    var beat = (Date.now() - rollPlay.startMs) / 1000 / rollPlay.beatSec;
+    if (beat > rollPlay.totalBeats) beat = rollPlay.totalBeats;
+    renderPianoRoll(beat);
+    if (window.requestAnimationFrame) requestAnimationFrame(rollTick);
+  }
+
   /* ================= song editor ================= */
   var songEdit = { track: 0, dur: 0.5 };
   function ensureSong() {
@@ -1261,6 +1377,7 @@
     renderSongEditor();
     renderTrackControls();
     renderSongPreview();
+    renderPianoRoll();
   }
   function appendSongStep(f) {
     var song = ensureSong();
@@ -1390,7 +1507,7 @@
         $('songMode').style.display = song ? '' : 'none';
       };
       mp.onclick = function () { showMode(false); };
-      ms.onclick = function () { showMode(true); };
+      ms.onclick = function () { showMode(true); renderPianoRoll(); };
       showMode(false);
     }
     var toTop = $('toTop');

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>サウンドスタジオ — nokakoi sfx</title>
-<link rel="stylesheet" href="../studio.css?v=8">
+<link rel="stylesheet" href="../studio.css?v=9">
 <style>
   html[lang="ja"] .en-only { display: none; }
   html[lang="en"] .ja-only { display: none; }
@@ -170,6 +170,8 @@
       <button id="songAddTrack" data-i18n="addTrack">＋ トラック追加</button>
       <button id="songDelTrack" data-i18n="delTrack">このトラックを削除</button>
     </div>
+    <div class="crow"><span class="clbl" data-i18n="rollTitle">ピアノロール</span></div>
+    <div class="rollwrap"><canvas id="songRoll" style="display:none"></canvas></div>
     <div class="crow">
       <button class="play" id="songPlay" data-i18n="play">▶ 再生</button>
       <span class="clbl" data-i18n="tempo">テンポ:</span>
@@ -200,6 +202,6 @@
 
 </div>
 <button id="toTop" type="button" aria-label="top">↑</button>
-<script src="../studio.js?v=8"></script>
+<script src="../studio.js?v=9"></script>
 </body>
 </html>
