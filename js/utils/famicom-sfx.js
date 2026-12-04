@@ -25,6 +25,101 @@ export function sfxKindGroup(kind) {
   return SFX_KIND_GROUPS[kind] || kind;
 }
 
+const SFX_WAVES = ['square', 'triangle', 'sine', 'sawtooth'];
+const NOTE_OFFSETS = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+
+// 音名表記（"C5", "F#4", "Bb3"）を周波数に変換する。変換できなければ null。
+function noteNameToFreq(name) {
+  const m = /^([A-G])(#|b)?(-?\d)$/.exec(String(name).trim());
+  if (!m) return null;
+  let semi = NOTE_OFFSETS[m[1]];
+  if (m[2] === '#') semi += 1;
+  if (m[2] === 'b') semi -= 1;
+  const midi = (parseInt(m[3], 10) + 1) * 12 + semi;
+  if (midi < 0 || midi > 127) return null;
+  return Math.round(440 * Math.pow(2, (midi - 69) / 12) * 100) / 100;
+}
+
+// サウンドパック（kind:30078 の content、またはイベント JSON 丸ごと）を
+// 検証・正規化する。鳴らして安全な範囲に丸めた {version,title,wave,volume,sounds}
+// を返し、パックとして成立しなければ null。
+// 制限は仕様ページ（docs/sfx）と同じ: 音名32種まで、1音32音まで、
+// 1音の合計4秒まで、周波数は休符(0)か 20〜8000Hz、音量は 0.01〜0.3 に丸める。
+export function sanitizeSfxPack(input) {
+  try {
+    let obj = input;
+    if (obj && typeof obj === 'object' && typeof obj.content === 'string' && !obj.sounds) {
+      obj = JSON.parse(obj.content);
+    }
+    if (!obj || typeof obj !== 'object') return null;
+    const wave = SFX_WAVES.includes(obj.wave) ? obj.wave : 'square';
+    let volume = (typeof obj.volume === 'number' && Number.isFinite(obj.volume)) ? obj.volume : 0.06;
+    volume = Math.min(Math.max(volume, 0.01), 0.3);
+    let title = '';
+    if (typeof obj.title === 'string') {
+      title = Array.from(obj.title)
+        .filter((ch) => {
+          const c = ch.codePointAt(0);
+          return c > 0x1f && c !== 0x7f;
+        })
+        .join('')
+        .trim()
+        .slice(0, 64);
+    }
+    const sounds = {};
+    if (obj.sounds && typeof obj.sounds === 'object') {
+      for (const key of Object.keys(obj.sounds).slice(0, 32)) {
+        if (!/^[A-Za-z0-9_-]{1,32}$/.test(key)) continue;
+        const seq = obj.sounds[key];
+        if (!Array.isArray(seq)) continue;
+        const clean = [];
+        let total = 0;
+        for (const pair of seq.slice(0, 32)) {
+          if (!Array.isArray(pair)) continue;
+          let freq = pair[0];
+          if (typeof freq === 'string') freq = noteNameToFreq(freq);
+          const dur = pair[1];
+          if (typeof freq !== 'number' || !Number.isFinite(freq)) continue;
+          if (typeof dur !== 'number' || !Number.isFinite(dur)) continue;
+          if (freq !== 0 && (freq < 20 || freq > 8000)) continue;
+          const d = Math.min(Math.max(dur, 0.01), 1);
+          total += d;
+          if (total > 4) break;
+          clean.push([Math.round(freq * 100) / 100, d]);
+        }
+        if (clean.length) sounds[key] = clean;
+      }
+    }
+    if (!Object.keys(sounds).length) return null;
+    return { version: 1, title, wave, volume, sounds };
+  } catch (e) {
+    return null;
+  }
+}
+
+function readSfxPackFromStorage() {
+  const parsed = readAppSettingsFromStorage();
+  return parsed ? parsed.sfxPack : null;
+}
+
+// 適用中のサウンドパック（検証済み）を返す。未適用・不正なら null。
+export function getAppliedSfxPack(settingsManagerOverride = null) {
+  try {
+    let raw = null;
+    const sm = settingsManagerOverride || (typeof getSettingsManager === 'function' ? getSettingsManager() : null);
+    if (sm && typeof sm.get === 'function') {
+      raw = sm.get('sfxPack');
+    } else if (sm && sm.settings) {
+      raw = sm.settings.sfxPack;
+    }
+    if (raw == null) raw = readSfxPackFromStorage();
+    if (!raw || typeof raw !== 'object') return null;
+    return sanitizeSfxPack(raw);
+  } catch (e) {
+    return null;
+  }
+}
+
 let _audioCtx = null;
 
 function readAppSettingsFromStorage() {
@@ -116,16 +211,28 @@ export function playFamicomSfx(kind = 'tab', options = {}) {
       } catch (e) { }
     }
 
-    const notes = SFX_PATTERNS[kind] || SFX_PATTERNS.tab;
+    // 適用中のパックがその音を定義していればパックの楽譜・波形・音量で、
+    // なければ内蔵パターン（square / 0.06）で鳴らす
+    const pack = getAppliedSfxPack();
+    let notes;
+    let wave = 'square';
+    let vol = 0.06;
+    if (pack && pack.sounds && Array.isArray(pack.sounds[kind]) && pack.sounds[kind].length) {
+      notes = pack.sounds[kind];
+      wave = pack.wave;
+      vol = pack.volume;
+    } else {
+      notes = SFX_PATTERNS[kind] || SFX_PATTERNS.tab;
+    }
     let cursor = typeof ctx.currentTime === 'number' ? ctx.currentTime : 0;
 
     for (const [freq, duration] of notes) {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
-      osc.type = 'square';
+      osc.type = wave;
       osc.frequency.setValueAtTime(freq, cursor);
 
-      gain.gain.setValueAtTime(0.06, cursor);
+      gain.gain.setValueAtTime(vol, cursor);
       gain.gain.linearRampToValueAtTime(0.0001, cursor + duration);
 
       osc.connect(gain);

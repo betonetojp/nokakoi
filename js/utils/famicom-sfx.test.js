@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { isFamicomSfxEnabled, playFamicomSfx, _resetFamicomSfxForTest } from './famicom-sfx.js';
+import { isFamicomSfxEnabled, playFamicomSfx, sanitizeSfxPack, getAppliedSfxPack, _resetFamicomSfxForTest } from './famicom-sfx.js';
 
 describe('famicom 8-bit sound effects', () => {
   let originalAudioContext;
@@ -150,4 +150,145 @@ describe('famicom 8-bit sound effects', () => {
     expect(() => playFamicomSfx('tab')).not.toThrow();
     expect(playFamicomSfx('tab')).toBe(false);
   });
+
+describe('sound packs (Phase 1)', () => {
+  let originalAudioContext;
+
+  beforeEach(() => {
+    _resetFamicomSfxForTest();
+    localStorage.clear();
+    originalAudioContext = window.AudioContext;
+  });
+
+  afterEach(() => {
+    window.AudioContext = originalAudioContext;
+  });
+
+  function installMockAudio() {
+    const oscs = [];
+    const gains = [];
+    window.AudioContext = vi.fn(function () {
+      this.state = 'running';
+      this.currentTime = 0;
+      this.destination = {};
+      this.createOscillator = () => {
+        const o = {
+          type: 'sine',
+          frequency: { setValueAtTime: vi.fn() },
+          connect: vi.fn(),
+          start: vi.fn(),
+          stop: vi.fn()
+        };
+        oscs.push(o);
+        return o;
+      };
+      this.createGain = () => {
+        const g = {
+          gain: { setValueAtTime: vi.fn(), linearRampToValueAtTime: vi.fn() },
+          connect: vi.fn()
+        };
+        gains.push(g);
+        return g;
+      };
+    });
+    return { oscs, gains };
+  }
+
+  it('sanitizeSfxPack normalizes a valid pack and converts note names', () => {
+    const pack = sanitizeSfxPack({
+      version: 1,
+      title: '  テスト  ',
+      wave: 'triangle',
+      volume: 0.12,
+      sounds: {
+        publish: [['C5', 0.045], ['E5', 0.045], [0, 0.09]],
+        zap: [[987.77, 0.07]]
+      }
+    });
+    expect(pack).not.toBeNull();
+    expect(pack.title).toBe('テスト');
+    expect(pack.wave).toBe('triangle');
+    expect(pack.volume).toBe(0.12);
+    expect(pack.sounds.publish).toEqual([[523.25, 0.045], [659.26, 0.045], [0, 0.09]]);
+    expect(pack.sounds.zap).toEqual([[987.77, 0.07]]);
+  });
+
+  it('sanitizeSfxPack accepts a full event JSON object', () => {
+    const pack = sanitizeSfxPack({
+      kind: 30078,
+      content: JSON.stringify({ version: 1, wave: 'square', volume: 0.06, sounds: { tab: [[440, 0.05]] } })
+    });
+    expect(pack).not.toBeNull();
+    expect(pack.sounds.tab).toEqual([[440, 0.05]]);
+  });
+
+  it('sanitizeSfxPack rejects empty/invalid packs and clamps dangerous values', () => {
+    expect(sanitizeSfxPack(null)).toBeNull();
+    expect(sanitizeSfxPack({})).toBeNull();
+    expect(sanitizeSfxPack({ sounds: {} })).toBeNull();
+    expect(sanitizeSfxPack({ sounds: { zap: [] } })).toBeNull();
+    expect(sanitizeSfxPack({ sounds: { zap: [[99999, 0.1]] } })).toBeNull();
+
+    const clamped = sanitizeSfxPack({
+      wave: 'bogus',
+      volume: 5,
+      sounds: { zap: [[440, 9], [440, 9], [440, 9], [440, 9], [440, 9]] }
+    });
+    expect(clamped.wave).toBe('square');
+    expect(clamped.volume).toBe(0.3);
+    // each duration clamps to 1s and the total is capped at 4s
+    expect(clamped.sounds.zap.length).toBe(4);
+    expect(clamped.sounds.zap[0]).toEqual([440, 1]);
+  });
+
+  it('plays pack sounds with the pack wave/volume and falls back to built-in for missing kinds', () => {
+    const { oscs, gains } = installMockAudio();
+    localStorage.setItem('appSettings', JSON.stringify({
+      famicomSfx: true,
+      sfxPack: {
+        version: 1,
+        wave: 'triangle',
+        volume: 0.12,
+        sounds: { zap: [[1318.51, 0.06], [1760, 0.06]] }
+      }
+    }));
+
+    // Pack-defined kind: pack pattern, pack wave, pack volume
+    expect(playFamicomSfx('zap')).toBe(true);
+    expect(oscs.length).toBe(2);
+    expect(oscs[0].type).toBe('triangle');
+    expect(gains[0].gain.setValueAtTime).toHaveBeenCalledWith(0.12, expect.any(Number));
+
+    // Missing kind: built-in pattern, square, 0.06
+    expect(playFamicomSfx('publish')).toBe(true);
+    expect(oscs.length).toBe(5);
+    expect(oscs[2].type).toBe('square');
+    expect(gains[2].gain.setValueAtTime).toHaveBeenCalledWith(0.06, expect.any(Number));
+  });
+
+  it('per-kind toggles still gate pack sounds', () => {
+    const { oscs } = installMockAudio();
+    localStorage.setItem('appSettings', JSON.stringify({
+      famicomSfx: true,
+      famicomSfxKinds: { zap: false },
+      sfxPack: { version: 1, wave: 'square', volume: 0.06, sounds: { zap: [[440, 0.05]] } }
+    }));
+    expect(playFamicomSfx('zap')).toBe(false);
+    expect(oscs.length).toBe(0);
+    expect(playFamicomSfx('zap', { force: true })).toBe(true);
+    expect(oscs.length).toBe(1);
+  });
+
+  it('getAppliedSfxPack returns null when unset or invalid', () => {
+    expect(getAppliedSfxPack()).toBeNull();
+    localStorage.setItem('appSettings', JSON.stringify({ sfxPack: { sounds: {} } }));
+    expect(getAppliedSfxPack()).toBeNull();
+    localStorage.setItem('appSettings', JSON.stringify({
+      sfxPack: { version: 1, wave: 'sine', volume: 0.1, sounds: { tab: [[440, 0.05]] } }
+    }));
+    const pack = getAppliedSfxPack();
+    expect(pack).not.toBeNull();
+    expect(pack.wave).toBe('sine');
+  });
+});
 });

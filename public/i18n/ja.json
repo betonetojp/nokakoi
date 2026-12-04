@@ -838,5 +838,18 @@
   "sfxKind.zap": "Zap 送信",
   "sfxKind.notify": "自分宛ての通知",
   "sfxKind.error": "エラー",
-  "sfx.preview": "試聴"
+  "sfx.preview": "試聴",
+  "sfxPack.title": "サウンドパック",
+  "sfxPack.note": "パックにない音は内蔵の音で鳴ります",
+  "sfxPack.statusNone": "適用中: 内蔵デフォルト",
+  "sfxPack.statusApplied": "適用中: {name}（{count} 音）",
+  "sfxPack.unnamed": "名称未設定",
+  "sfxPack.placeholder": "パックの JSON（またはイベント JSON）を貼り付け",
+  "sfxPack.apply": "読み込んで適用",
+  "sfxPack.clear": "内蔵に戻す",
+  "sfxPack.find": "パックを探す・作る",
+  "sfxPack.appliedMsg": "サウンドパックを適用しました",
+  "sfxPack.clearedMsg": "内蔵デフォルトに戻しました",
+  "sfxPack.errorEmpty": "JSON が貼られていません",
+  "sfxPack.errorInvalid": "読み取れませんでした。JSON とパックの形式を確認してください"
 }

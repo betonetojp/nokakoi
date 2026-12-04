@@ -34,6 +34,7 @@ export class SettingsManager {
       famicomMode: false,
       famicomSfx: false,
       famicomSfxKinds: {},
+      sfxPack: null,
       displayMode: 'normal',
       showAvatars: true,
       showTimelineMedia: false,

@@ -838,5 +838,18 @@
   "sfxKind.zap": "Zap sent",
   "sfxKind.notify": "Notifications for you",
   "sfxKind.error": "Error",
-  "sfx.preview": "Preview"
+  "sfx.preview": "Preview",
+  "sfxPack.title": "Sound Pack",
+  "sfxPack.note": "Sounds not in the pack use the built-in sounds",
+  "sfxPack.statusNone": "Active: built-in default",
+  "sfxPack.statusApplied": "Active: {name} ({count} sounds)",
+  "sfxPack.unnamed": "Untitled",
+  "sfxPack.placeholder": "Paste a pack JSON (or a full event JSON)",
+  "sfxPack.apply": "Load & apply",
+  "sfxPack.clear": "Back to built-in",
+  "sfxPack.find": "Find / create packs",
+  "sfxPack.appliedMsg": "Sound pack applied",
+  "sfxPack.clearedMsg": "Back to the built-in sounds",
+  "sfxPack.errorEmpty": "Nothing pasted yet",
+  "sfxPack.errorInvalid": "Could not read it. Check the JSON and pack format"
 }

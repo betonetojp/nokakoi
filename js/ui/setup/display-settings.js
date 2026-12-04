@@ -13,7 +13,7 @@ import { clearGeoRelayCache } from '../../features/relay/geo-relay-directory.js'
 import { getMuteSetting, setMuteSetting } from '../../features/mute/mute.js';
 import { refreshEventsMuteState, invalidateMuteConfigCache } from '../renderers/render-helpers.js';
 import { setupSettingsSummarySync, updateSettingsGroupSummaries } from './settings-summary.js';
-import { playFamicomSfx } from '../../utils/famicom-sfx.js';
+import { playFamicomSfx, sanitizeSfxPack } from '../../utils/famicom-sfx.js';
 
 export let _settingsManagerRef = null;
 export let _restartFeedsRef = null;
@@ -426,6 +426,25 @@ export function syncFamicomSfxKindsUI(s) {
   } catch (e) { }
 }
 
+// サウンドパックの適用状態を settings に同期する
+export function syncSfxPackUI(s) {
+  try {
+    const status = document.getElementById('sfxPackStatus');
+    const clearBtn = document.getElementById('sfxPackClearBtn');
+    const raw = (s && s.sfxPack && typeof s.sfxPack === 'object') ? s.sfxPack : null;
+    const pack = raw ? sanitizeSfxPack(raw) : null;
+    if (status) {
+      if (pack) {
+        const name = pack.title || (raw.source && raw.source.name) || t('sfxPack.unnamed');
+        status.textContent = t('sfxPack.statusApplied', { name, count: Object.keys(pack.sounds).length });
+      } else {
+        status.textContent = t('sfxPack.statusNone');
+      }
+    }
+    if (clearBtn) clearBtn.hidden = !pack;
+  } catch (e) { }
+}
+
 export function setupDisplaySettings(settingsManager, restartFeeds, resetScrollToTopButtonPosition, updatePostLinkButtonAndModal) {
   _settingsManagerRef = settingsManager;
   _restartFeedsRef = restartFeeds;
@@ -487,6 +506,56 @@ export function setupDisplaySettings(settingsManager, restartFeeds, resetScrollT
     };
   }
   syncFamicomSfxKindsUI(settingsManager.settings);
+  syncSfxPackUI(settingsManager.settings);
+  const sfxPackApplyBtn = $('sfxPackApplyBtn');
+  if (sfxPackApplyBtn) {
+    sfxPackApplyBtn.onclick = function () {
+      const msg = $('sfxPackMsg');
+      const showMsg = (key, isError) => {
+        if (!msg) return;
+        msg.hidden = false;
+        msg.textContent = t(key);
+        msg.classList.toggle('is-error', !!isError);
+      };
+      try {
+        const rawText = (($('sfxPackInput') && $('sfxPackInput').value) || '').trim();
+        if (!rawText) { showMsg('sfxPack.errorEmpty', true); return; }
+        let obj = JSON.parse(rawText);
+        let source = null;
+        // イベント JSON 丸ごと貼られた場合は content と出所を取り出す
+        if (obj && typeof obj === 'object' && typeof obj.content === 'string' && !obj.sounds) {
+          const dtag = Array.isArray(obj.tags) ? obj.tags.find((tg) => tg[0] === 'd') : null;
+          source = {
+            pubkey: typeof obj.pubkey === 'string' ? obj.pubkey : '',
+            name: (dtag && String(dtag[1]).startsWith('sfx-pack/')) ? String(dtag[1]).slice('sfx-pack/'.length) : '',
+            eventId: typeof obj.id === 'string' ? obj.id : ''
+          };
+          obj = JSON.parse(obj.content);
+        }
+        const pack = sanitizeSfxPack(obj);
+        if (!pack) { showMsg('sfxPack.errorInvalid', true); return; }
+        settingsManager.set('sfxPack', { ...pack, source });
+        syncSfxPackUI(settingsManager.settings);
+        showMsg('sfxPack.appliedMsg', false);
+        playFamicomSfx('publish', { force: true });
+      } catch (e) {
+        showMsg('sfxPack.errorInvalid', true);
+      }
+    };
+  }
+  const sfxPackClearBtn = $('sfxPackClearBtn');
+  if (sfxPackClearBtn) {
+    sfxPackClearBtn.onclick = function () {
+      settingsManager.set('sfxPack', null);
+      syncSfxPackUI(settingsManager.settings);
+      const msg = $('sfxPackMsg');
+      if (msg) {
+        msg.hidden = false;
+        msg.textContent = t('sfxPack.clearedMsg');
+        msg.classList.remove('is-error');
+      }
+    };
+  }
   document.querySelectorAll('[data-sfx-kind]').forEach((box) => {
     box.onchange = function () {
       const current = settingsManager.settings.famicomSfxKinds;
@@ -1063,6 +1132,7 @@ export function refreshAllDisplaySettingsUI(settingsManager) {
     syncDisplayModeRadios(displayMode);
     syncDisplayCheckbox('famicomSfxCheck', s.famicomSfx === true);
     syncFamicomSfxKindsUI(s);
+    syncSfxPackUI(s);
 
     // 2. タイムラインメディア
     const media = s.showTimelineMedia === true;

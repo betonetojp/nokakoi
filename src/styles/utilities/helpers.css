@@ -79,6 +79,47 @@
   font-size: 0.78rem;
   padding: 2px 10px;
 }
+.sfx-pack-block {
+  border-top: 1px dashed var(--border);
+  margin-top: 12px;
+  padding-top: 10px;
+}
+.sfx-pack-head {
+  font-weight: 600;
+}
+.sfx-pack-note {
+  color: var(--muted);
+  font-size: 0.8rem;
+  margin: 4px 0;
+}
+.sfx-pack-status {
+  font-size: 0.85rem;
+  margin: 4px 0;
+}
+#sfxPackInput {
+  width: 100%;
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: 0.78rem;
+  background: var(--bg-secondary);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 6px 8px;
+}
+.sfx-pack-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+.sfx-pack-msg {
+  font-size: 0.82rem;
+  margin: 6px 0 0;
+}
+.sfx-pack-msg.is-error {
+  color: var(--danger);
+}
 
 .confirm-message {
   margin: 16px 0;
