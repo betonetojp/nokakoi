@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nostr サウンドパック仕様案 — 8-bit 効果音をイベントで運ぶ</title>
+<style>
+  :root {
+    --bg: #0b0c10; --panel: #141620; --panel2: #1a1d29;
+    --text: #e2e8f0; --muted: #8492a6; --border: #262a3a;
+    --accent: #e287b2; --accent-dim: rgba(226,135,178,.14);
+    --code-bg: #0e1017;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+    font-family: -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif; line-height: 1.75; }
+  .wrap { max-width: 860px; margin: 0 auto; padding: 32px 20px 64px; }
+  header { border-bottom: 1px solid var(--border); padding-bottom: 20px; margin-bottom: 8px; }
+  .brand { display: flex; align-items: center; gap: 10px; color: var(--accent); font-weight: 700; }
+  .brand .dot { width: 26px; height: 26px; border-radius: 6px; background: var(--accent); color: #0b0c10;
+    display: inline-flex; align-items: center; justify-content: center; font-size: 15px; }
+  h1 { font-size: 1.55rem; margin: 14px 0 6px; line-height: 1.4; }
+  .sub { color: var(--muted); margin: 0; }
+  .badge { display: inline-block; font-size: .72rem; border: 1px solid var(--accent); color: var(--accent);
+    border-radius: 999px; padding: 0 9px; margin-left: 8px; vertical-align: middle; }
+  h2 { font-size: 1.15rem; margin: 38px 0 10px; padding-left: 10px; border-left: 4px solid var(--accent); }
+  h3 { font-size: 1rem; margin: 22px 0 6px; }
+  p, li { font-size: .94rem; }
+  ul { padding-left: 1.3em; }
+  code { background: var(--panel2); padding: 1px 6px; border-radius: 5px; font-size: .86em;
+    font-family: ui-monospace, "SF Mono", Menlo, monospace; }
+  pre { background: var(--code-bg); border: 1px solid var(--border); border-radius: 10px;
+    padding: 14px 16px; overflow-x: auto; font-size: .8rem; line-height: 1.6;
+    font-family: ui-monospace, "SF Mono", Menlo, monospace; }
+  pre .cm { color: var(--muted); }
+  table { border-collapse: collapse; width: 100%; margin: 10px 0; font-size: .88rem; }
+  th, td { border: 1px solid var(--border); padding: 7px 10px; text-align: left; }
+  th { background: var(--panel); }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 18px; margin: 14px 0; }
+  .warn { background: rgba(245,158,11,.08); border: 1px solid rgba(245,158,11,.35); border-radius: 12px; padding: 14px 18px; margin: 14px 0; }
+  .warn p { margin: 4px 0; }
+  footer { color: var(--muted); font-size: .8rem; border-top: 1px solid var(--border); margin-top: 44px; padding-top: 14px; }
+
+  /* ===== 作曲インターフェース ===== */
+  .composer { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 18px; }
+  .crow { display: flex; flex-wrap: wrap; gap: 5px; margin: 8px 0; align-items: center; }
+  .clbl { font-size: .78rem; color: var(--muted); margin-right: 2px; }
+  .composer button { font: inherit; cursor: pointer; border: 1px solid var(--border); background: var(--panel2);
+    color: var(--text); border-radius: 999px; padding: 4px 12px; font-size: .82rem; }
+  .composer button:active { transform: translateY(1px); }
+  .composer .note { min-width: 46px; padding: 7px 4px; text-align: center; border-radius: 9px; line-height: 1.2; }
+  .composer .note small { display: block; font-size: .62rem; color: var(--muted); }
+  .composer .note.hi { background: #22263a; }
+  .composer .dur.on { background: var(--accent); color: #0b0c10; border-color: transparent; font-weight: 600; }
+  .composer .chip { background: var(--panel2); border: 1px solid var(--border); border-radius: 999px;
+    padding: 2px 10px; font-size: .8rem; cursor: pointer; }
+  .composer .chip small { color: var(--muted); }
+  .composer .play { background: var(--accent); color: #0b0c10; border-color: transparent; font-weight: 700; padding: 7px 22px; }
+  .composer input[type="text"] { font: inherit; background: var(--code-bg); color: var(--text);
+    border: 1px solid var(--border); border-radius: 8px; padding: 5px 10px; font-size: .86rem; width: 180px; }
+  .composer .out { margin-top: 10px; }
+  .empty { color: var(--muted); font-size: .85rem; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <div class="brand"><span class="dot">の</span> nokakoi</div>
+  <h1>Nostr サウンドパック仕様案<span class="badge">Draft 0.1</span></h1>
+  <p class="sub">8-bit 効果音の「楽譜」を Nostr イベントで運び、対応クライアントが Web Audio で再生する仕様の提案と、作曲インターフェースの試作。</p>
+</header>
+
+<h2>1. 概要</h2>
+<p>nokakoi には矩形波でその場合成する 8-bit 効果音がある。音声ファイルは使わず、楽譜は
+<code>[周波数Hz, 長さ秒]</code> のペアの並びというテキストデータでしかない。
+テキストで表せるものは Nostr イベントに載せられる — つまり効果音は「投稿できるデータ」になる。</p>
+<p>設計の前例は <strong>NIP-30（カスタム絵文字）</strong>。データはイベントで運び、描画（ここでは再生）はクライアント側の仕事、
+非対応クライアントはただ無視する。カラーテーマの共有と同じ感覚で、<strong>音のテーマ（サウンドパック）を公開・共有・差し替え</strong>できるのが狙い。</p>
+<ul>
+  <li>通信は軽く: パックは数百バイトの JSON。音声ファイルの配信はしない</li>
+  <li>段階的に始められる: NIP-78（アプリデータ）の範囲なら新 kind の承認なしに今日から動く</li>
+  <li>うるさくならない: ブラウザの自動再生ポリシーが天然の安全装置（ユーザー操作前に AudioContext は動かない）</li>
+</ul>
+
+<h2>2. サウンドパックの形式</h2>
+<p>パックは <strong>kind:30078</strong>（パラメータ化された置換可能イベント）に <code>d = "sfx-pack/&lt;名前&gt;"</code> で公開する。
+内容は1つの JSON:</p>
+<pre>{
+  <span class="cm">// kind: 30078, tags: [["d", "sfx-pack/8bit-default"]]</span>
+  "version": 1,
+  "wave": "square",
+  "volume": 0.06,
+  "sounds": {
+    "publish": [[523.25, 0.045], [659.25, 0.045], [783.99, 0.09]],
+    "zap":     [[987.77, 0.07], [1318.51, 0.32]],
+    "notify":  [[1318.51, 0.05], [1567.98, 0.09]]
+  }
+}</pre>
+<table>
+  <tr><th>フィールド</th><th>意味</th></tr>
+  <tr><td><code>version</code></td><td>形式のバージョン（現在 1）</td></tr>
+  <tr><td><code>wave</code></td><td>波形。<code>square</code>（矩形波＝ファミコンのパルス波系）/ <code>triangle</code> / <code>sine</code> / <code>sawtooth</code></td></tr>
+  <tr><td><code>volume</code></td><td>基準音量 0〜1。クライアントは上限を設けてよい</td></tr>
+  <tr><td><code>sounds</code></td><td>音の名前 → 楽譜。楽譜は <code>[周波数, 秒]</code> の配列</td></tr>
+</table>
+<h3>楽譜の表記</h3>
+<ul>
+  <li><code>[523.25, 0.045]</code> — 523.25Hz（ド C5）を 0.045 秒</li>
+  <li><code>[0, 0.09]</code> — 休符（周波数 0）</li>
+  <li>音名表記も受理してよい: <code>["C5", 0.045]</code>（手書きのしやすさのため。内部では周波数に変換）</li>
+  <li>1つの音は最大 32 音、合計 2 秒以内を目安（暴走防止のリミット）</li>
+</ul>
+<h3>標準の音名（語彙）</h3>
+<p>クライアント間で意味を揃えるための推奨名。パックはこの名前で音を定義し、クライアントは自分の操作に割り当てる。</p>
+<table>
+  <tr><th>名前</th><th>想定する場面</th></tr>
+  <tr><td><code>tab</code></td><td>タブ切替</td></tr>
+  <tr><td><code>select</code></td><td>投稿の選択（キーボード／タップ）</td></tr>
+  <tr><td><code>press</code></td><td>投稿ボタンを押した瞬間</td></tr>
+  <tr><td><code>publish</code></td><td>投稿の成功</td></tr>
+  <tr><td><code>react</code></td><td>リアクション送信</td></tr>
+  <tr><td><code>zap</code></td><td>Zap の送信・受信（コイン音）</td></tr>
+  <tr><td><code>notify</code></td><td>自分宛ての通知の到着</td></tr>
+  <tr><td><code>error</code></td><td>失敗・エラー</td></tr>
+</table>
+
+<h2>3. 試作: 作曲インターフェース</h2>
+<p>音符ボタンを押すと、その場で矩形波で鳴りながら楽譜が組み上がる。できた音は下の JSON をコピーすれば、そのままサウンドパックに入れられる。</p>
+<div class="composer" id="composer">
+  <div class="crow"><span class="clbl">プリセット:</span>
+    <button data-preset="publish">投稿音</button>
+    <button data-preset="zap">コイン</button>
+    <button data-preset="notify">通知音</button>
+    <button data-preset="error">エラー</button>
+  </div>
+  <div class="crow" id="notes"></div>
+  <div class="crow"><span class="clbl">長さ:</span>
+    <button class="dur" data-dur="0.045">短 0.045</button>
+    <button class="dur" data-dur="0.09">中 0.09</button>
+    <button class="dur" data-dur="0.18">長 0.18</button>
+    <button id="rest">休符を追加</button>
+  </div>
+  <div class="crow" id="chips"></div>
+  <div class="crow">
+    <button class="play" id="play">▶ 再生</button>
+    <button id="undo">1つ消す</button>
+    <button id="clear">クリア</button>
+  </div>
+  <div class="crow"><span class="clbl">音の名前:</span>
+    <input type="text" id="sname" value="my-sound">
+  </div>
+  <pre class="out" id="json"></pre>
+</div>
+
+<h2>4. 再生の2層</h2>
+<h3>第1層: ローカル割当（仕様の芯）</h3>
+<p>どの操作でどの音名を鳴らすかはクライアントの自由。パックは音の定義だけを持つ。
+ユーザーは好きなパックを取り込んで、自分のクライアントの操作音を丸ごと差し替えられる。
+nokakoi の現在の効果音（種類別 ON/OFF つき）はこの層の実装にあたる。</p>
+<h3>第2層: 遠隔トリガー（任意・上級）</h3>
+<p>投稿イベントに <code>["sfx", "zap"]</code> タグを付けると、対応クライアントがその投稿の表示・到着時に著者のパックの音を鳴らす。
+面白い反面、悪用の余地があるため、仕様側で次のガードを必須とする:</p>
+<ul>
+  <li>フォロー中の著者のイベントだけ</li>
+  <li>live で新規到着した分だけ（履歴の読み込みでは鳴らさない）</li>
+  <li>同時再生・連続再生に上限を設ける</li>
+  <li>著者単位でミュートできること</li>
+  <li>全体の ON/OFF は常にユーザーの手元にあること</li>
+</ul>
+
+<h2>5. 制約と未決事項</h2>
+<div class="warn">
+  <p><strong>自動再生ポリシー:</strong> ブラウザではユーザー操作前に音を鳴らせない。「開いた瞬間に他人の音が鳴る」事故は構造上起きにくいが、逆にページを開いた直後の通知音も初回操作までは鳴らない。</p>
+  <p><strong>iOS Safari:</strong> Web Audio の再開タイミングに癖がある。実機での確認が要る。</p>
+</div>
+<ul>
+  <li>kind の選択: 当面は kind:30078 + <code>d="sfx-pack/..."</code>。普及したら専用 kind の NIP 化を検討</li>
+  <li>音名の語彙の管理: 最初は本書の推奨名で緩やかに。衝突したら「先に使われた意味」を尊重</li>
+  <li>パックの発見方法: 著者のパックは kind:30078 のクエリで引ける。おすすめパックの紹介はリスト（kind:30003 等）の応用があり得る</li>
+  <li>音量の上限値、1音の長さ上限など、数値のリミットは実装しながら詰める</li>
+</ul>
+
+<h2>6. ロードマップ案</h2>
+<ul>
+  <li><strong>Phase 1:</strong> nokakoi がパック形式で音を読み込めるようにする（内蔵パック＝現在の効果音がそのまま移行できる）</li>
+  <li><strong>Phase 2:</strong> 設定画面に作曲エディタ＋「パックとして公開」ボタン。他人のパックの取り込み</li>
+  <li><strong>Phase 3:</strong> 遠隔トリガー（<code>sfx</code> タグ）の試験導入。ガード条件の検証から</li>
+</ul>
+
+<footer>
+  Nostr サウンドパック仕様案 Draft 0.1 — nokakoi の 8-bit 効果音（v1.155.0〜v1.157.0）の設計から派生した提案。本文と作曲インターフェースの試作を含む。
+</footer>
+
+</div>
+
+<script>
+(function () {
+  var NOTES = [
+    ['ド','C4',261.63],['レ','D4',293.66],['ミ','E4',329.63],['ファ','F4',349.23],['ソ','G4',392.00],['ラ','A4',440.00],['シ','B4',493.88],
+    ['ド','C5',523.25],['レ','D5',587.33],['ミ','E5',659.25],['ファ','F5',698.46],['ソ','G5',783.99],['ラ','A5',880.00],['シ','B5',987.77],
+    ['ド','C6',1046.50],['レ','D6',1174.66],['ミ','E6',1318.51],['ソ','G6',1567.98]
+  ];
+  var PRESETS = {
+    publish: [[523.25,0.045],[659.25,0.045],[783.99,0.09]],
+    zap: [[987.77,0.07],[1318.51,0.32]],
+    notify: [[1318.51,0.05],[1567.98,0.09]],
+    error: [[233.08,0.09],[155.56,0.16]]
+  };
+  var notes = PRESETS.publish.slice();
+  var dur = 0.09;
+  var ctx = null;
+  function ac() {
+    if (!ctx) { var C = window.AudioContext || window.webkitAudioContext; ctx = new C(); }
+    if (ctx.state === 'suspended') ctx.resume();
+    return ctx;
+  }
+  function tone(freq, d, when) {
+    if (!freq) return;
+    var c = ac(), o = c.createOscillator(), g = c.createGain();
+    o.type = 'square';
+    o.frequency.setValueAtTime(freq, when);
+    g.gain.setValueAtTime(0.07, when);
+    g.gain.linearRampToValueAtTime(0.0001, when + d);
+    o.connect(g); g.connect(c.destination);
+    o.start(when); o.stop(when + d);
+  }
+  function playSeq(seq) {
+    var t = ac().currentTime + 0.02;
+    seq.forEach(function (n) { tone(n[0], n[1], t); t += n[1]; });
+  }
+  function nameOf(f) {
+    if (!f) return '休符';
+    for (var i = 0; i < NOTES.length; i++) if (Math.abs(NOTES[i][2] - f) < 0.6) return NOTES[i][0] + '<small>' + NOTES[i][1] + '</small>';
+    return f.toFixed(1) + 'Hz';
+  }
+  var notesEl = document.getElementById('notes');
+  NOTES.forEach(function (x, i) {
+    var b = document.createElement('button');
+    b.className = 'note' + (i >= 7 ? ' hi' : '');
+    b.innerHTML = x[0] + '<small>' + x[1] + '</small>';
+    b.onclick = function () { notes.push([x[2], dur]); playSeq([[x[2], dur]]); render(); };
+    notesEl.appendChild(b);
+  });
+  function render() {
+    document.querySelectorAll('.dur').forEach(function (b) {
+      b.classList.toggle('on', Math.abs(parseFloat(b.dataset.dur) - dur) < 0.001);
+    });
+    var chips = document.getElementById('chips');
+    chips.innerHTML = '';
+    if (!notes.length) chips.innerHTML = '<span class="empty">音符ボタンを押すと、ここに楽譜が並びます（チップを押すと削除）</span>';
+    notes.forEach(function (n, i) {
+      var s = document.createElement('span');
+      s.className = 'chip';
+      s.innerHTML = nameOf(n[0]) + ' <small>' + n[1] + 's</small>';
+      s.onclick = function () { notes.splice(i, 1); render(); };
+      chips.appendChild(s);
+    });
+    var name = (document.getElementById('sname').value || 'my-sound').trim() || 'my-sound';
+    var pack = { version: 1, wave: 'square', volume: 0.06, sounds: {} };
+    pack.sounds[name] = notes;
+    document.getElementById('json').textContent =
+      '// 楽譜\n' + JSON.stringify(notes) +
+      '\n\n// サウンドパック（kind:30078, d="sfx-pack/' + name + '"）の content\n' +
+      JSON.stringify(pack, null, 1);
+  }
+  document.querySelectorAll('.dur').forEach(function (b) {
+    b.onclick = function () { dur = parseFloat(b.dataset.dur); render(); };
+  });
+  document.querySelectorAll('[data-preset]').forEach(function (b) {
+    b.onclick = function () { notes = PRESETS[b.dataset.preset].slice(); playSeq(notes); render(); };
+  });
+  document.getElementById('rest').onclick = function () { notes.push([0, dur]); render(); };
+  document.getElementById('play').onclick = function () { playSeq(notes); };
+  document.getElementById('undo').onclick = function () { notes.pop(); render(); };
+  document.getElementById('clear').onclick = function () { notes = []; render(); };
+  document.getElementById('sname').oninput = render;
+  render();
+})();
+</script>
+</body>
+</html>
