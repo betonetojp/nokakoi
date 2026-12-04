@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>サウンドスタジオ — nokakoi sfx</title>
-<link rel="stylesheet" href="../studio.css?v=5">
+<link rel="stylesheet" href="../studio.css?v=6">
 <style>
   html[lang="ja"] .en-only { display: none; }
   html[lang="en"] .ja-only { display: none; }
@@ -54,6 +54,11 @@
 
 <div id="packMode">
   <div class="composer" id="composer">
+    <div class="crow"><span class="clbl" data-i18n="pasteLabel">JSON から読み込む:</span></div>
+    <textarea id="pasteBox" rows="4" placeholder='{"version":1,"wave":"square","volume":0.06,"sounds":{"publish":[[523.25,0.045]]}}'></textarea>
+    <div class="crow">
+      <button id="pasteLoad" data-i18n="pasteLoad">貼り付けた JSON を読み込む</button>
+    </div>
     <div class="crow"><span class="clbl" data-i18n="preset">プリセット:</span>
       <button data-preset="publish">publish</button>
       <button data-preset="zap">zap</button>
@@ -110,11 +115,6 @@
     <div class="crow">
       <button id="copyPack" data-i18n="copyPack">パック JSON をコピー</button>
     </div>
-    <div class="crow"><span class="clbl" data-i18n="pasteLabel">JSON から読み込む:</span></div>
-    <textarea id="pasteBox" rows="4" placeholder='{"version":1,"wave":"square","volume":0.06,"sounds":{"publish":[[523.25,0.045]]}}'></textarea>
-    <div class="crow">
-      <button id="pasteLoad" data-i18n="pasteLoad">貼り付けた JSON を読み込む</button>
-    </div>
     <h3 data-i18n="nip07">NIP-07 で公開</h3>
     <div class="crow"><span class="clbl" data-i18n="pubTo">公開先:</span><span id="pubRelayList"></span></div>
     <div class="crow">
@@ -147,6 +147,7 @@
       <input type="text" id="songTitle" data-i18n-ph="songTitlePh" placeholder="">
     </div>
     <div id="trackControls"></div>
+    <div class="crow"><label class="relaylbl"><input type="checkbox" id="songLoop"> <span data-i18n="loop">ループ</span></label></div>
     <h3 data-i18n="editorTitle">曲エディタ</h3>
     <div class="crow"><span class="clbl" data-i18n="bpmLabel">BPM:</span>
       <input type="number" id="songBpm" min="40" max="300" value="120" style="width:84px">
@@ -173,7 +174,6 @@
       <span class="clbl" data-i18n="tempo">テンポ:</span>
       <input type="range" id="songTempo" min="0.5" max="1.5" step="0.05" value="1">
       <span class="clbl" id="songTempoVal">100%</span>
-      <label class="relaylbl"><input type="checkbox" id="songLoop"> <span data-i18n="loop">ループ</span></label>
     </div>
     <pre class="out" id="songJson"></pre>
     <h3 data-i18n="nip07">NIP-07 で公開</h3>
@@ -199,6 +199,6 @@
 
 </div>
 <button id="toTop" type="button" aria-label="top">↑</button>
-<script src="../studio.js?v=5"></script>
+<script src="../studio.js?v=6"></script>
 </body>
 </html>

@@ -650,6 +650,7 @@
         who.textContent = t('connected') + npubOf(pk);
         who.className = 'status ok';
         renderPack();
+        renderSongPreview();
         if (galleryCache) renderPackGallery(galleryCache.packs, galleryCache.names);
         if (songGalleryCache) renderSongGallery(songGalleryCache.songs, songGalleryCache.names);
         var ri = $('relayImport');
