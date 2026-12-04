@@ -39,17 +39,20 @@ body.no-glass-effect .topbar {
   color: var(--accent);
   transition: color 0.3s;
 }
+/* ペットネームバッジと同じ mask 方式: アイコンは .brand の color（= テーマの accent）で塗られる */
 .brand-icon {
   width: 24px;
   height: 24px;
-  border-radius: var(--radius-sm);
-  object-fit: contain;
-}
-body:not(.theme-light) img.brand-icon {
-  filter: invert(1);
-}
-body.theme-light img.brand-icon {
-  filter: none;
+  flex: 0 0 auto;
+  background-color: currentColor;
+  -webkit-mask-image: url('/icon/nokakoi-mono.png');
+  mask-image: url('/icon/nokakoi-mono.png');
+  -webkit-mask-size: contain;
+  mask-size: contain;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-position: center;
+  mask-position: center;
 }
 .brand-text { font-size: 0.82rem; font-weight: 600; }
 .topbar .actions {

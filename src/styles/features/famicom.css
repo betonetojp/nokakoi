@@ -517,12 +517,12 @@ body.famicom-mode .custom-emoji:hover {
 }
 
 /* アイコン類 */
-body.famicom-mode img.brand-icon {
-  image-rendering: pixelated;
-  filter: invert(1);
+/* ファミコン時は従来どおり白／黒のベタ塗り（mask 化した .brand-icon の塗り色だけ差し替える） */
+body.famicom-mode .brand-icon {
+  background-color: #ffffff;
 }
-body.famicom-mode.theme-light img.brand-icon {
-  filter: none;
+body.famicom-mode.theme-light .brand-icon {
+  background-color: #000000;
 }
 
 body.famicom-mode .icon,
