@@ -61,8 +61,6 @@ export function applyDisplayMode(mode) {
       document.body.classList.add('famicom-mode');
       ensureFamicomFontLoaded();
     }
-    const sfxRow = document.getElementById('famicomSfxRow');
-    if (sfxRow) sfxRow.hidden = !isFamicom;
   } catch (e) { }
 }
 
@@ -75,10 +73,6 @@ export function syncDisplayModeRadios(mode) {
   // ファミコンの ON/OFF としてチェック状態を同期する
   const isFamicom = mode === 'famicom';
   syncDisplayCheckbox('famicomModeCheck', isFamicom);
-  try {
-    const sfxRow = document.getElementById('famicomSfxRow');
-    if (sfxRow) sfxRow.hidden = !isFamicom;
-  } catch (e) { }
 }
 
 export function setDisplayMode(settingsManager, mode) {
@@ -462,13 +456,11 @@ export function setupDisplaySettings(settingsManager, restartFeeds, resetScrollT
   }
 
   const famicomModeCheck = document.getElementById('famicomModeCheck');
-  const famicomSfxRow = document.getElementById('famicomSfxRow');
   const famicomSfxCheck = document.getElementById('famicomSfxCheck');
   if (famicomModeCheck) {
     const currentMode = resolveDisplayMode(settingsManager.settings);
     applyDisplayMode(currentMode);
     famicomModeCheck.checked = currentMode === 'famicom';
-    if (famicomSfxRow) famicomSfxRow.hidden = currentMode !== 'famicom';
     famicomModeCheck.onchange = function () {
       setDisplayMode(settingsManager, famicomModeCheck.checked ? 'famicom' : 'normal');
     };

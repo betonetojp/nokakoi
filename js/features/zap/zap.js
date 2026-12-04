@@ -8,6 +8,7 @@ import { getWriteRelays } from '../../core/relay.js';
 import { getNip19, getVerifyEvent, getNip57, getSimplePool } from '../../core/nostr-compat.js';
 import { getProfileLightningAddress } from '../profile/profile.js';
 import { t } from '../../utils/i18n.js';
+import { playFamicomSfx } from '../../utils/famicom-sfx.js';
 
 // 簡易 bech32 デコーダー
 const ALPHABET = 'qpzry9x8gf2tvdw0s3jn54khce6mua7l';
@@ -338,7 +339,11 @@ export function markEventZapped(state, eventId) {
   }
   const isNew = !state.zappedEventIds.has(eventId);
   state.zappedEventIds.add(eventId);
-  if (isNew) saveZappedEvent(eventId);
+  if (isNew) {
+    saveZappedEvent(eventId);
+    // 新規に Zap 済みになった時だけコイン音（NWC 支払い完了・レシート到着の共通経路）
+    playFamicomSfx('zap');
+  }
   applyZappedStyleToDom(eventId);
 }
 

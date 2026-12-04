@@ -4,6 +4,7 @@ import { t } from '../utils/i18n.js';
 import { isFeedLoading } from './reload-handler.js';
 import { openTimelineFilter, closeTimelineFilter, isTimelineFilterOpen } from './timeline-filter.js';
 import { toggleShortcutHelpModal } from './modals/shortcut-help.js';
+import { playFamicomSfx } from '../utils/famicom-sfx.js';
 
 // ============================================================================
 // キーボードショートカット管理
@@ -18,6 +19,7 @@ export function getSelectedEventEl() {
 export function setSelectedEventEl(el, options = {}) {
   const behavior = options && options.smooth === false ? 'auto' : 'smooth';
   const shouldScroll = !(options && options.scroll === false);
+  const prevSelected = _selectedEventEl;
   if (_selectedEventEl && _selectedEventEl.classList) _selectedEventEl.classList.remove('event-selected');
   _selectedEventEl = el || null;
   if (_selectedEventEl && _selectedEventEl.classList) {
@@ -25,6 +27,18 @@ export function setSelectedEventEl(el, options = {}) {
     if (shouldScroll && typeof _selectedEventEl.scrollIntoView === 'function') {
       _selectedEventEl.scrollIntoView({ block: 'nearest', behavior: behavior });
     }
+  }
+  // 選択が別の投稿へ移った時だけ選択音を鳴らす（W/S・タップ共通の関所）
+  if (_selectedEventEl && prevSelected !== _selectedEventEl) {
+    let kind = 'select';
+    try {
+      if (prevSelected && typeof prevSelected.compareDocumentPosition === 'function' && typeof Node !== 'undefined') {
+        const pos = prevSelected.compareDocumentPosition(_selectedEventEl);
+        if (pos & Node.DOCUMENT_POSITION_FOLLOWING) kind = 'selectDown';
+        else if (pos & Node.DOCUMENT_POSITION_PRECEDING) kind = 'selectUp';
+      }
+    } catch (e) { }
+    playFamicomSfx(kind);
   }
 }
 

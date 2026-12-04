@@ -4,7 +4,13 @@ const SFX_PATTERNS = {
   tab: [[523.25, 0.035], [659.25, 0.045]],
   react: [[987.77, 0.045], [1318.51, 0.09]],
   publish: [[523.25, 0.045], [659.25, 0.045], [783.99, 0.09]],
-  toggle: [[659.25, 0.05]]
+  toggle: [[659.25, 0.05]],
+  select: [[1046.5, 0.03]],
+  selectDown: [[1174.66, 0.03]],
+  selectUp: [[987.77, 0.03]],
+  press: [[783.99, 0.04]],
+  zap: [[987.77, 0.07], [1318.51, 0.32]],
+  error: [[233.08, 0.09], [155.56, 0.16]]
 };
 
 let _audioCtx = null;
@@ -23,7 +29,8 @@ function readFamicomSfxFromStorage() {
 
 export function isFamicomSfxEnabled(settingsManagerOverride = null) {
   try {
-    if (typeof document === 'undefined' || !document.body || !document.body.classList.contains('famicom-mode')) {
+    // 8-bit 効果音はファミコンモード以外でも使える（音色が 8-bit という意味の名前）
+    if (typeof document === 'undefined' || !document.body) {
       return false;
     }
     const sm = settingsManagerOverride || (typeof getSettingsManager === 'function' ? getSettingsManager() : null);

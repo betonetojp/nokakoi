@@ -12,6 +12,7 @@ import {
   syncComposerViewport
 } from './composer-scroll.js';
 import { publishNote, replyToEvent } from './actions.js';
+import { playFamicomSfx } from '../../utils/famicom-sfx.js';
 import {
   buildEmojiUrlMapFromText,
   clearTextShortcodeRegistry,
@@ -896,6 +897,7 @@ export function setupComposerUI(state, { getOmochatRelays, consumeShareText }) {
     const noteInput = $('#noteInput');
     const content = (noteInput && noteInput.value || '').trim();
     if (!content) return;
+    playFamicomSfx('press');
 
     // nsec投稿防止チェック（nsec1+58文字のみ警告）
     if (/nsec1[0-9a-z]{58}/i.test(content)) {

@@ -20,11 +20,8 @@ describe('famicom 8-bit sound effects', () => {
     window.webkitAudioContext = originalWebkitAudioContext;
   });
 
-  it('is disabled by default and requires famicom-mode class plus famicomSfx setting', () => {
+  it('is disabled by default and enabled by the famicomSfx setting alone (no famicom-mode required)', () => {
     expect(isFamicomSfxEnabled()).toBe(false);
-    expect(isFamicomSfxEnabled({ get: () => true })).toBe(false);
-
-    document.body.classList.add('famicom-mode');
     expect(isFamicomSfxEnabled({ get: () => false })).toBe(false);
     expect(isFamicomSfxEnabled({ get: () => true })).toBe(true);
 
@@ -64,7 +61,6 @@ describe('famicom 8-bit sound effects', () => {
     expect(oscs.length).toBe(0);
 
     // Enabled -> plays square-wave notes
-    document.body.classList.add('famicom-mode');
     localStorage.setItem('appSettings', JSON.stringify({ famicomSfx: true }));
 
     expect(playFamicomSfx('tab')).toBe(true);
@@ -80,12 +76,29 @@ describe('famicom 8-bit sound effects', () => {
 
     expect(playFamicomSfx('toggle')).toBe(true);
     expect(oscs.length).toBe(8);
+
+    expect(playFamicomSfx('select')).toBe(true);
+    expect(oscs.length).toBe(9);
+
+    expect(playFamicomSfx('selectDown')).toBe(true);
+    expect(oscs.length).toBe(10);
+
+    expect(playFamicomSfx('selectUp')).toBe(true);
+    expect(oscs.length).toBe(11);
+
+    expect(playFamicomSfx('press')).toBe(true);
+    expect(oscs.length).toBe(12);
+
+    expect(playFamicomSfx('zap')).toBe(true);
+    expect(oscs.length).toBe(14);
+
+    expect(playFamicomSfx('error')).toBe(true);
+    expect(oscs.length).toBe(16);
   });
 
   it('fails safely without throwing when AudioContext is unavailable', () => {
     delete window.AudioContext;
     delete window.webkitAudioContext;
-    document.body.classList.add('famicom-mode');
     localStorage.setItem('appSettings', JSON.stringify({ famicomSfx: true }));
 
     expect(() => playFamicomSfx('tab')).not.toThrow();

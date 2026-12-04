@@ -18,6 +18,7 @@ import { playFamicomSfx } from '../../utils/famicom-sfx.js';
 function reportActionFailure(message, statusEl) {
   if (statusEl) statusEl.textContent = message || '';
   if (!message) return;
+  playFamicomSfx('error');
   try { showToast(message, { type: 'error', duration: 6000 }); } catch (_e) {}
 }
 
