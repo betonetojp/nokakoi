@@ -40,6 +40,8 @@
   .warn { background: rgba(245,158,11,.08); border: 1px solid rgba(245,158,11,.35); border-radius: 12px; padding: 14px 18px; margin: 14px 0; }
   .warn p { margin: 4px 0; }
   footer { color: var(--muted); font-size: .8rem; border-top: 1px solid var(--border); margin-top: 44px; padding-top: 14px; }
+  .jump { margin-top: 14px; display: flex; gap: 8px; flex-wrap: wrap; }
+  .jump a { color: var(--accent); text-decoration: none; border: 1px solid var(--accent); border-radius: 999px; padding: 3px 14px; font-size: .85rem; }
 
   /* ===== 作曲インターフェース ===== */
   .composer { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 18px; }
@@ -101,6 +103,7 @@
   <div class="brand"><span class="dot">の</span> nokakoi</div>
   <h1>Nostr サウンドパック仕様案<span class="badge">Draft 0.1</span></h1>
   <p class="sub">8-bit 効果音の「楽譜」を Nostr イベントで運び、対応クライアントが Web Audio で再生する仕様の提案と、作曲インターフェースの試作。このページ自体が、作曲・署名公開・検索試聴のできる「スタジオ」として動く（署名は NIP-07）。</p>
+  <div class="jump"><a href="#studio">▶ スタジオで作る・公開する</a><a href="#gallery">▶ みんなのパックを聴く</a></div>
 </header>
 
 <h2>1. 概要</h2>
@@ -166,7 +169,7 @@
   <li>NIP-09 の削除リクエスト（kind:5、a タグで座標を指定）も併用できる。ただし削除はリレーへの依頼であり、全てのコピーの消去は保証されない</li>
 </ul>
 
-<h2>3. スタジオ: 作曲と公開</h2>
+<h2 id="studio">3. スタジオ: 作曲と公開</h2>
 <p>音符ボタンを押すと、その場で鳴りながら楽譜が組み上がる。できた楽譜を標準の音名に割り当ててパックにまとめ、
 <strong>NIP-07</strong>（ブラウザ拡張の署名者）で署名すれば、そのまま kind:30078 としてリレーに公開できる。
 秘密鍵がこのページに触れることはない。署名者がない環境では、パック JSON をコピーして持ち出すだけでも使える。</p>
@@ -249,7 +252,7 @@
   <p class="status" id="pubStatus"></p>
 </div>
 
-<h2>4. みんなのパック</h2>
+<h2 id="gallery">4. みんなのパック</h2>
 <p>リレーに公開されたサウンドパック（kind:30078、<code>d="sfx-pack/..."</code>）を検索して、その場で試聴できる。
 気に入ったパックは JSON をコピーして対応クライアントに持ち込んだり、このページのエディタに読み込んで改造したりできる。</p>
 <div class="crow" style="display:flex;gap:10px;align-items:center;margin:10px 0;">
