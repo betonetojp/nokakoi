@@ -62,6 +62,10 @@
     border: 1px solid var(--border); border-radius: 8px; padding: 5px 10px; font-size: .86rem; width: 180px; }
   .composer .out { margin-top: 10px; max-height: 260px; overflow: auto; resize: vertical; }
   .empty { color: var(--muted); font-size: .85rem; }
+  #toTop { position: fixed; right: 16px; bottom: 16px; z-index: 50; width: 44px; height: 44px;
+    border-radius: 999px; border: 1px solid var(--border); background: var(--panel2); color: var(--text);
+    font-size: 1.05rem; cursor: pointer; opacity: 0; pointer-events: none; transition: opacity .2s; }
+  #toTop.show { opacity: .92; pointer-events: auto; }
   /* ===== スタジオ / ギャラリー ===== */
   .composer select { font: inherit; background: var(--code-bg); color: var(--text);
     border: 1px solid var(--border); border-radius: 8px; padding: 5px 8px; font-size: .86rem; }
@@ -101,7 +105,7 @@
 
 <header>
   <div class="brand"><span class="dot">の</span> nokakoi</div>
-  <h1>Nostr サウンドパック仕様案<span class="badge">Draft 0.1</span></h1>
+  <h1>Nostr サウンドパック仕様案<span class="badge">Draft 0.2</span></h1>
   <p class="sub">8-bit 効果音の「楽譜」を Nostr イベントで運び、対応クライアントが Web Audio で再生する仕様の提案と、作曲インターフェースの試作。このページ自体が、作曲・署名公開・検索試聴のできる「スタジオ」として動く（署名は NIP-07）。</p>
   <div class="jump"><a href="#studio">▶ スタジオで作る・公開する</a><a href="#gallery">▶ みんなのパックを聴く</a></div>
 </header>
@@ -259,7 +263,7 @@
   <button class="gbtn" id="search">パックを検索</button>
   <span class="status" id="gStatus"></span>
 </div>
-<div id="gallery"></div>
+<div id="galleryList"></div>
 
 <h2>5. 再生の2層</h2>
 <h3>第1層: ローカル割当（仕様の芯）</h3>
@@ -289,19 +293,21 @@ nokakoi の現在の効果音（種類別 ON/OFF つき）はこの層の実装�
   <li>音量の上限値、1音の長さ上限など、数値のリミットは実装しながら詰める</li>
 </ul>
 
-<h2>7. ロードマップ案</h2>
+<h2>7. ロードマップ</h2>
 <ul>
-  <li><strong>スタジオ（本ページ）:</strong> 作曲・NIP-07 署名公開・検索試聴を実装済み。NIP-46（Android の署名者アプリ連携）は今後</li>
-  <li><strong>Phase 1:</strong> nokakoi がパック形式で音を読み込めるようにする（内蔵パック＝現在の効果音がそのまま移行できる）</li>
-  <li><strong>Phase 2:</strong> 設定画面に作曲エディタ＋「パックとして公開」ボタン。他人のパックの取り込み</li>
+  <li><strong>✅ スタジオ（本ページ）:</strong> 作曲・パック構築・NIP-07 署名公開・検索試聴・削除（kind:5＋取り下げ）まで実装済み（2026-12-04）</li>
+  <li><strong>✅ Phase 1:</strong> nokakoi v1.158.0 で取り込み（貼り付け）と再生を実装し、本番で稼働中。パックが定義しない音は内蔵音で補完する。最初のパック3点（nokakoi デフォルト／かわいいパック／へんな音）も公開済み</li>
+  <li><strong>Phase 2:</strong> nokakoi からリレー経由で直接取り込み（著者とパック名の指定、検索と選択、更新の確認）。スタジオの NIP-46 対応（Android の署名者アプリ連携）</li>
   <li><strong>Phase 3:</strong> 遠隔トリガー（<code>sfx</code> タグ）の試験導入。ガード条件の検証から</li>
+  <li><strong>発展:</strong> 効果音でなく「曲」を発表・試聴するための拡張（和音、テンポ表記、長さ制限の緩和、名前空間の分離）を今後検討</li>
 </ul>
 
 <footer>
-  Nostr サウンドパック仕様案 Draft 0.1 — nokakoi の 8-bit 効果音（v1.155.0〜v1.157.0）の設計から派生した提案。本文と、作曲・署名公開・検索試聴ができるスタジオを含む。
+  Nostr サウンドパック仕様案 Draft 0.2 — nokakoi の 8-bit 効果音（v1.155.0〜v1.158.0）の設計から派生した提案。本文と、作曲・署名公開・検索試聴ができるスタジオを含む。
 </footer>
 
 </div>
+<button id="toTop" type="button" aria-label="ページトップへ戻る">↑</button>
 
 <script>
 (function () {
@@ -706,7 +712,7 @@ nokakoi の現在の効果音（種類別 ON/OFF つき）はこの層の実装�
     });
   }
   function renderGallery(packs, names) {
-    var g = $('gallery');
+    var g = $('galleryList');
     g.innerHTML = '';
     packs.forEach(function (item) {
       var ev = item.ev, pack = item.pack, name = item.name;
@@ -772,7 +778,7 @@ nokakoi の現在の効果音（種類別 ON/OFF つき）はこの層の実装�
       g.appendChild(card);
     });
   }
-  $('search').onclick = function () {
+  function runSearch() {
     var st = $('gStatus');
     st.textContent = '検索中…';
     st.className = 'status';
@@ -789,7 +795,7 @@ nokakoi の現在の効果音（種類別 ON/OFF つき）はこの層の実装�
         .sort(function (a, b) { return b.created_at - a.created_at; }).slice(0, 50);
       if (!packs.length) {
         st.textContent = 'パックが見つかりませんでした';
-        $('gallery').innerHTML = '';
+        $('galleryList').innerHTML = '';
         return;
       }
       var authors = [];
@@ -815,7 +821,7 @@ nokakoi の現在の効果音（種類別 ON/OFF つき）はこの層の実装�
         }).filter(function (it) { return !it.withdrawn; });
         galleryCache = { packs: items, names: names };
         if (!items.length) {
-          $('gallery').innerHTML = '';
+          $('galleryList').innerHTML = '';
           st.textContent = 'パックが見つかりませんでした';
           st.className = 'status';
           return;
@@ -825,9 +831,18 @@ nokakoi の現在の効果音（種類別 ON/OFF つき）はこの層の実装�
         st.className = 'status ok';
       });
     });
-  };
+  }
 
+  $('search').onclick = runSearch;
+  var toTop = $('toTop');
+  if (toTop) {
+    window.addEventListener('scroll', function () {
+      toTop.classList.toggle('show', window.scrollY > 400);
+    }, { passive: true });
+    toTop.onclick = function () { window.scrollTo({ top: 0, behavior: 'smooth' }); };
+  }
   render();
+  runSearch();
 })();
 </script>
 </body>
