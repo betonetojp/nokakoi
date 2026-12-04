@@ -1270,8 +1270,9 @@
     var availW = (wrap && wrap.clientWidth) || 800;
     var totalBeats = songBeats(currentSong) || 4;
     var pxPerBeat = Math.max(10, availW / totalBeats);
-    var labelW = 54;
+    var labelW = 42;
     var rulerH = 18;
+    var headerH = 15;
     var dpr = window.devicePixelRatio || 1;
     var lanes = currentSong.tracks.map(function (tr) {
       if (tr.wave === 'noise') return { tr: tr, noise: true, h: 30, min: 0, max: 0 };
@@ -1281,7 +1282,7 @@
       var hi = midis.length ? Math.ceil(Math.max.apply(null, midis)) + 1 : 72;
       return { tr: tr, noise: false, h: Math.max(44, Math.min(76, (hi - lo + 1) * 2.4)), min: lo, max: hi };
     });
-    var totalH = rulerH + lanes.reduce(function (a, l) { return a + l.h + 4; }, 0);
+    var totalH = rulerH + lanes.reduce(function (a, l) { return a + headerH + l.h + 4; }, 0);
     var w = Math.ceil(labelW + totalBeats * pxPerBeat) + 4;
     if (cv.width !== w * dpr || cv.height !== totalH * dpr) { cv.width = w * dpr; cv.height = totalH * dpr; }
     var ctx = cv.getContext('2d');
@@ -1302,28 +1303,29 @@
     }
     var y = rulerH;
     lanes.forEach(function (lane, ti) {
-      // lane background
+      // lane background (header band + grid)
       ctx.fillStyle = ti === songEdit.track ? accentDim : 'transparent';
-      ctx.fillRect(0, y, w, lane.h);
+      ctx.fillRect(0, y, w, headerH + lane.h);
       ctx.fillStyle = muted;
-      ctx.fillText((ti + 1) + ' ' + lane.tr.wave, 4, y + 14);
+      ctx.fillText((ti + 1) + ' ' + lane.tr.wave, 4, y + 11);
+      var gy = y + headerH;
       var rowH = lane.noise ? lane.h - 8 : lane.h / (lane.max - lane.min + 1);
       // grid: bar / beat lines
       for (var bb = 0; bb <= totalBeats; bb++) {
         var gx = labelW + bb * pxPerBeat;
         ctx.strokeStyle = bb % 4 === 0 ? border : accentDim;
-        ctx.beginPath(); ctx.moveTo(gx, y); ctx.lineTo(gx, y + lane.h); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(gx, gy); ctx.lineTo(gx, gy + lane.h); ctx.stroke();
       }
       if (!lane.noise) {
         // C rows + labels
         for (var m = lane.min; m <= lane.max; m++) {
           if (m % 12 === 0) {
-            var ry = y + (lane.max - m) * rowH;
+            var ry = gy + (lane.max - m) * rowH;
             ctx.strokeStyle = border;
             ctx.beginPath(); ctx.moveTo(labelW, ry); ctx.lineTo(w, ry); ctx.stroke();
             ctx.fillStyle = muted;
             var noteNames = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
-            ctx.fillText(noteNames[((m % 12) + 12) % 12] + (Math.floor(m / 12) - 1), 4, ry + rowH - 3);
+            if (ry + rowH - 3 >= gy + 10) ctx.fillText(noteNames[((m % 12) + 12) % 12] + (Math.floor(m / 12) - 1), 4, ry + rowH - 3);
           }
         }
       }
@@ -1335,15 +1337,15 @@
           var nw = Math.max(2, n[1] * pxPerBeat - 1);
           ctx.fillStyle = accent;
           if (lane.noise) {
-            ctx.fillRect(nx, y + 4, nw, lane.h - 8);
+            ctx.fillRect(nx, gy + 4, nw, lane.h - 8);
           } else {
             var row = lane.max - Math.round(freqToMidi(n[0]));
-            ctx.fillRect(nx, y + row * rowH + 1, nw, Math.max(2, rowH - 2));
+            ctx.fillRect(nx, gy + row * rowH + 1, nw, Math.max(2, rowH - 2));
           }
         }
         t += n[1];
       });
-      y += lane.h + 4;
+      y += headerH + lane.h + 4;
     });
     // playhead
     if (playBeat !== undefined && playBeat !== null) {
