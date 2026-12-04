@@ -1285,6 +1285,8 @@
     var totalH = rulerH + lanes.reduce(function (a, l) { return a + headerH + l.h + 4; }, 0);
     var w = Math.ceil(labelW + totalBeats * pxPerBeat) + 4;
     if (cv.width !== w * dpr || cv.height !== totalH * dpr) { cv.width = w * dpr; cv.height = totalH * dpr; }
+    cv.style.width = w + 'px';
+    cv.style.height = totalH + 'px';
     var ctx = cv.getContext('2d');
     if (!ctx) return;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
