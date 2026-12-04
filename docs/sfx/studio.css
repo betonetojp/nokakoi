@@ -62,11 +62,13 @@ footer { color: var(--muted); font-size: .8rem; border-top: 1px solid var(--bord
 .composer .note small { display: block; font-size: .62rem; color: var(--muted); }
 .composer .note.hi { background: var(--note-hi); }
 .composer .dur.on { background: var(--accent); color: var(--bg); border-color: transparent; font-weight: 600; }
+.composer .sdur.on { background: var(--accent); color: var(--bg); border-color: transparent; font-weight: 600; }
+.composer .chip.on { background: var(--accent); color: var(--bg); border-color: transparent; font-weight: 600; }
 .composer .chip { background: var(--panel2); border: 1px solid var(--border); border-radius: 999px;
   padding: 2px 10px; font-size: .8rem; cursor: pointer; }
 .composer .chip small { color: var(--muted); }
 .composer .play { background: var(--accent); color: var(--bg); border-color: transparent; font-weight: 700; padding: 7px 22px; }
-.composer input[type="text"] { font: inherit; background: var(--code-bg); color: var(--text);
+.composer input[type="text"], .composer input[type="number"] { font: inherit; background: var(--code-bg); color: var(--text);
   border: 1px solid var(--border); border-radius: 8px; padding: 5px 10px; font-size: .86rem; width: 180px; }
 .composer .out { margin-top: 10px; max-height: 260px; overflow: auto; resize: vertical; }
 .empty { color: var(--muted); font-size: .85rem; }

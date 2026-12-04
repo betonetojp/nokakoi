@@ -52,6 +52,10 @@
       loadPlayer: 'プレイヤーに読み込む', songMeta: 'BPM {bpm} / {t}トラック / 約{s}秒',
       delSongConfirm: '曲「{n}」を削除します。\n削除リクエスト（kind:5）と空の曲での上書きを全リレーに送信します。\n非対応リレーや保存済みのコピーには残る場合があります。よろしいですか？',
       trackN: 'トラック{n}',
+      editorTitle: '曲エディタ', newSong: '新規作成', bpmLabel: 'BPM:', lenBeats: '長さ（拍）:',
+      addTrack: '＋ トラック追加', delTrack: 'このトラックを削除', clearTrack: 'トラックをクリア',
+      undoStep: '末尾を消す', hitBtn: '打つ',
+      editorEmpty: '曲がありません。「新規作成」か JSON の読み込みで用意してください',
       editingScore: '楽譜（編集中）', packContentComment: 'サウンドパックの content', songContentComment: '曲の content'
     },
     en: {
@@ -100,6 +104,10 @@
       loadPlayer: 'Load into player', songMeta: 'BPM {bpm} / {t} tracks / ~{s}s',
       delSongConfirm: 'Delete song "{n}"?\nA deletion request (kind:5) and an empty-song overwrite will be sent to all relays.\nCopies on non-supporting relays or saved elsewhere may remain. Continue?',
       trackN: 'Track {n}',
+      editorTitle: 'Song editor', newSong: 'New song', bpmLabel: 'BPM:', lenBeats: 'Length (beats):',
+      addTrack: '+ Add track', delTrack: 'Delete this track', clearTrack: 'Clear track',
+      undoStep: 'Remove last', hitBtn: 'Hit',
+      editorEmpty: 'No song yet. Create a new one or load a JSON.',
       editingScore: 'Score (editing)', packContentComment: 'Sound pack content', songContentComment: 'Song content'
     }
   };
@@ -909,7 +917,7 @@
           if (w === tr.wave) op.selected = true;
           sel.appendChild(op);
         });
-        sel.onchange = function () { tr.wave = sel.value; renderSongPreview(); };
+        sel.onchange = function () { tr.wave = sel.value; renderSongPreview(); renderSongEditor(); };
         row.appendChild(sel);
       } else {
         var wv = document.createElement('span');
@@ -949,7 +957,9 @@
     if ($('songTitle')) $('songTitle').value = song.title || '';
     if ($('dvalSong')) $('dvalSong').textContent = 'sfx-song/' + songNameVal;
     if ($('songLoop')) $('songLoop').checked = !!song.loop;
+    if ($('songBpm')) $('songBpm').value = song.bpm;
     renderTrackControls();
+    renderSongEditor();
     renderSongPreview();
     var st = $('songEditStatus');
     if (st) {
@@ -1002,6 +1012,8 @@
       var st = $('songPubStatus');
       if (!myPubkey) return;
       if (!currentSong) { st.textContent = t('songEmptyPub'); st.className = 'status err'; return; }
+      var totalSteps = currentSong.tracks.reduce(function (a, tr) { return a + tr.steps.length; }, 0);
+      if (!totalSteps) { st.textContent = t('songBad'); st.className = 'status err'; return; }
       var urls = checkedUrls('songPubRelay');
       if (!urls.length) { st.textContent = t('pickRelay'); st.className = 'status err'; return; }
       var ev = {
@@ -1124,6 +1136,123 @@
     });
   }
 
+
+  /* ================= song editor ================= */
+  var songEdit = { track: 0, dur: 0.5 };
+  function ensureSong() {
+    if (currentSong) return currentSong;
+    currentSong = { title: '', bpm: 120, loop: false, tracks: [{ wave: 'square', volume: 0.2, steps: [] }] };
+    songEdit.track = 0;
+    if ($('songBpm')) $('songBpm').value = 120;
+    return currentSong;
+  }
+  function songBeatSec() { return currentSong ? 60 / currentSong.bpm : 0.5; }
+  function syncSongAfterEdit() {
+    renderSongEditor();
+    renderTrackControls();
+    renderSongPreview();
+  }
+  function appendSongStep(f) {
+    var song = ensureSong();
+    var trk = song.tracks[songEdit.track];
+    trk.steps.push([f, songEdit.dur]);
+    if (trk.wave === 'noise') {
+      if (f > 0) noiseHit(Math.max(songEdit.dur * songBeatSec(), 0.03), ac().currentTime + 0.02, Math.min(trk.volume, 0.3));
+    } else if (f > 0) {
+      playSeq([[f, Math.min(songEdit.dur * songBeatSec(), 0.5)]], trk.wave, Math.min(trk.volume, 0.3));
+    }
+    syncSongAfterEdit();
+  }
+  function renderSongEditor() {
+    var tabs = $('songTrackTabs'), notesRow = $('songNotes'), chips = $('songChips');
+    if (!tabs || !notesRow || !chips) return;
+    tabs.innerHTML = ''; notesRow.innerHTML = ''; chips.innerHTML = '';
+    if (!currentSong) {
+      chips.innerHTML = '<span class="empty">' + t('editorEmpty') + '</span>';
+      return;
+    }
+    if (songEdit.track >= currentSong.tracks.length) songEdit.track = 0;
+    currentSong.tracks.forEach(function (tr, i) {
+      var b = document.createElement('button');
+      b.className = 'chip' + (i === songEdit.track ? ' on' : '');
+      b.textContent = t('trackN', { n: i + 1 }) + ' (' + tr.wave + ', ' + tr.steps.length + ')';
+      b.onclick = function () { songEdit.track = i; renderSongEditor(); };
+      tabs.appendChild(b);
+    });
+    var trk = currentSong.tracks[songEdit.track];
+    if (trk.wave === 'noise') {
+      var hb = document.createElement('button');
+      hb.className = 'note';
+      hb.textContent = t('hitBtn');
+      hb.onclick = function () { appendSongStep(1); };
+      notesRow.appendChild(hb);
+    } else {
+      NOTES.forEach(function (x, i) {
+        var b = document.createElement('button');
+        b.className = 'note' + (i >= 7 ? ' hi' : '');
+        b.innerHTML = x[0] + '<small>' + x[1] + '</small>';
+        b.onclick = function () { appendSongStep(x[2]); };
+        notesRow.appendChild(b);
+      });
+    }
+    document.querySelectorAll('.sdur').forEach(function (b) {
+      b.classList.toggle('on', Math.abs(parseFloat(b.dataset.sdur) - songEdit.dur) < 0.001);
+    });
+    if (!trk.steps.length) chips.innerHTML = '<span class="empty">' + t('emptyMelody') + '</span>';
+    trk.steps.forEach(function (n, i) {
+      var sp = document.createElement('span');
+      sp.className = 'chip';
+      var label = trk.wave === 'noise' ? (n[0] > 0 ? '●' : t('restName')) : nameOf(n[0]);
+      sp.innerHTML = label + ' <small>' + n[1] + '</small>';
+      sp.onclick = function () { trk.steps.splice(i, 1); syncSongAfterEdit(); };
+      chips.appendChild(sp);
+    });
+  }
+  function initSongEditor() {
+    if (!$('songChips')) return;
+    if ($('songNew')) $('songNew').onclick = function () {
+      currentSong = null;
+      ensureSong();
+      if ($('songTitle')) currentSong.title = $('songTitle').value.trim();
+      songNameVal = slugify($('songName') ? $('songName').value : '') || 'my-song';
+      if ($('dvalSong')) $('dvalSong').textContent = 'sfx-song/' + songNameVal;
+      syncSongAfterEdit();
+    };
+    if ($('songBpm')) $('songBpm').oninput = function () {
+      var v = parseFloat($('songBpm').value);
+      if (currentSong && v >= 40 && v <= 300) { currentSong.bpm = v; renderSongPreview(); }
+    };
+    document.querySelectorAll('.sdur').forEach(function (b) {
+      b.onclick = function () { songEdit.dur = parseFloat(b.dataset.sdur); renderSongEditor(); };
+    });
+    if ($('songRest')) $('songRest').onclick = function () { appendSongStep(0); };
+    if ($('songUndoStep')) $('songUndoStep').onclick = function () {
+      if (!currentSong) return;
+      currentSong.tracks[songEdit.track].steps.pop();
+      syncSongAfterEdit();
+    };
+    if ($('songClearTrack')) $('songClearTrack').onclick = function () {
+      if (!currentSong) return;
+      currentSong.tracks[songEdit.track].steps = [];
+      syncSongAfterEdit();
+    };
+    if ($('songAddTrack')) $('songAddTrack').onclick = function () {
+      var song = ensureSong();
+      if (song.tracks.length >= 4) return;
+      var waves = ['square', 'square', 'triangle', 'noise'];
+      song.tracks.push({ wave: waves[song.tracks.length] || 'square', volume: 0.15, steps: [] });
+      songEdit.track = song.tracks.length - 1;
+      syncSongAfterEdit();
+    };
+    if ($('songDelTrack')) $('songDelTrack').onclick = function () {
+      if (!currentSong || currentSong.tracks.length <= 1) return;
+      currentSong.tracks.splice(songEdit.track, 1);
+      songEdit.track = 0;
+      syncSongAfterEdit();
+    };
+    renderSongEditor();
+  }
+
   /* ================= mode tabs / toggles / init ================= */
   function initChrome() {
     var lt = $('langToggle');
@@ -1133,7 +1262,7 @@
       applyTheme(); applyI18n();
       renderPack();
       if (galleryCache) renderPackGallery(galleryCache.packs, galleryCache.names);
-      if (currentSong) { renderTrackControls(); renderSongPreview(); }
+      if (currentSong) { renderTrackControls(); renderSongPreview(); renderSongEditor(); }
       if (songGalleryCache) renderSongGallery(songGalleryCache.songs, songGalleryCache.names);
     };
     var tt = $('themeToggle');
@@ -1170,4 +1299,5 @@
   initNip07();
   initPackStudio();
   initSongStudio();
+  initSongEditor();
 })();

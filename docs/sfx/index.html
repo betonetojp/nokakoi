@@ -5,6 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Nostr サウンドパック仕様案 — 8-bit 効果音をイベントで運ぶ</title>
 <link rel="stylesheet" href="studio.css">
+<style>
+  html[lang="ja"] .en-only { display: none; }
+  html[lang="en"] .ja-only { display: none; }
+</style>
 </head>
 <body>
 <div class="wrap">
@@ -15,26 +19,33 @@
 
 <header>
   <div class="brand"><span class="dot">の</span> nokakoi</div>
-  <h1>Nostr サウンドパック仕様案<span class="badge">Draft 0.2</span></h1>
-  <p class="sub">8-bit 効果音の「楽譜」を Nostr イベントで運び、対応クライアントが Web Audio で再生する仕様の提案と、作曲インターフェースの試作。このページ自体が、作曲・署名公開・検索試聴のできる「スタジオ」として動く（署名は NIP-07）。</p>
-  <div class="jump"><a href="#studio">▶ スタジオで作る・公開する</a><a href="#gallery">▶ みんなのパックを聴く</a><a href="studio/">▶ スタジオ単独ページ</a><a href="song/">▶ 曲仕様（sfx-song）</a></div>
+  <h1><span class="ja-only">Nostr サウンドパック仕様案</span><span class="en-only">Nostr Sound Pack Spec Proposal</span><span class="badge">Draft 0.2</span></h1>
+  <p class="sub ja-only">8-bit 効果音の「楽譜」を Nostr イベントで運び、対応クライアントが Web Audio で再生する仕様の提案と、作曲インターフェースの試作。このページ自体が、作曲・署名公開・検索試聴のできる「スタジオ」として動く（署名は NIP-07）。</p>
+  <p class="sub en-only">A proposal for carrying 8-bit sound-effect &quot;scores&quot; in Nostr events, played back by supporting clients with Web Audio, plus a prototype composer. This page itself works as a studio: compose, sign &amp; publish, search &amp; listen (signing via NIP-07).</p>
+  <div class="jump"><a href="#studio"><span class="ja-only">▶ スタジオで作る・公開する</span><span class="en-only">▶ Compose &amp; publish in the studio</span></a><a href="#gallery"><span class="ja-only">▶ みんなのパックを聴く</span><span class="en-only">▶ Listen to everyone's packs</span></a><a href="studio/"><span class="ja-only">▶ スタジオ単独ページ</span><span class="en-only">▶ Studio-only page</span></a><a href="song/"><span class="ja-only">▶ 曲仕様（sfx-song）</span><span class="en-only">▶ Song spec (sfx-song)</span></a></div>
 </header>
 
-<h2>1. 概要</h2>
-<p>nokakoi には矩形波でその場合成する 8-bit 効果音がある。音声ファイルは使わず、楽譜は
+<h2><span class="ja-only">1. 概要</span><span class="en-only">1. Overview</span></h2>
+<p class="ja-only">nokakoi には矩形波でその場合成する 8-bit 効果音がある。音声ファイルは使わず、楽譜は
 <code>[周波数Hz, 長さ秒]</code> のペアの並びというテキストデータでしかない。
 テキストで表せるものは Nostr イベントに載せられる — つまり効果音は「投稿できるデータ」になる。</p>
-<p>設計の前例は <strong>NIP-30（カスタム絵文字）</strong>。データはイベントで運び、描画（ここでは再生）はクライアント側の仕事、
+<p class="en-only">nokakoi has 8-bit sound effects synthesized on the spot with square waves. No audio files are used: a score is just text data — a sequence of <code>[frequency Hz, length seconds]</code> pairs. Anything expressible as text can ride on a Nostr event — in other words, sound effects become data you can post.</p>
+<p class="ja-only">設計の前例は <strong>NIP-30（カスタム絵文字）</strong>。データはイベントで運び、描画（ここでは再生）はクライアント側の仕事、
 非対応クライアントはただ無視する。カラーテーマの共有と同じ感覚で、<strong>音のテーマ（サウンドパック）を公開・共有・差し替え</strong>できるのが狙い。</p>
+<p class="en-only">The design precedent is <strong>NIP-30 (custom emoji)</strong>. Data travels in events; rendering (here, playback) is the client's job, and non-supporting clients simply ignore it. Like sharing a color theme, the point is that you can <strong>publish, share, and swap a &quot;sound theme&quot; (a sound pack)</strong>.</p>
 <ul>
-  <li>通信は軽く: パックは数百バイトの JSON。音声ファイルの配信はしない</li>
-  <li>段階的に始められる: NIP-78（アプリデータ）の範囲なら新 kind の承認なしに今日から動く</li>
-  <li>うるさくならない: ブラウザの自動再生ポリシーが天然の安全装置（ユーザー操作前に AudioContext は動かない）</li>
+  <li class="ja-only">通信は軽く: パックは数百バイトの JSON。音声ファイルの配信はしない</li>
+  <li class="en-only">Light on traffic: a pack is a few hundred bytes of JSON. No audio files are distributed</li>
+  <li class="ja-only">段階的に始められる: NIP-78（アプリデータ）の範囲なら新 kind の承認なしに今日から動く</li>
+  <li class="en-only">Easy to start incrementally: within NIP-78 (app data), it works today without approving a new kind</li>
+  <li class="ja-only">うるさくならない: ブラウザの自動再生ポリシーが天然の安全装置（ユーザー操作前に AudioContext は動かない）</li>
+  <li class="en-only">It cannot get loud on its own: the browser autoplay policy is a natural safety device (AudioContext does not run before a user action)</li>
 </ul>
 
-<h2>2. サウンドパックの形式</h2>
-<p>パックは <strong>kind:30078</strong>（パラメータ化された置換可能イベント）に <code>d = "sfx-pack/&lt;名前&gt;"</code> で公開する。
+<h2><span class="ja-only">2. サウンドパックの形式</span><span class="en-only">2. Sound pack format</span></h2>
+<p class="ja-only">パックは <strong>kind:30078</strong>（パラメータ化された置換可能イベント）に <code>d = "sfx-pack/&lt;名前&gt;"</code> で公開する。
 内容は1つの JSON:</p>
+<p class="en-only">A pack is published as <strong>kind:30078</strong> (a parameterized replaceable event) with <code>d = "sfx-pack/&lt;name&gt;"</code>. The content is a single JSON:</p>
 <pre>{
   <span class="cm">// kind: 30078, tags: [["d", "sfx-pack/8bit-default"]]</span>
   "version": 1,
@@ -48,51 +59,52 @@
   }
 }</pre>
 <table>
-  <tr><th>フィールド</th><th>意味</th></tr>
-  <tr><td><code>version</code></td><td>形式のバージョン（現在 1）</td></tr>
-  <tr><td><code>title</code></td><td>表示名（任意）。言語は自由（日本語可）。d の名前は ASCII スラッグとし、クライアントは title があればそちらを優先表示してよい</td></tr>
-  <tr><td><code>wave</code></td><td>波形。<code>square</code>（矩形波＝ファミコンのパルス波系）/ <code>triangle</code> / <code>sine</code> / <code>sawtooth</code></td></tr>
-  <tr><td><code>volume</code></td><td>基準音量 0〜1。クライアントは上限を設けてよい</td></tr>
-  <tr><td><code>sounds</code></td><td>音の名前 → 楽譜。楽譜は <code>[周波数, 秒]</code> の配列</td></tr>
+  <tr><th><span class="ja-only">フィールド</span><span class="en-only">Field</span></th><th><span class="ja-only">意味</span><span class="en-only">Meaning</span></th></tr>
+  <tr><td><code>version</code></td><td><span class="ja-only">形式のバージョン（現在 1）</span><span class="en-only">The format version (currently 1)</span></td></tr>
+  <tr><td><code>title</code></td><td><span class="ja-only">表示名（任意）。言語は自由（日本語可）。d の名前は ASCII スラッグとし、クライアントは title があればそちらを優先表示してよい</span><span class="en-only">Display title (optional). Any language is fine (Japanese OK). The d name is an ASCII slug; clients may prefer the title when present</span></td></tr>
+  <tr><td><code>wave</code></td><td><span class="ja-only">波形。<code>square</code>（矩形波＝ファミコンのパルス波系）/ <code>triangle</code> / <code>sine</code> / <code>sawtooth</code></span><span class="en-only">Waveform. <code>square</code> (the Famicom pulse family) / <code>triangle</code> / <code>sine</code> / <code>sawtooth</code></span></td></tr>
+  <tr><td><code>volume</code></td><td><span class="ja-only">基準音量 0〜1。クライアントは上限を設けてよい</span><span class="en-only">Base volume, 0–1. Clients may cap it</span></td></tr>
+  <tr><td><code>sounds</code></td><td><span class="ja-only">音の名前 → 楽譜。楽譜は <code>[周波数, 秒]</code> の配列</span><span class="en-only">Sound name → score. A score is an array of <code>[frequency, seconds]</code></span></td></tr>
 </table>
-<h3>楽譜の表記</h3>
+<h3><span class="ja-only">楽譜の表記</span><span class="en-only">Score notation</span></h3>
 <ul>
-  <li><code>[523.25, 0.045]</code> — 523.25Hz（ド C5）を 0.045 秒</li>
-  <li><code>[0, 0.09]</code> — 休符（周波数 0）</li>
-  <li>音名表記も受理してよい: <code>["C5", 0.045]</code>（手書きのしやすさのため。内部では周波数に変換）</li>
-  <li>1つの音は最大 32 音、合計 2 秒以内を目安（暴走防止のリミット）</li>
+  <li><span class="ja-only"><code>[523.25, 0.045]</code> — 523.25Hz（ド C5）を 0.045 秒</span><span class="en-only"><code>[523.25, 0.045]</code> — 523.25 Hz (C5) for 0.045 seconds</span></li>
+  <li><span class="ja-only"><code>[0, 0.09]</code> — 休符（周波数 0）</span><span class="en-only"><code>[0, 0.09]</code> — a rest (frequency 0)</span></li>
+  <li><span class="ja-only">音名表記も受理してよい: <code>["C5", 0.045]</code>（手書きのしやすさのため。内部では周波数に変換）</span><span class="en-only">Note names may also be accepted: <code>["C5", 0.045]</code> (for hand-writing; converted to frequencies internally)</span></li>
+  <li><span class="ja-only">1つの音は最大 32 音、合計 2 秒以内を目安（暴走防止のリミット）</span><span class="en-only">Guideline: at most 32 notes per sound, within 2 seconds total (a runaway-prevention limit)</span></li>
 </ul>
-<h3>標準の音名（語彙）</h3>
-<p>クライアント間で意味を揃えるための推奨名。パックはこの名前で音を定義し、クライアントは自分の操作に割り当てる。</p>
+<h3><span class="ja-only">標準の音名（語彙）</span><span class="en-only">Standard sound names (vocabulary)</span></h3>
+<p><span class="ja-only">クライアント間で意味を揃えるための推奨名。パックはこの名前で音を定義し、クライアントは自分の操作に割り当てる。</span><span class="en-only">Recommended names so clients share meanings. Packs define sounds under these names; clients map them to their own actions.</span></p>
 <table>
-  <tr><th>名前</th><th>想定する場面</th></tr>
-  <tr><td><code>tab</code></td><td>タブ切替</td></tr>
-  <tr><td><code>select</code></td><td>投稿の選択（キーボード／タップ）</td></tr>
-  <tr><td><code>press</code></td><td>投稿ボタンを押した瞬間</td></tr>
-  <tr><td><code>publish</code></td><td>投稿の成功</td></tr>
-  <tr><td><code>react</code></td><td>リアクション送信</td></tr>
-  <tr><td><code>zap</code></td><td>Zap の送信・受信（コイン音）</td></tr>
-  <tr><td><code>notify</code></td><td>自分宛ての通知の到着</td></tr>
-  <tr><td><code>error</code></td><td>失敗・エラー</td></tr>
+  <tr><th><span class="ja-only">名前</span><span class="en-only">Name</span></th><th><span class="ja-only">想定する場面</span><span class="en-only">Intended moment</span></th></tr>
+  <tr><td><code>tab</code></td><td><span class="ja-only">タブ切替</span><span class="en-only">Tab switch</span></td></tr>
+  <tr><td><code>select</code></td><td><span class="ja-only">投稿の選択（キーボード／タップ）</span><span class="en-only">Selecting a post (keyboard / tap)</span></td></tr>
+  <tr><td><code>press</code></td><td><span class="ja-only">投稿ボタンを押した瞬間</span><span class="en-only">The moment a post button is pressed</span></td></tr>
+  <tr><td><code>publish</code></td><td><span class="ja-only">投稿の成功</span><span class="en-only">Successful post</span></td></tr>
+  <tr><td><code>react</code></td><td><span class="ja-only">リアクション送信</span><span class="en-only">Sending a reaction</span></td></tr>
+  <tr><td><code>zap</code></td><td><span class="ja-only">Zap の送信・受信（コイン音）</span><span class="en-only">Sending/receiving a Zap (coin sound)</span></td></tr>
+  <tr><td><code>notify</code></td><td><span class="ja-only">自分宛ての通知の到着</span><span class="en-only">A notification for you arriving</span></td></tr>
+  <tr><td><code>error</code></td><td><span class="ja-only">失敗・エラー</span><span class="en-only">Failure / error</span></td></tr>
 </table>
 
-<h3>更新と取り下げ</h3>
+<h3><span class="ja-only">更新と取り下げ</span><span class="en-only">Updates and withdrawal</span></h3>
 <ul>
-  <li>同じ <code>d</code> で新しい版を公開すれば置き換わる（修正はこれで）</li>
-  <li><code>sounds</code> を空にした版で上書きすると「取り下げ」。クライアントは取り下げられたパックを表示・再生しない</li>
-  <li>NIP-09 の削除リクエスト（kind:5、a タグで座標を指定）も併用できる。ただし削除はリレーへの依頼であり、全てのコピーの消去は保証されない</li>
+  <li><span class="ja-only">同じ <code>d</code> で新しい版を公開すれば置き換わる（修正はこれで）</span><span class="en-only">Publishing a newer version under the same <code>d</code> replaces it (this is how fixes are made)</span></li>
+  <li><span class="ja-only"><code>sounds</code> を空にした版で上書きすると「取り下げ」。クライアントは取り下げられたパックを表示・再生しない</span><span class="en-only">Overwriting with empty <code>sounds</code> withdraws the pack. Clients do not display or play withdrawn packs</span></li>
+  <li><span class="ja-only">NIP-09 の削除リクエスト（kind:5、a タグで座標を指定）も併用できる。ただし削除はリレーへの依頼であり、全てのコピーの消去は保証されない</span><span class="en-only">NIP-09 deletion requests (kind:5, pointing at the coordinates with an a tag) may also be used. But deletion is a request to relays; erasure of all copies is not guaranteed</span></li>
 </ul>
 
-<h2 id="studio">3. スタジオ: 作曲と公開</h2>
-<p>音符ボタンを押すと、その場で鳴りながら楽譜が組み上がる。できた楽譜を標準の音名に割り当ててパックにまとめ、
+<h2 id="studio"><span class="ja-only">3. スタジオ: 作曲と公開</span><span class="en-only">3. Studio: compose and publish</span></h2>
+<p class="ja-only">音符ボタンを押すと、その場で鳴りながら楽譜が組み上がる。できた楽譜を標準の音名に割り当ててパックにまとめ、
 <strong>NIP-07</strong>（ブラウザ拡張の署名者）で署名すれば、そのまま kind:30078 としてリレーに公開できる。
 秘密鍵がこのページに触れることはない。署名者がない環境では、パック JSON をコピーして持ち出すだけでも使える。</p>
+<p class="en-only">Press note buttons and the score builds up, playing as you go. Assign the finished score to standard sound names to form a pack, sign it with <strong>NIP-07</strong> (a browser-extension signer), and it is published to relays as kind:30078. Your secret key never touches this page. Without a signer, you can still copy the pack JSON and carry it elsewhere.</p>
 <div class="composer" id="composer">
   <div class="crow"><span class="clbl" data-i18n="preset">プリセット:</span>
-    <button data-preset="publish">投稿音</button>
-    <button data-preset="zap">コイン</button>
-    <button data-preset="notify">通知音</button>
-    <button data-preset="error">エラー</button>
+    <button data-preset="publish"><span class="ja-only">投稿音</span><span class="en-only">Post</span></button>
+    <button data-preset="zap"><span class="ja-only">コイン</span><span class="en-only">Coin</span></button>
+    <button data-preset="notify"><span class="ja-only">通知音</span><span class="en-only">Notify</span></button>
+    <button data-preset="error"><span class="ja-only">エラー</span><span class="en-only">Error</span></button>
   </div>
   <div class="crow" id="notes"></div>
   <div class="crow"><span class="clbl" data-i18n="len">長さ:</span>
@@ -123,7 +135,7 @@
   </div>
   <div class="crow"><span class="clbl" data-i18n="packName">パック名:</span>
     <input type="text" id="packName" value="my-pack">
-    <span class="clbl">d = <code id="dval">sfx-pack/my-pack</code>（英小文字・数字・ハイフン・アンダースコア）</span>
+    <span class="clbl">d = <code id="dval">sfx-pack/my-pack</code><span class="ja-only">（英小文字・数字・ハイフン・アンダースコア）</span><span class="en-only"> (lowercase letters, digits, hyphens, underscores)</span></span>
   </div>
   <div class="crow"><span class="clbl" data-i18n="packTitle">表示名:</span>
     <input type="text" id="packTitle" data-i18n-ph="packTitlePh" placeholder="">
@@ -169,55 +181,59 @@
   <p class="status" id="pubStatus"></p>
 </div>
 
-<h2 id="gallery">4. みんなのパック</h2>
-<p>リレーに公開されたサウンドパック（kind:30078、<code>d="sfx-pack/..."</code>）を検索して、その場で試聴できる。
+<h2 id="gallery"><span class="ja-only">4. みんなのパック</span><span class="en-only">4. Everyone's packs</span></h2>
+<p class="ja-only">リレーに公開されたサウンドパック（kind:30078、<code>d="sfx-pack/..."</code>）を検索して、その場で試聴できる。
 気に入ったパックは JSON をコピーして対応クライアントに持ち込んだり、このページのエディタに読み込んで改造したりできる。</p>
+<p class="en-only">Search sound packs published on relays (kind:30078, <code>d="sfx-pack/..."</code>) and listen right here. Copy a pack's JSON to bring it into a supporting client, or load it into this page's editor and remix it.</p>
 <div class="crow" style="display:flex;gap:10px;align-items:center;margin:10px 0;">
   <button class="gbtn" id="search" data-i18n="search">パックを検索</button>
   <span class="status" id="gStatus"></span>
 </div>
 <div id="galleryList"></div>
 
-<h2>5. 再生の2層</h2>
-<h3>第1層: ローカル割当（仕様の芯）</h3>
-<p>どの操作でどの音名を鳴らすかはクライアントの自由。パックは音の定義だけを持つ。
+<h2><span class="ja-only">5. 再生の2層</span><span class="en-only">5. Two layers of playback</span></h2>
+<h3><span class="ja-only">第1層: ローカル割当（仕様の芯）</span><span class="en-only">Layer 1: local assignment (the core of the spec)</span></h3>
+<p class="ja-only">どの操作でどの音名を鳴らすかはクライアントの自由。パックは音の定義だけを持つ。
 ユーザーは好きなパックを取り込んで、自分のクライアントの操作音を丸ごと差し替えられる。
 nokakoi の現在の効果音（種類別 ON/OFF つき）はこの層の実装にあたる。</p>
-<h3>第2層: 遠隔トリガー（任意・上級）</h3>
-<p>投稿イベントに <code>["sfx", "zap"]</code> タグを付けると、対応クライアントがその投稿の表示・到着時に著者のパックの音を鳴らす。
+<p class="en-only">Which action plays which sound name is up to the client; a pack only holds sound definitions. Users can import a favorite pack and replace all of their client's UI sounds. nokakoi's current sound effects (with per-kind toggles) are an implementation of this layer.</p>
+<h3><span class="ja-only">第2層: 遠隔トリガー（任意・上級）</span><span class="en-only">Layer 2: remote triggers (optional, advanced)</span></h3>
+<p class="ja-only">投稿イベントに <code>["sfx", "zap"]</code> タグを付けると、対応クライアントがその投稿の表示・到着時に著者のパックの音を鳴らす。
 面白い反面、悪用の余地があるため、仕様側で次のガードを必須とする:</p>
+<p class="en-only">Putting an <code>["sfx", "zap"]</code> tag on a post event lets supporting clients play the author's pack sound when the post is displayed or arrives. It is fun, but open to abuse, so the spec mandates these guards:</p>
 <ul>
-  <li>フォロー中の著者のイベントだけ</li>
-  <li>live で新規到着した分だけ（履歴の読み込みでは鳴らさない）</li>
-  <li>同時再生・連続再生に上限を設ける</li>
-  <li>著者単位でミュートできること</li>
-  <li>全体の ON/OFF は常にユーザーの手元にあること</li>
+  <li><span class="ja-only">フォロー中の著者のイベントだけ</span><span class="en-only">Only events by authors you follow</span></li>
+  <li><span class="ja-only">live で新規到着した分だけ（履歴の読み込みでは鳴らさない）</span><span class="en-only">Only newly arriving live events (never while loading history)</span></li>
+  <li><span class="ja-only">同時再生・連続再生に上限を設ける</span><span class="en-only">Caps on simultaneous and repeated playback</span></li>
+  <li><span class="ja-only">著者単位でミュートできること</span><span class="en-only">Mute per author</span></li>
+  <li><span class="ja-only">全体の ON/OFF は常にユーザーの手元にあること</span><span class="en-only">A global on/off always in the user's hands</span></li>
 </ul>
 
-<h2>6. 制約と未決事項</h2>
+<h2><span class="ja-only">6. 制約と未決事項</span><span class="en-only">6. Constraints and open questions</span></h2>
 <div class="warn">
-  <p><strong>自動再生ポリシー:</strong> ブラウザではユーザー操作前に音を鳴らせない。「開いた瞬間に他人の音が鳴る」事故は構造上起きにくいが、逆にページを開いた直後の通知音も初回操作までは鳴らない。</p>
-  <p><strong>iOS Safari:</strong> Web Audio の再開タイミングに癖がある。実機での確認が要る。</p>
+  <p><span class="ja-only"><strong>自動再生ポリシー:</strong> ブラウザではユーザー操作前に音を鳴らせない。「開いた瞬間に他人の音が鳴る」事故は構造上起きにくいが、逆にページを開いた直後の通知音も初回操作までは鳴らない。</span><span class="en-only"><strong>Autoplay policy:</strong> browsers cannot play sound before a user action. Accidents like "someone else's sound plays the moment you open the page" are structurally unlikely — but by the same token, a notification sound right after opening the page will not play until the first interaction.</span></p>
+  <p><span class="ja-only"><strong>iOS Safari:</strong> Web Audio の再開タイミングに癖がある。実機での確認が要る。</span><span class="en-only"><strong>iOS Safari:</strong> Web Audio resume timing has quirks. Needs verification on real devices.</span></p>
 </div>
 <ul>
-  <li>kind の選択: 当面は kind:30078 + <code>d="sfx-pack/..."</code>。普及したら専用 kind の NIP 化を検討</li>
-  <li>音名の語彙の管理: 最初は本書の推奨名で緩やかに。衝突したら「先に使われた意味」を尊重</li>
-  <li>パックの発見方法: 著者のパックは kind:30078 のクエリで引ける。おすすめパックの紹介はリスト（kind:30003 等）の応用があり得る</li>
-  <li>音量の上限値、1音の長さ上限など、数値のリミットは実装しながら詰める</li>
+  <li><span class="ja-only">kind の選択: 当面は kind:30078 + <code>d="sfx-pack/..."</code>。普及したら専用 kind の NIP 化を検討</span><span class="en-only">Kind choice: for now, kind:30078 + <code>d="sfx-pack/..."</code>. If it spreads, consider proposing a dedicated kind as a NIP</span></li>
+  <li><span class="ja-only">音名の語彙の管理: 最初は本書の推奨名で緩やかに。衝突したら「先に使われた意味」を尊重</span><span class="en-only">Vocabulary management: start loosely with the recommended names here. If meanings collide, respect the meaning that was used first</span></li>
+  <li><span class="ja-only">パックの発見方法: 著者のパックは kind:30078 のクエリで引ける。おすすめパックの紹介はリスト（kind:30003 等）の応用があり得る</span><span class="en-only">Discovering packs: an author's packs can be queried via kind:30078. Curated recommendations could use lists (kind:30003 etc.)</span></li>
+  <li><span class="ja-only">音量の上限値、1音の長さ上限など、数値のリミットは実装しながら詰める</span><span class="en-only">Numeric limits (volume caps, per-sound length caps) will be tuned as implementations progress</span></li>
 </ul>
 
-<h2>7. ロードマップ</h2>
+<h2><span class="ja-only">7. ロードマップ</span><span class="en-only">7. Roadmap</span></h2>
 <ul>
-  <li><strong>✅ スタジオ（本ページ）:</strong> 作曲・パック構築・NIP-07 署名公開・検索試聴・削除（kind:5＋取り下げ）まで実装済み（2026-12-04）</li>
-  <li><strong>✅ Phase 1:</strong> nokakoi v1.158.0 で取り込み（貼り付け）と再生を実装し、本番で稼働中。パックが定義しない音は内蔵音で補完する。最初のパック3点（nokakoi デフォルト／かわいいパック／へんな音）も公開済み</li>
-  <li><strong>Phase 2:</strong> nokakoi からリレー経由で直接取り込み（著者とパック名の指定、検索と選択、更新の確認）。スタジオの NIP-46 対応（Android の署名者アプリ連携）</li>
-  <li><strong>Phase 3:</strong> 遠隔トリガー（<code>sfx</code> タグ）の試験導入。ガード条件の検証から</li>
-  <li><strong>✅ 曲仕様（分離）:</strong> 姉妹仕様 <a href="song/">sfx-song/ Draft 0.1</a> を分離して公開（2026-12-05）。最大4トラック（矩形×2＋三角＋ノイズ）、BPM＋拍、トラックごとの波形・音量</li>
-  <li><strong>✅ スタジオ単独ページ:</strong> <a href="studio/">/docs/sfx/studio/</a> — 仕様文なしで作る・鳴らす・公開するだけのページ（日英切替、ライト／ダーク、kind:10002 からのリレー読み込み対応）</li>
+  <li><span class="ja-only"><strong>✅ スタジオ（本ページ）:</strong> 作曲・パック構築・NIP-07 署名公開・検索試聴・削除（kind:5＋取り下げ）まで実装済み（2026-12-04）</span><span class="en-only"><strong>✅ Studio (this page):</strong> composing, pack building, NIP-07 signing &amp; publishing, search &amp; listening, and deletion (kind:5 + withdrawal) are implemented (2026-12-04)</span></li>
+  <li><span class="ja-only"><strong>✅ Phase 1:</strong> nokakoi v1.158.0 で取り込み（貼り付け）と再生を実装し、本番で稼働中。パックが定義しない音は内蔵音で補完する。最初のパック3点（nokakoi デフォルト／かわいいパック／へんな音）も公開済み</span><span class="en-only"><strong>✅ Phase 1:</strong> nokakoi v1.158.0 implements import (paste) and playback, live in production. Sounds a pack does not define fall back to the built-ins. The first three packs (nokakoi default / kawaii pack / henna oto) are published</span></li>
+  <li><span class="ja-only"><strong>Phase 2:</strong> nokakoi からリレー経由で直接取り込み（著者とパック名の指定、検索と選択、更新の確認）。スタジオの NIP-46 対応（Android の署名者アプリ連携）</span><span class="en-only"><strong>Phase 2:</strong> direct import from relays in nokakoi (specify author + pack name, search &amp; select, update checks). NIP-46 support in the studio (signer-app integration on Android)</span></li>
+  <li><span class="ja-only"><strong>Phase 3:</strong> 遠隔トリガー（<code>sfx</code> タグ）の試験導入。ガード条件の検証から</span><span class="en-only"><strong>Phase 3:</strong> trial introduction of remote triggers (the <code>sfx</code> tag), starting with verifying the guard conditions</span></li>
+  <li><span class="ja-only"><strong>✅ 曲仕様（分離）:</strong> 姉妹仕様 <a href="song/">sfx-song/ Draft 0.1</a> を分離して公開（2026-12-05）。最大4トラック（矩形×2＋三角＋ノイズ）、BPM＋拍、トラックごとの波形・音量</span><span class="en-only"><strong>✅ Song spec (separated):</strong> the sister spec <a href="song/">sfx-song/ Draft 0.1</a> was published separately (2026-12-05). Up to 4 tracks (square ×2 + triangle + noise), BPM + beats, per-track wave &amp; volume</span></li>
+  <li><span class="ja-only"><strong>✅ スタジオ単独ページ:</strong> <a href="studio/">/docs/sfx/studio/</a> — 仕様文なしで作る・鳴らす・公開するだけのページ（日英切替、ライト／ダーク、kind:10002 からのリレー読み込み対応）</span><span class="en-only"><strong>✅ Studio-only page:</strong> <a href="studio/">/docs/sfx/studio/</a> — a page just for making, playing, and publishing, without the spec text (JA/EN toggle, light/dark, relay import from kind:10002)</span></li>
 </ul>
 
 <footer>
-  Nostr サウンドパック仕様案 Draft 0.2 — nokakoi の 8-bit 効果音（v1.155.0〜v1.158.0）の設計から派生した提案。本文と、作曲・署名公開・検索試聴ができるスタジオを含む。
+  <span class="ja-only">Nostr サウンドパック仕様案 Draft 0.2 — nokakoi の 8-bit 効果音（v1.155.0〜v1.158.0）の設計から派生した提案。本文と、作曲・署名公開・検索試聴ができるスタジオを含む。</span>
+  <span class="en-only">Nostr Sound Pack Spec Proposal Draft 0.2 — derived from the design of nokakoi's 8-bit sound effects (v1.155.0–v1.158.0). Contains the text and a studio for composing, signing &amp; publishing, and searching &amp; listening.</span>
 </footer>
 
 </div>
