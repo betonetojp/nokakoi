@@ -64,6 +64,8 @@
   .composer select { font: inherit; background: var(--code-bg); color: var(--text);
     border: 1px solid var(--border); border-radius: 8px; padding: 5px 8px; font-size: .86rem; }
   .composer input[type="range"] { accent-color: var(--accent); vertical-align: middle; }
+  .composer textarea { width: 100%; font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: .8rem;
+    background: var(--code-bg); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; }
   .composer button:disabled { opacity: .45; cursor: not-allowed; }
   .packrow { display: flex; align-items: center; gap: 8px; padding: 5px 2px;
     border-bottom: 1px dashed var(--border); font-size: .88rem; }
@@ -212,6 +214,11 @@
   <pre class="out" id="json"></pre>
   <div class="crow">
     <button id="copyPack">パック JSON をコピー</button>
+  </div>
+  <div class="crow"><span class="clbl">JSON から読み込む（パックの content、またはイベント JSON 丸ごとでも可）:</span></div>
+  <textarea id="pasteBox" rows="4" placeholder='{"version":1,"wave":"square","volume":0.06,"sounds":{"publish":[[523.25,0.045]]}}'></textarea>
+  <div class="crow">
+    <button id="pasteLoad">貼り付けた JSON を読み込む</button>
   </div>
   <h3>NIP-07 で公開</h3>
   <div class="crow">
@@ -423,6 +430,23 @@ nokakoi の現在の効果音（種類別 ON/OFF つき）はこの層の実装�
     st.textContent = '「' + t + '」に追加しました（' + melody.length + '音）';
     st.className = 'status ok';
     render();
+  };
+  $('pasteLoad').onclick = function () {
+    var st = $('editStatus');
+    var raw = ($('pasteBox').value || '').trim();
+    if (!raw) { st.textContent = 'JSON が空です'; st.className = 'status err'; return; }
+    var obj;
+    try { obj = JSON.parse(raw); } catch (e) { st.textContent = 'JSON として読み取れませんでした'; st.className = 'status err'; return; }
+    var name = packName();
+    if (obj && typeof obj.content === 'string') {
+      (obj.tags || []).forEach(function (t) {
+        if (t[0] === 'd' && String(t[1]).indexOf('sfx-pack/') === 0) name = String(t[1]).slice('sfx-pack/'.length);
+      });
+      try { obj = JSON.parse(obj.content); } catch (e) { st.textContent = 'イベントの content が JSON ではありませんでした'; st.className = 'status err'; return; }
+    }
+    var pack = sanitizePack(obj);
+    if (!pack) { st.textContent = 'パックとして読み取れませんでした（sounds が空か形式違い）'; st.className = 'status err'; return; }
+    loadIntoEditor(name, pack);
   };
   $('copyPack').onclick = function () {
     var txt = JSON.stringify(packObject(), null, 1);
