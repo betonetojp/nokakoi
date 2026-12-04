@@ -1325,7 +1325,13 @@
             ctx.beginPath(); ctx.moveTo(labelW, ry); ctx.lineTo(w, ry); ctx.stroke();
             ctx.fillStyle = muted;
             var noteNames = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
-            if (ry + rowH - 3 >= gy + 10) ctx.fillText(noteNames[((m % 12) + 12) % 12] + (Math.floor(m / 12) - 1), 4, ry + rowH - 3);
+            if (ry + rowH - 3 >= gy + 10) {
+              ctx.save();
+              ctx.font = '9px system-ui, sans-serif';
+              ctx.textAlign = 'right';
+              ctx.fillText(noteNames[((m % 12) + 12) % 12] + (Math.floor(m / 12) - 1), labelW - 5, ry + rowH - 3);
+              ctx.restore();
+            }
           }
         }
       }
@@ -1354,6 +1360,12 @@
       ctx.lineWidth = 2;
       ctx.beginPath(); ctx.moveTo(px, 0); ctx.lineTo(px, totalH); ctx.stroke();
       ctx.lineWidth = 1;
+      // follow the playhead when the roll is wider than the visible area
+      if (wrap && wrap.clientWidth && w > wrap.clientWidth) {
+        var viewL = wrap.scrollLeft, viewR = viewL + wrap.clientWidth;
+        if (px > viewR - 30) wrap.scrollLeft = Math.max(0, px - 70);
+        else if (px < viewL + labelW) wrap.scrollLeft = Math.max(0, px - labelW - 30);
+      }
     }
     rollDirty = false;
   }
