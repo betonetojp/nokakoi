@@ -94,6 +94,52 @@ describe('famicom 8-bit sound effects', () => {
 
     expect(playFamicomSfx('error')).toBe(true);
     expect(oscs.length).toBe(16);
+
+    expect(playFamicomSfx('notify')).toBe(true);
+    expect(oscs.length).toBe(18);
+  });
+
+  it('honors per-kind toggles (famicomSfxKinds) with select grouped, and force bypasses them', () => {
+    const oscs = [];
+    window.AudioContext = vi.fn(function () {
+      this.state = 'running';
+      this.currentTime = 0;
+      this.destination = {};
+      this.createOscillator = () => {
+        const o = {
+          type: 'sine',
+          frequency: { setValueAtTime: vi.fn() },
+          connect: vi.fn(),
+          start: vi.fn(),
+          stop: vi.fn()
+        };
+        oscs.push(o);
+        return o;
+      };
+      this.createGain = () => ({
+        gain: { setValueAtTime: vi.fn(), linearRampToValueAtTime: vi.fn() },
+        connect: vi.fn()
+      });
+    });
+
+    localStorage.setItem('appSettings', JSON.stringify({
+      famicomSfx: true,
+      famicomSfxKinds: { zap: false, select: false }
+    }));
+
+    // Disabled kinds stay silent (selectDown/selectUp follow the select group)
+    expect(playFamicomSfx('zap')).toBe(false);
+    expect(playFamicomSfx('selectDown')).toBe(false);
+    expect(playFamicomSfx('selectUp')).toBe(false);
+    expect(oscs.length).toBe(0);
+
+    // Other kinds still play
+    expect(playFamicomSfx('tab')).toBe(true);
+    expect(oscs.length).toBe(2);
+
+    // Preview (force) bypasses the per-kind toggle
+    expect(playFamicomSfx('zap', { force: true })).toBe(true);
+    expect(oscs.length).toBe(4);
   });
 
   it('fails safely without throwing when AudioContext is unavailable', () => {

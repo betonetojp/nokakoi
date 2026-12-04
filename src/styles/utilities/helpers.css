@@ -64,6 +64,21 @@
   gap: 8px;
   cursor: pointer;
 }
+#famicomSfxKinds {
+  margin-left: 24px;
+}
+.sfx-kind-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.sfx-kind-row .setting-row-clickable {
+  flex: 1;
+}
+.sfx-preview-btn {
+  font-size: 0.78rem;
+  padding: 2px 10px;
+}
 
 .confirm-message {
   margin: 16px 0;

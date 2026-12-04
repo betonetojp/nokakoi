@@ -1,4 +1,5 @@
 import { insertEventSorted, findEventById, clearFeed } from '../../core/state.js';
+import { playFamicomSfx } from '../../utils/famicom-sfx.js';
 import { getReadRelays, subOnce, relayConnect, unsubscribeAll, cancelInactiveTabOneshots } from '../../core/relay.js';
 import { EVENTS_MAX, EVENTS_INITIAL_LIMIT, EVENTS_FETCH_LIMIT, EVENTS_TIMEOUT } from '../../config/constants.js';
 import { setupFeedFetcher, updatePerFilterUntil, abortAllFetchMore } from '../../features/timeline/feed-fetcher.js';
@@ -694,6 +695,17 @@ export function addToFeed(feedId, ev, keepLatestCount = null, _relay = null) {
             insertEventSorted(state, feedId, ev);
           }
           // 表示中の最古イベントよりさらに古い過去イベントは画面に追加しない (Zap済み状態の反映等のみ)
+        }
+
+        // 通知の着信音（mentions に新規で届いた分だけ。自分の投稿・リアクションも含む =
+        // 通知タブに出るものは鳴らす。このブロック自体が hist 読込中は通らず、
+        // 過去イベントも isPastEvent で除かれる）
+        if (feedId === 'mentions' && !isPastEvent) {
+          if (ev.kind === 9735) {
+            playFamicomSfx('zap');
+          } else if (ev.kind === 1 || ev.kind === 6 || ev.kind === 7 || ev.kind === 16 || ev.kind === 42 || ev.kind === 1111) {
+            playFamicomSfx('notify');
+          }
         }
       }
     }

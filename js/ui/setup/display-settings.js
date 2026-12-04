@@ -414,6 +414,18 @@ export function showHomeDisplayQuickModal() {
   };
 }
 
+// 効果音の種類別リストの表示とチェック状態を settings に同期する
+export function syncFamicomSfxKindsUI(s) {
+  try {
+    const container = document.getElementById('famicomSfxKinds');
+    if (container) container.hidden = !(s && s.famicomSfx === true);
+    const kinds = (s && s.famicomSfxKinds && typeof s.famicomSfxKinds === 'object') ? s.famicomSfxKinds : {};
+    document.querySelectorAll('[data-sfx-kind]').forEach((box) => {
+      box.checked = kinds[box.dataset.sfxKind] !== false;
+    });
+  } catch (e) { }
+}
+
 export function setupDisplaySettings(settingsManager, restartFeeds, resetScrollToTopButtonPosition, updatePostLinkButtonAndModal) {
   _settingsManagerRef = settingsManager;
   _restartFeedsRef = restartFeeds;
@@ -471,8 +483,23 @@ export function setupDisplaySettings(settingsManager, restartFeeds, resetScrollT
       const enabled = famicomSfxCheck.checked;
       settingsManager.set('famicomSfx', enabled);
       if (enabled) playFamicomSfx('toggle', { force: true });
+      syncFamicomSfxKindsUI(settingsManager.settings);
     };
   }
+  syncFamicomSfxKindsUI(settingsManager.settings);
+  document.querySelectorAll('[data-sfx-kind]').forEach((box) => {
+    box.onchange = function () {
+      const current = settingsManager.settings.famicomSfxKinds;
+      const next = (current && typeof current === 'object') ? { ...current } : {};
+      next[box.dataset.sfxKind] = box.checked === true;
+      settingsManager.set('famicomSfxKinds', next);
+    };
+  });
+  document.querySelectorAll('[data-sfx-preview]').forEach((btn) => {
+    btn.onclick = function () {
+      playFamicomSfx(btn.dataset.sfxPreview, { force: true });
+    };
+  });
 
   showAvatarsCheck.checked = settingsManager.settings.showAvatars !== false;
   if (showTimelineMediaCheck) showTimelineMediaCheck.checked = settingsManager.settings.showTimelineMedia === true;
@@ -1035,6 +1062,7 @@ export function refreshAllDisplaySettingsUI(settingsManager) {
     applyDisplayMode(displayMode);
     syncDisplayModeRadios(displayMode);
     syncDisplayCheckbox('famicomSfxCheck', s.famicomSfx === true);
+    syncFamicomSfxKindsUI(s);
 
     // 2. タイムラインメディア
     const media = s.showTimelineMedia === true;

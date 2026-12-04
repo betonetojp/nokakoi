@@ -33,6 +33,7 @@ export class SettingsManager {
       glassEffect: true,
       famicomMode: false,
       famicomSfx: false,
+      famicomSfxKinds: {},
       displayMode: 'normal',
       showAvatars: true,
       showTimelineMedia: false,

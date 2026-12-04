@@ -6,24 +6,66 @@ const SFX_PATTERNS = {
   publish: [[523.25, 0.045], [659.25, 0.045], [783.99, 0.09]],
   toggle: [[659.25, 0.05]],
   select: [[1046.5, 0.03]],
-  selectDown: [[1174.66, 0.03]],
-  selectUp: [[987.77, 0.03]],
+  selectDown: [[987.77, 0.03]],
+  selectUp: [[1174.66, 0.03]],
   press: [[783.99, 0.04]],
   zap: [[987.77, 0.07], [1318.51, 0.32]],
+  notify: [[1318.51, 0.05], [1567.98, 0.09]],
   error: [[233.08, 0.09], [155.56, 0.16]]
 };
 
+// 設定 UI で個別に ON/OFF できるグループ（select 系は1グループ）
+const SFX_KIND_GROUPS = {
+  select: 'select',
+  selectDown: 'select',
+  selectUp: 'select'
+};
+
+export function sfxKindGroup(kind) {
+  return SFX_KIND_GROUPS[kind] || kind;
+}
+
 let _audioCtx = null;
 
-function readFamicomSfxFromStorage() {
+function readAppSettingsFromStorage() {
   try {
-    if (typeof localStorage === 'undefined') return false;
+    if (typeof localStorage === 'undefined') return null;
     const raw = localStorage.getItem('appSettings');
-    if (!raw) return false;
+    if (!raw) return null;
     const parsed = JSON.parse(raw);
-    return !!(parsed && parsed.famicomSfx === true);
+    return parsed && typeof parsed === 'object' ? parsed : null;
   } catch (e) {
-    return false;
+    return null;
+  }
+}
+
+function readFamicomSfxFromStorage() {
+  const parsed = readAppSettingsFromStorage();
+  return !!(parsed && parsed.famicomSfx === true);
+}
+
+function readSfxKindsFromStorage() {
+  const parsed = readAppSettingsFromStorage();
+  const kinds = parsed && parsed.famicomSfxKinds;
+  return kinds && typeof kinds === 'object' ? kinds : null;
+}
+
+export function isFamicomSfxKindEnabled(kind, settingsManagerOverride = null) {
+  try {
+    const group = sfxKindGroup(kind);
+    const sm = settingsManagerOverride || (typeof getSettingsManager === 'function' ? getSettingsManager() : null);
+    let kinds = null;
+    if (sm && typeof sm.get === 'function') {
+      kinds = sm.get('famicomSfxKinds');
+    } else if (sm && sm.settings) {
+      kinds = sm.settings.famicomSfxKinds;
+    }
+    if (!kinds || typeof kinds !== 'object') kinds = readSfxKindsFromStorage();
+    if (!kinds || typeof kinds !== 'object') return true;
+    // 未指定のグループは有効（既定は全部ON）
+    return kinds[group] !== false;
+  } catch (e) {
+    return true;
   }
 }
 
@@ -61,7 +103,7 @@ function getAudioContext() {
 
 export function playFamicomSfx(kind = 'tab', options = {}) {
   try {
-    if (!(options && options.force === true) && !isFamicomSfxEnabled()) {
+    if (!(options && options.force === true) && (!isFamicomSfxEnabled() || !isFamicomSfxKindEnabled(kind))) {
       return false;
     }
     const ctx = getAudioContext();

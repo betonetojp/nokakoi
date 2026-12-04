@@ -829,5 +829,14 @@
   "shortcuts.key.x": "Open in event link app",
   "shortcuts.key.question": "Toggle this shortcut list",
   "shortcuts.key.esc": "Close modal / filter / clear reply",
-  "famicomSfx": "Play 8-bit sound effects"
+  "famicomSfx": "Play 8-bit sound effects",
+  "sfxKind.tab": "Tab switch",
+  "sfxKind.select": "Post selection",
+  "sfxKind.press": "Post button",
+  "sfxKind.publish": "Post success",
+  "sfxKind.react": "Reaction sent",
+  "sfxKind.zap": "Zap sent",
+  "sfxKind.notify": "Notifications for you",
+  "sfxKind.error": "Error",
+  "sfx.preview": "Preview"
 }
