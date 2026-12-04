@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>サウンドスタジオ — nokakoi sfx</title>
+<link rel="stylesheet" href="../studio.css">
+<style>
+  html[lang="ja"] .en-only { display: none; }
+  html[lang="en"] .ja-only { display: none; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<div class="toolbar">
+  <button id="langToggle" type="button">EN</button>
+  <button id="themeToggle" type="button">☀ Light</button>
+</div>
+
+<header>
+  <div class="brand"><span class="dot">の</span> nokakoi</div>
+  <h1><span class="ja-only">サウンドスタジオ</span><span class="en-only">Sound Studio</span></h1>
+  <p class="sub">
+    <span class="ja-only">8-bit 効果音パックと曲を作って、その場で鳴らして、NIP-07 で署名して Nostr に公開する場所。仕様の説明は読まずに、作ることだけに集中できます。</span>
+    <span class="en-only">Make 8-bit sound packs and songs, play them right here, and publish them to Nostr with a NIP-07 signer. No spec reading required.</span>
+  </p>
+  <div class="jump">
+    <a href="../"><span class="ja-only">効果音パック仕様</span><span class="en-only">SFX pack spec</span></a>
+    <a href="../song/"><span class="ja-only">曲仕様</span><span class="en-only">Song spec</span></a>
+  </div>
+</header>
+
+<div class="card">
+  <div class="crow">
+    <button id="connect" data-i18n="connect">NIP-07 で接続</button>
+    <span class="status" id="who" data-i18n="notConnected">未接続</span>
+  </div>
+  <div class="crow">
+    <button id="relayImport" data-i18n="relayImport">kind:10002 からリレーを読み込む</button>
+    <span class="status" id="relayStatus"></span>
+  </div>
+</div>
+
+<div class="warn">
+  <p><strong data-i18n="cautionTitle">公開する前に</strong></p>
+  <p data-i18n="caution"></p>
+</div>
+
+<div class="modetabs">
+  <button id="modePackBtn" type="button" class="on"><span class="ja-only">効果音パック</span><span class="en-only">SFX Pack</span></button>
+  <button id="modeSongBtn" type="button"><span class="ja-only">曲</span><span class="en-only">Song</span></button>
+</div>
+
+<div id="packMode">
+  <div class="composer" id="composer">
+    <div class="crow"><span class="clbl" data-i18n="preset">プリセット:</span>
+      <button data-preset="publish">publish</button>
+      <button data-preset="zap">zap</button>
+      <button data-preset="notify">notify</button>
+      <button data-preset="error">error</button>
+    </div>
+    <div class="crow" id="notes"></div>
+    <div class="crow"><span class="clbl" data-i18n="len">長さ:</span>
+      <button class="dur" data-dur="0.045" data-i18n="durS">短 0.045</button>
+      <button class="dur" data-dur="0.09" data-i18n="durM">中 0.09</button>
+      <button class="dur" data-dur="0.18" data-i18n="durL">長 0.18</button>
+      <button id="rest" data-i18n="rest">休符を追加</button>
+    </div>
+    <div class="crow" id="chips"></div>
+    <div class="crow">
+      <button class="play" id="play" data-i18n="play">▶ 再生</button>
+      <button id="undo" data-i18n="undo">1つ消す</button>
+      <button id="clear" data-i18n="clear">クリア</button>
+    </div>
+    <div class="crow"><span class="clbl" data-i18n="assignTo">割り当てる音:</span>
+      <select id="targetSound">
+        <option value="tab">tab</option>
+        <option value="select">select</option>
+        <option value="press">press</option>
+        <option value="publish" selected>publish</option>
+        <option value="react">react</option>
+        <option value="zap">zap</option>
+        <option value="notify">notify</option>
+        <option value="error">error</option>
+      </select>
+      <button id="assign" data-i18n="assign">この楽譜をパックに追加</button>
+      <span class="status" id="editStatus"></span>
+    </div>
+    <div class="crow"><span class="clbl" data-i18n="packName">パック名:</span>
+      <input type="text" id="packName" value="my-pack">
+      <span class="clbl">d = <code id="dval">sfx-pack/my-pack</code></span>
+    </div>
+    <div class="crow"><span class="clbl" data-i18n="packTitle">表示名:</span>
+      <input type="text" id="packTitle" data-i18n-ph="packTitlePh" placeholder="">
+    </div>
+    <div class="crow"><span class="clbl" data-i18n="wave">波形:</span>
+      <select id="waveSel">
+        <option value="square" selected>square</option>
+        <option value="triangle">triangle</option>
+        <option value="sine">sine</option>
+        <option value="sawtooth">sawtooth</option>
+      </select>
+      <span class="clbl" data-i18n="volume">音量:</span>
+      <input type="range" id="vol" min="0.01" max="0.3" step="0.01" value="0.06">
+      <span class="clbl" id="volVal">0.06</span>
+    </div>
+    <div id="packList"></div>
+    <pre class="out" id="json"></pre>
+    <div class="crow">
+      <button id="copyPack" data-i18n="copyPack">パック JSON をコピー</button>
+    </div>
+    <div class="crow"><span class="clbl" data-i18n="pasteLabel">JSON から読み込む:</span></div>
+    <textarea id="pasteBox" rows="4" placeholder='{"version":1,"wave":"square","volume":0.06,"sounds":{"publish":[[523.25,0.045]]}}'></textarea>
+    <div class="crow">
+      <button id="pasteLoad" data-i18n="pasteLoad">貼り付けた JSON を読み込む</button>
+    </div>
+    <h3 data-i18n="nip07">NIP-07 で公開</h3>
+    <div class="crow"><span class="clbl" data-i18n="pubTo">公開先:</span><span id="pubRelayList"></span></div>
+    <div class="crow">
+      <button class="pubbtn" id="publish" data-i18n="publish" disabled>署名して公開</button>
+    </div>
+    <p class="status" id="pubStatus"></p>
+  </div>
+
+  <h2><span class="ja-only">みんなのパック</span><span class="en-only">Everyone's packs</span></h2>
+  <div class="crow" style="display:flex;gap:10px;align-items:center;margin:10px 0;">
+    <button class="gbtn" id="search" data-i18n="search">パックを検索</button>
+    <span class="status" id="gStatus"></span>
+  </div>
+  <div id="galleryList"></div>
+</div>
+
+<div id="songMode" style="display:none">
+  <div class="composer" id="songStudio">
+    <div class="crow"><span class="clbl" data-i18n="songPasteLabel">曲 JSON を貼り付け:</span></div>
+    <textarea id="songPasteBox" rows="5" placeholder='{"version":1,"title":"Test Drive","bpm":160,"tracks":[{"wave":"square","volume":0.2,"steps":[[440,0.5],[0,0.5]]}]}'></textarea>
+    <div class="crow">
+      <button id="songPasteLoad" data-i18n="songLoad">曲を読み込む</button>
+      <span class="status" id="songEditStatus"></span>
+    </div>
+    <div class="crow"><span class="clbl" data-i18n="songName">曲名（パック名）:</span>
+      <input type="text" id="songName" value="my-song">
+      <span class="clbl">d = <code id="dvalSong">sfx-song/my-song</code></span>
+    </div>
+    <div class="crow"><span class="clbl" data-i18n="packTitle">表示名:</span>
+      <input type="text" id="songTitle" data-i18n-ph="songTitlePh" placeholder="">
+    </div>
+    <div id="trackControls"></div>
+    <div class="crow">
+      <button class="play" id="songPlay" data-i18n="play">▶ 再生</button>
+      <span class="clbl" data-i18n="tempo">テンポ:</span>
+      <input type="range" id="songTempo" min="0.5" max="1.5" step="0.05" value="1">
+      <span class="clbl" id="songTempoVal">100%</span>
+      <label class="relaylbl"><input type="checkbox" id="songLoop"> <span data-i18n="loop">ループ</span></label>
+    </div>
+    <pre class="out" id="songJson"></pre>
+    <h3 data-i18n="nip07">NIP-07 で公開</h3>
+    <div class="crow"><span class="clbl" data-i18n="pubTo">公開先:</span><span id="songPubRelayList"></span></div>
+    <div class="crow">
+      <button class="pubbtn" id="songPublish" data-i18n="songPublish" disabled>署名して公開</button>
+    </div>
+    <p class="status" id="songPubStatus"></p>
+  </div>
+
+  <h2><span class="ja-only">みんなの曲</span><span class="en-only">Everyone's songs</span></h2>
+  <div class="crow" style="display:flex;gap:10px;align-items:center;margin:10px 0;">
+    <button class="gbtn" id="songSearch" data-i18n="songSearch">曲を検索</button>
+    <span class="status" id="songGStatus"></span>
+  </div>
+  <div id="songGalleryList"></div>
+</div>
+
+<footer>
+  <span class="ja-only">サウンドスタジオ — <a href="../">効果音パック仕様 Draft 0.2</a> と <a href="../song/">曲仕様 Draft 0.1</a> の実装。署名は NIP-07、秘密鍵がこのページに触れることはありません。</span>
+  <span class="en-only">Sound Studio — an implementation of the <a href="../">SFX pack spec Draft 0.2</a> and the <a href="../song/">song spec Draft 0.1</a>. Signing is via NIP-07; your secret key never touches this page.</span>
+</footer>
+
+</div>
+<button id="toTop" type="button" aria-label="top">↑</button>
+<script src="../studio.js"></script>
+</body>
+</html>

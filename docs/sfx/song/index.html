@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nostr 曲仕様案 — sfx-song/</title>
+<link rel="stylesheet" href="../studio.css">
+<style>
+  html[lang="ja"] .en-only { display: none; }
+  html[lang="en"] .ja-only { display: none; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<div class="toolbar">
+  <button id="langToggle" type="button">EN</button>
+  <button id="themeToggle" type="button">☀ Light</button>
+</div>
+
+<header>
+  <div class="brand"><span class="dot">の</span> nokakoi</div>
+  <h1><span class="ja-only">Nostr 曲仕様案</span><span class="en-only">Nostr Song Spec Proposal</span><span class="badge">Draft 0.1</span></h1>
+  <p class="sub">
+    <span class="ja-only">効果音パック（<a href="../">sfx-pack</a>）の楽譜形式を「曲」に広げる姉妹仕様。複数トラックとテンポを持ち、ファミコンの音源構成を上限の目安にする。作って鳴らす場所は<a href="../studio/">スタジオ</a>。</span>
+    <span class="en-only">A sister spec to the <a href="../">SFX pack spec</a>, extending its score format to full songs: multiple tracks and a tempo, modeled on the Famicom sound chip. Make and play songs in the <a href="../studio/">studio</a>.</span>
+  </p>
+</header>
+
+<h2><span class="ja-only">1. 概要</span><span class="en-only">1. Overview</span></h2>
+<p class="ja-only">曲は <strong>kind:30078</strong> に <code>d = "sfx-song/&lt;名前&gt;"</code> で公開する。効果音パックとは名前空間を分け、仕様も独立させる（パック側は安定、曲側は試行錯誤の段階）。再生はクライアント側の Web Audio で行い、音声ファイルは運ばない。</p>
+<p class="en-only">A song is published as <strong>kind:30078</strong> with <code>d = "sfx-song/&lt;name&gt;"</code>. The namespace and the spec are separate from SFX packs (packs are stable; songs are experimental). Playback is client-side Web Audio; no audio files are transferred.</p>
+
+<h2><span class="ja-only">2. 形式</span><span class="en-only">2. Format</span></h2>
+<pre>{
+  <span class="cm">// kind: 30078, tags: [["d", "sfx-song/test-drive"]]</span>
+  "version": 1,
+  "title": "テストドライブ",
+  "bpm": 160,
+  "loop": true,
+  "tracks": [
+    { "wave": "square",   "volume": 0.22, "steps": [[880, 0.5], [0, 0.5], [659.25, 1]] },
+    { "wave": "square",   "volume": 0.10, "steps": [[440, 0.25], [523.25, 0.25], [659.25, 0.25], [880, 0.25]] },
+    { "wave": "triangle", "volume": 0.26, "steps": [[110, 0.5], [110, 0.5], [110, 0.5], [165, 0.5]] },
+    { "wave": "noise",    "volume": 0.20, "steps": [[1, 0.5], [0, 0.5], [1, 0.5], [0, 0.5]] }
+  ]
+}</pre>
+<table>
+  <tr><th><span class="ja-only">フィールド</span><span class="en-only">Field</span></th><th><span class="ja-only">意味</span><span class="en-only">Meaning</span></th></tr>
+  <tr><td><code>version</code></td><td><span class="ja-only">形式のバージョン（現在 1）</span><span class="en-only">Format version (currently 1)</span></td></tr>
+  <tr><td><code>title</code></td><td><span class="ja-only">表示名（任意・日本語可）。d の名前は ASCII スラッグ</span><span class="en-only">Display title (optional, any language). The d name is an ASCII slug</span></td></tr>
+  <tr><td><code>bpm</code></td><td><span class="ja-only">テンポ。steps の長さは「拍」単位で、この bpm で秒に換算する</span><span class="en-only">Tempo. Step lengths are in beats, converted to seconds with this bpm</span></td></tr>
+  <tr><td><code>loop</code></td><td><span class="ja-only">ループ再生を想定した曲かどうか（任意）</span><span class="en-only">Whether the song is meant to loop (optional)</span></td></tr>
+  <tr><td><code>tracks</code></td><td><span class="ja-only">最大4トラック。各トラックは wave / volume / steps を持つ</span><span class="en-only">Up to 4 tracks. Each track has wave / volume / steps</span></td></tr>
+</table>
+<h3><span class="ja-only">steps の表記</span><span class="en-only">Steps</span></h3>
+<ul>
+  <li class="ja-only"><code>[周波数, 拍]</code> の並び。休符は周波数 0。音名表記（<code>"A4"</code>）も受理してよい</li>
+  <li class="en-only">A sequence of <code>[frequency, beats]</code>. Frequency 0 is a rest. Note names (<code>"A4"</code>) may also be accepted</li>
+  <li class="ja-only"><code>noise</code> トラックでは周波数の代わりに <code>1</code> = 打つ / <code>0</code> = 休み（ドラム用）</li>
+  <li class="en-only">On a <code>noise</code> track, use <code>1</code> = hit / <code>0</code> = rest instead of a frequency (for drums)</li>
+  <li class="ja-only">各トラックは先頭から順に再生され、トラック同士は同時に始まる</li>
+  <li class="en-only">Each track plays from its start; all tracks begin together</li>
+</ul>
+
+<h2><span class="ja-only">3. ファミコン式の制限</span><span class="en-only">3. Famicom-style limits</span></h2>
+<ul>
+  <li class="ja-only">トラックは最大4: 矩形波×2＋三角波×1＋ノイズ×1 が目安（同時発音は最大でこの構成まで）</li>
+  <li class="en-only">Up to 4 tracks: square ×2 + triangle ×1 + noise ×1 is the guideline (polyphony stays within this)</li>
+  <li class="ja-only">1トラック 8192 steps まで、曲全体の長さは 4800 拍までを目安</li>
+  <li class="en-only">Up to 8192 steps per track; total length guideline is 4800 beats</li>
+  <li class="ja-only">イベントサイズは <strong>64 KB 目安</strong>（多くのリレーの上限に合わせる）。実測では8小節のループ曲が約6 KB、3分級の曲でも工夫なしで約100 KB</li>
+  <li class="en-only">Event size guideline: <strong>about 64 KB</strong> (matching many relays' limits). Measured: an 8-bar loop is ~6 KB; a 3-minute song is ~100 KB unoptimized</li>
+  <li class="ja-only">繰り返し圧縮（repeat 記法）は検討中。入れば長い曲も大幅に小さくなる</li>
+  <li class="en-only">A repeat construct is under consideration; it would shrink long songs significantly</li>
+</ul>
+
+<h2><span class="ja-only">4. 更新と取り下げ</span><span class="en-only">4. Updates and withdrawal</span></h2>
+<ul>
+  <li class="ja-only">同じ <code>d</code> で新しい版を公開すれば置き換わる</li>
+  <li class="en-only">Publishing a newer version under the same <code>d</code> replaces it</li>
+  <li class="ja-only"><code>tracks</code> を空にした版で上書きすると「取り下げ」。NIP-09 の削除リクエスト（kind:5）も併用できるが、全コピーの消去は保証されない</li>
+  <li class="en-only">Overwriting with empty <code>tracks</code> withdraws the song. NIP-09 deletion requests (kind:5) may also be used, but erasure of all copies is not guaranteed</li>
+</ul>
+
+<h2><span class="ja-only">5. 再生について</span><span class="en-only">5. Playback</span></h2>
+<ul>
+  <li class="ja-only">トラックごとの波形・音量は「既定値」。プレイヤー（スタジオやクライアント）は利用者の好みで上書きしてよい</li>
+  <li class="en-only">Per-track wave and volume are defaults; players (the studio, clients) may let users override them</li>
+  <li class="ja-only">ブラウザの自動再生ポリシーのため、再生は常にユーザーの操作から始める</li>
+  <li class="en-only">Due to browser autoplay policies, playback always starts from a user action</li>
+</ul>
+
+<div class="warn">
+  <p><strong><span class="ja-only">公開する前に</span><span class="en-only">Before you publish</span></strong></p>
+  <p class="ja-only">他人の曲のメロディをそのまま再現したパックや曲を公開すると、作曲者など権利者の著作権を侵害する可能性があります。公開は自己責任で行ってください。カバーを作る場合は短いフレーズに留める、原曲をクレジットするなど、権利者への配慮をお願いします。効果音の音色を寄せることは一般に問題になりにくいとされますが、個別の判断はできません。</p>
+  <p class="en-only">Publishing a pack or song that reproduces someone else's melody as-is may infringe the composer's or rights holder's copyright. You publish at your own responsibility. If you make a cover, keep it to a short phrase and credit the original. Imitating the timbre of sound effects is generally considered less problematic, but no guarantee can be made for individual cases.</p>
+</div>
+
+<h2><span class="ja-only">6. 状態とロードマップ</span><span class="en-only">6. Status and roadmap</span></h2>
+<ul>
+  <li class="ja-only"><strong>スタジオ（<a href="../studio/">/docs/sfx/studio/</a>）:</strong> 曲 JSON の読み込み・再生（トラック別調整つき）・NIP-07 公開・ギャラリー検索を実装済み（2026-12-05）</li>
+  <li class="en-only"><strong>Studio (<a href="../studio/">/docs/sfx/studio/</a>):</strong> song JSON loading, playback (with per-track controls), NIP-07 publishing, and a gallery are implemented (2026-12-05)</li>
+  <li class="ja-only"><strong>次:</strong> トラッカー式の作曲 UI、repeat 記法の仕様化、nokakoi 本体での曲再生の検討</li>
+  <li class="en-only"><strong>Next:</strong> a tracker-style composer UI, a repeat construct, and considering song playback in nokakoi itself</li>
+</ul>
+
+<footer>
+  <span class="ja-only">Nostr 曲仕様案 Draft 0.1 — <a href="../">効果音パック仕様</a>の姉妹仕様。作る・鳴らすは<a href="../studio/">スタジオ</a>で。</span>
+  <span class="en-only">Nostr Song Spec Proposal Draft 0.1 — a sister spec to the <a href="../">SFX pack spec</a>. Make and play songs in the <a href="../studio/">studio</a>.</span>
+</footer>
+
+</div>
+<button id="toTop" type="button" aria-label="top">↑</button>
+<script src="../studio.js"></script>
+</body>
+</html>
