@@ -60,6 +60,36 @@
     border: 1px solid var(--border); border-radius: 8px; padding: 5px 10px; font-size: .86rem; width: 180px; }
   .composer .out { margin-top: 10px; }
   .empty { color: var(--muted); font-size: .85rem; }
+  /* ===== スタジオ / ギャラリー ===== */
+  .composer select { font: inherit; background: var(--code-bg); color: var(--text);
+    border: 1px solid var(--border); border-radius: 8px; padding: 5px 8px; font-size: .86rem; }
+  .composer input[type="range"] { accent-color: var(--accent); vertical-align: middle; }
+  .composer button:disabled { opacity: .45; cursor: not-allowed; }
+  .packrow { display: flex; align-items: center; gap: 8px; padding: 5px 2px;
+    border-bottom: 1px dashed var(--border); font-size: .88rem; }
+  .packrow .nm { font-family: ui-monospace, Menlo, monospace; color: var(--accent); }
+  .packrow .meta { color: var(--muted); font-size: .78rem; }
+  .packrow .sp { flex: 1; }
+  .status { font-size: .85rem; color: var(--muted); }
+  .status.ok { color: #7bc47f; }
+  .status.err { color: #e08080; }
+  .relaylbl { font-size: .85rem; margin-right: 10px; }
+  .composer .pubbtn { background: var(--accent); color: #0b0c10; border-color: transparent;
+    font-weight: 700; padding: 7px 22px; }
+  .gbtn { font: inherit; cursor: pointer; border: 1px solid var(--border); background: var(--panel2);
+    color: var(--text); border-radius: 999px; padding: 5px 16px; font-size: .85rem; }
+  .gcard { background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+    padding: 14px 16px; margin: 10px 0; }
+  .gcard.mine { border-color: var(--accent); }
+  .gcard .head { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; }
+  .gcard .pname { font-family: ui-monospace, Menlo, monospace; color: var(--accent); font-weight: 700; }
+  .gcard .author { color: var(--muted); font-size: .82rem; }
+  .gcard .date { color: var(--muted); font-size: .78rem; margin-left: auto; }
+  .gcard .srow { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; align-items: center; }
+  .gcard .srow .clbl { font-size: .78rem; color: var(--muted); margin-right: 2px; }
+  .gcard button { font: inherit; cursor: pointer; border: 1px solid var(--border); background: var(--panel2);
+    color: var(--text); border-radius: 999px; padding: 3px 12px; font-size: .8rem; }
+
 </style>
 </head>
 <body>
@@ -68,7 +98,7 @@
 <header>
   <div class="brand"><span class="dot">の</span> nokakoi</div>
   <h1>Nostr サウンドパック仕様案<span class="badge">Draft 0.1</span></h1>
-  <p class="sub">8-bit 効果音の「楽譜」を Nostr イベントで運び、対応クライアントが Web Audio で再生する仕様の提案と、作曲インターフェースの試作。</p>
+  <p class="sub">8-bit 効果音の「楽譜」を Nostr イベントで運び、対応クライアントが Web Audio で再生する仕様の提案と、作曲インターフェースの試作。このページ自体が、作曲・署名公開・検索試聴のできる「スタジオ」として動く（署名は NIP-07）。</p>
 </header>
 
 <h2>1. 概要</h2>
@@ -125,8 +155,10 @@
   <tr><td><code>error</code></td><td>失敗・エラー</td></tr>
 </table>
 
-<h2>3. 試作: 作曲インターフェース</h2>
-<p>音符ボタンを押すと、その場で矩形波で鳴りながら楽譜が組み上がる。できた音は下の JSON をコピーすれば、そのままサウンドパックに入れられる。</p>
+<h2>3. スタジオ: 作曲と公開</h2>
+<p>音符ボタンを押すと、その場で鳴りながら楽譜が組み上がる。できた楽譜を標準の音名に割り当ててパックにまとめ、
+<strong>NIP-07</strong>（ブラウザ拡張の署名者）で署名すれば、そのまま kind:30078 としてリレーに公開できる。
+秘密鍵がこのページに触れることはない。署名者がない環境では、パック JSON をコピーして持ち出すだけでも使える。</p>
 <div class="composer" id="composer">
   <div class="crow"><span class="clbl">プリセット:</span>
     <button data-preset="publish">投稿音</button>
@@ -147,13 +179,67 @@
     <button id="undo">1つ消す</button>
     <button id="clear">クリア</button>
   </div>
-  <div class="crow"><span class="clbl">音の名前:</span>
-    <input type="text" id="sname" value="my-sound">
+  <div class="crow"><span class="clbl">割り当てる音:</span>
+    <select id="targetSound">
+      <option value="tab">tab（タブ切替）</option>
+      <option value="select">select（選択）</option>
+      <option value="press">press（押下）</option>
+      <option value="publish" selected>publish（投稿）</option>
+      <option value="react">react（リアクション）</option>
+      <option value="zap">zap（Zap）</option>
+      <option value="notify">notify（通知）</option>
+      <option value="error">error（エラー）</option>
+    </select>
+    <button id="assign">この楽譜をパックに追加</button>
+    <span class="status" id="editStatus"></span>
   </div>
+  <div class="crow"><span class="clbl">パック名:</span>
+    <input type="text" id="packName" value="my-pack">
+    <span class="clbl">d = <code id="dval">sfx-pack/my-pack</code>（英小文字・数字・ハイフン・アンダースコア）</span>
+  </div>
+  <div class="crow"><span class="clbl">波形:</span>
+    <select id="waveSel">
+      <option value="square" selected>square（矩形波）</option>
+      <option value="triangle">triangle（三角波）</option>
+      <option value="sine">sine（正弦波）</option>
+      <option value="sawtooth">sawtooth（のこぎり波）</option>
+    </select>
+    <span class="clbl">音量:</span>
+    <input type="range" id="vol" min="0.01" max="0.3" step="0.01" value="0.06">
+    <span class="clbl" id="volVal">0.06</span>
+  </div>
+  <div id="packList"></div>
   <pre class="out" id="json"></pre>
+  <div class="crow">
+    <button id="copyPack">パック JSON をコピー</button>
+  </div>
+  <h3>NIP-07 で公開</h3>
+  <div class="crow">
+    <button id="connect">NIP-07 で接続</button>
+    <span class="status" id="who">未接続</span>
+  </div>
+  <div class="crow"><span class="clbl">公開先:</span>
+    <label class="relaylbl"><input type="checkbox" class="pubRelay" value="wss://yabu.me" checked> yabu.me</label>
+    <label class="relaylbl"><input type="checkbox" class="pubRelay" value="wss://relay-jp.nostr.wirednet.jp" checked> relay-jp</label>
+    <label class="relaylbl"><input type="checkbox" class="pubRelay" value="wss://nos.lol"> nos.lol</label>
+    <label class="relaylbl"><input type="checkbox" class="pubRelay" value="wss://relay.damus.io"> relay.damus.io</label>
+  </div>
+  <div class="crow">
+    <button class="pubbtn" id="publish" disabled>署名して公開</button>
+  </div>
+  <p class="status" id="pubStatus"></p>
 </div>
 
-<h2>4. 再生の2層</h2>
+<h2>4. みんなのパック</h2>
+<p>リレーに公開されたサウンドパック（kind:30078、<code>d="sfx-pack/..."</code>）を検索して、その場で試聴できる。
+気に入ったパックは JSON をコピーして対応クライアントに持ち込んだり、このページのエディタに読み込んで改造したりできる。</p>
+<div class="crow" style="display:flex;gap:10px;align-items:center;margin:10px 0;">
+  <button class="gbtn" id="search">パックを検索</button>
+  <span class="status" id="gStatus"></span>
+</div>
+<div id="gallery"></div>
+
+<h2>5. 再生の2層</h2>
 <h3>第1層: ローカル割当（仕様の芯）</h3>
 <p>どの操作でどの音名を鳴らすかはクライアントの自由。パックは音の定義だけを持つ。
 ユーザーは好きなパックを取り込んで、自分のクライアントの操作音を丸ごと差し替えられる。
@@ -169,7 +255,7 @@ nokakoi の現在の効果音（種類別 ON/OFF つき）はこの層の実装�
   <li>全体の ON/OFF は常にユーザーの手元にあること</li>
 </ul>
 
-<h2>5. 制約と未決事項</h2>
+<h2>6. 制約と未決事項</h2>
 <div class="warn">
   <p><strong>自動再生ポリシー:</strong> ブラウザではユーザー操作前に音を鳴らせない。「開いた瞬間に他人の音が鳴る」事故は構造上起きにくいが、逆にページを開いた直後の通知音も初回操作までは鳴らない。</p>
   <p><strong>iOS Safari:</strong> Web Audio の再開タイミングに癖がある。実機での確認が要る。</p>
@@ -181,15 +267,16 @@ nokakoi の現在の効果音（種類別 ON/OFF つき）はこの層の実装�
   <li>音量の上限値、1音の長さ上限など、数値のリミットは実装しながら詰める</li>
 </ul>
 
-<h2>6. ロードマップ案</h2>
+<h2>7. ロードマップ案</h2>
 <ul>
+  <li><strong>スタジオ（本ページ）:</strong> 作曲・NIP-07 署名公開・検索試聴を実装済み。NIP-46（Android の署名者アプリ連携）は今後</li>
   <li><strong>Phase 1:</strong> nokakoi がパック形式で音を読み込めるようにする（内蔵パック＝現在の効果音がそのまま移行できる）</li>
   <li><strong>Phase 2:</strong> 設定画面に作曲エディタ＋「パックとして公開」ボタン。他人のパックの取り込み</li>
   <li><strong>Phase 3:</strong> 遠隔トリガー（<code>sfx</code> タグ）の試験導入。ガード条件の検証から</li>
 </ul>
 
 <footer>
-  Nostr サウンドパック仕様案 Draft 0.1 — nokakoi の 8-bit 効果音（v1.155.0〜v1.157.0）の設計から派生した提案。本文と作曲インターフェースの試作を含む。
+  Nostr サウンドパック仕様案 Draft 0.1 — nokakoi の 8-bit 効果音（v1.155.0〜v1.157.0）の設計から派生した提案。本文と、作曲・署名公開・検索試聴ができるスタジオを含む。
 </footer>
 
 </div>
@@ -207,74 +294,436 @@ nokakoi の現在の効果音（種類別 ON/OFF つき）はこの層の実装�
     notify: [[1318.51,0.05],[1567.98,0.09]],
     error: [[233.08,0.09],[155.56,0.16]]
   };
-  var notes = PRESETS.publish.slice();
+  var SOUND_LABELS = { tab:'タブ切替', select:'選択', press:'押下', publish:'投稿', react:'リアクション', zap:'Zap', notify:'通知', error:'エラー' };
+  var READ_RELAYS = ['wss://yabu.me','wss://relay-jp.nostr.wirednet.jp','wss://nos.lol','wss://relay.damus.io'];
+  var melody = PRESETS.publish.slice();
   var dur = 0.09;
+  var packSounds = {};
+  var myPubkey = null;
+  var galleryCache = null;
   var ctx = null;
+
   function ac() {
     if (!ctx) { var C = window.AudioContext || window.webkitAudioContext; ctx = new C(); }
     if (ctx.state === 'suspended') ctx.resume();
     return ctx;
   }
-  function tone(freq, d, when) {
+  function tone(freq, d, when, wave, vol) {
     if (!freq) return;
     var c = ac(), o = c.createOscillator(), g = c.createGain();
-    o.type = 'square';
+    o.type = wave || 'square';
     o.frequency.setValueAtTime(freq, when);
-    g.gain.setValueAtTime(0.07, when);
+    g.gain.setValueAtTime(vol || 0.07, when);
     g.gain.linearRampToValueAtTime(0.0001, when + d);
     o.connect(g); g.connect(c.destination);
     o.start(when); o.stop(when + d);
   }
-  function playSeq(seq) {
+  function playSeq(seq, wave, vol) {
     var t = ac().currentTime + 0.02;
-    seq.forEach(function (n) { tone(n[0], n[1], t); t += n[1]; });
+    seq.forEach(function (n) { tone(n[0], n[1], t, wave, vol); t += n[1]; });
   }
   function nameOf(f) {
     if (!f) return '休符';
     for (var i = 0; i < NOTES.length; i++) if (Math.abs(NOTES[i][2] - f) < 0.6) return NOTES[i][0] + '<small>' + NOTES[i][1] + '</small>';
     return f.toFixed(1) + 'Hz';
   }
-  var notesEl = document.getElementById('notes');
+  function $(id) { return document.getElementById(id); }
+  function packWave() { return $('waveSel').value; }
+  function packVol() { return parseFloat($('vol').value); }
+  function packName() {
+    var v = ($('packName').value || '').toLowerCase().replace(/[^a-z0-9-_]+/g, '-').replace(/^-+|-+$/g, '');
+    return v || 'my-pack';
+  }
+  function packObject() { return { version: 1, wave: packWave(), volume: packVol(), sounds: packSounds }; }
+
+  var notesEl = $('notes');
   NOTES.forEach(function (x, i) {
     var b = document.createElement('button');
     b.className = 'note' + (i >= 7 ? ' hi' : '');
     b.innerHTML = x[0] + '<small>' + x[1] + '</small>';
-    b.onclick = function () { notes.push([x[2], dur]); playSeq([[x[2], dur]]); render(); };
+    b.onclick = function () { melody.push([x[2], dur]); playSeq([[x[2], dur]]); render(); };
     notesEl.appendChild(b);
   });
+
   function render() {
     document.querySelectorAll('.dur').forEach(function (b) {
       b.classList.toggle('on', Math.abs(parseFloat(b.dataset.dur) - dur) < 0.001);
     });
-    var chips = document.getElementById('chips');
+    var chips = $('chips');
     chips.innerHTML = '';
-    if (!notes.length) chips.innerHTML = '<span class="empty">音符ボタンを押すと、ここに楽譜が並びます（チップを押すと削除）</span>';
-    notes.forEach(function (n, i) {
+    if (!melody.length) chips.innerHTML = '<span class="empty">音符ボタンを押すと、ここに楽譜が並びます（チップを押すと削除）</span>';
+    melody.forEach(function (n, i) {
       var s = document.createElement('span');
       s.className = 'chip';
       s.innerHTML = nameOf(n[0]) + ' <small>' + n[1] + 's</small>';
-      s.onclick = function () { notes.splice(i, 1); render(); };
+      s.onclick = function () { melody.splice(i, 1); render(); };
       chips.appendChild(s);
     });
-    var name = (document.getElementById('sname').value || 'my-sound').trim() || 'my-sound';
-    var pack = { version: 1, wave: 'square', volume: 0.06, sounds: {} };
-    pack.sounds[name] = notes;
-    document.getElementById('json').textContent =
-      '// 楽譜\n' + JSON.stringify(notes) +
-      '\n\n// サウンドパック（kind:30078, d="sfx-pack/' + name + '"）の content\n' +
-      JSON.stringify(pack, null, 1);
+    $('dval').textContent = 'sfx-pack/' + packName();
+    $('volVal').textContent = packVol().toFixed(2);
+    var list = $('packList');
+    list.innerHTML = '';
+    var names = Object.keys(packSounds);
+    if (!names.length) {
+      list.innerHTML = '<p class="empty">パックはまだ空です。楽譜を作って「この楽譜をパックに追加」を押してください。</p>';
+    }
+    names.forEach(function (nm) {
+      var seq = packSounds[nm];
+      var total = seq.reduce(function (a, n) { return a + n[1]; }, 0);
+      var row = document.createElement('div');
+      row.className = 'packrow';
+      var label = document.createElement('span');
+      label.className = 'nm';
+      label.textContent = nm;
+      var meta = document.createElement('span');
+      meta.className = 'meta';
+      meta.textContent = (SOUND_LABELS[nm] || '') + ' / ' + seq.length + '音 / ' + total.toFixed(2) + 's';
+      var sp = document.createElement('span');
+      sp.className = 'sp';
+      var pb = document.createElement('button');
+      pb.textContent = '▶ 試聴';
+      pb.onclick = function () { playSeq(seq, packWave(), packVol()); };
+      var db = document.createElement('button');
+      db.textContent = '削除';
+      db.onclick = function () { delete packSounds[nm]; render(); };
+      row.appendChild(label); row.appendChild(meta); row.appendChild(sp);
+      row.appendChild(pb); row.appendChild(db);
+      list.appendChild(row);
+    });
+    $('json').textContent =
+      '// 楽譜（編集中）\n' + JSON.stringify(melody) +
+      '\n\n// サウンドパック（kind:30078, d="sfx-pack/' + packName() + '"）の content\n' +
+      JSON.stringify(packObject(), null, 1);
+    $('publish').disabled = !(myPubkey && names.length);
   }
+
   document.querySelectorAll('.dur').forEach(function (b) {
     b.onclick = function () { dur = parseFloat(b.dataset.dur); render(); };
   });
   document.querySelectorAll('[data-preset]').forEach(function (b) {
-    b.onclick = function () { notes = PRESETS[b.dataset.preset].slice(); playSeq(notes); render(); };
+    b.onclick = function () {
+      melody = PRESETS[b.dataset.preset].slice();
+      $('targetSound').value = b.dataset.preset;
+      playSeq(melody, packWave(), packVol());
+      render();
+    };
   });
-  document.getElementById('rest').onclick = function () { notes.push([0, dur]); render(); };
-  document.getElementById('play').onclick = function () { playSeq(notes); };
-  document.getElementById('undo').onclick = function () { notes.pop(); render(); };
-  document.getElementById('clear').onclick = function () { notes = []; render(); };
-  document.getElementById('sname').oninput = render;
+  $('rest').onclick = function () { melody.push([0, dur]); render(); };
+  $('play').onclick = function () { playSeq(melody, packWave(), packVol()); };
+  $('undo').onclick = function () { melody.pop(); render(); };
+  $('clear').onclick = function () { melody = []; render(); };
+  $('packName').oninput = render;
+  $('waveSel').onchange = render;
+  $('vol').oninput = render;
+  $('assign').onclick = function () {
+    var st = $('editStatus');
+    if (!melody.length) { st.textContent = '楽譜が空です'; st.className = 'status err'; return; }
+    var t = $('targetSound').value;
+    packSounds[t] = melody.slice();
+    st.textContent = '「' + t + '」に追加しました（' + melody.length + '音）';
+    st.className = 'status ok';
+    render();
+  };
+  $('copyPack').onclick = function () {
+    var txt = JSON.stringify(packObject(), null, 1);
+    if (navigator.clipboard) navigator.clipboard.writeText(txt);
+    var st = $('editStatus');
+    st.textContent = 'パック JSON をコピーしました';
+    st.className = 'status ok';
+  };
+
+  /* ===== bech32 (npub 表示用) ===== */
+  var BECH = 'qpzry9x8gf2tvdw0s3jn54khce6mua7l';
+  function convertBits(data, from, to, pad) {
+    var acc = 0, bits = 0, ret = [], maxv = (1 << to) - 1;
+    for (var i = 0; i < data.length; i++) {
+      acc = (acc << from) | data[i];
+      bits += from;
+      while (bits >= to) { bits -= to; ret.push((acc >> bits) & maxv); }
+    }
+    if (pad && bits) ret.push((acc << (to - bits)) & maxv);
+    return ret;
+  }
+  function npubOf(hex) {
+    var bytes = [];
+    for (var i = 0; i < hex.length; i += 2) bytes.push(parseInt(hex.substr(i, 2), 16));
+    var words = convertBits(bytes, 8, 5, true);
+    var hrp = 'npub';
+    var vals = [];
+    for (var j = 0; j < hrp.length; j++) vals.push(hrp.charCodeAt(j) >> 5);
+    vals.push(0);
+    for (var k = 0; k < hrp.length; k++) vals.push(hrp.charCodeAt(k) & 31);
+    vals = vals.concat(words).concat([0, 0, 0, 0, 0, 0]);
+    var polymod = 1;
+    vals.forEach(function (v) {
+      var b = polymod >> 25;
+      polymod = ((polymod & 0x1ffffff) << 5) ^ v;
+      if (b & 1) polymod ^= 0x3b6a57b2;
+      if (b & 2) polymod ^= 0x26508e6d;
+      if (b & 4) polymod ^= 0x1ea119fa;
+      if (b & 8) polymod ^= 0x3d4233dd;
+      if (b & 16) polymod ^= 0x2a1462b3;
+    });
+    polymod ^= 1;
+    var out = hrp + '1';
+    words.forEach(function (w) { out += BECH[w]; });
+    for (var m = 0; m < 6; m++) out += BECH[(polymod >> (5 * (5 - m))) & 31];
+    return out;
+  }
+  function shortNpub(hex) {
+    try { var n = npubOf(hex); return n.slice(0, 16) + '…'; } catch (e) { return hex.slice(0, 12) + '…'; }
+  }
+
+  /* ===== リレー ===== */
+  function queryRelay(url, filter, timeoutMs) {
+    return new Promise(function (resolve) {
+      var out = [], done = false, ws;
+      try { ws = new WebSocket(url); } catch (e) { resolve(out); return; }
+      var timer = setTimeout(finish, timeoutMs || 7000);
+      function finish() {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        try { ws.close(); } catch (e) {}
+        resolve(out);
+      }
+      ws.onopen = function () { ws.send(JSON.stringify(['REQ', 'q' + Math.random().toString(36).slice(2, 8), filter])); };
+      ws.onmessage = function (m) {
+        try {
+          var msg = JSON.parse(m.data);
+          if (msg[0] === 'EVENT') out.push(msg[2]);
+          else if (msg[0] === 'EOSE') finish();
+        } catch (e) {}
+      };
+      ws.onerror = finish;
+    });
+  }
+  function queryRelays(urls, filter) {
+    return Promise.all(urls.map(function (u) { return queryRelay(u, filter); })).then(function (rs) {
+      var seen = {}, out = [];
+      rs.forEach(function (r) { r.forEach(function (ev) {
+        if (ev && ev.id && !seen[ev.id]) { seen[ev.id] = 1; out.push(ev); }
+      }); });
+      return out;
+    });
+  }
+  function publishOne(url, ev) {
+    return new Promise(function (resolve) {
+      var ws;
+      try { ws = new WebSocket(url); } catch (e) { resolve({ url: url, ok: false, msg: '接続エラー' }); return; }
+      var done = false;
+      var timer = setTimeout(function () { finish(false, 'タイムアウト'); }, 8000);
+      function finish(ok, msg) {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        try { ws.close(); } catch (e) {}
+        resolve({ url: url, ok: ok, msg: msg });
+      }
+      ws.onopen = function () { ws.send(JSON.stringify(['EVENT', ev])); };
+      ws.onmessage = function (m) {
+        try {
+          var msg = JSON.parse(m.data);
+          if (msg[0] === 'OK' && msg[1] === ev.id) finish(msg[2] === true, msg[3] || '');
+        } catch (e) {}
+      };
+      ws.onerror = function () { finish(false, '接続エラー'); };
+    });
+  }
+
+  /* ===== パック検証（他人のパックを安全に鳴らす） ===== */
+  function sanitizePack(obj) {
+    if (!obj || typeof obj !== 'object') return null;
+    var waves = ['square', 'triangle', 'sine', 'sawtooth'];
+    var wave = waves.indexOf(obj.wave) >= 0 ? obj.wave : 'square';
+    var vol = typeof obj.volume === 'number' ? Math.min(Math.max(obj.volume, 0.01), 0.3) : 0.06;
+    var sounds = {};
+    if (obj.sounds && typeof obj.sounds === 'object') {
+      Object.keys(obj.sounds).slice(0, 16).forEach(function (k) {
+        var seq = obj.sounds[k];
+        if (!Array.isArray(seq)) return;
+        var clean = [], total = 0;
+        for (var i = 0; i < seq.length && i < 32; i++) {
+          var n = seq[i];
+          if (!Array.isArray(n)) continue;
+          var f = parseFloat(n[0]), d = parseFloat(n[1]);
+          if (isNaN(f) || isNaN(d)) continue;
+          if (f !== 0 && (f < 20 || f > 8000)) continue;
+          d = Math.min(Math.max(d, 0.01), 1);
+          total += d;
+          if (total > 4) break;
+          clean.push([Math.round(f * 100) / 100, d]);
+        }
+        if (clean.length) sounds[k] = clean;
+      });
+    }
+    if (!Object.keys(sounds).length) return null;
+    return { wave: wave, volume: vol, sounds: sounds };
+  }
+
+  /* ===== NIP-07 ===== */
+  $('connect').onclick = function () {
+    var who = $('who');
+    if (!window.nostr || !window.nostr.getPublicKey) {
+      who.textContent = '署名者拡張（NIP-07）が見つかりません。nos2x や Alby などを有効にしてください';
+      who.className = 'status err';
+      return;
+    }
+    window.nostr.getPublicKey().then(function (pk) {
+      myPubkey = pk;
+      who.textContent = '接続中: ' + npubOf(pk);
+      who.className = 'status ok';
+      render();
+      if (galleryCache) renderGallery(galleryCache.packs, galleryCache.names);
+    }, function () {
+      who.textContent = '接続が拒否されました';
+      who.className = 'status err';
+    });
+  };
+  $('publish').onclick = function () {
+    var st = $('pubStatus');
+    if (!myPubkey) return;
+    if (!Object.keys(packSounds).length) { st.textContent = 'パックが空です'; st.className = 'status err'; return; }
+    var urls = [];
+    document.querySelectorAll('.pubRelay').forEach(function (c) { if (c.checked) urls.push(c.value); });
+    if (!urls.length) { st.textContent = '公開先リレーを選んでください'; st.className = 'status err'; return; }
+    var ev = {
+      kind: 30078,
+      created_at: Math.floor(Date.now() / 1000),
+      tags: [['d', 'sfx-pack/' + packName()]],
+      content: JSON.stringify(packObject())
+    };
+    st.textContent = '署名を待っています…（拡張の確認ダイアログを見てください）';
+    st.className = 'status';
+    window.nostr.signEvent(ev).then(function (signed) {
+      st.textContent = '公開中…';
+      return Promise.all(urls.map(function (u) { return publishOne(u, signed); })).then(function (rs) {
+        var okCount = 0;
+        st.innerHTML = rs.map(function (r) {
+          if (r.ok) okCount++;
+          return (r.ok ? '✅ ' : '❌ ') + r.url.replace('wss://', '') + (r.msg ? ' — ' + r.msg : '');
+        }).join('<br>');
+        st.className = 'status ' + (okCount ? 'ok' : 'err');
+      });
+    }, function () {
+      st.textContent = '署名がキャンセルされました';
+      st.className = 'status err';
+    });
+  };
+
+  /* ===== ギャラリー ===== */
+  function loadIntoEditor(name, pack) {
+    packSounds = JSON.parse(JSON.stringify(pack.sounds));
+    $('waveSel').value = pack.wave;
+    $('vol').value = pack.volume;
+    $('packName').value = name;
+    var first = Object.keys(packSounds)[0];
+    if (first) { melody = packSounds[first].slice(); $('targetSound').value = SOUND_LABELS[first] ? first : 'publish'; if (!SOUND_LABELS[first]) $('targetSound').value = 'publish'; }
+    render();
+    var st = $('editStatus');
+    st.textContent = 'パック「' + name + '」をエディタに読み込みました';
+    st.className = 'status ok';
+    $('composer').scrollIntoView({ behavior: 'smooth' });
+  }
+  function renderGallery(packs, names) {
+    var g = $('gallery');
+    g.innerHTML = '';
+    packs.forEach(function (item) {
+      var ev = item.ev, pack = item.pack, name = item.name;
+      var card = document.createElement('div');
+      card.className = 'gcard' + (myPubkey && ev.pubkey === myPubkey ? ' mine' : '');
+      var head = document.createElement('div');
+      head.className = 'head';
+      var pn = document.createElement('span');
+      pn.className = 'pname';
+      pn.textContent = name;
+      var au = document.createElement('span');
+      au.className = 'author';
+      au.textContent = 'by ' + (names[ev.pubkey] || shortNpub(ev.pubkey)) + (myPubkey && ev.pubkey === myPubkey ? '（自分）' : '');
+      var dt = document.createElement('span');
+      dt.className = 'date';
+      dt.textContent = new Date(ev.created_at * 1000).toLocaleString('ja-JP');
+      head.appendChild(pn); head.appendChild(au); head.appendChild(dt);
+      card.appendChild(head);
+      if (!pack) {
+        var bad = document.createElement('p');
+        bad.className = 'status err';
+        bad.textContent = '形式が読み取れませんでした';
+        card.appendChild(bad);
+        g.appendChild(card);
+        return;
+      }
+      var srow = document.createElement('div');
+      srow.className = 'srow';
+      var lbl = document.createElement('span');
+      lbl.className = 'clbl';
+      lbl.textContent = '試聴:';
+      srow.appendChild(lbl);
+      Object.keys(pack.sounds).forEach(function (sn) {
+        var b = document.createElement('button');
+        b.textContent = '▶ ' + sn;
+        b.onclick = function () { playSeq(pack.sounds[sn], pack.wave, Math.min(pack.volume, 0.2)); };
+        srow.appendChild(b);
+      });
+      card.appendChild(srow);
+      var arow = document.createElement('div');
+      arow.className = 'srow';
+      var cb = document.createElement('button');
+      cb.textContent = 'JSON をコピー';
+      cb.onclick = function () { if (navigator.clipboard) navigator.clipboard.writeText(ev.content); cb.textContent = 'コピーしました'; setTimeout(function () { cb.textContent = 'JSON をコピー'; }, 1500); };
+      var eb = document.createElement('button');
+      eb.textContent = 'エディタに読み込む';
+      eb.onclick = function () { loadIntoEditor(name, pack); };
+      arow.appendChild(cb); arow.appendChild(eb);
+      card.appendChild(arow);
+      g.appendChild(card);
+    });
+  }
+  $('search').onclick = function () {
+    var st = $('gStatus');
+    st.textContent = '検索中…';
+    st.className = 'status';
+    queryRelays(READ_RELAYS, { kinds: [30078], limit: 200 }).then(function (evs) {
+      var byKey = {};
+      evs.forEach(function (ev) {
+        var dtag = null;
+        (ev.tags || []).forEach(function (t) { if (t[0] === 'd') dtag = t[1]; });
+        if (!dtag || String(dtag).indexOf('sfx-pack/') !== 0) return;
+        var key = ev.pubkey + '|' + dtag;
+        if (!byKey[key] || byKey[key].created_at < ev.created_at) byKey[key] = ev;
+      });
+      var packs = Object.keys(byKey).map(function (k) { return byKey[k]; })
+        .sort(function (a, b) { return b.created_at - a.created_at; }).slice(0, 50);
+      if (!packs.length) {
+        st.textContent = 'パックが見つかりませんでした';
+        $('gallery').innerHTML = '';
+        return;
+      }
+      var authors = [];
+      packs.forEach(function (ev) { if (authors.indexOf(ev.pubkey) < 0) authors.push(ev.pubkey); });
+      queryRelays(READ_RELAYS, { kinds: [0], authors: authors }).then(function (profs) {
+        var names = {};
+        profs.forEach(function (p) {
+          try {
+            var c = JSON.parse(p.content);
+            if (c.name || c.display_name) names[p.pubkey] = c.display_name || c.name;
+          } catch (e) {}
+        });
+        var items = packs.map(function (ev) {
+          var dtag = '';
+          (ev.tags || []).forEach(function (t) { if (t[0] === 'd') dtag = t[1]; });
+          var pack = null;
+          try { pack = sanitizePack(JSON.parse(ev.content)); } catch (e) {}
+          return { ev: ev, pack: pack, name: String(dtag).slice('sfx-pack/'.length) };
+        });
+        galleryCache = { packs: items, names: names };
+        renderGallery(items, names);
+        st.textContent = items.length + ' 件のパックが見つかりました';
+        st.className = 'status ok';
+      });
+    });
+  };
+
   render();
 })();
 </script>
