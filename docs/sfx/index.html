@@ -121,6 +121,7 @@
 <pre>{
   <span class="cm">// kind: 30078, tags: [["d", "sfx-pack/8bit-default"]]</span>
   "version": 1,
+  "title": "基本の 8-bit セット",
   "wave": "square",
   "volume": 0.06,
   "sounds": {
@@ -132,6 +133,7 @@
 <table>
   <tr><th>フィールド</th><th>意味</th></tr>
   <tr><td><code>version</code></td><td>形式のバージョン（現在 1）</td></tr>
+  <tr><td><code>title</code></td><td>表示名（任意）。言語は自由（日本語可）。d の名前は ASCII スラッグとし、クライアントは title があればそちらを優先表示してよい</td></tr>
   <tr><td><code>wave</code></td><td>波形。<code>square</code>（矩形波＝ファミコンのパルス波系）/ <code>triangle</code> / <code>sine</code> / <code>sawtooth</code></td></tr>
   <tr><td><code>volume</code></td><td>基準音量 0〜1。クライアントは上限を設けてよい</td></tr>
   <tr><td><code>sounds</code></td><td>音の名前 → 楽譜。楽譜は <code>[周波数, 秒]</code> の配列</td></tr>
@@ -156,6 +158,13 @@
   <tr><td><code>notify</code></td><td>自分宛ての通知の到着</td></tr>
   <tr><td><code>error</code></td><td>失敗・エラー</td></tr>
 </table>
+
+<h3>更新と取り下げ</h3>
+<ul>
+  <li>同じ <code>d</code> で新しい版を公開すれば置き換わる（修正はこれで）</li>
+  <li><code>sounds</code> を空にした版で上書きすると「取り下げ」。クライアントは取り下げられたパックを表示・再生しない</li>
+  <li>NIP-09 の削除リクエスト（kind:5、a タグで座標を指定）も併用できる。ただし削除はリレーへの依頼であり、全てのコピーの消去は保証されない</li>
+</ul>
 
 <h2>3. スタジオ: 作曲と公開</h2>
 <p>音符ボタンを押すと、その場で鳴りながら楽譜が組み上がる。できた楽譜を標準の音名に割り当ててパックにまとめ、
@@ -198,6 +207,9 @@
   <div class="crow"><span class="clbl">パック名:</span>
     <input type="text" id="packName" value="my-pack">
     <span class="clbl">d = <code id="dval">sfx-pack/my-pack</code>（英小文字・数字・ハイフン・アンダースコア）</span>
+  </div>
+  <div class="crow"><span class="clbl">表示名:</span>
+    <input type="text" id="packTitle" placeholder="かわいいパック（任意・日本語OK）">
   </div>
   <div class="crow"><span class="clbl">波形:</span>
     <select id="waveSel">
@@ -341,7 +353,15 @@ nokakoi の現在の効果音（種類別 ON/OFF つき）はこの層の実装�
     var v = ($('packName').value || '').toLowerCase().replace(/[^a-z0-9-_]+/g, '-').replace(/^-+|-+$/g, '');
     return v || 'my-pack';
   }
-  function packObject() { return { version: 1, wave: packWave(), volume: packVol(), sounds: packSounds }; }
+  function packObject() {
+    var o = { version: 1 };
+    var t = ($('packTitle').value || '').trim();
+    if (t) o.title = t;
+    o.wave = packWave();
+    o.volume = packVol();
+    o.sounds = packSounds;
+    return o;
+  }
 
   var notesEl = $('notes');
   NOTES.forEach(function (x, i) {
@@ -420,6 +440,7 @@ nokakoi の現在の効果音（種類別 ON/OFF つき）はこの層の実装�
   $('undo').onclick = function () { melody.pop(); render(); };
   $('clear').onclick = function () { melody = []; render(); };
   $('packName').oninput = render;
+  $('packTitle').oninput = render;
   $('waveSel').onchange = render;
   $('vol').oninput = render;
   $('assign').onclick = function () {
@@ -561,6 +582,8 @@ nokakoi の現在の効果音（種類別 ON/OFF つき）はこの層の実装�
     var waves = ['square', 'triangle', 'sine', 'sawtooth'];
     var wave = waves.indexOf(obj.wave) >= 0 ? obj.wave : 'square';
     var vol = typeof obj.volume === 'number' ? Math.min(Math.max(obj.volume, 0.01), 0.3) : 0.06;
+    var title = '';
+    if (typeof obj.title === 'string') title = obj.title.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 64);
     var sounds = {};
     if (obj.sounds && typeof obj.sounds === 'object') {
       Object.keys(obj.sounds).slice(0, 16).forEach(function (k) {
@@ -582,7 +605,7 @@ nokakoi の現在の効果音（種類別 ON/OFF つき）はこの層の実装�
       });
     }
     if (!Object.keys(sounds).length) return null;
-    return { wave: wave, volume: vol, sounds: sounds };
+    return { title: title, wave: wave, volume: vol, sounds: sounds };
   }
 
   /* ===== NIP-07 ===== */
@@ -641,6 +664,7 @@ nokakoi の現在の効果音（種類別 ON/OFF つき）はこの層の実装�
     $('waveSel').value = pack.wave;
     $('vol').value = pack.volume;
     $('packName').value = name;
+    $('packTitle').value = pack.title || '';
     var first = Object.keys(packSounds)[0];
     if (first) { melody = packSounds[first].slice(); $('targetSound').value = SOUND_LABELS[first] ? first : 'publish'; if (!SOUND_LABELS[first]) $('targetSound').value = 'publish'; }
     render();
@@ -648,6 +672,35 @@ nokakoi の現在の効果音（種類別 ON/OFF つき）はこの層の実装�
     st.textContent = 'パック「' + name + '」をエディタに読み込みました';
     st.className = 'status ok';
     $('composer').scrollIntoView({ behavior: 'smooth' });
+  }
+  function deletePack(item, btn) {
+    if (!window.nostr || !window.nostr.signEvent) { alert('先に「NIP-07 で接続」してください'); return; }
+    if (!confirm('パック「' + item.name + '」を削除します。\n削除リクエスト（kind:5）と空パックでの上書きを全リレーに送信します。\n非対応リレーや保存済みのコピーには残る場合があります。よろしいですか？')) return;
+    var now = Math.floor(Date.now() / 1000);
+    var delEv = {
+      kind: 5, created_at: now,
+      tags: [['a', '30078:' + myPubkey + ':sfx-pack/' + item.name], ['e', item.ev.id], ['k', '30078']],
+      content: ''
+    };
+    var emptyEv = {
+      kind: 30078, created_at: now + 1,
+      tags: [['d', 'sfx-pack/' + item.name]],
+      content: JSON.stringify({ version: 1, wave: 'square', volume: 0.06, sounds: {} })
+    };
+    btn.disabled = true;
+    btn.textContent = '削除中…';
+    window.nostr.signEvent(delEv).then(function (signedDel) {
+      return window.nostr.signEvent(emptyEv).then(function (signedEmpty) {
+        return Promise.all(READ_RELAYS.map(function (u) { return publishOne(u, signedDel); }))
+          .then(function () { return Promise.all(READ_RELAYS.map(function (u) { return publishOne(u, signedEmpty); })); });
+      });
+    }).then(function () {
+      btn.textContent = '削除を送信しました（再検索で確認）';
+    }, function () {
+      btn.disabled = false;
+      btn.textContent = '削除';
+      alert('署名がキャンセルされたか、失敗しました');
+    });
   }
   function renderGallery(packs, names) {
     var g = $('gallery');
@@ -660,14 +713,21 @@ nokakoi の現在の効果音（種類別 ON/OFF つき）はこの層の実装�
       head.className = 'head';
       var pn = document.createElement('span');
       pn.className = 'pname';
-      pn.textContent = name;
+      pn.textContent = (pack && pack.title) ? pack.title : name;
       var au = document.createElement('span');
       au.className = 'author';
       au.textContent = 'by ' + (names[ev.pubkey] || shortNpub(ev.pubkey)) + (myPubkey && ev.pubkey === myPubkey ? '（自分）' : '');
       var dt = document.createElement('span');
       dt.className = 'date';
       dt.textContent = new Date(ev.created_at * 1000).toLocaleString('ja-JP');
-      head.appendChild(pn); head.appendChild(au); head.appendChild(dt);
+      head.appendChild(pn);
+      if (pack && pack.title) {
+        var slug = document.createElement('span');
+        slug.className = 'author';
+        slug.textContent = 'sfx-pack/' + name;
+        head.appendChild(slug);
+      }
+      head.appendChild(au); head.appendChild(dt);
       card.appendChild(head);
       if (!pack) {
         var bad = document.createElement('p');
@@ -699,6 +759,12 @@ nokakoi の現在の効果音（種類別 ON/OFF つき）はこの層の実装�
       eb.textContent = 'エディタに読み込む';
       eb.onclick = function () { loadIntoEditor(name, pack); };
       arow.appendChild(cb); arow.appendChild(eb);
+      if (myPubkey && ev.pubkey === myPubkey) {
+        var delb = document.createElement('button');
+        delb.textContent = '削除';
+        delb.onclick = function () { deletePack(item, delb); };
+        arow.appendChild(delb);
+      }
       card.appendChild(arow);
       g.appendChild(card);
     });
@@ -736,11 +802,21 @@ nokakoi の現在の効果音（種類別 ON/OFF つき）はこの層の実装�
         var items = packs.map(function (ev) {
           var dtag = '';
           (ev.tags || []).forEach(function (t) { if (t[0] === 'd') dtag = t[1]; });
-          var pack = null;
-          try { pack = sanitizePack(JSON.parse(ev.content)); } catch (e) {}
-          return { ev: ev, pack: pack, name: String(dtag).slice('sfx-pack/'.length) };
-        });
+          var pack = null, withdrawn = false;
+          try {
+            var rawObj = JSON.parse(ev.content);
+            pack = sanitizePack(rawObj);
+            if (!pack && rawObj && rawObj.sounds && Object.keys(rawObj.sounds).length === 0) withdrawn = true;
+          } catch (e) {}
+          return { ev: ev, pack: pack, name: String(dtag).slice('sfx-pack/'.length), withdrawn: withdrawn };
+        }).filter(function (it) { return !it.withdrawn; });
         galleryCache = { packs: items, names: names };
+        if (!items.length) {
+          $('gallery').innerHTML = '';
+          st.textContent = 'パックが見つかりませんでした';
+          st.className = 'status';
+          return;
+        }
         renderGallery(items, names);
         st.textContent = items.length + ' 件のパックが見つかりました';
         st.className = 'status ok';
