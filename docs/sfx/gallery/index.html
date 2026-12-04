@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>サウンドギャラリー — nokakoi sfx</title>
+<link rel="stylesheet" href="../studio.css?v=7">
+<style>
+  html[lang="ja"] .en-only { display: none; }
+  html[lang="en"] .ja-only { display: none; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<div class="toolbar">
+  <button id="langToggle" type="button">EN</button>
+  <button id="themeToggle" type="button">☀ Light</button>
+</div>
+
+<header>
+  <div class="brand"><span class="dot">の</span> nokakoi</div>
+  <h1><span class="ja-only">サウンドギャラリー</span><span class="en-only">Sound Gallery</span></h1>
+  <p class="sub">
+    <span class="ja-only">Nostr に公開された 8-bit 効果音パックと曲を聴く場所。気に入ったら JSON をコピーしたり、スタジオに持ち込んで改造したりできます。</span>
+    <span class="en-only">Listen to 8-bit sound packs and songs published on Nostr. Copy the JSON, or take a piece into the studio and remix it.</span>
+  </p>
+  <div class="jump">
+    <a href="../"><span class="ja-only">効果音パック仕様</span><span class="en-only">SFX pack spec</span></a>
+    <a href="../song/"><span class="ja-only">曲仕様</span><span class="en-only">Song spec</span></a>
+    <a href="../studio/"><span class="ja-only">スタジオ</span><span class="en-only">Studio</span></a>
+  </div>
+</header>
+
+<div class="card">
+  <div class="crow">
+    <button id="connect" data-i18n="connect">NIP-07 で接続</button>
+    <span class="status" id="who" data-i18n="notConnected">未接続</span>
+  </div>
+  <div class="crow">
+    <button id="relayImport" data-i18n="relayImport">kind:10002 からリレーを読み込む</button>
+    <span class="status" id="relayStatus"></span>
+  </div>
+</div>
+
+<div class="warn">
+  <p><strong data-i18n="cautionTitle">公開する前に</strong></p>
+  <p data-i18n="caution"></p>
+</div>
+
+<div class="modetabs">
+  <button id="modePackBtn" type="button" class="on"><span class="ja-only">効果音パック</span><span class="en-only">SFX Pack</span></button>
+  <button id="modeSongBtn" type="button"><span class="ja-only">曲</span><span class="en-only">Song</span></button>
+</div>
+
+<div id="packMode">
+  <div class="crow" style="display:flex;gap:10px;align-items:center;margin:10px 0;">
+    <button class="gbtn" id="search" data-i18n="search">パックを検索</button>
+    <span class="status" id="gStatus"></span>
+  </div>
+  <div id="galleryList"></div>
+</div>
+
+<div id="songMode" style="display:none">
+  <div class="crow" style="display:flex;gap:10px;align-items:center;margin:10px 0;">
+    <button class="gbtn" id="songSearch" data-i18n="songSearch">曲を検索</button>
+    <span class="status" id="songGStatus"></span>
+  </div>
+  <div id="songGalleryList"></div>
+</div>
+
+<footer>
+  <span class="ja-only">サウンドギャラリー — <a href="../">効果音パック仕様 Draft 0.2</a> と <a href="../song/">曲仕様 Draft 0.1</a> の公開作品の一覧。作るのは <a href="../studio/">スタジオ</a> で。</span>
+  <span class="en-only">Sound Gallery — published works for the <a href="../">SFX pack spec Draft 0.2</a> and the <a href="../song/">song spec Draft 0.1</a>. Make your own in the <a href="../studio/">studio</a>.</span>
+</footer>
+
+</div>
+<button id="toTop" type="button" aria-label="top">↑</button>
+<script src="../studio.js?v=7"></script>
+</body>
+</html>

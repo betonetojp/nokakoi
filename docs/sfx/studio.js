@@ -24,7 +24,7 @@
       caution: '他人の曲のメロディをそのまま再現したパックや曲を公開すると、作曲者など権利者の著作権を侵害する可能性があります。公開は自己責任で行ってください。カバーを作る場合は短いフレーズに留める、原曲をクレジットするなど、権利者への配慮をお願いします。効果音の音色を寄せることは一般に問題になりにくいとされますが、個別の判断はできません。',
       search: 'パックを検索', searching: '検索中…', notFound: 'パックが見つかりませんでした',
       foundN: '{n} 件のパックが見つかりました', listen: '試聴:', mine: '（自分）', by: 'by ',
-      copyJson: 'JSON をコピー', copied: 'コピーしました', loadEditor: 'エディタに読み込む', del: '削除',
+      copyJson: 'JSON をコピー', copied: 'コピーしました', loadEditor: 'エディタに読み込む', del: '削除', openStudio: 'スタジオで開く',
       badFormat: '形式が読み取れませんでした', previewBtn: '▶ 試聴',
       emptyMelody: '音符ボタンを押すと、ここに楽譜が並びます（チップを押すと削除）',
       packEmpty: 'パックはまだ空です。楽譜を作って「この楽譜をパックに追加」を押してください。',
@@ -76,7 +76,7 @@
       caution: 'Publishing a pack or song that reproduces someone else\'s melody as-is may infringe the composer\'s or rights holder\'s copyright. You publish at your own responsibility. If you make a cover, keep it to a short phrase and credit the original. Imitating the timbre of sound effects is generally considered less problematic, but no guarantee can be made for individual cases.',
       search: 'Search packs', searching: 'Searching…', notFound: 'No packs found',
       foundN: '{n} packs found', listen: 'Listen:', mine: ' (you)', by: 'by ',
-      copyJson: 'Copy JSON', copied: 'Copied', loadEditor: 'Load into editor', del: 'Delete',
+      copyJson: 'Copy JSON', copied: 'Copied', loadEditor: 'Load into editor', del: 'Delete', openStudio: 'Open in studio',
       badFormat: 'Could not parse this pack', previewBtn: '▶ Play',
       emptyMelody: 'Press note buttons and the score builds up here (click a chip to remove it)',
       packEmpty: 'The pack is still empty. Make a score and press "Add this score to the pack".',
@@ -735,7 +735,7 @@
     au.textContent = t('by') + (names[ev.pubkey] || shortNpub(ev.pubkey)) + (myPubkey && ev.pubkey === myPubkey ? t('mine') : '');
     var dt = document.createElement('span');
     dt.className = 'date';
-    dt.textContent = new Date(ev.created_at * 1000).toLocaleString(lang === 'ja' ? 'ja-JP' : 'en-US');
+    dt.textContent = new Date(ev.created_at * 1000).toLocaleString(lang === 'ja' ? 'ja-JP' : 'en-US') + ' · ' + fmtSize(ev.content);
     head.appendChild(pn);
     if (slugText) {
       var slug = document.createElement('span');
@@ -745,6 +745,50 @@
     }
     head.appendChild(au); head.appendChild(dt);
     return head;
+  }
+
+  function fmtSize(str) {
+    var n = 0;
+    try { n = new TextEncoder().encode(str).length; } catch (e) { n = str.length; }
+    return n < 1024 ? n + ' B' : (n / 1024).toFixed(1) + ' KB';
+  }
+  function handoffToStudio(type, name, content) {
+    var ok = false;
+    try {
+      localStorage.setItem('sfx-handoff', JSON.stringify({ type: type, name: name, content: content }));
+      ok = true;
+    } catch (e) {}
+    if (!ok && navigator.clipboard) navigator.clipboard.writeText(content);
+    location.href = '../studio/';
+  }
+  function initHandoff() {
+    var raw = null;
+    try { raw = localStorage.getItem('sfx-handoff'); if (raw) localStorage.removeItem('sfx-handoff'); } catch (e) {}
+    if (!raw) return;
+    var h = null;
+    try { h = JSON.parse(raw); } catch (e) { return; }
+    if (!h) return;
+    if (h.type === 'pack' && $('pasteBox')) {
+      var pack = null;
+      try { pack = sanitizePack(JSON.parse(h.content)); } catch (e) {}
+      if (pack) loadPackIntoEditor(h.name || 'pack', pack);
+    } else if (h.type === 'song' && $('songPasteBox')) {
+      var song = null;
+      try { song = sanitizeSong(JSON.parse(h.content)); } catch (e) {}
+      if (song) {
+        var ms = $('modeSongBtn');
+        if (ms) ms.click();
+        loadSong(h.name || 'song', song, true);
+      }
+    }
+  }
+  function initGalleryPage() {
+    if ($('pasteBox') || $('songPasteBox')) return; // pages with editors wire their own galleries
+    if (!$('galleryList') && !$('songGalleryList')) return;
+    if ($('search')) $('search').onclick = runPackSearch;
+    if ($('songSearch')) $('songSearch').onclick = runSongSearch;
+    runPackSearch();
+    runSongSearch();
   }
 
   /* ================= pack gallery ================= */
@@ -784,8 +828,13 @@
       cb.textContent = t('copyJson');
       cb.onclick = function () { if (navigator.clipboard) navigator.clipboard.writeText(ev.content); cb.textContent = t('copied'); setTimeout(function () { cb.textContent = t('copyJson'); }, 1500); };
       var eb = document.createElement('button');
-      eb.textContent = t('loadEditor');
-      eb.onclick = function () { loadPackIntoEditor(name, pack); };
+      if ($('pasteBox')) {
+        eb.textContent = t('loadEditor');
+        eb.onclick = function () { loadPackIntoEditor(name, pack); };
+      } else {
+        eb.textContent = t('openStudio');
+        eb.onclick = function () { handoffToStudio('pack', name, ev.content); };
+      }
       arow.appendChild(cb); arow.appendChild(eb);
       if (myPubkey && ev.pubkey === myPubkey) {
         var delb = document.createElement('button');
@@ -1137,8 +1186,13 @@
       cb.textContent = t('copyJson');
       cb.onclick = function () { if (navigator.clipboard) navigator.clipboard.writeText(ev.content); cb.textContent = t('copied'); setTimeout(function () { cb.textContent = t('copyJson'); }, 1500); };
       var lb = document.createElement('button');
-      lb.textContent = t('loadPlayer');
-      lb.onclick = function () { loadSong(name, song, true); };
+      if ($('songPasteBox')) {
+        lb.textContent = t('loadPlayer');
+        lb.onclick = function () { loadSong(name, song, true); };
+      } else {
+        lb.textContent = t('openStudio');
+        lb.onclick = function () { handoffToStudio('song', name, ev.content); };
+      }
       arow.appendChild(pb); arow.appendChild(cb); arow.appendChild(lb);
       if (myPubkey && ev.pubkey === myPubkey) {
         var delb = document.createElement('button');
@@ -1356,4 +1410,6 @@
   initPackStudio();
   initSongStudio();
   initSongEditor();
+  initGalleryPage();
+  initHandoff();
 })();
