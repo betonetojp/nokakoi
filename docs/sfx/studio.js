@@ -287,8 +287,8 @@
     try { idBytes = Array.prototype.slice.call(new TextEncoder().encode(identifier)); }
     catch (e) { for (var i = 0; i < identifier.length; i++) idBytes.push(identifier.charCodeAt(i) & 255); }
     var tlv = [0, idBytes.length].concat(idBytes);
-    tlv = tlv.concat([1, 32]).concat(hexToBytes(pubkeyHex));
-    tlv = tlv.concat([2, 4, (kind >>> 24) & 255, (kind >>> 16) & 255, (kind >>> 8) & 255, kind & 255]);
+    tlv = tlv.concat([2, 32]).concat(hexToBytes(pubkeyHex));
+    tlv = tlv.concat([3, 4, (kind >>> 24) & 255, (kind >>> 16) & 255, (kind >>> 8) & 255, kind & 255]);
     return bech32Encode('naddr', convertBits(tlv, 8, 5, true));
   }
   function bech32Decode(str) {
@@ -331,9 +331,9 @@
       if (t === 0) {
         try { out.identifier = new TextDecoder().decode(new Uint8Array(val)); }
         catch (e) { out.identifier = ''; val.forEach(function (c) { out.identifier += String.fromCharCode(c); }); }
-      } else if (t === 1) {
+      } else if ((t === 2 && len === 32) || (t === 1 && len === 32)) {
         out.pubkey = val.map(function (c) { return ('0' + c.toString(16)).slice(-2); }).join('');
-      } else if (t === 2 && len === 4) {
+      } else if ((t === 3 || t === 2) && len === 4) {
         out.kind = ((val[0] << 24) | (val[1] << 16) | (val[2] << 8) | val[3]) >>> 0;
       }
       i += 2 + len;
