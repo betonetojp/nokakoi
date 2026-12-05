@@ -54,6 +54,7 @@
       trackN: 'トラック{n}',
       editorTitle: '曲エディタ', newSong: '新規作成', bpmLabel: 'BPM:', lenBeats: '長さ（拍）:', rollTitle: 'ピアノロール', rollHint: 'ドラッグで移動・右端で長さ変更、空きをドラッグで範囲選択（コピー／貼り付け）、Ctrl+Z で元に戻す',
       rollUndo: '元に戻す', rollCopy: 'コピー', rollPaste: '貼り付け',
+      accLabel: '半音:', sharpBtn: '♯ 上げる', flatBtn: '♭ 下げる', accHint: '押してからドレミを打つと、その1音だけ半音上がる／下がる',
       addTrack: '＋ トラック追加', delTrack: 'このトラックを削除', clearTrack: 'トラックをクリア',
       undoStep: '末尾を消す', hitBtn: '打つ',
       editorEmpty: '曲がありません。「新規作成」か JSON の読み込みで用意してください',
@@ -107,6 +108,7 @@
       trackN: 'Track {n}',
       editorTitle: 'Song editor', newSong: 'New song', bpmLabel: 'BPM:', lenBeats: 'Length (beats):', rollTitle: 'Piano roll', rollHint: 'Drag notes to move, right edge to resize; drag empty space to select (copy/paste); Ctrl+Z undo',
       rollUndo: 'Undo', rollCopy: 'Copy', rollPaste: 'Paste',
+      accLabel: 'Semitone:', sharpBtn: '♯ Raise', flatBtn: '♭ Lower', accHint: 'Arm one, then tap a note: that single note shifts by a semitone',
       addTrack: '+ Add track', delTrack: 'Delete this track', clearTrack: 'Clear track',
       undoStep: 'Remove last', hitBtn: 'Hit',
       editorEmpty: 'No song yet. Create a new one or load a JSON.',
@@ -207,6 +209,13 @@
   function nameOf(f) {
     if (!f) return t('restName');
     for (var i = 0; i < NOTES.length; i++) if (Math.abs(NOTES[i][2] - f) < 0.6) return NOTES[i][0] + '<small>' + NOTES[i][1] + '</small>';
+    var mN = Math.round(freqToMidi(f));
+    if (mN >= 0 && mN <= 127 && Math.abs(midiToFreq(mN) - f) < 0.6) {
+      var SEMI_SOL = ['ド', 'ド♯', 'レ', 'レ♯', 'ミ', 'ファ', 'ファ♯', 'ソ', 'ソ♯', 'ラ', 'ラ♯', 'シ'];
+      var SEMI_NAME = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+      var pc = ((mN % 12) + 12) % 12;
+      return SEMI_SOL[pc] + '<small>' + SEMI_NAME[pc] + (Math.floor(mN / 12) - 1) + '</small>';
+    }
     return f.toFixed(1) + 'Hz';
   }
   var NOTE_SEMI = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
@@ -1655,7 +1664,7 @@
   }
 
   /* ================= song editor ================= */
-  var songEdit = { track: 0, dur: 0.5 };
+  var songEdit = { track: 0, dur: 0.5, acc: 0 };
   function ensureSong() {
     if (currentSong) return currentSong;
     currentSong = { title: '', bpm: 120, loop: false, tracks: [{ wave: 'square', volume: 0.2, steps: [] }] };
@@ -1673,6 +1682,10 @@
   function appendSongStep(f) {
     var song = ensureSong();
     var trk = song.tracks[songEdit.track];
+    if (f > 0 && songEdit.acc !== 0 && trk.wave !== 'noise') {
+      f = Math.round(f * Math.pow(2, songEdit.acc / 12) * 100) / 100;
+      songEdit.acc = 0; // one-shot: applies to a single note
+    }
     trk.steps.push([f, songEdit.dur]);
     if (trk.wave === 'noise') {
       if (f > 0) noiseHit(Math.max(songEdit.dur * songBeatSec(), 0.03), ac().currentTime + 0.02, Math.min(trk.volume, 0.3));
@@ -1716,6 +1729,13 @@
     document.querySelectorAll('.sdur').forEach(function (b) {
       b.classList.toggle('on', Math.abs(parseFloat(b.dataset.sdur) - songEdit.dur) < 0.001);
     });
+    var shB = $('songSharp'), flB = $('songFlat');
+    if (shB && flB) {
+      var trkNow = currentSong && currentSong.tracks[songEdit.track];
+      shB.classList.toggle('on', songEdit.acc === 1);
+      flB.classList.toggle('on', songEdit.acc === -1);
+      shB.disabled = flB.disabled = !!(trkNow && trkNow.wave === 'noise');
+    }
     updateRollButtons();
     if (!trk.steps.length) chips.innerHTML = '<span class="empty">' + t('emptyMelody') + '</span>';
     trk.steps.forEach(function (n, i) {
@@ -1766,6 +1786,8 @@
     document.querySelectorAll('.sdur').forEach(function (b) {
       b.onclick = function () { songEdit.dur = parseFloat(b.dataset.sdur); renderSongEditor(); };
     });
+    if ($('songSharp')) $('songSharp').onclick = function () { songEdit.acc = songEdit.acc === 1 ? 0 : 1; renderSongEditor(); };
+    if ($('songFlat')) $('songFlat').onclick = function () { songEdit.acc = songEdit.acc === -1 ? 0 : -1; renderSongEditor(); };
     if ($('songRest')) $('songRest').onclick = function () { appendSongStep(0); };
     if ($('songUndoStep')) $('songUndoStep').onclick = function () {
       if (!currentSong) return;
