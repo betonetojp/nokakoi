@@ -24,7 +24,7 @@
       caution: '他人の曲のメロディをそのまま再現したパックや曲を公開すると、作曲者など権利者の著作権を侵害する可能性があります。公開は自己責任で行ってください。カバーを作る場合は短いフレーズに留める、原曲をクレジットするなど、権利者への配慮をお願いします。効果音の音色を寄せることは一般に問題になりにくいとされますが、個別の判断はできません。',
       search: 'パックを検索', searching: '検索中…', notFound: 'パックが見つかりませんでした',
       foundN: '{n} 件のパックが見つかりました', listen: '試聴:', mine: '（自分）', by: 'by ',
-      copyJson: 'JSON をコピー', copied: 'コピーしました', copyPost: '投稿文をコピー', postCopied: '投稿文をコピーしました', copyLink: 'リンクをコピー', linkCopied: 'リンクをコピーしました',
+      copyJson: 'JSON をコピー', copied: 'コピーしました', share: '共有', copyNaddr: 'naddr をコピー', naddrCopied: 'naddr をコピーしました',
       singleNote: '共有リンクで開いています（この1件だけ表示中）', viewAll: 'ギャラリー全体を見る', singleNotFound: '共有された作品が見つかりませんでした。通常の一覧を表示します', loadEditor: 'エディタに読み込む', del: '削除', openStudio: 'スタジオで開く',
       badFormat: '形式が読み取れませんでした', previewBtn: '▶ 試聴',
       emptyMelody: '音符ボタンを押すと、ここに楽譜が並びます（チップを押すと削除）',
@@ -81,7 +81,7 @@
       caution: 'Publishing a pack or song that reproduces someone else\'s melody as-is may infringe the composer\'s or rights holder\'s copyright. You publish at your own responsibility. If you make a cover, keep it to a short phrase and credit the original. Imitating the timbre of sound effects is generally considered less problematic, but no guarantee can be made for individual cases.',
       search: 'Search packs', searching: 'Searching…', notFound: 'No packs found',
       foundN: '{n} packs found', listen: 'Listen:', mine: ' (you)', by: 'by ',
-      copyJson: 'Copy JSON', copied: 'Copied', copyPost: 'Copy post text', postCopied: 'Post text copied', copyLink: 'Copy link', linkCopied: 'Link copied',
+      copyJson: 'Copy JSON', copied: 'Copied', share: 'Share', copyNaddr: 'Copy naddr', naddrCopied: 'naddr copied',
       singleNote: 'Opened from a share link (showing just this one)', viewAll: 'View the whole gallery', singleNotFound: 'The shared item was not found — showing the full list', loadEditor: 'Load into editor', del: 'Delete', openStudio: 'Open in studio',
       badFormat: 'Could not parse this pack', previewBtn: '▶ Play',
       emptyMelody: 'Press note buttons and the score builds up here (click a chip to remove it)',
@@ -874,29 +874,31 @@
   function shareText(item, displayTitle, emoji, names) {
     var ev = item.ev;
     var who = names[ev.pubkey] || shortNpub(ev.pubkey);
-    var text = emoji + ' ' + displayTitle + '\uFF08' + who + '\uFF09\nnostr:' + naddrOf(ev.kind, ev.pubkey, dTagOf(item));
+    var text = emoji + ' ' + displayTitle + '\uFF08' + who + '\uFF09';
     var url = galleryUrlFor(item);
     if (url) text += '\n' + url;
     return text;
   }
-  function addLinkButton(arow, item) {
-    var lb = document.createElement('button');
-    lb.textContent = t('copyLink');
-    lb.onclick = function () {
-      var url = galleryUrlFor(item);
-      if (url && navigator.clipboard) navigator.clipboard.writeText(url);
-      lb.textContent = t('linkCopied');
-      setTimeout(function () { lb.textContent = t('copyLink'); }, 1500);
+  function addNaddrButton(arow, item) {
+    var nb = document.createElement('button');
+    nb.textContent = t('copyNaddr');
+    nb.onclick = function () {
+      if (navigator.clipboard) navigator.clipboard.writeText('nostr:' + naddrOf(item.ev.kind, item.ev.pubkey, dTagOf(item)));
+      nb.textContent = t('naddrCopied');
+      setTimeout(function () { nb.textContent = t('copyNaddr'); }, 1500);
     };
-    arow.appendChild(lb);
+    arow.appendChild(nb);
   }
+  var SHARE_ICON = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 10.6l6.8-4.2M8.6 13.4l6.8 4.2"/></svg>';
   function addShareButton(arow, item, displayTitle, emoji, names) {
     var sb = document.createElement('button');
-    sb.textContent = t('copyPost');
+    var label = SHARE_ICON + ' ' + t('share');
+    sb.innerHTML = label;
+    sb.title = t('share');
     sb.onclick = function () {
       if (navigator.clipboard) navigator.clipboard.writeText(shareText(item, displayTitle, emoji, names));
-      sb.textContent = t('postCopied');
-      setTimeout(function () { sb.textContent = t('copyPost'); }, 1500);
+      sb.textContent = t('copied');
+      setTimeout(function () { sb.innerHTML = label; }, 1500);
     };
     arow.appendChild(sb);
   }
@@ -1070,7 +1072,7 @@
         eb.textContent = t('openStudio');
         eb.onclick = function () { handoffToStudio('pack', name, ev.content); };
       }
-      addShareButton(arow, item, pTitle, '\uD83C\uDFA7', names); addLinkButton(arow, item);
+      addShareButton(arow, item, pTitle, '\uD83C\uDFA7', names); addNaddrButton(arow, item);
       arow.appendChild(cb); arow.appendChild(eb);
       if (myPubkey && ev.pubkey === myPubkey) {
         var delb = document.createElement('button');
@@ -1582,7 +1584,7 @@
         lb.textContent = t('openStudio');
         lb.onclick = function () { handoffToStudio('song', name, ev.content); };
       }
-      arow.appendChild(pb); addShareButton(arow, item, sTitle, '\uD83C\uDFB5', names); addLinkButton(arow, item); arow.appendChild(cb); arow.appendChild(lb);
+      arow.appendChild(pb); addShareButton(arow, item, sTitle, '\uD83C\uDFB5', names); addNaddrButton(arow, item); arow.appendChild(cb); arow.appendChild(lb);
       if (myPubkey && ev.pubkey === myPubkey) {
         var delb = document.createElement('button');
         delb.textContent = t('del');
