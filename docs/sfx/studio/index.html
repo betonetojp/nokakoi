@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>サウンドスタジオ — nokakoi sfx</title>
-<link rel="stylesheet" href="../studio.css?v=38">
+<link rel="stylesheet" href="../studio.css?v=39">
 <style>
   html[lang="ja"] .en-only { display: none; }
   html[lang="en"] .ja-only { display: none; }
@@ -36,7 +36,7 @@
 <div class="modetabs">
   <button id="modePackBtn" type="button" class="on"><span class="ja-only">効果音パック</span><span class="en-only">SFX Pack</span></button>
   <button id="modeSongBtn" type="button"><span class="ja-only">曲</span><span class="en-only">Song</span></button>
-  <button id="helperToggle" type="button" data-i18n="helperToggle">補助ウィンドウ</button>
+  <button id="helperToggle" type="button" data-i18n="helperToggle" data-i18n-title="helperToggleTitle" aria-keyshortcuts="H">編集補助</button>
 </div>
 
 <div id="packMode">
@@ -153,7 +153,7 @@
       <input type="text" id="songTitle" data-i18n-ph="songTitlePh" placeholder="">
     </div>
     <div id="trackControls"></div>
-    <div class="crow"><label class="relaylbl"><input type="checkbox" id="songLoop"> <span data-i18n="loop">ループ</span></label></div>
+    <div class="crow"><label class="relaylbl"><input type="checkbox" id="songLoop"> <span data-i18n="loop">全体ループ</span></label></div>
     <h3 data-i18n="editorTitle">曲エディタ</h3>
     <div class="crow"><span class="clbl" data-i18n="bpmLabel">BPM:</span>
       <input type="number" id="songBpm" min="40" max="300" value="120" style="width:84px">
@@ -245,21 +245,21 @@
 </div>
 <button id="toTop" type="button" aria-label="top">↑</button>
 <div id="helperWin" style="display:none">
-  <div id="helperBar"><span data-i18n="helperTitle">編集補助</span><button id="helperClose" type="button" aria-label="close">×</button></div>
+  <div id="helperBar"><span data-i18n="helperTitle">編集補助</span><span class="helperBarActions"><button id="helperHelp" type="button" data-i18n-title="helperHelp" data-i18n-aria="helperHelp" aria-expanded="true" aria-controls="helperHintWrap">?</button><button id="helperClose" type="button" aria-label="close">×</button></span></div>
   <div class="helperBody">
     <div class="crow"><button class="play" id="helperPlay" data-i18n="play">▶ 再生</button>
       <span class="clbl" data-i18n="tempo">テンポ:</span>
       <input type="range" id="helperTempo" min="0.5" max="1.5" step="0.05" value="1">
       <span class="clbl" id="helperTempoVal">100%</span></div>
     <div class="crow" id="helperMutes"></div>
-    <div class="crow"><label class="relaylbl"><input type="checkbox" id="helperLoop"> <span data-i18n="loop">ループ</span></label><label class="relaylbl"><input type="checkbox" id="helperRangeOn"> <span data-i18n="rangeLoop">範囲ループ</span></label></div>
+    <div class="crow"><label class="relaylbl"><input type="checkbox" id="helperLoop"> <span data-i18n="loop">全体ループ</span></label><label class="relaylbl"><input type="checkbox" id="helperRangeOn"> <span data-i18n="rangeLoop">範囲ループ</span></label></div>
     <div class="crow"><span class="clbl" data-i18n="rangeFrom">開始小節:</span>
       <input type="number" id="helperRangeStart" min="1" value="1" style="width:64px">
       <span class="clbl" data-i18n="rangeTo">終了小節:</span>
       <input type="number" id="helperRangeEnd" min="1" value="2" style="width:64px"></div>
-    <div class="crow"><span class="status helperHint" data-i18n="helperHint">スペースキーで再生/停止</span></div>
+    <div id="helperHintWrap"><div class="crow"><span class="status helperHint" data-i18n="helperHint">スペースキーで再生/停止</span></div></div>
   </div>
 </div>
-<script src="../studio.js?v=38"></script>
+<script src="../studio.js?v=39"></script>
 </body>
 </html>

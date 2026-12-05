@@ -50,13 +50,13 @@
       songBad: '曲として読み取れませんでした（tracks が空か形式違い）',
       songLoaded: '曲「{n}」を読み込みました（{t}トラック / {b}拍 / 約{s}秒）',
       songPublish: '署名して公開', songEmptyPub: '曲が読み込まれていません',
-      tempo: 'テンポ:', loop: 'ループ', mute: 'ミュート',
+      tempo: 'テンポ:', loop: '全体ループ', mute: 'ミュート',
       songSearch: '曲を検索', songNotFound: '曲が見つかりませんでした', songFoundN: '{n} 件の曲が見つかりました',
       loadPlayer: 'プレイヤーに読み込む', songMeta: 'BPM {bpm} / {t}トラック / 約{s}秒',
       delSongConfirm: '曲「{n}」を削除します。\n削除リクエスト（kind:5）と空の曲での上書きを全リレーに送信します。\n非対応リレーや保存済みのコピーには残る場合があります。よろしいですか？',
       trackN: 'トラック{n}',
       editorTitle: '曲エディタ', newSong: '新規作成', bpmLabel: 'BPM:', lenBeats: '長さ（拍）:', rollTitle: 'ピアノロール', rollHint: 'ドラッグで移動・右端で長さ変更、空きをドラッグで範囲選択（コピー／貼り付け）、Ctrl+Z で元に戻す',
-      helperTitle: '編集補助', helperToggle: '補助ウィンドウ', rangeLoop: '範囲ループ', rangeFrom: '開始小節:', rangeTo: '終了小節:', helperHint: 'スペース:\u00a0再生/停止　H:\u00a0補助切替\nL:\u00a0全体ループ　R:\u00a0範囲ループ\n1-4:\u00a0トラック選択　M:\u00a0ミュート切替',
+      helperTitle: '編集補助', helperToggle: '編集補助', helperToggleTitle: '編集補助 (H)', helperHelp: 'ショートカット', rangeLoop: '範囲ループ', rangeFrom: '開始小節:', rangeTo: '終了小節:', helperHint: 'スペース:\u00a0再生/停止　H:\u00a0編集補助切替\nL:\u00a0全体ループ　R:\u00a0範囲ループ\n1-4:\u00a0トラック選択　M:\u00a0ミュート切替',
       rollUndo: '元に戻す', rollCopy: 'コピー', rollPaste: '貼り付け',
       octLabel: 'オクターブ:', accLabel: '半音:', sharpBtn: '♯ 上げる', flatBtn: '♭ 下げる', accHint: '押してからドレミを打つと、その1音だけ半音上がる／下がる',
       addTrack: '＋ トラック追加', delTrack: 'このトラックを削除', clearTrack: 'トラックをクリア',
@@ -108,13 +108,13 @@
       songBad: 'Could not read as a song (empty tracks or wrong format)',
       songLoaded: 'Loaded "{n}" ({t} tracks / {b} beats / ~{s}s)',
       songPublish: 'Sign & publish', songEmptyPub: 'No song loaded',
-      tempo: 'Tempo:', loop: 'Loop', mute: 'Mute',
+      tempo: 'Tempo:', loop: 'Loop all', mute: 'Mute',
       songSearch: 'Search songs', songNotFound: 'No songs found', songFoundN: '{n} songs found',
       loadPlayer: 'Load into player', songMeta: 'BPM {bpm} / {t} tracks / ~{s}s',
       delSongConfirm: 'Delete song "{n}"?\nA deletion request (kind:5) and an empty-song overwrite will be sent to all relays.\nCopies on non-supporting relays or saved elsewhere may remain. Continue?',
       trackN: 'Track {n}',
       editorTitle: 'Song editor', newSong: 'New song', bpmLabel: 'BPM:', lenBeats: 'Length (beats):', rollTitle: 'Piano roll', rollHint: 'Drag notes to move, right edge to resize; drag empty space to select (copy/paste); Ctrl+Z undo',
-      helperTitle: 'Helper', helperToggle: 'Helper window', rangeLoop: 'Range loop', rangeFrom: 'From bar:', rangeTo: 'To bar:', helperHint: 'Space:\u00a0play/stop · H:\u00a0toggle helper\nL:\u00a0loop all · R:\u00a0range loop\n1-4:\u00a0select track · M:\u00a0toggle mute',
+      helperTitle: 'Helper', helperToggle: 'Helper', helperToggleTitle: 'Helper (H)', helperHelp: 'Shortcuts', rangeLoop: 'Range loop', rangeFrom: 'From bar:', rangeTo: 'To bar:', helperHint: 'Space:\u00a0play/stop · H:\u00a0toggle helper\nL:\u00a0loop all · R:\u00a0range loop\n1-4:\u00a0select track · M:\u00a0toggle mute',
       rollUndo: 'Undo', rollCopy: 'Copy', rollPaste: 'Paste',
       octLabel: 'Octave:', accLabel: 'Semitone:', sharpBtn: '♯ Raise', flatBtn: '♭ Lower', accHint: 'Arm one, then tap a note: that single note shifts by a semitone',
       addTrack: '+ Add track', delTrack: 'Delete this track', clearTrack: 'Clear track',
@@ -136,6 +136,8 @@
   function applyI18n() {
     document.querySelectorAll('[data-i18n]').forEach(function (el) { el.textContent = t(el.getAttribute('data-i18n')); });
     document.querySelectorAll('[data-i18n-ph]').forEach(function (el) { el.setAttribute('placeholder', t(el.getAttribute('data-i18n-ph'))); });
+    document.querySelectorAll('[data-i18n-title]').forEach(function (el) { el.setAttribute('title', t(el.getAttribute('data-i18n-title'))); });
+    document.querySelectorAll('[data-i18n-aria]').forEach(function (el) { el.setAttribute('aria-label', t(el.getAttribute('data-i18n-aria'))); });
     document.documentElement.lang = lang;
   }
 
@@ -2379,6 +2381,16 @@
     if ($('helperTempoVal')) $('helperTempoVal').textContent = pct;
   }
   var helperOn = false;
+  var helperHelpOn = true;
+  function updateHelperHelp() {
+    var wrap = $('helperHintWrap');
+    if (wrap) wrap.classList.toggle('closed', !helperHelpOn);
+    var btn = $('helperHelp');
+    if (btn) {
+      btn.classList.toggle('on', helperHelpOn);
+      btn.setAttribute('aria-expanded', helperHelpOn ? 'true' : 'false');
+    }
+  }
   function updateHelperVisibility() {
     var win = $('helperWin'); if (!win) return;
     var songMode = $('songMode') && $('songMode').style.display !== 'none';
@@ -2388,7 +2400,7 @@
   }
   function saveHelperState() {
     var win = $('helperWin');
-    var st = { on: helperOn };
+    var st = { on: helperOn, help: helperHelpOn };
     if (win && win.style.left) { st.x = parseFloat(win.style.left); st.y = parseFloat(win.style.top); }
     try { localStorage.setItem('sfx-helper', JSON.stringify(st)); } catch (e) {}
   }
@@ -2423,6 +2435,7 @@
     try { st = JSON.parse(localStorage.getItem('sfx-helper') || 'null'); } catch (e) {}
     if (st) {
       helperOn = !!st.on;
+      if (typeof st.help === 'boolean') helperHelpOn = st.help;
       if (typeof st.x === 'number' && typeof st.y === 'number') {
         win.style.left = Math.max(0, Math.min(window.innerWidth - 80, st.x)) + 'px';
         win.style.top = Math.max(0, Math.min(window.innerHeight - 40, st.y)) + 'px';
@@ -2433,6 +2446,9 @@
     if (tg) tg.onclick = function () { helperOn = !helperOn; updateHelperVisibility(); saveHelperState(); };
     var close = $('helperClose');
     if (close) close.onclick = function () { helperOn = false; updateHelperVisibility(); saveHelperState(); };
+    var help = $('helperHelp');
+    if (help) help.onclick = function () { helperHelpOn = !helperHelpOn; updateHelperHelp(); saveHelperState(); };
+    updateHelperHelp();
     ['modePackBtn', 'modeSongBtn'].forEach(function (id) {
       var b = $(id);
       if (b) b.addEventListener('click', updateHelperVisibility);
@@ -2465,7 +2481,7 @@
     // drag by the title bar
     var bar = $('helperBar'), dragOff = null;
     if (bar) bar.addEventListener('pointerdown', function (e) {
-      if (e.target === close) return;
+      if (e.target.closest && e.target.closest('button')) return;
       var r = win.getBoundingClientRect();
       dragOff = { x: e.clientX - r.left, y: e.clientY - r.top };
       win.style.left = r.left + 'px'; win.style.top = r.top + 'px';

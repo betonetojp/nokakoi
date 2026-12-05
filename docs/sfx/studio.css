@@ -172,6 +172,8 @@ body.studio-page #toTop { display: none; }
   font-size: .85rem; font-weight: 700; user-select: none; touch-action: none; }
 #helperBar button { font: inherit; cursor: pointer; border: none; background: none;
   color: var(--muted); font-size: 1rem; line-height: 1; padding: 2px 6px; }
+.helperBarActions { display: flex; align-items: center; gap: 2px; }
+#helperBar #helperHelp.on { color: var(--accent); }
 .helperBody { padding: 8px 12px 10px; }
 .helperBody button { font: inherit; cursor: pointer; border: 1px solid var(--border); background: var(--panel2);
   color: var(--text); border-radius: 999px; padding: 4px 12px; font-size: .82rem; }
@@ -185,3 +187,9 @@ body.studio-page #toTop { display: none; }
 #helperMutes { flex-wrap: nowrap; }
 .helperBody .hmute { flex: 1; padding: 4px 6px; }
 .helperBody .helperHint { white-space: pre-line; line-height: 1.55; }
+#helperHintWrap { display: grid; grid-template-rows: minmax(0, 1fr); opacity: 1; visibility: visible;
+  transition: grid-template-rows .18s ease, opacity .18s ease, visibility 0s; }
+#helperHintWrap > div { overflow: hidden; min-height: 0; }
+#helperHintWrap .crow { margin: 0; padding-top: 8px; }
+#helperHintWrap.closed { grid-template-rows: minmax(0, 0fr); opacity: 0; visibility: hidden;
+  transition: grid-template-rows .18s ease, opacity .18s ease, visibility 0s linear .18s; }
