@@ -1072,7 +1072,22 @@
     if (pub) pub.disabled = !(myPubkey && currentSong);
   }
   function parseMml(src) {
-    var text = String(src || '').replace(/\/\/[^\n]*/g, ' ').toUpperCase();
+    var text = String(src || '').replace(/\/\/[^\n]*/g, ' ');
+    // mmlsp style: trackN { ... } blocks (track0 holds definitions and is skipped)
+    function extractTracks(t) {
+      var re = /track\s*(\d+)\s*\{/gi, m, blocks = [], found = false;
+      while ((m = re.exec(t))) {
+        found = true;
+        var num = parseInt(m[1], 10), depth = 1, i = re.lastIndex, start = i;
+        while (i < t.length && depth > 0) { if (t[i] === '{') depth++; else if (t[i] === '}') depth--; i++; }
+        blocks.push({ num: num, body: t.slice(start, i - 1) });
+        re.lastIndex = i;
+      }
+      if (!found) return null;
+      blocks.sort(function (a, b) { return a.num - b.num; });
+      return blocks.filter(function (b) { return b.num > 0; }).map(function (b) { return b.body; });
+    }
+    // [ ... ]n loops; a top-level ':' marks the part skipped on the final pass
     function expand(s) {
       var out = '', i = 0;
       while (i < s.length) {
@@ -1083,28 +1098,60 @@
           var body = expand(s.slice(i + 1, j - 1));
           var m = /^(\d+)/.exec(s.slice(j));
           var cnt = m ? parseInt(m[1], 10) : 2;
-          if (cnt > 64) cnt = 64;
-          for (var k = 0; k < cnt; k++) out += body;
+          var colon = body.indexOf(':');
+          var main = colon >= 0 ? body.slice(0, colon) : body;
+          var tail = colon >= 0 ? body.slice(colon + 1) : '';
+          if (cnt === 0) { out += main + tail; }
+          else {
+            if (cnt > 64) cnt = 64;
+            for (var k = 0; k < cnt - 1; k++) out += main + tail;
+            out += main;
+          }
           i = j + (m ? m[1].length : 0);
         } else { out += s[i]; i++; }
       }
       return out;
     }
-    text = expand(text);
+    var segments = extractTracks(text) || text.split(';');
     var waves = ['square', 'square', 'triangle', 'noise'];
     var bpm = 120, bpmSet = false, tracks = [], dropped = 0;
     function beatsOf(lenNum, dots) { var b = 4 / lenNum, add = b; for (var d = 0; d < dots; d++) { add /= 2; b += add; } return Math.round(b * 1000) / 1000; }
-    text.split(';').forEach(function (seg) {
+    segments.forEach(function (rawSeg) {
+      var seg = expand(String(rawSeg).toUpperCase());
       var steps = [], oct = 4, defLen = 4, vol = null, lastEv = -1, i = 0;
       while (i < seg.length) {
         var c = seg[i];
         if (c === ' ' || c === '\n' || c === '\r' || c === '\t' || c === ',') { i++; continue; }
+        if (c === '@') { // tone / envelope selectors and definitions: skip token (+ {..} block)
+          var ja = i + 1;
+          while (ja < seg.length && /[A-Z]/.test(seg[ja])) ja++;
+          while (ja < seg.length && /[0-9]/.test(seg[ja])) ja++;
+          if (seg[ja] === '{') { var dep = 1; ja++; while (ja < seg.length && dep > 0) { if (seg[ja] === '{') dep++; else if (seg[ja] === '}') dep--; ja++; } }
+          i = ja; continue;
+        }
+        if (c === '$') { var jm = seg.indexOf('$', i + 1); i = jm < 0 ? i + 1 : jm + 1; continue; }
         if (c === 'T') { var mt = /^T(\d+)/.exec(seg.slice(i)); if (mt) { if (!bpmSet) { bpm = parseInt(mt[1], 10); bpmSet = true; } i += mt[0].length; } else i++; continue; }
         if (c === 'L') { var ml = /^L(\d+)/.exec(seg.slice(i)); if (ml) { defLen = parseInt(ml[1], 10) || 4; i += ml[0].length; } else i++; continue; }
         if (c === 'O') { var mo = /^O(\d)/.exec(seg.slice(i)); if (mo) { oct = parseInt(mo[1], 10); i += mo[0].length; } else i++; continue; }
         if (c === '>') { oct = Math.min(9, oct + 1); i++; continue; }
         if (c === '<') { oct = Math.max(0, oct - 1); i++; continue; }
         if (c === 'V') { var mv = /^V(\d+)/.exec(seg.slice(i)); if (mv) { if (vol === null) vol = parseInt(mv[1], 10); i += mv[0].length; } else i++; continue; }
+        if (c === '(') { // portamento group: approximate with the starting note
+          var close = seg.indexOf(')', i);
+          if (close < 0) { i++; continue; }
+          var im = /([A-G])([#+-])?/.exec(seg.slice(i + 1, close));
+          var jp = close + 1;
+          var mnp = /^(\d+)/.exec(seg.slice(jp));
+          var lenP = mnp ? parseInt(mnp[1], 10) : defLen;
+          if (mnp) jp += mnp[1].length;
+          var dotsP = 0; while (seg[jp] === '.') { dotsP++; jp++; }
+          if (im) {
+            var semiP = NOTE_SEMI[im[1]] + (im[2] === '#' || im[2] === '+' ? 1 : im[2] === '-' ? -1 : 0);
+            steps.push([Math.round(midiToFreq((oct + 1) * 12 + semiP) * 100) / 100, beatsOf(lenP, dotsP)]);
+            lastEv = steps.length - 1;
+          }
+          i = jp; continue;
+        }
         if ('CDEFGABR'.indexOf(c) >= 0) {
           var j = i + 1, acc = 0;
           if (seg[j] === '#' || seg[j] === '+') { acc = 1; j++; } else if (seg[j] === '-') { acc = -1; j++; }
@@ -1120,6 +1167,18 @@
         if (c === '&' || c === '^') {
           var j2 = i + 1;
           while (seg[j2] === ' ') j2++;
+          if (lastEv >= 0 && seg[j2] === '(') {
+            var close2 = seg.indexOf(')', j2);
+            if (close2 >= 0) {
+              var k2 = close2 + 1;
+              var mn4 = /^(\d+)/.exec(seg.slice(k2));
+              var len4 = mn4 ? parseInt(mn4[1], 10) : defLen;
+              if (mn4) k2 += mn4[1].length;
+              var dots4 = 0; while (seg[k2] === '.') { dots4++; k2++; }
+              steps[lastEv][1] = Math.round((steps[lastEv][1] + beatsOf(len4, dots4)) * 1000) / 1000;
+              i = k2; continue;
+            }
+          }
           if (lastEv >= 0 && 'CDEFGABR'.indexOf(seg[j2]) >= 0) {
             var k = j2 + 1;
             if (seg[k] === '#' || seg[k] === '+' || seg[k] === '-') k++;
