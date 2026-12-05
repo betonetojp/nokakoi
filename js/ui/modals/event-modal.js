@@ -19,6 +19,7 @@ import { t } from '../../utils/i18n.js';
 import { isReadOnlyAccount } from '../../core/account-manager.js';
 import { detectLanguage, getLanguageFlag } from '../../features/timeline/lang-filter.js';
 import { getSfxSongEventInfo, renderSfxSongBodyHtml, bindSfxSongCard, stopSfxSongPlaybackIn } from '../../utils/sfx-song.js';
+import { getSfxPackEventInfo, renderSfxPackBodyHtml, bindSfxPackCard } from '../../utils/sfx-pack-card.js';
 
 /**
  * イベント詳細モーダルを表示（タイムラインのkind:1表示と同じレイアウト・アクション）
@@ -300,6 +301,15 @@ export function showEventModal(event, state, nip19, reactToEvent, replyToEvent, 
       const bodyHtml = wrapWithEmbeddedCwHtml(event, renderSfxSongBodyHtml(event, { includeTitleIcon: true }), settings);
       contentEl.innerHTML = bodyHtml;
       bindSfxSongCard(contentEl, event);
+      afterContentMounted();
+    } else if (getSfxPackEventInfo(event)) {
+      const bodyHtml = wrapWithEmbeddedCwHtml(
+        event,
+        renderSfxPackBodyHtml(event, { includeTitleIcon: true, settingsManager }),
+        settings
+      );
+      contentEl.innerHTML = bodyHtml;
+      bindSfxPackCard(contentEl, event, settingsManager);
       afterContentMounted();
     } else if (event.kind == 30023) {
       renderMarkdownWithCustomEmojis(event.content || '', event.tags || []).then(html => {

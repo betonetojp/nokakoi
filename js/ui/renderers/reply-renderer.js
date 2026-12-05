@@ -12,6 +12,7 @@ import { sanitizeUrlCandidate } from '../../utils/sanitize-url.js';
 import { isReadOnlyAccount } from '../../core/account-manager.js';
 import { parseNostrYoEvent, canReplyNostrYo } from '../../utils/helpers/nostr-yo.js';
 import { getSfxSongEventInfo } from '../../utils/sfx-song.js';
+import { getSfxPackEventInfo } from '../../utils/sfx-pack-card.js';
 
 function getZapRequestComment(ev) {
   try {
@@ -349,8 +350,11 @@ export function renderReplyContext(state, ev, nip19, settings) {
   const replyToKind = Number(replyToEvent && replyToEvent.kind);
   let replyContentHtml;
   const sfxSongInfo = replyToEvent ? getSfxSongEventInfo(replyToEvent) : null;
+  const sfxPackInfo = replyToEvent ? getSfxPackEventInfo(replyToEvent) : null;
   if (sfxSongInfo) {
     replyContentHtml = '<span class="reply-preview-text">🎵 ' + replaceBadgeEmoji(escapeHtml(sfxSongInfo.title || t('sfxSong.untitled'))) + '</span>';
+  } else if (sfxPackInfo) {
+    replyContentHtml = '<span class="reply-preview-text">🎧 ' + replaceBadgeEmoji(escapeHtml(sfxPackInfo.title || t('sfxPack.unnamed'))) + '</span>';
   } else if (replyToEvent && replyToKind === 30023) {
     replyContentHtml = renderArticlePreviewHtml(replyToEvent, { inlineMedia });
   } else if (replyToEvent && (replyToKind === 40 || replyToKind === 41)) {

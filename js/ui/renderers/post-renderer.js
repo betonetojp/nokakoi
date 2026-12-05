@@ -39,6 +39,7 @@ import { applyClientBadgeToContainer } from './badge-renderer.js';
 import { renderReplyContext, bindYoReplyButtonHandlers } from './reply-renderer.js';
 import { detectLanguage, getLanguageFlag } from '../../features/timeline/lang-filter.js';
 import { getSfxSongEventInfo, renderSfxSongBodyHtml, bindSfxSongCard } from '../../utils/sfx-song.js';
+import { getSfxPackEventInfo, renderSfxPackBodyHtml, bindSfxPackCard } from '../../utils/sfx-pack-card.js';
 
 /**
  * リアクションボタンのセットアップ
@@ -399,6 +400,11 @@ function renderEventContent(state, ev, nip19, settings, settingsManager, reactTo
   if (getSfxSongEventInfo(ev)) {
     contentEl.innerHTML = renderSfxSongBodyHtml(ev, { includeTitleIcon: true });
     bindSfxSongCard(contentEl, ev);
+    return;
+  }
+  if (getSfxPackEventInfo(ev)) {
+    contentEl.innerHTML = renderSfxPackBodyHtml(ev, { includeTitleIcon: true, settingsManager });
+    bindSfxPackCard(contentEl, ev, settingsManager);
     return;
   }
     const previewMaxLength = (settingsManager && typeof settingsManager.get === 'function' && settingsManager.get('previewMaxLength')) ? parseInt(settingsManager.get('previewMaxLength'), 10) : MAX_PREVIEW_LENGTH;

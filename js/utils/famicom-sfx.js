@@ -196,19 +196,53 @@ function getAudioContext() {
   }
 }
 
+function scheduleSfxNotes(notes, wave, vol) {
+  const ctx = getAudioContext();
+  if (!ctx || !Array.isArray(notes) || !notes.length) return false;
+
+  if (ctx.state === 'suspended' && typeof ctx.resume === 'function') {
+    try {
+      const p = ctx.resume();
+      if (p && typeof p.catch === 'function') p.catch(() => {});
+    } catch (e) { }
+  }
+
+  let cursor = typeof ctx.currentTime === 'number' ? ctx.currentTime : 0;
+  for (const [freq, duration] of notes) {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = wave;
+    osc.frequency.setValueAtTime(freq, cursor);
+
+    gain.gain.setValueAtTime(vol, cursor);
+    gain.gain.linearRampToValueAtTime(0.0001, cursor + duration);
+
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(cursor);
+    osc.stop(cursor + duration);
+
+    cursor += duration;
+  }
+  return true;
+}
+
+// 指定したパックの音を試聴する。効果音のマスター／種類別設定には従わない
+// （カード上の明示的な試聴操作のため）。
+export function playSfxPackSound(packInput, kind) {
+  try {
+    const pack = sanitizeSfxPack(packInput);
+    if (!pack || !Array.isArray(pack.sounds[kind]) || !pack.sounds[kind].length) return false;
+    return scheduleSfxNotes(pack.sounds[kind], pack.wave, pack.volume);
+  } catch (e) {
+    return false;
+  }
+}
+
 export function playFamicomSfx(kind = 'tab', options = {}) {
   try {
     if (!(options && options.force === true) && (!isFamicomSfxEnabled() || !isFamicomSfxKindEnabled(kind))) {
       return false;
-    }
-    const ctx = getAudioContext();
-    if (!ctx) return false;
-
-    if (ctx.state === 'suspended' && typeof ctx.resume === 'function') {
-      try {
-        const p = ctx.resume();
-        if (p && typeof p.catch === 'function') p.catch(() => {});
-      } catch (e) { }
     }
 
     // 適用中のパックがその音を定義していればパックの楽譜・波形・音量で、
@@ -224,25 +258,7 @@ export function playFamicomSfx(kind = 'tab', options = {}) {
     } else {
       notes = SFX_PATTERNS[kind] || SFX_PATTERNS.tab;
     }
-    let cursor = typeof ctx.currentTime === 'number' ? ctx.currentTime : 0;
-
-    for (const [freq, duration] of notes) {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = wave;
-      osc.frequency.setValueAtTime(freq, cursor);
-
-      gain.gain.setValueAtTime(vol, cursor);
-      gain.gain.linearRampToValueAtTime(0.0001, cursor + duration);
-
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(cursor);
-      osc.stop(cursor + duration);
-
-      cursor += duration;
-    }
-    return true;
+    return scheduleSfxNotes(notes, wave, vol);
   } catch (e) {
     return false;
   }

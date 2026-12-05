@@ -277,11 +277,53 @@ describe('resolveAndRenderQuote kind routing', () => {
     expect(result).toBe(true);
     const card = container.querySelector('.sfx-song-quote');
     expect(card).not.toBeNull();
+    expect(card.textContent).toContain('sfx-song');
     expect(card.textContent).toContain('テスト曲');
     expect(card.textContent).toContain('Alice');
     expect(card.textContent).not.toContain('"tracks"');
     expect(card.querySelector('.sfx-song-play')).not.toBeNull();
     expect(card.querySelector('.sfx-song-play').disabled).toBe(false);
+  });
+
+  it('renders kind:30078 sfx-pack as an auditionable pack card instead of raw JSON', async () => {
+    const container = document.createElement('div');
+    const quoteEl = document.createElement('span');
+    quoteEl.className = 'nostr-quote';
+    quoteEl.dataset.eventId = 'pack-ev-1';
+    quoteEl.dataset.naddrKind = '30078';
+    quoteEl.dataset.naddrPubkey = 'pk1';
+    quoteEl.dataset.naddrIdentifier = 'sfx-pack/test-pack';
+    container.appendChild(quoteEl);
+
+    const state = {
+      eventCache: new Map([
+        ['pack-ev-1', {
+          id: 'pack-ev-1',
+          pubkey: 'pk1',
+          kind: 30078,
+          content: JSON.stringify({
+            version: 1,
+            title: 'テストパック',
+            wave: 'square',
+            volume: 0.1,
+            sounds: { tab: [[523.25, 0.04]], zap: [[1318.51, 0.06]] }
+          }),
+          tags: [['d', 'sfx-pack/test-pack']]
+        }]
+      ]),
+      profiles: new Map([['pk1', { display_name: 'Alice' }]])
+    };
+
+    const result = await resolveAndRenderQuote(quoteEl, container, null, state, {}, null, null, null, {}, {}, 0, 2);
+    expect(result).toBe(true);
+    const card = container.querySelector('.sfx-pack-quote');
+    expect(card).not.toBeNull();
+    expect(card.textContent).toContain('sfx-pack');
+    expect(card.textContent).toContain('テストパック');
+    expect(card.textContent).toContain('Alice');
+    expect(card.textContent).not.toContain('"sounds"');
+    expect(card.querySelectorAll('.sfx-pack-sound')).toHaveLength(2);
+    expect(card.querySelector('.sfx-pack-apply')).not.toBeNull();
   });
 
   it('renders quoted kind:7 profile reaction and opens profile modal on click', async () => {

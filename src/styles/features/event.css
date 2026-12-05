@@ -738,6 +738,78 @@ body.theme-light img.icon-btn.icon-on-accent {
   text-overflow: ellipsis;
 }
 
+/* 効果音パック（kind:30078 / sfx-pack）カード */
+.sfx-pack-card-body {
+  margin-top: 4px;
+}
+.sfx-pack-card-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.sfx-pack-card-info {
+  flex: 1;
+  min-width: 0;
+}
+.sfx-pack-card-title {
+  font-weight: bold;
+  font-size: 0.95em;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sfx-pack-card-meta {
+  font-size: 0.8em;
+  color: var(--muted);
+  margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sfx-pack-apply {
+  flex-shrink: 0;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--button-text);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.82em;
+  line-height: 1.2;
+  padding: 6px 10px;
+}
+.sfx-pack-apply:hover:not(:disabled) {
+  opacity: 0.88;
+}
+.sfx-pack-apply:disabled {
+  background: var(--border);
+  color: var(--muted);
+  cursor: default;
+  opacity: 0.75;
+}
+.sfx-pack-sounds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 7px;
+}
+.sfx-pack-sound {
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--panel);
+  color: var(--text);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.78em;
+  line-height: 1.2;
+  padding: 4px 8px;
+}
+.sfx-pack-sound:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
 /* 記事（kind:30023）引用カード */
 .article-quote-body {
   display: flex;

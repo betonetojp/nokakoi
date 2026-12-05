@@ -17,6 +17,7 @@ import { playFamicomSfx, sanitizeSfxPack } from '../../utils/famicom-sfx.js';
 
 export let _settingsManagerRef = null;
 export let _restartFeedsRef = null;
+let _sfxPackUpdatedListenerBound = false;
 
 export function applySimpleDisplayMode(enabled) {
   try {
@@ -507,6 +508,16 @@ export function setupDisplaySettings(settingsManager, restartFeeds, resetScrollT
   }
   syncFamicomSfxKindsUI(settingsManager.settings);
   syncSfxPackUI(settingsManager.settings);
+  if (!_sfxPackUpdatedListenerBound && typeof window !== 'undefined') {
+    _sfxPackUpdatedListenerBound = true;
+    window.addEventListener('nokakoi:sfx-pack-updated', () => {
+      const sm = _settingsManagerRef;
+      if (!sm || !sm.settings) return;
+      syncDisplayCheckbox('famicomSfxCheck', sm.settings.famicomSfx === true);
+      syncFamicomSfxKindsUI(sm.settings);
+      syncSfxPackUI(sm.settings);
+    });
+  }
   const sfxPackApplyBtn = $('sfxPackApplyBtn');
   if (sfxPackApplyBtn) {
     sfxPackApplyBtn.onclick = function () {
@@ -536,6 +547,8 @@ export function setupDisplaySettings(settingsManager, restartFeeds, resetScrollT
         if (!pack) { showMsg('sfxPack.errorInvalid', true); return; }
         settingsManager.set('sfxPack', { ...pack, source });
         syncSfxPackUI(settingsManager.settings);
+        window.dispatchEvent(new CustomEvent('nokakoi:sfx-pack-updated'));
+        window.dispatchEvent(new CustomEvent('nokakoi:settings-summary-dirty'));
         showMsg('sfxPack.appliedMsg', false);
         playFamicomSfx('publish', { force: true });
       } catch (e) {
@@ -548,6 +561,8 @@ export function setupDisplaySettings(settingsManager, restartFeeds, resetScrollT
     sfxPackClearBtn.onclick = function () {
       settingsManager.set('sfxPack', null);
       syncSfxPackUI(settingsManager.settings);
+      window.dispatchEvent(new CustomEvent('nokakoi:sfx-pack-updated'));
+      window.dispatchEvent(new CustomEvent('nokakoi:settings-summary-dirty'));
       const msg = $('sfxPackMsg');
       if (msg) {
         msg.hidden = false;

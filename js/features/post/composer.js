@@ -26,6 +26,7 @@ import { getReplyRecipientsManager } from './reply-recipients.js';
 import { getEventCwReason, formatEventCwLabel, isCwExpandedForEvent } from '../../ui/renderers/render-helpers.js';
 import { isReadOnlyAccount } from '../../core/account-manager.js';
 import { getSfxSongEventInfo } from '../../utils/sfx-song.js';
+import { getSfxPackEventInfo } from '../../utils/sfx-pack-card.js';
 export { isReadOnlyAccount };
 
 function getComposerTargetPreviewText(ev) {
@@ -36,6 +37,8 @@ function getComposerTargetPreviewText(ev) {
   }
   const sfxSongInfo = getSfxSongEventInfo(ev);
   if (sfxSongInfo) return '🎵 ' + (sfxSongInfo.title || t('sfxSong.untitled'));
+  const sfxPackInfo = getSfxPackEventInfo(ev);
+  if (sfxPackInfo) return '🎧 ' + (sfxPackInfo.title || t('sfxPack.unnamed'));
   const content = (ev.content || '').split('\n')[0];
   return content.length > 100 ? content.substring(0, 100) + '...' : content;
 }

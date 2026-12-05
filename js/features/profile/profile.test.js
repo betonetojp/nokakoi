@@ -182,7 +182,12 @@ describe('updateAvatarDom and updateNameDom', () => {
       </div>
       <div class="event" data-kind="1" data-pubkey="song_quoter">
         <div class="event-quote sfx-song-quote">
-          <span class="event-quote-label" data-pubkey="pk_author">曲 by npub1...</span>
+          <span class="event-quote-label" data-pubkey="pk_author">sfx-song by npub1...</span>
+        </div>
+      </div>
+      <div class="event" data-kind="1" data-pubkey="pack_quoter">
+        <div class="event-quote sfx-pack-quote">
+          <span class="event-quote-label" data-pubkey="pk_author">sfx-pack by npub1...</span>
         </div>
       </div>
     `;
@@ -205,8 +210,12 @@ describe('updateAvatarDom and updateNameDom', () => {
     expect(articleQuoteLabel.textContent).toContain('Bob');
 
     const songQuoteLabel = document.querySelector('.sfx-song-quote .event-quote-label[data-pubkey="pk_author"]');
-    expect(songQuoteLabel.textContent).toContain('曲');
+    expect(songQuoteLabel.textContent).toContain('sfx-song');
     expect(songQuoteLabel.textContent).toContain('Bob');
+
+    const packQuoteLabel = document.querySelector('.sfx-pack-quote .event-quote-label[data-pubkey="pk_author"]');
+    expect(packQuoteLabel.textContent).toContain('sfx-pack');
+    expect(packQuoteLabel.textContent).toContain('Bob');
   });
 
   it('updateNameDom preserves .profile-reaction label distinct from regular .reaction label', () => {
