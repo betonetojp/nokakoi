@@ -115,6 +115,7 @@ footer { color: var(--muted); font-size: .8rem; border-top: 1px solid var(--bord
   color: var(--text); border-radius: 999px; padding: 5px 16px; font-size: .85rem; }
 .gcard { background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
   padding: 14px 16px; margin: 10px 0; }
+.gcard.shared { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .gcard.mine { border-color: var(--accent); }
 .gcard .head { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; }
 .gcard .pname { font-family: ui-monospace, Menlo, monospace; color: var(--accent); font-weight: 700; }
