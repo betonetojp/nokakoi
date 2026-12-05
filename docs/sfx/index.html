@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Nostr サウンドパック仕様案 — 8-bit 効果音をイベントで運ぶ</title>
-<link rel="stylesheet" href="studio.css?v=22">
+<link rel="stylesheet" href="studio.css?v=23">
 <style>
   html[lang="ja"] .en-only { display: none; }
   html[lang="en"] .ja-only { display: none; }
@@ -105,6 +105,14 @@
     <button data-preset="zap"><span class="ja-only">コイン</span><span class="en-only">Coin</span></button>
     <button data-preset="notify"><span class="ja-only">通知音</span><span class="en-only">Notify</span></button>
     <button data-preset="error"><span class="ja-only">エラー</span><span class="en-only">Error</span></button>
+  </div>
+  <div class="crow"><span class="clbl" data-i18n="octLabel">オクターブ:</span>
+    <button class="accb" id="packOctDown">−</button>
+    <span class="status" id="packOctLabel">C5–C6</span>
+    <button class="accb" id="packOctUp">＋</button>
+    <span class="clbl" data-i18n="accLabel">半音:</span>
+    <button class="accb" id="packSharp" data-i18n="sharpBtn">♯ 上げる</button>
+    <button class="accb" id="packFlat" data-i18n="flatBtn">♭ 下げる</button>
   </div>
   <div class="crow" id="notes"></div>
   <div class="crow"><span class="clbl" data-i18n="len">長さ:</span>
@@ -239,6 +247,6 @@ nokakoi の現在の効果音（種類別 ON/OFF つき）はこの層の実装�
 </div>
 <button id="toTop" type="button" aria-label="ページトップへ戻る">↑</button>
 
-<script src="studio.js?v=22"></script>
+<script src="studio.js?v=23"></script>
 </body>
 </html>

@@ -56,7 +56,7 @@
       trackN: 'トラック{n}',
       editorTitle: '曲エディタ', newSong: '新規作成', bpmLabel: 'BPM:', lenBeats: '長さ（拍）:', rollTitle: 'ピアノロール', rollHint: 'ドラッグで移動・右端で長さ変更、空きをドラッグで範囲選択（コピー／貼り付け）、Ctrl+Z で元に戻す',
       rollUndo: '元に戻す', rollCopy: 'コピー', rollPaste: '貼り付け',
-      accLabel: '半音:', sharpBtn: '♯ 上げる', flatBtn: '♭ 下げる', accHint: '押してからドレミを打つと、その1音だけ半音上がる／下がる',
+      octLabel: 'オクターブ:', accLabel: '半音:', sharpBtn: '♯ 上げる', flatBtn: '♭ 下げる', accHint: '押してからドレミを打つと、その1音だけ半音上がる／下がる',
       addTrack: '＋ トラック追加', delTrack: 'このトラックを削除', clearTrack: 'トラックをクリア',
       undoStep: '末尾を消す', hitBtn: '打つ',
       editorEmpty: '曲がありません。「新規作成」か JSON の読み込みで用意してください',
@@ -112,7 +112,7 @@
       trackN: 'Track {n}',
       editorTitle: 'Song editor', newSong: 'New song', bpmLabel: 'BPM:', lenBeats: 'Length (beats):', rollTitle: 'Piano roll', rollHint: 'Drag notes to move, right edge to resize; drag empty space to select (copy/paste); Ctrl+Z undo',
       rollUndo: 'Undo', rollCopy: 'Copy', rollPaste: 'Paste',
-      accLabel: 'Semitone:', sharpBtn: '♯ Raise', flatBtn: '♭ Lower', accHint: 'Arm one, then tap a note: that single note shifts by a semitone',
+      octLabel: 'Octave:', accLabel: 'Semitone:', sharpBtn: '♯ Raise', flatBtn: '♭ Lower', accHint: 'Arm one, then tap a note: that single note shifts by a semitone',
       addTrack: '+ Add track', delTrack: 'Delete this track', clearTrack: 'Clear track',
       undoStep: 'Remove last', hitBtn: 'Hit',
       editorEmpty: 'No song yet. Create a new one or load a JSON.',
@@ -155,6 +155,10 @@
     ['ド','C5',523.25],['レ','D5',587.33],['ミ','E5',659.25],['ファ','F5',698.46],['ソ','G5',783.99],['ラ','A5',880.00],['シ','B5',987.77],
     ['ド','C6',1046.50],['レ','D6',1174.66],['ミ','E6',1318.51],['ファ','F6',1396.91],['ソ','G6',1567.98]
   ];
+  var KEY_SEMIS = [0, 2, 4, 5, 7, 9, 11, 12];
+  var KEY_DOREMI = ['ド', 'レ', 'ミ', 'ファ', 'ソ', 'ラ', 'シ', 'ド'];
+  var KEY_NAMES = ['C', 'D', 'E', 'F', 'G', 'A', 'B', 'C'];
+  function keyFreq(oct, semi) { return Math.round(midiToFreq((oct + 1) * 12 + semi) * 100) / 100; }
   var PRESETS = {
     publish: [[523.25,0.045],[659.25,0.045],[783.99,0.09]],
     zap: [[987.77,0.07],[1318.51,0.32]],
@@ -419,6 +423,7 @@
   /* ================= pack studio ================= */
   var melody = PRESETS.publish.slice();
   var dur = 0.09;
+  var packOct = 5, packAcc = 0;
   var packSounds = {};
   var galleryCache = null;
 
@@ -540,13 +545,35 @@
   function initPackStudio() {
     if (!$('notes')) return;
     var notesEl = $('notes');
-    NOTES.forEach(function (x, i) {
+    var keyBtns = [];
+    KEY_SEMIS.forEach(function (semi, i) {
       var b = document.createElement('button');
-      b.className = 'note' + (i >= 7 ? ' hi' : '');
-      b.innerHTML = x[0] + '<small>' + x[1] + '</small>';
-      b.onclick = function () { melody.push([x[2], dur]); playSeq([[x[2], dur]]); renderPack(); };
+      b.className = 'note' + (semi === 12 ? ' hi' : '');
+      b.onclick = function () {
+        var f = keyFreq(packOct, semi);
+        if (packAcc !== 0) { f = Math.round(f * Math.pow(2, packAcc / 12) * 100) / 100; packAcc = 0; }
+        melody.push([f, dur]); playSeq([[f, dur]]); renderPack(); renderPackKeys();
+      };
+      keyBtns.push({ b: b, semi: semi, i: i });
       notesEl.appendChild(b);
     });
+    function renderPackKeys() {
+      keyBtns.forEach(function (k) {
+        k.b.innerHTML = KEY_DOREMI[k.i] + '<small>' + KEY_NAMES[k.i] + (packOct + (k.semi === 12 ? 1 : 0)) + '</small>';
+      });
+      var lbl = $('packOctLabel');
+      if (lbl) lbl.textContent = 'C' + packOct + '\u2013C' + (packOct + 1);
+      var dn = $('packOctDown'), up = $('packOctUp');
+      if (dn) dn.disabled = packOct <= 3;
+      if (up) up.disabled = packOct >= 6;
+      var sh = $('packSharp'), fl = $('packFlat');
+      if (sh && fl) { sh.classList.toggle('on', packAcc === 1); fl.classList.toggle('on', packAcc === -1); }
+    }
+    renderPackKeys();
+    if ($('packOctDown')) $('packOctDown').onclick = function () { if (packOct > 3) { packOct--; renderPackKeys(); } };
+    if ($('packOctUp')) $('packOctUp').onclick = function () { if (packOct < 6) { packOct++; renderPackKeys(); } };
+    if ($('packSharp')) $('packSharp').onclick = function () { packAcc = packAcc === 1 ? 0 : 1; renderPackKeys(); };
+    if ($('packFlat')) $('packFlat').onclick = function () { packAcc = packAcc === -1 ? 0 : -1; renderPackKeys(); };
     document.querySelectorAll('.dur').forEach(function (b) {
       b.onclick = function () { dur = parseFloat(b.dataset.dur); renderPack(); };
     });
@@ -1815,7 +1842,7 @@
   }
 
   /* ================= song editor ================= */
-  var songEdit = { track: 0, dur: 0.5, acc: 0 };
+  var songEdit = { track: 0, dur: 0.5, acc: 0, oct: 5 };
   function ensureSong() {
     if (currentSong) return currentSong;
     currentSong = { title: '', bpm: 120, loop: false, tracks: [{ wave: 'square', volume: 0.2, steps: [] }] };
@@ -1869,11 +1896,12 @@
       hb.onclick = function () { appendSongStep(1); };
       notesRow.appendChild(hb);
     } else {
-      NOTES.forEach(function (x, i) {
+      KEY_SEMIS.forEach(function (semi, i) {
+        var f = keyFreq(songEdit.oct, semi);
         var b = document.createElement('button');
-        b.className = 'note' + (i >= 7 ? ' hi' : '');
-        b.innerHTML = x[0] + '<small>' + x[1] + '</small>';
-        b.onclick = function () { appendSongStep(x[2]); };
+        b.className = 'note' + (semi === 12 ? ' hi' : '');
+        b.innerHTML = KEY_DOREMI[i] + '<small>' + KEY_NAMES[i] + (songEdit.oct + (semi === 12 ? 1 : 0)) + '</small>';
+        b.onclick = function () { appendSongStep(f); };
         notesRow.appendChild(b);
       });
     }
@@ -1881,11 +1909,18 @@
       b.classList.toggle('on', Math.abs(parseFloat(b.dataset.sdur) - songEdit.dur) < 0.001);
     });
     var shB = $('songSharp'), flB = $('songFlat');
+    var trkNow = currentSong && currentSong.tracks[songEdit.track];
     if (shB && flB) {
-      var trkNow = currentSong && currentSong.tracks[songEdit.track];
       shB.classList.toggle('on', songEdit.acc === 1);
       flB.classList.toggle('on', songEdit.acc === -1);
       shB.disabled = flB.disabled = !!(trkNow && trkNow.wave === 'noise');
+    }
+    var oLbl = $('songOctLabel'), oDn = $('songOctDown'), oUp = $('songOctUp');
+    if (oLbl) oLbl.textContent = 'C' + songEdit.oct + '\u2013C' + (songEdit.oct + 1);
+    if (oDn && oUp) {
+      var noiseNow = !!(trkNow && trkNow.wave === 'noise');
+      oDn.disabled = noiseNow || songEdit.oct <= 3;
+      oUp.disabled = noiseNow || songEdit.oct >= 6;
     }
     updateRollButtons();
     if (!trk.steps.length) chips.innerHTML = '<span class="empty">' + t('emptyMelody') + '</span>';
@@ -1937,6 +1972,8 @@
     document.querySelectorAll('.sdur').forEach(function (b) {
       b.onclick = function () { songEdit.dur = parseFloat(b.dataset.sdur); renderSongEditor(); };
     });
+    if ($('songOctDown')) $('songOctDown').onclick = function () { if (songEdit.oct > 3) { songEdit.oct--; renderSongEditor(); } };
+    if ($('songOctUp')) $('songOctUp').onclick = function () { if (songEdit.oct < 6) { songEdit.oct++; renderSongEditor(); } };
     if ($('songSharp')) $('songSharp').onclick = function () { songEdit.acc = songEdit.acc === 1 ? 0 : 1; renderSongEditor(); };
     if ($('songFlat')) $('songFlat').onclick = function () { songEdit.acc = songEdit.acc === -1 ? 0 : -1; renderSongEditor(); };
     if ($('songRest')) $('songRest').onclick = function () { appendSongStep(0); };

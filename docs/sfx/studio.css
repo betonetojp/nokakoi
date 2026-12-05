@@ -68,6 +68,8 @@ footer { color: var(--muted); font-size: .8rem; border-top: 1px solid var(--bord
 .composer .note { min-width: 46px; padding: 7px 4px; text-align: center; border-radius: 9px; line-height: 1.2; }
 .composer .note small { display: block; font-size: .62rem; color: var(--muted); }
 .composer .note.hi { background: var(--note-hi); }
+#notes, #songNotes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+#notes .note, #songNotes .note { min-width: 0; width: 100%; }
 .composer .dur.on { background: var(--accent); color: var(--bg); border-color: transparent; font-weight: 600; }
 .composer .sdur.on { background: var(--accent); color: var(--bg); border-color: transparent; font-weight: 600; }
 .composer .accb.on { background: var(--accent); color: var(--bg); border-color: transparent; font-weight: 600; }
