@@ -169,6 +169,17 @@
               <span data-i18n="famicomMode">ファミコンモード</span>
             </label>
           </div>
+          <!-- タブ設定コンテナ -->
+          <fieldset class="settings-fieldset">
+            <legend data-i18n="tabs.settings">タブ設定</legend>
+            <div id="tabSettingsList" class="flex-col"></div>
+          </fieldset>
+          <div class="settings-row--wrap mt-8">
+            <button id="openReactionSettingsModalBtn" class="secondary" type="button" data-i18n="reaction.default.title">リアクション設定</button>
+          </div>
+        </details>
+        <details class="settings-group">
+          <summary><span class="settings-group-title" data-i18n="settings.group.sound">サウンド</span><span class="settings-group-summary" id="settingsSummarySound" aria-hidden="true"></span></summary>
           <div id="famicomSfxRow" class="mt-8">
             <label class="setting-row-clickable">
               <input type="checkbox" id="famicomSfxCheck">
@@ -240,18 +251,10 @@
               <div class="sfx-pack-actions">
                 <button type="button" id="sfxPackApplyBtn" class="secondary" data-i18n="sfxPack.apply">読み込んで適用</button>
                 <button type="button" id="sfxPackClearBtn" class="secondary" data-i18n="sfxPack.clear" hidden>内蔵に戻す</button>
-                <a class="sfx-pack-link" href="https://nokakoi.com/docs/sfx/" target="_blank" rel="noopener" data-i18n="sfxPack.find">パックを探す・作る</a>
+                <a class="sfx-pack-link" href="https://nokakoi.com/docs/sfx/gallery/" target="_blank" rel="noopener" data-i18n="sfxPack.find">パックを探す・作る</a>
               </div>
               <p id="sfxPackMsg" class="sfx-pack-msg" hidden></p>
             </div>
-          </div>
-          <!-- タブ設定コンテナ -->
-          <fieldset class="settings-fieldset">
-            <legend data-i18n="tabs.settings">タブ設定</legend>
-            <div id="tabSettingsList" class="flex-col"></div>
-          </fieldset>
-          <div class="settings-row--wrap mt-8">
-            <button id="openReactionSettingsModalBtn" class="secondary" type="button" data-i18n="reaction.default.title">リアクション設定</button>
           </div>
         </details>
         <details class="settings-group">

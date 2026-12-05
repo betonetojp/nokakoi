@@ -24,11 +24,19 @@ describe('settings group summaries', () => {
 
     expect(out.relays).toBe('5件');
     expect(out.appearance).toBe('自動（システム） · モノクロ');
+    expect(out.sound).toBe('効果音OFF');
     expect(out.timeline).toBe('画像OFF · 省略1000字');
     expect(out.notifications).toBe('点滅ON');
     expect(out.posting).toBe('nokakoi');
     expect(out.lists).toBe('ミュートON');
     expect(out.zap).toBe('NWC未設定 · 最大500件');
+  });
+
+  it('summarizes the sound group with SFX state and applied pack title', () => {
+    const out = formatSettingsGroupSummaries({ famicomSfx: true, sfxPack: { title: 'テストパック' } }, {});
+    expect(out.sound).toBe('効果音ON · テストパック');
+    const off = formatSettingsGroupSummaries({ famicomSfx: false, sfxPack: { title: 'テストパック' } }, {});
+    expect(off.sound).toBe('効果音OFF');
   });
 
   it('includes famicom mode, media ON, NIP-22, mute count, and connected NWC', () => {

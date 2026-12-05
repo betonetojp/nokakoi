@@ -36,6 +36,7 @@ const COLOR_THEME_FALLBACKS = {
 const SUMMARY_ELEMENT_MAP = {
   relays: 'settingsSummaryRelays',
   appearance: 'settingsSummaryAppearance',
+  sound: 'settingsSummarySound',
   timeline: 'settingsSummaryTimeline',
   notifications: 'settingsSummaryNotifications',
   posting: 'settingsSummaryPosting',
@@ -68,6 +69,16 @@ export function formatSettingsGroupSummaries(settings, opts = {}) {
     appearanceParts.push(tr('settings.summary.famicom', 'ファミコン'));
   } else if (s.simpleDisplayMode === true) {
     appearanceParts.push(tr('settings.summary.compact', 'コンパクト'));
+  }
+
+  const soundParts = [
+    s.famicomSfx === true
+      ? tr('settings.summary.sfx_on', '効果音ON')
+      : tr('settings.summary.sfx_off', '効果音OFF')
+  ];
+  if (s.famicomSfx === true && s.sfxPack && typeof s.sfxPack === 'object') {
+    const packTitle = s.sfxPack.title || (s.sfxPack.source && s.sfxPack.source.name);
+    if (packTitle) soundParts.push(String(packTitle));
   }
 
   const parsedPreview = parseInt(s.previewMaxLength, 10);
@@ -125,6 +136,7 @@ export function formatSettingsGroupSummaries(settings, opts = {}) {
   return {
     relays,
     appearance: appearanceParts.join(' · '),
+    sound: soundParts.join(' · '),
     timeline: timelineParts.join(' · '),
     notifications: notifyParts.join(' · '),
     posting: postingParts.join(' · '),
