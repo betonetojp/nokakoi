@@ -1,0 +1,249 @@
+// @vitest-environment jsdom
+
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+
+vi.mock('./i18n.js', () => ({
+  t: (key, params) => {
+    const dict = {
+      'sfxSong.untitled': '無題の曲',
+      'sfxSong.play': '曲を再生',
+      'sfxSong.stop': '曲を停止',
+      'sfxSong.meta': '{bpm} BPM · {duration} · {tracks}トラック',
+      'sfxSong.loop': '全体ループ',
+      'sfxSong.unavailable': '再生できません',
+      'sfxSong.withdrawn': '取り下げられています'
+    };
+    let s = dict[key] || key;
+    if (params && typeof params === 'object') {
+      for (const [k, v] of Object.entries(params)) s = s.replaceAll('{' + k + '}', String(v));
+    }
+    return s;
+  }
+}));
+
+import {
+  sanitizeSfxSong,
+  getSfxSongEventInfo,
+  renderSfxSongBodyHtml,
+  bindSfxSongCard,
+  toggleSfxSongPlayback,
+  stopSfxSongPlayback,
+  _resetSfxSongForTest
+} from './sfx-song.js';
+
+function songEvent(overrides = {}) {
+  return {
+    id: 'song-event-id',
+    pubkey: 'author-pk',
+    kind: 30078,
+    tags: [['d', 'sfx-song/test-song']],
+    content: JSON.stringify({
+      version: 1,
+      title: 'テスト曲',
+      bpm: 120,
+      loop: true,
+      tracks: [
+        { wave: 'square', volume: 0.12, steps: [['C5', 1], [0, 1], [659.25, 2]] },
+        { wave: 'noise', volume: 0.1, steps: [[1, 1], [0, 3]] }
+      ]
+    }),
+    ...overrides
+  };
+}
+
+class FakeAudioParam {
+  constructor() { this.value = 0; }
+  setValueAtTime = vi.fn((value) => { this.value = value; });
+  linearRampToValueAtTime = vi.fn();
+  exponentialRampToValueAtTime = vi.fn();
+}
+
+class FakeNode {
+  constructor() {
+    this.frequency = new FakeAudioParam();
+    this.gain = new FakeAudioParam();
+    this.connect = vi.fn();
+    this.disconnect = vi.fn();
+    this.start = vi.fn();
+    this.stop = vi.fn();
+    this.onended = null;
+  }
+}
+
+class FakeAudioContext {
+  static instances = [];
+
+  constructor() {
+    this.state = 'running';
+    this.currentTime = 0;
+    this.sampleRate = 44100;
+    this.destination = {};
+    this.oscillators = [];
+    this.bufferSources = [];
+    FakeAudioContext.instances.push(this);
+  }
+
+  resume = vi.fn(() => Promise.resolve());
+  createGain = vi.fn(() => new FakeNode());
+  createBiquadFilter = vi.fn(() => new FakeNode());
+  createBuffer = vi.fn((channels, length) => ({
+    getChannelData: () => new Float32Array(length)
+  }));
+  createOscillator = vi.fn(() => {
+    const node = new FakeNode();
+    this.oscillators.push(node);
+    return node;
+  });
+  createBufferSource = vi.fn(() => {
+    const node = new FakeNode();
+    this.bufferSources.push(node);
+    return node;
+  });
+}
+
+describe('sanitizeSfxSong', () => {
+  it('normalizes note names, noise, loop and duration', () => {
+    const song = sanitizeSfxSong(JSON.parse(songEvent().content));
+    expect(song.title).toBe('テスト曲');
+    expect(song.bpm).toBe(120);
+    expect(song.loop).toBe(true);
+    expect(song.tracks).toHaveLength(2);
+    expect(song.tracks[0].steps[0]).toEqual([523.25, 1]);
+    expect(song.tracks[1].steps[0]).toEqual([1, 1]);
+    expect(song.beats).toBe(4);
+    expect(song.durationSec).toBe(2);
+  });
+
+  it('rejects unsupported versions and empty tracks, and clamps unsafe values', () => {
+    expect(sanitizeSfxSong({ version: 2, tracks: [{ steps: [[440, 1]] }] })).toBeNull();
+    expect(sanitizeSfxSong({ version: 1, tracks: [] })).toBeNull();
+    const song = sanitizeSfxSong({
+      version: 1,
+      bpm: 999,
+      tracks: [{ wave: 'unknown', volume: 9, steps: [[440, 99], [99999, 1]] }]
+    });
+    expect(song.bpm).toBe(300);
+    expect(song.tracks[0].wave).toBe('square');
+    expect(song.tracks[0].volume).toBe(0.3);
+    expect(song.tracks[0].steps).toEqual([[440, 32]]);
+  });
+});
+
+describe('getSfxSongEventInfo / renderSfxSongBodyHtml', () => {
+  it('recognizes only sfx-song kind:30078 events', () => {
+    expect(getSfxSongEventInfo(songEvent()).title).toBe('テスト曲');
+    expect(getSfxSongEventInfo(songEvent({ kind: 1 }))).toBeNull();
+    expect(getSfxSongEventInfo(songEvent({ tags: [['d', 'sfx-pack/test']] }))).toBeNull();
+    expect(getSfxSongEventInfo(songEvent({ tags: [['d', 'sfx-song/']] }))).toBeNull();
+  });
+
+  it('renders title, BPM, duration, track count and loop without raw JSON', () => {
+    const html = renderSfxSongBodyHtml(songEvent());
+    expect(html).toContain('sfx-song-play');
+    expect(html).toContain('テスト曲');
+    expect(html).toContain('120 BPM · 0:02 · 2トラック · 全体ループ');
+    expect(html).not.toContain('"tracks"');
+  });
+
+  it('renders withdrawn songs as a disabled card', () => {
+    const ev = songEvent({ content: JSON.stringify({ version: 1, title: '消えた曲', tracks: [] }) });
+    const info = getSfxSongEventInfo(ev);
+    expect(info.song).toBeNull();
+    expect(info.withdrawn).toBe(true);
+    const html = renderSfxSongBodyHtml(ev);
+    expect(html).toContain('消えた曲');
+    expect(html).toContain('取り下げられています');
+    expect(html).toContain('disabled');
+  });
+});
+
+describe('sfx song playback', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    FakeAudioContext.instances = [];
+    window.AudioContext = FakeAudioContext;
+    document.body.innerHTML = '';
+    _resetSfxSongForTest();
+  });
+
+  afterEach(() => {
+    stopSfxSongPlayback();
+    _resetSfxSongForTest();
+    vi.useRealTimers();
+    delete window.AudioContext;
+  });
+
+  function makeButton() {
+    const button = document.createElement('button');
+    button.className = 'sfx-song-play';
+    button.textContent = '▶';
+    document.body.appendChild(button);
+    return button;
+  }
+
+  it('binds a card button and toggles playback', () => {
+    const root = document.createElement('div');
+    root.innerHTML = renderSfxSongBodyHtml(songEvent());
+    document.body.appendChild(root);
+    expect(bindSfxSongCard(root, songEvent())).toBe(true);
+    const button = root.querySelector('.sfx-song-play');
+    button.click();
+    expect(button.textContent).toBe('⏹');
+    expect(button.getAttribute('aria-pressed')).toBe('true');
+    const ctx = FakeAudioContext.instances[0];
+    expect(ctx.oscillators.length).toBeGreaterThan(0);
+    expect(ctx.bufferSources.length).toBeGreaterThan(0);
+    button.click();
+    expect(button.textContent).toBe('▶');
+    expect(button.getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('stops the previous song when another card starts', () => {
+    const song = sanitizeSfxSong(JSON.parse(songEvent().content));
+    const first = makeButton();
+    const second = makeButton();
+    expect(toggleSfxSongPlayback(song, first)).toBe(true);
+    expect(first.textContent).toBe('⏹');
+    expect(toggleSfxSongPlayback(song, second)).toBe(true);
+    expect(first.textContent).toBe('▶');
+    expect(second.textContent).toBe('⏹');
+  });
+
+  it('loops loop songs and stops non-loop songs at the end', () => {
+    const loopSong = sanitizeSfxSong({
+      version: 1,
+      bpm: 120,
+      loop: true,
+      tracks: [{ wave: 'square', volume: 0.1, steps: [[440, 1]] }]
+    });
+    const button = makeButton();
+    toggleSfxSongPlayback(loopSong, button);
+    const ctx = FakeAudioContext.instances[0];
+    const firstCount = ctx.oscillators.length;
+    ctx.currentTime = 0.6;
+    vi.advanceTimersByTime(250);
+    expect(ctx.oscillators.length).toBeGreaterThan(firstCount);
+    expect(button.textContent).toBe('⏹');
+    stopSfxSongPlayback();
+
+    const onceSong = sanitizeSfxSong({
+      version: 1,
+      bpm: 120,
+      loop: false,
+      tracks: [{ wave: 'square', volume: 0.1, steps: [[440, 1]] }]
+    });
+    toggleSfxSongPlayback(onceSong, button);
+    ctx.currentTime = 1.2;
+    vi.advanceTimersByTime(250);
+    expect(button.textContent).toBe('▶');
+  });
+
+  it('stops when the playing card is removed from the document', () => {
+    const song = sanitizeSfxSong(JSON.parse(songEvent().content));
+    const button = makeButton();
+    toggleSfxSongPlayback(song, button);
+    button.remove();
+    vi.advanceTimersByTime(250);
+    expect(button.textContent).toBe('▶');
+  });
+});

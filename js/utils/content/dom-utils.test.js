@@ -244,6 +244,46 @@ describe('resolveAndRenderQuote kind routing', () => {
     expect(card.querySelector('.article-quote-image').getAttribute('src')).toBe('https://example.com/cover.png');
   });
 
+  it('renders kind:30078 sfx-song as a playable song card instead of raw JSON', async () => {
+    const container = document.createElement('div');
+    const quoteEl = document.createElement('span');
+    quoteEl.className = 'nostr-quote';
+    quoteEl.dataset.eventId = 'song-ev-1';
+    quoteEl.dataset.naddrKind = '30078';
+    quoteEl.dataset.naddrPubkey = 'pk1';
+    quoteEl.dataset.naddrIdentifier = 'sfx-song/test-song';
+    container.appendChild(quoteEl);
+
+    const state = {
+      eventCache: new Map([
+        ['song-ev-1', {
+          id: 'song-ev-1',
+          pubkey: 'pk1',
+          kind: 30078,
+          content: JSON.stringify({
+            version: 1,
+            title: 'テスト曲',
+            bpm: 160,
+            loop: true,
+            tracks: [{ wave: 'square', volume: 0.12, steps: [[523.25, 1]] }]
+          }),
+          tags: [['d', 'sfx-song/test-song']]
+        }]
+      ]),
+      profiles: new Map([['pk1', { display_name: 'Alice' }]])
+    };
+
+    const result = await resolveAndRenderQuote(quoteEl, container, null, state, {}, null, null, null, {}, {}, 0, 2);
+    expect(result).toBe(true);
+    const card = container.querySelector('.sfx-song-quote');
+    expect(card).not.toBeNull();
+    expect(card.textContent).toContain('テスト曲');
+    expect(card.textContent).toContain('Alice');
+    expect(card.textContent).not.toContain('"tracks"');
+    expect(card.querySelector('.sfx-song-play')).not.toBeNull();
+    expect(card.querySelector('.sfx-song-play').disabled).toBe(false);
+  });
+
   it('renders quoted kind:7 profile reaction and opens profile modal on click', async () => {
     const container = document.createElement('div');
     const quoteEl = document.createElement('span');

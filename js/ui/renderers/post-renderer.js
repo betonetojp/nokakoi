@@ -38,6 +38,7 @@ import { renderChannelContext, bindChannelLabelClickHandler } from './channel-re
 import { applyClientBadgeToContainer } from './badge-renderer.js';
 import { renderReplyContext, bindYoReplyButtonHandlers } from './reply-renderer.js';
 import { detectLanguage, getLanguageFlag } from '../../features/timeline/lang-filter.js';
+import { getSfxSongEventInfo, renderSfxSongBodyHtml, bindSfxSongCard } from '../../utils/sfx-song.js';
 
 /**
  * リアクションボタンのセットアップ
@@ -393,6 +394,11 @@ function renderEventContent(state, ev, nip19, settings, settingsManager, reactTo
   const content = ev.content || '';
   if (ev.kind === 9735 || ev.kind === 7 || ev.kind === 6 || ev.kind === 16) {
     contentEl.classList.add('d-none');
+    return;
+  }
+  if (getSfxSongEventInfo(ev)) {
+    contentEl.innerHTML = renderSfxSongBodyHtml(ev, { includeTitleIcon: true });
+    bindSfxSongCard(contentEl, ev);
     return;
   }
     const previewMaxLength = (settingsManager && typeof settingsManager.get === 'function' && settingsManager.get('previewMaxLength')) ? parseInt(settingsManager.get('previewMaxLength'), 10) : MAX_PREVIEW_LENGTH;

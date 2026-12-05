@@ -25,6 +25,7 @@ import { setupComposerNostrPreview } from './composer-nostr-preview.js';
 import { getReplyRecipientsManager } from './reply-recipients.js';
 import { getEventCwReason, formatEventCwLabel, isCwExpandedForEvent } from '../../ui/renderers/render-helpers.js';
 import { isReadOnlyAccount } from '../../core/account-manager.js';
+import { getSfxSongEventInfo } from '../../utils/sfx-song.js';
 export { isReadOnlyAccount };
 
 function getComposerTargetPreviewText(ev) {
@@ -33,6 +34,8 @@ function getComposerTargetPreviewText(ev) {
   if (cwReason !== null && !(ev.id && isCwExpandedForEvent(ev.id))) {
     return '[' + formatEventCwLabel(cwReason) + ']';
   }
+  const sfxSongInfo = getSfxSongEventInfo(ev);
+  if (sfxSongInfo) return '🎵 ' + (sfxSongInfo.title || t('sfxSong.untitled'));
   const content = (ev.content || '').split('\n')[0];
   return content.length > 100 ? content.substring(0, 100) + '...' : content;
 }

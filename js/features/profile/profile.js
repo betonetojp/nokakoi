@@ -515,6 +515,9 @@ export function updateNameDom(state, pubkey, nip19) {
     } else if (quoteEl && quoteEl.classList.contains('channel-quote')) {
       const baseLabel = replaceBadgeEmoji(t('channel.quote_label') || 'チャンネル');
       el.innerHTML = `${baseLabel} <small class="muted">by ${replaceBadgeEmoji(escapeHtml(authorName))}</small>`;
+    } else if (quoteEl && quoteEl.classList.contains('sfx-song-quote')) {
+      const baseLabel = replaceBadgeEmoji(t('sfxSong.quote_label') || '曲');
+      el.innerHTML = `${baseLabel} <small class="muted">by ${replaceBadgeEmoji(escapeHtml(authorName))}</small>`;
     } else if (quoteEl && quoteEl.classList.contains('emoji-pack-quote')) {
       const titleEl = quoteEl.querySelector('.emoji-pack-title');
       const title = titleEl ? titleEl.textContent.replace(/^✨\s*/, '').trim() : (t('emoji.pack_quote_label') || '絵文字パック');

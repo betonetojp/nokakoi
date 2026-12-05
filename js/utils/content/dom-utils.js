@@ -10,6 +10,7 @@ import { resolveQuoteRelays, fetchQuoteEventById, fetchQuoteEventByNaddr, prefet
 import { getEffectiveTextLength, getPreviewWithFullLinksAndEmojis } from './text-preview.js';
 import { evaluateMuteState, updateEventMuteDom, wrapWithEmbeddedCwHtml, bindEmbeddedCwHandlers, invokeShowProfileModalProxy } from '../../ui/renderers/render-helpers.js';
 import { renderArticleMarkdownPreviewSync } from '../markdown.js';
+import { getSfxSongEventInfo, renderSfxSongBodyHtml, bindSfxSongCard } from '../sfx-song.js';
 
 export const NOSTR_QUOTE_RECURSION_MAX_DEPTH = 2;
 
@@ -446,7 +447,35 @@ export async function resolveAndRenderQuote(quoteEl, container, showEventModal, 
       }
     }
 
-    if (event && event.kind !== 30023 && (event.kind === 1 || event.kind === 1111 || event.kind === 42 || event.kind === 20000 || (naddrKind && event.content))) {
+    if (event && getSfxSongEventInfo(event)) {
+      const quoteHtml = await renderSfxSongQuote(state, event, nip19local, settings);
+      const tempDiv = document.createElement('div');
+      tempDiv.innerHTML = quoteHtml;
+      const quoteDiv = tempDiv.firstChild;
+      if (quoteDiv) {
+        replaceElementPreservingAnchor(quoteEl, quoteDiv, container);
+        bindSfxSongCard(quoteDiv, event);
+        try { if (typeof fitCustomEmoji === 'function') fitCustomEmoji(quoteDiv, 18); } catch (e) { }
+        try { bindEmbeddedCwHandlers(quoteDiv, settings, (bodyEl) => { try { fitCustomEmoji(bodyEl, 18); } catch (_e) { } }); } catch (e) { }
+        const labelEl = quoteDiv.querySelector('.event-quote-label[data-pubkey]');
+        if (labelEl) {
+          labelEl.onclick = function (e) {
+            e.preventDefault();
+            e.stopPropagation();
+            const pubkey = labelEl.getAttribute('data-pubkey');
+            if (pubkey) invokeShowProfileModalProxy(pubkey);
+          };
+        }
+        quoteDiv.onclick = function (e) {
+          if (e.target.closest('.sfx-song-play') || e.target.closest('.event-quote-label') || e.target.closest('.cw-fold-bar')) return;
+          e.stopPropagation();
+          if (typeof showEventModal === 'function') {
+            showEventModal(event, state, nip19, reactToEvent, replyToEvent, repostEvent, settings, settingsManager);
+          }
+        };
+      }
+      return true;
+    } else if (event && event.kind !== 30023 && (event.kind === 1 || event.kind === 1111 || event.kind === 42 || event.kind === 20000 || (naddrKind && event.content))) {
       const quoteHtml = await renderEventQuote(state, event, nip19local, settings);
       const tempDiv = document.createElement('div');
       tempDiv.innerHTML = quoteHtml;
@@ -915,6 +944,29 @@ export async function renderArticleQuote(state, event, nip19, settings) {
   return '<div class="event-quote article-quote" data-event-id="' + escapeHtml(event.id || '') + '">' +
     '<div class="event-quote-header">' +
     '<span class="reply-marker">' + renderIconHtml('note', { className: 'icon' }) + '</span>' +
+    '<span class="event-quote-label" data-pubkey="' + escapeHtml(event.pubkey || '') + '">' + labelText + '</span>' +
+    '</div>' +
+    innerHtml +
+    '</div>';
+}
+
+/**
+ * kind:30078 の sfx-song 曲カードを描画
+ */
+export async function renderSfxSongQuote(state, event, nip19, settings) {
+  const { displayName, npubShort } = await import('../../features/profile/profile.js');
+  let author = displayName(state, event.pubkey, nip19);
+  if (!author || (typeof author === 'string' && /^[0-9a-f]{64}$/i.test(author))) {
+    author = npubShort(event.pubkey, nip19);
+  }
+
+  const baseLabel = replaceBadgeEmoji(t('sfxSong.quote_label') || '曲');
+  const labelText = author ? `${baseLabel} <small class="muted">by ${replaceBadgeEmoji(escapeHtml(author))}</small>` : baseLabel;
+  const innerHtml = wrapWithEmbeddedCwHtml(event, renderSfxSongBodyHtml(event), settings);
+
+  return '<div class="event-quote sfx-song-quote" data-event-id="' + escapeHtml(event.id || '') + '">' +
+    '<div class="event-quote-header">' +
+    '<span class="reply-marker" aria-hidden="true">🎵</span>' +
     '<span class="event-quote-label" data-pubkey="' + escapeHtml(event.pubkey || '') + '">' + labelText + '</span>' +
     '</div>' +
     innerHtml +

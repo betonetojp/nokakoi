@@ -18,6 +18,7 @@ import { getNip19 as getNip19Compat } from '../../core/nostr-compat.js';
 import { t } from '../../utils/i18n.js';
 import { isReadOnlyAccount } from '../../core/account-manager.js';
 import { detectLanguage, getLanguageFlag } from '../../features/timeline/lang-filter.js';
+import { getSfxSongEventInfo, renderSfxSongBodyHtml, bindSfxSongCard, stopSfxSongPlaybackIn } from '../../utils/sfx-song.js';
 
 /**
  * イベント詳細モーダルを表示（タイムラインのkind:1表示と同じレイアウト・アクション）
@@ -151,6 +152,7 @@ export function showEventModal(event, state, nip19, reactToEvent, replyToEvent, 
   const listenerSignal = modalAbortController ? modalAbortController.signal : undefined;
   let cancelLongPressRef = null;
   const closeEventModal = () => {
+    try { stopSfxSongPlaybackIn(modal); } catch (_e) { }
     try { if (typeof cancelLongPressRef === 'function') cancelLongPressRef(); } catch (_e) { }
     try {
       if (modal._eventModalAbortController === modalAbortController && modalAbortController) {
@@ -294,6 +296,11 @@ export function showEventModal(event, state, nip19, reactToEvent, replyToEvent, 
         contentEl.innerHTML = quoteHtml;
         afterContentMounted();
       });
+    } else if (getSfxSongEventInfo(event)) {
+      const bodyHtml = wrapWithEmbeddedCwHtml(event, renderSfxSongBodyHtml(event, { includeTitleIcon: true }), settings);
+      contentEl.innerHTML = bodyHtml;
+      bindSfxSongCard(contentEl, event);
+      afterContentMounted();
     } else if (event.kind == 30023) {
       renderMarkdownWithCustomEmojis(event.content || '', event.tags || []).then(html => {
         const bodyHtml = wrapWithEmbeddedCwHtml(event, html, settings);

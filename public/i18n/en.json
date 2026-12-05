@@ -114,6 +114,7 @@
   "emoji.pack_quote_label": "Emoji Pack",
   "article.quote_label": "Article",
   "article.untitled": "Untitled Article",
+  "sfxSong.quote_label": "Song",
   "showHomeRepost16": "Show generic reposts from follows in home",
   "disableBlink": "Disable blink notifications",
   "mentionBackgroundNotification": "Browser notifications (for PC)",
@@ -854,5 +855,12 @@
   "sfxPack.appliedMsg": "Sound pack applied",
   "sfxPack.clearedMsg": "Back to the built-in sounds",
   "sfxPack.errorEmpty": "Nothing pasted yet",
-  "sfxPack.errorInvalid": "Could not read it. Check the JSON and pack format"
+  "sfxPack.errorInvalid": "Could not read it. Check the JSON and pack format",
+  "sfxSong.untitled": "Untitled Song",
+  "sfxSong.play": "Play song",
+  "sfxSong.stop": "Stop song",
+  "sfxSong.meta": "{bpm} BPM · {duration} · {tracks} tracks",
+  "sfxSong.loop": "Loop all",
+  "sfxSong.unavailable": "Cannot play",
+  "sfxSong.withdrawn": "Withdrawn"
 }
