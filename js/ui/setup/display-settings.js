@@ -1,7 +1,8 @@
 import { t, applyTranslations } from '../../utils/i18n.js';
-import { showToast, debounce } from '../../utils/utils.js';
+import { showToast, debounce, escapeHtml, replaceBadgeEmoji } from '../../utils/utils.js';
 import { parseNwcUri } from '../../core/nwc.js';
-import { refreshAllZapButtons } from '../../features/profile/profile.js';
+import { displayName, refreshAllZapButtons } from '../../features/profile/profile.js';
+import { getNip19 } from '../../core/nostr-compat.js';
 import { POSTLINK_DEFAULT_TITLE, POSTLINK_DEFAULT_URL, EVENTLINK_DEFAULT_TITLE, EVENTLINK_DEFAULT_URL, MAX_PREVIEW_LENGTH, EVENTS_MAX, setEventsMax } from '../../config/constants.js';
 import { ensureNotificationPermission } from '../../utils/notification.js';
 import { renderFeed } from '../../features/timeline/feed-renderer.js';
@@ -15,6 +16,8 @@ import { refreshEventsMuteState, invalidateMuteConfigCache } from '../renderers/
 import { setupSettingsSummarySync, updateSettingsGroupSummaries } from './settings-summary.js';
 import { playFamicomSfx, sanitizeSfxPack } from '../../utils/famicom-sfx.js';
 import { classifySfxPackUpdate, getSfxPackSource } from '../../utils/sfx-pack-update.js';
+import { fetchSfxPackSearchResults } from '../../utils/sfx-pack-search.js';
+import { bindSfxPackCard, isSfxPackApplied, renderSfxPackBodyHtml } from '../../utils/sfx-pack-card.js';
 
 export let _settingsManagerRef = null;
 export let _restartFeedsRef = null;
@@ -524,6 +527,69 @@ export function setupDisplaySettings(settingsManager, restartFeeds, resetScrollT
       syncFamicomSfxKindsUI(sm.settings);
       syncSfxPackUI(sm.settings);
     });
+  }
+  const sfxPackSearchBtn = $('sfxPackSearchBtn');
+  if (sfxPackSearchBtn) {
+    sfxPackSearchBtn.onclick = async function () {
+      const msg = $('sfxPackMsg');
+      const resultsEl = $('sfxPackSearchResults');
+      const showMsg = (key, isError, params) => {
+        if (!msg) return;
+        msg.hidden = false;
+        msg.textContent = t(key, params);
+        msg.classList.toggle('is-error', !!isError);
+      };
+      sfxPackSearchBtn.disabled = true;
+      sfxPackSearchBtn.textContent = t('sfxPack.searchingRelay');
+      if (resultsEl) {
+        resultsEl.hidden = true;
+        resultsEl.innerHTML = '';
+      }
+      try {
+        const state = typeof window !== 'undefined' ? window.__nostrState : null;
+        const results = await fetchSfxPackSearchResults(state);
+        if (!results.length) {
+          showMsg('sfxPack.searchNotFound', true);
+          return;
+        }
+        if (resultsEl) {
+          for (const item of results) {
+            const itemEl = document.createElement('div');
+            itemEl.className = 'sfx-pack-search-item';
+            const authorEl = document.createElement('div');
+            authorEl.className = 'sfx-pack-search-author';
+            const authorName = state
+              ? displayName(state, item.event.pubkey, getNip19())
+              : item.event.pubkey.slice(0, 8) + '…';
+            authorEl.innerHTML = '🎧 sfx-pack by <span class="name" data-pubkey="' +
+              escapeHtml(item.event.pubkey) + '">' +
+              replaceBadgeEmoji(escapeHtml(authorName)) + '</span>';
+            itemEl.appendChild(authorEl);
+            const bodyEl = document.createElement('div');
+            bodyEl.innerHTML = renderSfxPackBodyHtml(item.event, { settingsManager });
+            itemEl.appendChild(bodyEl);
+            resultsEl.appendChild(itemEl);
+            bindSfxPackCard(itemEl, item.event, settingsManager);
+            const applyBtn = itemEl.querySelector('.sfx-pack-apply');
+            if (applyBtn) {
+              applyBtn.addEventListener('click', () => {
+                if (isSfxPackApplied(item.event, settingsManager)) {
+                  _pendingSfxPackUpdate = null;
+                  showMsg('sfxPack.appliedMsg', false);
+                }
+              });
+            }
+          }
+          resultsEl.hidden = false;
+        }
+        showMsg('sfxPack.searchFound', false, { count: results.length });
+      } catch (e) {
+        showMsg('sfxPack.searchError', true);
+      } finally {
+        sfxPackSearchBtn.disabled = false;
+        sfxPackSearchBtn.textContent = t('sfxPack.searchRelay');
+      }
+    };
   }
   const sfxPackApplyBtn = $('sfxPackApplyBtn');
   if (sfxPackApplyBtn) {

@@ -117,6 +117,28 @@
   font-size: 0.82rem;
   margin: 6px 0 0;
 }
+.sfx-pack-search-actions {
+  margin-bottom: 8px;
+}
+.sfx-pack-search-results {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 8px 0;
+}
+.sfx-pack-search-item {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 8px 10px;
+}
+.sfx-pack-search-author {
+  color: var(--muted);
+  font-size: 0.78rem;
+  margin-bottom: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .sfx-pack-msg.is-error {
   color: var(--danger);
 }

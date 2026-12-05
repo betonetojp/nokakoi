@@ -247,6 +247,10 @@
               <div class="sfx-pack-head" data-i18n="sfxPack.title">サウンドパック</div>
               <p class="sfx-pack-note" data-i18n="sfxPack.note">パックにない音は内蔵の音で鳴ります</p>
               <p id="sfxPackStatus" class="sfx-pack-status"></p>
+              <div class="sfx-pack-actions sfx-pack-search-actions">
+                <button type="button" id="sfxPackSearchBtn" class="secondary" data-i18n="sfxPack.searchRelay">リレーから探す</button>
+              </div>
+              <div id="sfxPackSearchResults" class="sfx-pack-search-results" hidden></div>
               <textarea id="sfxPackInput" rows="4" data-i18n-placeholder="sfxPack.placeholder" placeholder="パックの JSON（またはイベント JSON）を貼り付け"></textarea>
               <div class="sfx-pack-actions">
                 <button type="button" id="sfxPackApplyBtn" class="secondary" data-i18n="sfxPack.apply">読み込んで適用</button>
