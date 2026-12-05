@@ -1991,6 +1991,25 @@
     trk.steps = eventsToSteps(evs, total);
     renderPianoRoll();
   }
+  function rollBlip(trk, lane, freq, lenBeats) {
+    var d = Math.min(Math.max((lenBeats || 0.5) * songBeatSec(), 0.06), 0.5);
+    if (lane.noise) noiseHit(Math.max(d, 0.03), ac().currentTime + 0.01, Math.min(trk.volume, 0.3));
+    else tone(freq, d, ac().currentTime + 0.01, trk.wave, Math.min(trk.volume, 0.3));
+  }
+  function onRollHover(e) {
+    if (rollDrag || !currentSong || !rollGeom || songPlaying) return;
+    var cv = $('songRoll');
+    var p = rollPos(e);
+    var cur = '';
+    if (p && p.lane && p.x >= rollGeom.labelW && p.y >= p.lane.gy) {
+      var found = findNoteAt(currentSong.tracks[p.ti], p.lane, Math.max(0, p.beat), rollMidiAt(p.lane, p.y));
+      if (found.ev) {
+        var evEndX = rollGeom.labelW + (found.ev.start + found.ev.len) * rollGeom.pxPerBeat;
+        cur = (p.x >= evEndX - 7) ? 'ew-resize' : 'grab';
+      }
+    }
+    if (cv.style.cursor !== cur) cv.style.cursor = cur;
+  }
   function onRollPointerDown(e) {
     if (!currentSong || !rollGeom || songPlaying) return;
     var p = rollPos(e);
@@ -2009,6 +2028,8 @@
     if (found.ev) {
       var evEndX = rollGeom.labelW + (found.ev.start + found.ev.len) * rollGeom.pxPerBeat;
       rollDrag.mode = (p.x >= evEndX - 7) ? 'resize' : 'move';
+      rollDrag.lastMidi = null; rollDrag.lastLen = null; rollDrag.lastBeat = null;
+      $('songRoll').style.cursor = rollDrag.mode === 'resize' ? 'ew-resize' : 'grabbing';
       pushRollUndo();
       rollDrag.conv.evs = rollDrag.conv.evs.filter(function (ev) { return ev !== found.ev; });
     } else {
@@ -2032,10 +2053,19 @@
       var ev = rollDrag.ev;
       ev.start = Math.max(0, Math.min(beat, rollGeom.totalBeats - 0.25));
       if (!rollDrag.lane.noise) ev.freq = midiToFreq(rollMidiAt(rollDrag.lane, p.y));
+      var mNow = rollDrag.lane.noise ? 0 : Math.round(freqToMidi(ev.freq));
+      if (mNow !== rollDrag.lastMidi || (rollDrag.lane.noise && ev.start !== rollDrag.lastBeat)) {
+        rollDrag.lastMidi = mNow; rollDrag.lastBeat = ev.start;
+        rollBlip(trk, rollDrag.lane, ev.freq, ev.len);
+      }
       applyRollDrag(trk, rollDrag);
     } else if (rollDrag.mode === 'resize' && rollDrag.ev) {
       var ev2 = rollDrag.ev;
       ev2.len = Math.max(0.25, roundBeat(beat + 0.25 - ev2.start));
+      if (ev2.len !== rollDrag.lastLen) {
+        rollDrag.lastLen = ev2.len;
+        rollBlip(trk, rollDrag.lane, ev2.freq, ev2.len);
+      }
       applyRollDrag(trk, rollDrag);
     } else if (rollDrag.mode === 'marquee') {
       var a = rollDrag.anchor;
@@ -2054,6 +2084,7 @@
     if (!rollDrag) return;
     var d = rollDrag;
     rollDrag = null;
+    var cvUp = $('songRoll'); if (cvUp) cvUp.style.cursor = '';
     if (!d.moved) { rollClickAt(d); return; }
     if (d.mode === 'move' || d.mode === 'resize') syncSongAfterEdit();
     else if (d.mode === 'marquee') { renderPianoRoll(); updateRollButtons(); }
@@ -2201,9 +2232,10 @@
     var cv = $('songRoll');
     if (cv) {
       cv.addEventListener('pointerdown', onRollPointerDown);
+      cv.addEventListener('pointermove', onRollHover);
       window.addEventListener('pointermove', onRollPointerMove);
       window.addEventListener('pointerup', onRollPointerUp);
-      window.addEventListener('pointercancel', function () { rollDrag = null; });
+      window.addEventListener('pointercancel', function () { rollDrag = null; cv.style.cursor = ''; });
     }
     if ($('rollUndo')) $('rollUndo').onclick = doRollUndo;
     if ($('rollCopy')) $('rollCopy').onclick = function () { rollCopy(); };
