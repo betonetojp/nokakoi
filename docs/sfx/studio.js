@@ -62,7 +62,8 @@
       addTrack: '＋ トラック追加', delTrack: 'このトラックを削除', clearTrack: 'トラックをクリア',
       undoStep: '末尾を消す', hitBtn: '打つ',
       editorEmpty: '曲がありません。「新規作成」か JSON の読み込みで用意してください',
-      editingScore: '楽譜（編集中）', packContentComment: 'サウンドパックの content', songContentComment: '曲の content'
+      editingScore: '楽譜（編集中）', packContentComment: 'サウンドパックの content', songContentComment: '曲の content',
+      draftAuto: '進捗はこのブラウザに自動保存されます', draftSaved: '進捗を保存しました（{time}）', draftRestored: '保存した進捗を復元しました（{time}）', draftClear: '保存した進捗を消す', draftCleared: '保存した進捗を消しました'
     },
     en: {
       preset: 'Presets:', len: 'Length:', durS: 'Short 0.045', durM: 'Mid 0.09', durL: 'Long 0.18', rest: 'Add rest',
@@ -120,7 +121,8 @@
       addTrack: '+ Add track', delTrack: 'Delete this track', clearTrack: 'Clear track',
       undoStep: 'Remove last', hitBtn: 'Hit',
       editorEmpty: 'No song yet. Create a new one or load a JSON.',
-      editingScore: 'Score (editing)', packContentComment: 'Sound pack content', songContentComment: 'Song content'
+      editingScore: 'Score (editing)', packContentComment: 'Sound pack content', songContentComment: 'Song content',
+      draftAuto: 'Progress is auto-saved in this browser', draftSaved: 'Progress saved ({time})', draftRestored: 'Restored saved progress ({time})', draftClear: 'Clear saved progress', draftCleared: 'Saved progress cleared'
     }
   };
   var lang = 'ja';
@@ -670,6 +672,7 @@
       fmtPackText();
     var pub = $('publish');
     if (pub) pub.disabled = !(myPubkey && names.length);
+    savePackDraft();
   }
 
   function initPackStudio() {
@@ -698,6 +701,7 @@
       if (up) up.disabled = packOct >= 6;
       var sh = $('packSharp'), fl = $('packFlat');
       if (sh && fl) { sh.classList.toggle('on', packAcc === 1); fl.classList.toggle('on', packAcc === -1); }
+      savePackDraft();
     }
     renderPackKeys();
     if ($('packOctDown')) $('packOctDown').onclick = function () { if (packOct > 3) { packOct--; renderPackKeys(); } };
@@ -711,6 +715,7 @@
     $('play').onclick = function () { playSeq(melody, packWave(), packVol()); };
     $('undo').onclick = function () { melody.pop(); renderPack(); };
     $('clear').onclick = function () { melody = []; renderPack(); };
+    if ($('targetSound')) $('targetSound').onchange = savePackDraft;
     $('packName').oninput = renderPack;
     $('packTitle').oninput = renderPack;
     $('waveSel').onchange = renderPack;
@@ -1366,6 +1371,7 @@
       fmtSongText(currentSong);
     var pub = $('songPublish');
     if (pub) pub.disabled = !(myPubkey && currentSong);
+    saveSongDraft();
   }
   function parseMml(src) {
     var text = String(src || '').replace(/\/\/[^\n]*/g, ' ');
@@ -1564,6 +1570,7 @@
     };
     if ($('songTitle')) $('songTitle').oninput = function () {
       if (currentSong) { currentSong.title = $('songTitle').value.trim(); renderSongPreview(); }
+      else saveSongDraft();
     };
     $('songPlay').onclick = function () {
       if (songPlaying) { stopSong(); return; }
@@ -2289,6 +2296,7 @@
       sp.onclick = function () { trk.steps.splice(i, 1); syncSongAfterEdit(); };
       chips.appendChild(sp);
     });
+    saveSongDraft();
   }
   function initSongEditor() {
     if (!$('songChips')) return;
@@ -2326,6 +2334,7 @@
     if ($('songBpm')) $('songBpm').oninput = function () {
       var v = parseFloat($('songBpm').value);
       if (currentSong && v >= 40 && v <= 300) { currentSong.bpm = v; renderSongPreview(); }
+      else saveSongDraft();
     };
     document.querySelectorAll('.sdur').forEach(function (b) {
       b.onclick = function () { songEdit.dur = parseFloat(b.dataset.sdur); renderSongEditor(); };
@@ -2360,6 +2369,231 @@
       syncSongAfterEdit();
     };
     renderSongEditor();
+  }
+
+  /* ================= progress drafts (studio page only) ================= */
+  var PACK_DRAFT_KEY = 'sfx-draft-pack';
+  var SONG_DRAFT_KEY = 'sfx-draft-song';
+  var draftMeta = {
+    pack: { sig: null, suppressed: null, statusKey: 'draftAuto', time: null },
+    song: { sig: null, suppressed: null, statusKey: 'draftAuto', time: null }
+  };
+  function cloneDraftValue(v) { return JSON.parse(JSON.stringify(v)); }
+  function draftSignature(state) { return JSON.stringify(state); }
+  function draftTimeText(ts) {
+    var d = new Date(ts || Date.now());
+    try { return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); }
+    catch (e) { return d.toTimeString().slice(0, 5); }
+  }
+  function setDraftStatus(type, key, time) {
+    var meta = draftMeta[type];
+    meta.statusKey = key;
+    meta.time = time || null;
+    var el = $(type === 'pack' ? 'packDraftStatus' : 'songDraftStatus');
+    if (el) el.textContent = t(key, { time: draftTimeText(meta.time) });
+    var clearBtn = $(type === 'pack' ? 'packDraftClear' : 'songDraftClear');
+    if (clearBtn) {
+      var hasDraft = false;
+      try { hasDraft = !!localStorage.getItem(type === 'pack' ? PACK_DRAFT_KEY : SONG_DRAFT_KEY); } catch (e) {}
+      clearBtn.disabled = !hasDraft;
+    }
+  }
+  function refreshDraftStatuses() {
+    ['pack', 'song'].forEach(function (type) {
+      var meta = draftMeta[type];
+      if ($(type === 'pack' ? 'packDraftStatus' : 'songDraftStatus')) {
+        setDraftStatus(type, meta.statusKey, meta.time);
+      }
+    });
+  }
+  function saveDraft(type, key, state, isDefault) {
+    if (!state) return;
+    var meta = draftMeta[type];
+    var sig = draftSignature(state);
+    if (sig === meta.sig || sig === meta.suppressed) return;
+    var hasDraft = false;
+    try { hasDraft = !!localStorage.getItem(key); } catch (e) {}
+    if (isDefault && !hasDraft) {
+      meta.sig = sig;
+      setDraftStatus(type, 'draftAuto');
+      return;
+    }
+    var savedAt = Date.now();
+    try {
+      var stored = cloneDraftValue(state);
+      stored.savedAt = savedAt;
+      localStorage.setItem(key, JSON.stringify(stored));
+    } catch (e) { return; }
+    meta.sig = sig;
+    meta.suppressed = null;
+    setDraftStatus(type, 'draftSaved', savedAt);
+  }
+  function clearDraft(type, key, state) {
+    try { localStorage.removeItem(key); } catch (e) {}
+    var meta = draftMeta[type];
+    meta.sig = null;
+    meta.suppressed = state ? draftSignature(state) : null;
+    setDraftStatus(type, 'draftCleared');
+  }
+  function cleanDraftSteps(value, maxDur) {
+    if (!Array.isArray(value) || value.length > 10000) return null;
+    var out = [];
+    for (var i = 0; i < value.length; i++) {
+      var n = value[i];
+      if (!Array.isArray(n) || n.length < 2) return null;
+      var f = Number(n[0]), d = Number(n[1]);
+      if (!isFinite(f) || !isFinite(d) || f < 0 || f > 20000 || d <= 0 || d > maxDur) return null;
+      out.push([f, d]);
+    }
+    return out;
+  }
+  function cleanDraftSounds(value) {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+    var names = Object.keys(value);
+    if (names.length > 64) return null;
+    var out = {};
+    for (var i = 0; i < names.length; i++) {
+      var steps = cleanDraftSteps(value[names[i]], 60);
+      if (!steps || !steps.length) return null;
+      out[names[i]] = steps;
+    }
+    return out;
+  }
+  function packDraftState() {
+    if (!$('packDraftStatus') || !$('notes')) return null;
+    return {
+      version: 1,
+      name: $('packName') ? $('packName').value : 'my-pack',
+      title: $('packTitle') ? $('packTitle').value : '',
+      wave: packWave(),
+      volume: packVol(),
+      target: $('targetSound') ? $('targetSound').value : 'publish',
+      melody: cloneDraftValue(melody),
+      sounds: cloneDraftValue(packSounds),
+      dur: dur,
+      oct: packOct
+    };
+  }
+  function isDefaultPackDraft(state) {
+    return state.name === 'my-pack' && !state.title && state.wave === 'square' &&
+      Math.abs(state.volume - 0.06) < 0.001 && state.target === 'publish' &&
+      JSON.stringify(state.melody) === JSON.stringify(PRESETS.publish) &&
+      !Object.keys(state.sounds).length && Math.abs(state.dur - 0.09) < 0.001 && state.oct === 5;
+  }
+  function savePackDraft() {
+    var state = packDraftState();
+    if (state) saveDraft('pack', PACK_DRAFT_KEY, state, isDefaultPackDraft(state));
+  }
+  function restorePackDraft() {
+    if (!$('packDraftStatus')) return;
+    var raw = null;
+    try { raw = localStorage.getItem(PACK_DRAFT_KEY); } catch (e) {}
+    if (!raw) { setDraftStatus('pack', 'draftAuto'); return; }
+    var draft = null;
+    try { draft = JSON.parse(raw); } catch (e) {}
+    var cleanMelody = draft && cleanDraftSteps(draft.melody, 60);
+    var cleanSounds = draft && cleanDraftSounds(draft.sounds);
+    if (!draft || draft.version !== 1 || !cleanMelody || !cleanSounds) {
+      try { localStorage.removeItem(PACK_DRAFT_KEY); } catch (e) {}
+      setDraftStatus('pack', 'draftAuto');
+      return;
+    }
+    melody = cleanMelody;
+    packSounds = cleanSounds;
+    dur = [0.045, 0.09, 0.18].indexOf(Number(draft.dur)) >= 0 ? Number(draft.dur) : 0.09;
+    packOct = Math.max(3, Math.min(6, parseInt(draft.oct, 10) || 5));
+    if ($('packName')) $('packName').value = String(draft.name || 'my-pack').slice(0, 128);
+    if ($('packTitle')) $('packTitle').value = String(draft.title || '').slice(0, 128);
+    if ($('waveSel') && ['square', 'triangle', 'sine', 'sawtooth'].indexOf(draft.wave) >= 0) $('waveSel').value = draft.wave;
+    if ($('vol')) $('vol').value = Math.max(0.01, Math.min(0.3, Number(draft.volume) || 0.06));
+    if ($('targetSound')) {
+      ensureTargetOption(String(draft.target || 'publish'));
+      $('targetSound').value = String(draft.target || 'publish');
+    }
+    draftMeta.pack.sig = draftSignature(packDraftState());
+    setDraftStatus('pack', 'draftRestored', draft.savedAt);
+  }
+  function cleanDraftSong(value) {
+    if (!value || typeof value !== 'object' || !Array.isArray(value.tracks) ||
+        value.tracks.length < 1 || value.tracks.length > 4) return null;
+    var tracks = [];
+    for (var i = 0; i < value.tracks.length; i++) {
+      var tr = value.tracks[i];
+      if (!tr || ['square', 'triangle', 'sine', 'sawtooth', 'noise'].indexOf(tr.wave) < 0) return null;
+      var steps = cleanDraftSteps(tr.steps, 4800);
+      if (!steps) return null;
+      tracks.push({
+        wave: tr.wave,
+        volume: Math.max(0.01, Math.min(0.3, Number(tr.volume) || 0.2)),
+        steps: steps
+      });
+    }
+    return {
+      title: String(value.title || '').slice(0, 128),
+      bpm: Math.max(40, Math.min(300, Number(value.bpm) || 120)),
+      loop: !!value.loop,
+      tracks: tracks
+    };
+  }
+  function songDraftState() {
+    if (!$('songDraftStatus')) return null;
+    return {
+      version: 1,
+      name: $('songName') ? $('songName').value : songNameVal,
+      title: $('songTitle') ? $('songTitle').value : '',
+      bpm: $('songBpm') ? Number($('songBpm').value) : 120,
+      loop: $('songLoop') ? !!$('songLoop').checked : false,
+      song: currentSong ? cloneDraftValue(currentSong) : null,
+      edit: { track: songEdit.track, dur: songEdit.dur, oct: songEdit.oct }
+    };
+  }
+  function isDefaultSongDraft(state) {
+    if (state.name !== 'my-song' || state.title || state.bpm !== 120 || state.loop) return false;
+    if (!state.song) return true;
+    return !state.song.title && state.song.bpm === 120 && !state.song.loop &&
+      state.song.tracks.length === 1 && state.song.tracks[0].wave === 'square' &&
+      Math.abs(state.song.tracks[0].volume - 0.2) < 0.001 && !state.song.tracks[0].steps.length;
+  }
+  function saveSongDraft() {
+    var state = songDraftState();
+    if (state) saveDraft('song', SONG_DRAFT_KEY, state, isDefaultSongDraft(state));
+  }
+  function restoreSongDraft() {
+    if (!$('songDraftStatus')) return;
+    var raw = null;
+    try { raw = localStorage.getItem(SONG_DRAFT_KEY); } catch (e) {}
+    if (!raw) { setDraftStatus('song', 'draftAuto'); return; }
+    var draft = null;
+    try { draft = JSON.parse(raw); } catch (e) {}
+    var cleanSong = draft && draft.song ? cleanDraftSong(draft.song) : null;
+    if (!draft || draft.version !== 1 || (draft.song && !cleanSong)) {
+      try { localStorage.removeItem(SONG_DRAFT_KEY); } catch (e) {}
+      setDraftStatus('song', 'draftAuto');
+      return;
+    }
+    currentSong = cleanSong;
+    songNameVal = slugify(draft.name) || 'my-song';
+    if ($('songName')) $('songName').value = String(draft.name || songNameVal).slice(0, 128);
+    if ($('songTitle')) $('songTitle').value = String(draft.title || (cleanSong && cleanSong.title) || '').slice(0, 128);
+    if ($('songBpm')) $('songBpm').value = Math.max(40, Math.min(300, Number(draft.bpm) || (cleanSong && cleanSong.bpm) || 120));
+    if ($('songLoop')) $('songLoop').checked = !!draft.loop;
+    if ($('dvalSong')) $('dvalSong').textContent = 'sfx-song/' + songNameVal;
+    var edit = draft.edit || {};
+    songEdit.track = Math.max(0, Math.min(cleanSong ? cleanSong.tracks.length - 1 : 0, parseInt(edit.track, 10) || 0));
+    songEdit.dur = [0.25, 0.5, 1, 2].indexOf(Number(edit.dur)) >= 0 ? Number(edit.dur) : 0.5;
+    songEdit.oct = Math.max(3, Math.min(6, parseInt(edit.oct, 10) || 5));
+    draftMeta.song.sig = draftSignature(songDraftState());
+    setDraftStatus('song', 'draftRestored', draft.savedAt);
+  }
+  function initDrafts() {
+    if ($('packDraftClear')) {
+      $('packDraftClear').onclick = function () { clearDraft('pack', PACK_DRAFT_KEY, packDraftState()); };
+    }
+    if ($('songDraftClear')) {
+      $('songDraftClear').onclick = function () { clearDraft('song', SONG_DRAFT_KEY, songDraftState()); };
+    }
+    restorePackDraft();
+    restoreSongDraft();
   }
 
   /* ================= mode tabs / toggles / init ================= */
@@ -2541,6 +2775,7 @@
       try { localStorage.setItem('sfx-lang', lang); } catch (e) {}
       applyTheme(); applyI18n();
       renderPack();
+      refreshDraftStatuses();
       if (galleryCache) renderPackGallery(galleryCache.packs, galleryCache.names);
       if (currentSong) { renderTrackControls(); renderSongPreview(); renderSongEditor(); }
       if (songGalleryCache) renderSongGallery(songGalleryCache.songs, songGalleryCache.names);
@@ -2591,6 +2826,7 @@
   renderRelayChecks();
   initChrome();
   initNip07();
+  initDrafts();
   initPackStudio();
   initSongStudio();
   initSongEditor();

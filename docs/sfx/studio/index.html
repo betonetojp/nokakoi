@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>サウンドスタジオ — nokakoi sfx</title>
-<link rel="stylesheet" href="../studio.css?v=39">
+<link rel="stylesheet" href="../studio.css?v=40">
 <style>
   html[lang="ja"] .en-only { display: none; }
   html[lang="en"] .ja-only { display: none; }
@@ -41,6 +41,7 @@
 
 <div id="packMode">
   <div class="composer" id="composer">
+    <div class="crow"><span class="status" id="packDraftStatus"></span><button id="packDraftClear" data-i18n="draftClear" disabled>保存した進捗を消す</button></div>
     <div class="crow"><span class="clbl" data-i18n="pasteLabel">JSON から読み込む:</span></div>
     <textarea id="pasteBox" rows="4" placeholder='{"version":1,"wave":"square","volume":0.06,"sounds":{"publish":[[523.25,0.045]]}}'></textarea>
     <div class="crow">
@@ -133,6 +134,7 @@
 
 <div id="songMode" style="display:none">
   <div class="composer" id="songStudio">
+    <div class="crow"><span class="status" id="songDraftStatus"></span><button id="songDraftClear" data-i18n="draftClear" disabled>保存した進捗を消す</button></div>
     <div class="crow"><span class="clbl" data-i18n="songPasteLabel">曲 JSON を貼り付け:</span></div>
     <textarea id="songPasteBox" rows="5" placeholder='{"version":1,"title":"Test Drive","bpm":160,"tracks":[{"wave":"square","volume":0.2,"steps":[[440,0.5],[0,0.5]]}]}'></textarea>
     <div class="crow">
@@ -260,6 +262,6 @@
     <div id="helperHintWrap"><div class="crow"><span class="status helperHint" data-i18n="helperHint">スペースキーで再生/停止</span></div></div>
   </div>
 </div>
-<script src="../studio.js?v=39"></script>
+<script src="../studio.js?v=40"></script>
 </body>
 </html>
