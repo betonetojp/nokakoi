@@ -1,6 +1,6 @@
 # nokakoi web client
 
-小型の Nostr Web クライアントです。マルチアカウント、パスキー／NIP-07／NIP-46 ログイン、チャンネル、omochat に対応しています。
+小型の Nostr Web クライアントです。マルチアカウント、パスキー／NIP-07／NIP-46 ログイン、チャンネル、omochat、8-bit 効果音とサウンドパック／曲カードに対応しています。
 
 ## 公開URL
 
@@ -14,9 +14,17 @@
 
 | 文書 | 内容 |
 |------|------|
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | 起動フロー、ディレクトリ、対応 NIP、永続化、PWA |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | 起動フロー、ディレクトリ、対応 NIP、永続化、PWA、docs ページ |
 | [docs/LOGIN_METHODS.md](docs/LOGIN_METHODS.md) | ログイン方式・データフロー・比較 |
 | [docs/SECURITY.md](docs/SECURITY.md) | 秘密鍵の保護、脅威モデル、CSP |
+| [docs/NIP46_GUIDE.md](docs/NIP46_GUIDE.md) | NIP-46 連携手順と、他クライアント実装時の注意点 |
+| [docs/relays/](docs/relays/) | リレー健康診断（ブラウザから接続速度・対応 NIP・所在地を計測） |
+| [docs/sfx/](docs/sfx/) | サウンドパック仕様（sfx-pack） |
+| [docs/sfx/song/](docs/sfx/song/) | 曲仕様（sfx-song） |
+| [docs/sfx/studio/](docs/sfx/studio/) | サウンドスタジオ（パック／曲の作曲・公開） |
+| [docs/sfx/gallery/](docs/sfx/gallery/) | サウンドギャラリー（公開パック／曲の試聴・共有） |
+
+この表は公開リポジトリ内の文書です。ユーザー向けガイドは、アプリの情報ハブから開く本番サイト側のページにあります。
 
 ## 機能
 
@@ -34,6 +42,7 @@
   - `?` キーまたは情報ハブから開けるキーボードショートカット一覧モーダル
   - タブの表示・順序変更、スワイプ切替、無限スクロール、引っ張り更新・完全再読み込み
   - 引用カード、メディアのインライン展開、クライアント名バッジ、kind:0 プロフィールリアクション表示
+  - sfx-song の naddr 引用は再生カード、sfx-pack の naddr 引用は試聴・直接適用できるパックカードとして表示
   - `nostr-yo` 専用ラベル表示と「Yo! を返す」ボタン
 - **投稿**
   - kind:1、返信・引用（NIP-18 `q` タグ）・リポスト（kind:6 / 16）・リアクション（kind:7）
@@ -53,13 +62,15 @@
   - カスタム絵文字（NIP-30 / kind:10030、フォロイー参照の取得は任意）
   - ローカルスナップショット（kind:0 / 3 / 10000 / 10002 / 10005）
 - **表示**
-  - ライト／ダーク／カラーテーマ（オクラモドキを含む 7 色のスウォッチ選択）、背景の明るさ、コンパクト表示、透明効果（すりガラス）、ファミコンモード（オプトイン 8-bit 効果音対応）、設定アコーディオンのサマリー表示
+  - ライト／ダーク／カラーテーマ（オクラモドキを含む 7 色のスウォッチ選択）、背景の明るさ、コンパクト表示、透明効果（すりガラス）、ファミコンモード、設定アコーディオンのサマリー表示
+  - 8-bit 効果音（設定の「サウンド」グループ、種類別 ON/OFF・試聴、サウンドパックの貼り付け取り込み／カードから直接適用、未定義の音は内蔵音で補完）
   - ライト／ダーク／ファミコンテーマに連動するモノクロ PNG アイコン統一（ブランドロゴ・各種アクション・情報ハブ・Zap アイコン）
   - セクシー餃子（ステガノグラフィ）の展開・自動展開
   - kind:30315 Now Playing、kind:30023 長文の Markdown 表示（DOMPurify でサニタイズ）
   - ブラウザ通知（PC 向け）、点滅通知の無効化
 - **その他**
-  - ディープリンク（`nevent1` / `note1` / `npub1` / `nprofile1`。`nsec` は受け付けない）
+  - ディープリンク（`nevent1` / `note1` / `npub1` / `nprofile1`。`nsec` は受け付けない。投稿内の `nostr:naddr...` 引用はカード表示）
+  - リレー健康診断、サウンド仕様／スタジオ／ギャラリーの docs ページ連携
   - PWA（iOS PWA 復帰検知、完全再読み込み導線）、i18n（日本語 / 英語）
 
 ## キーボードショートカット
@@ -109,8 +120,11 @@ npm test               # ユニットテスト（Vitest）
 npm run test:watch     # テストのウォッチ実行
 npm run version:check  # バージョン表記の整合性確認
 npm run version:update # version.js をソースに sw.js / package.json 等を同期
+npm run csp:check      # CSP 定義と index.html / .htaccess の整合性確認
+npm run csp:sync       # scripts/csp-policy.js から CSP を伝播
 npm run lint           # ESLint
 npm run lint:fix       # ESLint 自動修正
+npm run test:e2e       # Playwright スモークテスト
 ```
 
 ローカル確認URL: `http://localhost:8000/`
@@ -120,11 +134,11 @@ npm run lint:fix       # ESLint 自動修正
 
 ### バージョン管理
 
-バージョンの単一ソースは `js/config/version.js` です。値を書き換えたら `npm run version:update` を実行し、`public/sw.js` の `CACHE_VERSION`、`package.json`、`package-lock.json` を揃えてください。CI は `npm run version:check` で不一致を落とします。
+バージョンの単一ソースは `js/config/version.js` です。値を書き換えたら `npm run version:update` を実行し、`public/sw.js` の `CACHE_VERSION`、`package.json`、`package-lock.json` を揃えてください。CI は `npm run version:check` で不一致を落とします。docs のみの変更ではアプリのバージョンを上げません。
 
 ### CI
 
-`main` への push で GitHub Actions が `version:check` → `lint` → `test` → `build` の順に実行し、GitHub Pages へデプロイします。ディープリンク用に、ビルド後の `index.html` が `dist/404.html` にもコピーされます。
+`main` への push で GitHub Actions が `npm ci` → `version:check` → `csp:check` → `lint` → `test` → `build` の順に実行し、GitHub Pages へデプロイします。ディープリンク用に、ビルド後の `index.html` が `dist/404.html` にもコピーされます。
 
 ### 開発ルール
 
@@ -132,6 +146,7 @@ npm run lint:fix       # ESLint 自動修正
 - ESLint フラット設定（`eslint.config.mjs`。テストファイルは対象外）
 - 認証・暗号・アカウント切替まわりの変更時は `npm test` を実行
 - テストは対象モジュールの隣に `*.test.js` として置く
+- `docs/sfx/` の共有アセット（`studio.js` / `studio.css`）を変更したら、参照する全ページのキャッシュバスター `?v=N` を揃えて上げる
 
 ## ディレクトリ構成
 
@@ -142,9 +157,9 @@ nokakoi/
 ├── vite.config.mjs         # Vite（HTML partials、404.html コピー）
 ├── eslint.config.mjs
 ├── .htaccess               # 本番 Apache 向けキャッシュ / CSP
-├── scripts/                # バージョン同期スクリプト
+├── scripts/                # バージョン・CSP 同期スクリプト
 ├── partials/               # モーダル HTML（ビルド時に index.html へ埋め込み）
-├── docs/                   # アーキテクチャ・ログイン・セキュリティ
+├── docs/                   # 開発ドキュメント、リレー健康診断、sfx 仕様／スタジオ／ギャラリー
 ├── public/                 # 静的アセット（dist 直下へコピー）
 │   ├── sw.js
 │   ├── manifest.json
@@ -160,7 +175,7 @@ nokakoi/
 │   ├── core/               # 認証、リレー、signer、bootstrap
 │   ├── features/           # タイムライン、投稿、チャンネル、プロフィール等
 │   ├── ui/                 # レンダラー、モーダル、ショートカット
-│   └── utils/              # i18n、sanitize、Markdown 等
+│   └── utils/              # i18n、sanitize、Markdown、8-bit 効果音／sfx カード等
 └── dist/                   # ビルド成果物
 ```
 

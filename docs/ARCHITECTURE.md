@@ -1,6 +1,6 @@
 # nokakoi アーキテクチャ
 
-コード配置、起動順、対応プロトコル、永続化の現状です。ログイン方式の詳細は [LOGIN_METHODS.md](LOGIN_METHODS.md)、脅威モデルは [SECURITY.md](SECURITY.md) を参照してください。
+コード配置、起動順、対応プロトコル、永続化の現状です。ログイン方式の詳細は [LOGIN_METHODS.md](LOGIN_METHODS.md)、脅威モデルは [SECURITY.md](SECURITY.md)、NIP-46 連携は [NIP46_GUIDE.md](NIP46_GUIDE.md) を参照してください。静的 docs ページ（リレー健康診断、sfx 仕様／スタジオ／ギャラリー）は第8節にまとめます。
 
 ---
 
@@ -32,9 +32,9 @@ index.html
 | boot | `js/boot/` | HTML から直接読む軽量スクリプト。アプリ本体より先に動かす |
 | config | `js/config/` | `VERSION`、リレー／フィード定数 |
 | core | `js/core/` | 認証、signer、リレー、設定、アカウント、bootstrap |
-| features | `js/features/` | タイムライン、投稿、チャンネル、プロフィール、ミュート、絵文字、ディープリンク |
-| ui | `js/ui/` | レンダラー、モーダル、タブ、ショートカット、テーマ |
-| utils | `js/utils/` | DOM ヘルパー、i18n、URL サニタイズ、Markdown |
+| features | `js/features/` | タイムライン、投稿、チャンネル、プロフィール、ミュート、絵文字、Zap、通知、ディープリンク |
+| ui | `js/ui/` | レンダラー、モーダル、タブ、ショートカット、テーマ、設定 UI |
+| utils | `js/utils/` | DOM ヘルパー、i18n、URL サニタイズ、Markdown、8-bit 効果音、sfx-pack／sfx-song カード |
 
 一部のファイルは再エクスポート用のファサードです。新しいコードは中身のモジュールを直接 import してください。
 
@@ -59,16 +59,19 @@ CSS は `style.css` → `src/styles/index.css` から base / layout / components
 | NIP-05 | 識別子の検証表示 |
 | NIP-07 | `window.nostr` による署名 |
 | NIP-18 | 引用 `q` タグ、リポスト kind:6、汎用リポスト kind:16 |
-| NIP-19 | npub / nsec / note / nevent / nprofile |
+| NIP-19 | npub / nsec / note / nevent / nprofile / naddr（投稿内引用の解決） |
 | NIP-22 | kind:1111 コメント |
 | NIP-23 | kind:30023 長文の閲覧（Markdown） |
 | NIP-25 | kind:7 リアクション |
 | NIP-28 | チャンネル kind:40 / 41 / 42 |
-| NIP-30 | カスタム絵文字、kind:10030 |
+| NIP-30 | カスタム絵文字、kind:10030 / 30030 |
 | NIP-38 | kind:30315 User Status（Now Playing 表示） |
 | NIP-46 | リモート署名（kind:24133） |
+| NIP-47 | Nostr Wallet Connect（Zap の支払い） |
 | NIP-51 | kind:10000 ミュート、kind:10005 Public chats |
+| NIP-57 | Lightning Zap（kind:9734 リクエスト、kind:9735 レシート） |
 | NIP-65 | kind:10002 リレーリスト |
+| NIP-78 | kind:30078 アプリデータ（通知既読位置 `nokakoi/notifications`、sfx-pack／sfx-song カード） |
 | kind:20000 | omochat（BitChat 系。NIP 外） |
 
 完全準拠ではなく、クライアントとして必要な範囲の実装です。
@@ -81,8 +84,12 @@ CSS は `style.css` → `src/styles/index.css` から base / layout / components
 
 | キー | 内容 |
 |------|------|
-| `appSettings` | 表示設定、暗号化 nsec、パスキー情報、preferredSigner など。アカウント切替時はアカウント別に読み書き |
+| `appSettings` / `appSettings.{pubkey}` | 表示設定、暗号化 nsec、パスキー情報、preferredSigner、効果音設定（`famicomSfx` / `famicomSfxKinds` / 適用中 `sfxPack`）など |
+| `nokakoi-accounts` | 保持アカウント一覧とアクティブアカウント |
 | `pubkey` | 現在の公開鍵 |
+| `relays` / `relays.{pubkey}`、`mutes.{pubkey}`、各種 `*_snapshots.{pubkey}` | リレー、ミュート、プロフィール／フォロー等のローカルスナップショット |
+| `mentions_last_viewed_at.{pubkey}` / `mentions_last_viewed_id.{pubkey}` | 通知既読位置のローカル控え（kind:30078 でも端末間同期） |
+| `userReactions.{pubkey}` / `nokakoi.zaps.{pubkey}` | 自分のリアクション／Zap 済み記録（各最新1000件） |
 | `nokakoi.nip46.localSecretKey` | NIP-46 通信用ローカル鍵（グローバル・未保護時） |
 | `nokakoi.nip46.localSecretKey.{pubkey}` | 同上（アカウント別・未保護時） |
 | `nokakoi.nip46.protectedSession` | NIP-46 パスキー保護済みセッション（`nip46prf1:`・グローバル） |
@@ -100,7 +107,7 @@ CSS は `style.css` → `src/styles/index.css` から base / layout / components
 パス末尾の bech32 を解釈します。
 
 - 対象: `nevent1` / `note1` / `npub1` / `nprofile1`（任意の `nostr:` 接頭辞は除去）
-- 除外: `nsec1`、アセットパス、`naddr`
+- 除外: `nsec1`、アセットパス、パス末尾の `naddr`（投稿内の `nostr:naddr...` 引用は別経路で解決し、絵文字パック／sfx-pack／sfx-song はカード表示）
 
 例: `/app/nevent1...` はイベント詳細（チャンネル kind:40 は個別のピン留めタブとして開く）、`/npub1...` はプロフィール。解釈後、履歴から bech32 セグメントを落としてルートパスに戻します。
 
@@ -122,4 +129,20 @@ GitHub Pages は実在しないパスを 404 にするため、Vite ビルド後
 
 ## 7. テスト
 
-Vitest + jsdom です。対象ファイルの隣に `*.test.js` を置きます。認証、暗号、signer、アカウント切替、リレー購読、ディープリンク、フィードライフサイクルなどをカバーしています。ESLint はテストファイルを ignore しています。
+Vitest + jsdom です。対象ファイルの隣に `*.test.js` を置きます。認証、暗号、signer、アカウント切替、リレー購読、ディープリンク、フィードライフサイクル、sfx カードなどをカバーしています。ESLint はテストファイルを ignore しています。Playwright のスモークテストは `e2e/*.e2e.js`（`npm run test:e2e`）です。
+
+---
+
+## 8. 静的 docs ページ
+
+アプリ本体とは別に、静的 HTML の docs ページを `docs/` 配下に置きます。
+
+| パス | 内容 |
+|------|------|
+| `docs/relays/` | リレー健康診断。ブラウザから NIP-11、接続／EOSE 速度、所在地、対応 NIP を計測 |
+| `docs/sfx/` | サウンドパック仕様（sfx-pack）。試作スタジオと検索を埋め込み |
+| `docs/sfx/song/` | 曲仕様（sfx-song） |
+| `docs/sfx/studio/` | サウンドスタジオ単独ページ（パック／曲モード） |
+| `docs/sfx/gallery/` | サウンドギャラリー（聴く専用、単体共有リンク、naddr コピー） |
+
+sfx 系ページは `docs/sfx/studio.js` / `studio.css` を共有します。共有アセットを変更したら、参照する全ページのキャッシュバスター `?v=N` を揃えて上げてください。docs ページは公開リポジトリと本番リポジトリの両方に同じ内容を置く運用です。
