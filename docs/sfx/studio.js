@@ -183,8 +183,17 @@
 
   function $(id) { return document.getElementById(id); }
   function ac() {
-    if (!ctx) { var C = window.AudioContext || window.webkitAudioContext; ctx = new C(); }
-    if (ctx.state === 'suspended') ctx.resume();
+    if (!ctx || ctx.state === 'closed') {
+      var C = window.AudioContext || window.webkitAudioContext;
+      ctx = new C();
+      noiseBuf = null;
+    }
+    if (ctx.state !== 'running') {
+      try {
+        var p = ctx.resume();
+        if (p && p.catch) p.catch(function () {});
+      } catch (e) {}
+    }
     return ctx;
   }
   function tone(freq, d, when, wave, vol) {

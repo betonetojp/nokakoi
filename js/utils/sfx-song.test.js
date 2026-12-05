@@ -198,6 +198,18 @@ describe('sfx song playback', () => {
     expect(button.getAttribute('aria-pressed')).toBe('false');
   });
 
+  it('resumes an interrupted AudioContext (iOS Safari) before playback', () => {
+    const song = sanitizeSfxSong(JSON.parse(songEvent().content));
+    const button = makeButton();
+    expect(toggleSfxSongPlayback(song, button)).toBe(true);
+    const ctx = FakeAudioContext.instances[0];
+    stopSfxSongPlayback();
+    ctx.state = 'interrupted';
+    ctx.resume.mockClear();
+    expect(toggleSfxSongPlayback(song, button)).toBe(true);
+    expect(ctx.resume).toHaveBeenCalledTimes(1);
+  });
+
   it('stops the previous song when another card starts', () => {
     const song = sanitizeSfxSong(JSON.parse(songEvent().content));
     const first = makeButton();

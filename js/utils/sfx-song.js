@@ -168,7 +168,7 @@ function getAudioContext() {
 }
 
 function resumeAudioContext(ctx) {
-  if (ctx && ctx.state === 'suspended' && typeof ctx.resume === 'function') {
+  if (ctx && ctx.state !== 'running' && typeof ctx.resume === 'function') {
     try {
       const p = ctx.resume();
       if (p && typeof p.catch === 'function') p.catch(() => {});

@@ -200,7 +200,7 @@ function scheduleSfxNotes(notes, wave, vol) {
   const ctx = getAudioContext();
   if (!ctx || !Array.isArray(notes) || !notes.length) return false;
 
-  if (ctx.state === 'suspended' && typeof ctx.resume === 'function') {
+  if (ctx.state !== 'running' && typeof ctx.resume === 'function') {
     try {
       const p = ctx.resume();
       if (p && typeof p.catch === 'function') p.catch(() => {});
