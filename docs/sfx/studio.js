@@ -1719,9 +1719,10 @@
       if (tr.wave === 'noise') return { tr: tr, noise: true, h: 30, min: 0, max: 0 };
       var midis = [];
       tr.steps.forEach(function (n) { if (n[0] > 0) midis.push(freqToMidi(n[0])); });
-      var lo = midis.length ? Math.floor(Math.min.apply(null, midis)) - 1 : 60;
-      var hi = midis.length ? Math.ceil(Math.max.apply(null, midis)) + 1 : 72;
-      return { tr: tr, noise: false, h: Math.max(44, Math.min(76, (hi - lo + 1) * 2.4)), min: lo, max: hi };
+      var lo = midis.length ? Math.floor(Math.min.apply(null, midis)) - 2 : 60;
+      var hi = midis.length ? Math.ceil(Math.max.apply(null, midis)) + 2 : 72;
+      if (hi - lo < 12) { var mid = Math.round((lo + hi) / 2); lo = mid - 6; hi = mid + 6; }
+      return { tr: tr, noise: false, h: Math.min(264, (hi - lo + 1) * 11), min: lo, max: hi };
     });
     var totalH = rulerH + lanes.reduce(function (a, l) { return a + headerH + l.h + 4; }, 0);
     var w = Math.ceil(labelW + totalBeats * pxPerBeat) + 4;
@@ -1734,6 +1735,7 @@
     ctx.clearRect(0, 0, w, totalH);
     var accent = cssVar('--accent', '#b45425');
     var accentDim = cssVar('--accent-dim', 'rgba(180,84,37,.12)');
+    var panel2 = cssVar('--panel2', '#efece8');
     var border = cssVar('--border', '#ddd6cf');
     var muted = cssVar('--muted', '#6d6875');
     var text = cssVar('--text', '#23202b');
@@ -1754,6 +1756,16 @@
       var gy = y + headerH;
       var rowH = lane.noise ? lane.h - 8 : lane.h / (lane.max - lane.min + 1);
       lane.y = y; lane.gy = gy; lane.rowH = rowH;
+      if (!lane.noise) {
+        // black-key rows shaded, so semitones read at a glance
+        ctx.fillStyle = panel2;
+        for (var bm = lane.min; bm <= lane.max; bm++) {
+          var pc = ((bm % 12) + 12) % 12;
+          if (pc === 1 || pc === 3 || pc === 6 || pc === 8 || pc === 10) {
+            ctx.fillRect(labelW, gy + (lane.max - bm) * rowH, w - labelW, rowH);
+          }
+        }
+      }
       // grid: bar / beat lines
       for (var bb = 0; bb <= totalBeats; bb++) {
         var gx = labelW + bb * pxPerBeat;
