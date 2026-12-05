@@ -180,3 +180,5 @@ body.studio-page #toTop { display: none; }
 .helperBody input[type="number"] { font: inherit; background: var(--code-bg); color: var(--text);
   border: 1px solid var(--border); border-radius: 8px; padding: 5px 10px; font-size: .86rem; }
 .helperBody input[type="range"] { accent-color: var(--accent); vertical-align: middle; flex: 1; min-width: 70px; }
+.helperBody .hmute.muted { opacity: .45; text-decoration: line-through; }
+.helperBody .hmute.sel { border-color: var(--accent); color: var(--accent); font-weight: 700; }

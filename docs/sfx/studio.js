@@ -56,7 +56,7 @@
       delSongConfirm: '曲「{n}」を削除します。\n削除リクエスト（kind:5）と空の曲での上書きを全リレーに送信します。\n非対応リレーや保存済みのコピーには残る場合があります。よろしいですか？',
       trackN: 'トラック{n}',
       editorTitle: '曲エディタ', newSong: '新規作成', bpmLabel: 'BPM:', lenBeats: '長さ（拍）:', rollTitle: 'ピアノロール', rollHint: 'ドラッグで移動・右端で長さ変更、空きをドラッグで範囲選択（コピー／貼り付け）、Ctrl+Z で元に戻す',
-      helperTitle: '編集補助', helperToggle: '補助ウィンドウ', rangeLoop: '範囲ループ', rangeFrom: '開始小節:', rangeTo: '終了小節:', helperHint: 'スペースキーで再生/停止',
+      helperTitle: '編集補助', helperToggle: '補助ウィンドウ', rangeLoop: '範囲ループ', rangeFrom: '開始小節:', rangeTo: '終了小節:', helperHint: 'スペース: 再生/停止　H: 補助　L: ループ　R: 範囲　1-4: トラック　M: ミュート',
       rollUndo: '元に戻す', rollCopy: 'コピー', rollPaste: '貼り付け',
       octLabel: 'オクターブ:', accLabel: '半音:', sharpBtn: '♯ 上げる', flatBtn: '♭ 下げる', accHint: '押してからドレミを打つと、その1音だけ半音上がる／下がる',
       addTrack: '＋ トラック追加', delTrack: 'このトラックを削除', clearTrack: 'トラックをクリア',
@@ -114,7 +114,7 @@
       delSongConfirm: 'Delete song "{n}"?\nA deletion request (kind:5) and an empty-song overwrite will be sent to all relays.\nCopies on non-supporting relays or saved elsewhere may remain. Continue?',
       trackN: 'Track {n}',
       editorTitle: 'Song editor', newSong: 'New song', bpmLabel: 'BPM:', lenBeats: 'Length (beats):', rollTitle: 'Piano roll', rollHint: 'Drag notes to move, right edge to resize; drag empty space to select (copy/paste); Ctrl+Z undo',
-      helperTitle: 'Helper', helperToggle: 'Helper window', rangeLoop: 'Range loop', rangeFrom: 'From bar:', rangeTo: 'To bar:', helperHint: 'Space: play/stop',
+      helperTitle: 'Helper', helperToggle: 'Helper window', rangeLoop: 'Range loop', rangeFrom: 'From bar:', rangeTo: 'To bar:', helperHint: 'Space: play/stop · H: helper · L: loop · R: range · 1-4: track · M: mute',
       rollUndo: 'Undo', rollCopy: 'Copy', rollPaste: 'Paste',
       octLabel: 'Octave:', accLabel: 'Semitone:', sharpBtn: '♯ Raise', flatBtn: '♭ Lower', accHint: 'Arm one, then tap a note: that single note shifts by a semitone',
       addTrack: '+ Add track', delTrack: 'Delete this track', clearTrack: 'Clear track',
@@ -1348,11 +1348,13 @@
       ml.className = 'relaylbl';
       var mc = document.createElement('input');
       mc.type = 'checkbox'; mc.className = 'tmute';
+      mc.onchange = function () { renderHelperMutes(); };
       ml.appendChild(mc);
       ml.appendChild(document.createTextNode(' ' + t('mute')));
       row.appendChild(vl); row.appendChild(rng); row.appendChild(ml);
       box.appendChild(row);
     });
+    renderHelperMutes();
   }
   function renderSongPreview() {
     if (!$('songJson')) return;
@@ -2202,7 +2204,7 @@
       var b = document.createElement('button');
       b.className = 'chip' + (i === songEdit.track ? ' on' : '');
       b.textContent = t('trackN', { n: i + 1 }) + ' (' + tr.wave + ', ' + tr.steps.length + ')';
-      b.onclick = function () { songEdit.track = i; renderSongEditor(); renderPianoRoll(); };
+      b.onclick = function () { songEdit.track = i; renderSongEditor(); renderPianoRoll(); renderHelperMutes(); };
       tabs.appendChild(b);
     });
     var trk = currentSong.tracks[songEdit.track];
@@ -2344,6 +2346,34 @@
     if (win && win.style.left) { st.x = parseFloat(win.style.left); st.y = parseFloat(win.style.top); }
     try { localStorage.setItem('sfx-helper', JSON.stringify(st)); } catch (e) {}
   }
+  function toggleTrackMute(i) {
+    var rows = document.querySelectorAll('.trackctl');
+    var mc = rows[i] ? rows[i].querySelector('.tmute') : null;
+    if (mc) mc.checked = !mc.checked;
+    renderHelperMutes();
+  }
+  function renderHelperMutes() {
+    var box = $('helperMutes');
+    if (!box) return;
+    box.innerHTML = '';
+    if (!currentSong) return;
+    var lbl = document.createElement('span');
+    lbl.className = 'clbl';
+    lbl.textContent = t('mute') + ':';
+    box.appendChild(lbl);
+    var rows = document.querySelectorAll('.trackctl');
+    currentSong.tracks.forEach(function (tr, i) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'hmute';
+      b.textContent = (i + 1) + ' ' + tr.wave.slice(0, 3);
+      var mc = rows[i] ? rows[i].querySelector('.tmute') : null;
+      if (mc && mc.checked) b.classList.add('muted');
+      if (i === songEdit.track) b.classList.add('sel');
+      b.onclick = function () { toggleTrackMute(i); };
+      box.appendChild(b);
+    });
+  }
   function initHelper() {
     var win = $('helperWin');
     if (!win) return;
@@ -2401,15 +2431,39 @@
     window.addEventListener('pointerup', function () {
       if (dragOff) { dragOff = null; saveHelperState(); }
     });
-    // space = play/stop for the active mode (studio page only: helper DOM exists here)
-    window.addEventListener('keydown', function (e) {
-      if (e.code !== 'Space' && e.key !== ' ') return;
+    // after operating a checkbox/slider/select, drop focus so Space is not absorbed by it
+    document.addEventListener('change', function (e) {
       var t = e.target;
-      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
-      e.preventDefault();
+      if (t && (t.tagName === 'SELECT' ||
+        (t.tagName === 'INPUT' && (t.type === 'checkbox' || t.type === 'range' || t.type === 'number')))) t.blur();
+    });
+    // keyboard shortcuts (studio page only: helper DOM exists here)
+    window.addEventListener('keydown', function (e) {
+      var t = e.target;
+      var isText = t && (t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable ||
+        (t.tagName === 'INPUT' && t.type !== 'checkbox' && t.type !== 'range' && t.type !== 'radio'));
+      if (isText || e.metaKey || e.ctrlKey || e.altKey) return;
       var songMode = $('songMode') && $('songMode').style.display !== 'none';
-      var btn = songMode ? $('songPlay') : $('play');
-      if (btn) btn.click();
+      if (e.code === 'Space' || e.key === ' ') {
+        e.preventDefault();
+        var btn = songMode ? $('songPlay') : $('play');
+        if (btn) btn.click();
+        return;
+      }
+      var k = (e.key || '').toLowerCase();
+      if (k === 'h') { helperOn = !helperOn; updateHelperVisibility(); saveHelperState(); return; }
+      if (!songMode) return;
+      if (k === 'l') { var lp = $('songLoop'); if (lp) lp.checked = !lp.checked; }
+      else if (k === 'r') {
+        var ro = $('helperRangeOn');
+        if (ro) { ro.checked = !ro.checked; ro.dispatchEvent(new Event('change')); }
+      } else if (k === 'm') { toggleTrackMute(songEdit.track); }
+      else if (k >= '1' && k <= '4') {
+        var i = parseInt(k, 10) - 1;
+        if (currentSong && currentSong.tracks[i]) {
+          songEdit.track = i; renderSongEditor(); renderPianoRoll(); renderHelperMutes();
+        }
+      }
     });
     syncTempoUI();
     updateHelperVisibility();
