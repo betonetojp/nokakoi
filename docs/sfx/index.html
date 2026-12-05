@@ -22,7 +22,7 @@
   <h1><span class="ja-only">Nostr サウンドパック仕様案</span><span class="en-only">Nostr Sound Pack Spec Proposal</span><span class="badge">Draft 0.2</span></h1>
   <p class="sub ja-only">8-bit 効果音の「楽譜」を Nostr イベントで運び、対応クライアントが Web Audio で再生する仕様の提案。作る・公開するのは<a href="studio/">スタジオ</a>、公開作品を聴くのは<a href="gallery/">サウンドギャラリー</a>で。このページは仕様本文が中心で、試作スタジオと検索も埋め込んでいる。</p>
   <p class="sub en-only">A proposal for carrying 8-bit sound-effect &quot;scores&quot; in Nostr events, played back by supporting clients with Web Audio. Make and publish in the <a href="studio/">studio</a>; listen to published works in the <a href="gallery/">sound gallery</a>. This page is mainly the spec text, with a prototype studio and search embedded.</p>
-  <div class="jump"><a href="studio/"><span class="ja-only">▶ スタジオで作る・公開する</span><span class="en-only">▶ Compose &amp; publish in the studio</span></a><a href="gallery/"><span class="ja-only">▶ サウンドギャラリー</span><span class="en-only">▶ Sound gallery</span></a><a href="song/"><span class="ja-only">▶ 曲仕様（sfx-song）</span><span class="en-only">▶ Song spec (sfx-song)</span></a></div>
+  <div class="jump"><a href="studio/"><span class="ja-only">▶ スタジオで作る・公開する</span><span class="en-only">▶ Compose &amp; publish in the studio</span></a><a href="gallery/"><span class="ja-only">▶ サウンドギャラリー</span><span class="en-only">▶ Sound gallery</span></a><a href="song/"><span class="ja-only">▶ 曲仕様（sfx-song）</span><span class="en-only">▶ Song spec (sfx-song)</span></a><a href="cards/"><span class="ja-only">▶ カード実装ガイド</span><span class="en-only">▶ Card implementation guide</span></a></div>
 </header>
 
 <h2><span class="ja-only">1. 概要</span><span class="en-only">1. Overview</span></h2>
@@ -197,8 +197,8 @@
 </div>
 
 <h2 id="gallery"><span class="ja-only">4. みんなのパック</span><span class="en-only">4. Everyone's packs</span></h2>
-<p class="ja-only">リレーに公開されたサウンドパック（kind:30078、<code>d="sfx-pack/..."</code>）は、聴く専用の<a href="gallery/">サウンドギャラリー</a>で探せる。単体リンクの共有、<code>nostr:naddr...</code> のコピー、JSON のコピー、スタジオで開いて改造することもできる。nokakoi v1.161.0 以降では、投稿内の naddr 引用がパックカードになり、その場で各音を試聴して直接適用できる。v1.162.0 以降では、適用中パックの更新確認と最新版への更新も設定画面からできる。</p>
-<p class="en-only">Find published sound packs (kind:30078, <code>d="sfx-pack/..."</code>) in the listen-only <a href="gallery/">sound gallery</a>. You can share a single-item link, copy its <code>nostr:naddr...</code> reference or JSON, or open it in the studio to remix it. In nokakoi v1.161.0 and later, an naddr quote in a post becomes a pack card where each sound can be auditioned and the pack applied directly. In v1.162.0 and later, the settings screen can also check the applied pack for updates and update it to the latest version.</p>
+<p class="ja-only">リレーに公開されたサウンドパック（kind:30078、<code>d="sfx-pack/..."</code>）は、聴く専用の<a href="gallery/">サウンドギャラリー</a>で探せる。単体リンクの共有、<code>nostr:naddr...</code> のコピー、JSON のコピー、スタジオで開いて改造することもできる。nokakoi v1.161.0 以降では、投稿内の naddr 引用がパックカードになり、その場で各音を試聴して直接適用できる。v1.162.0 以降では、適用中パックの更新確認と最新版への更新も設定画面からできる。他のクライアントで同じカード表示を実装する方法は<a href="cards/">カード実装ガイド</a>にまとめた。</p>
+<p class="en-only">Find published sound packs (kind:30078, <code>d="sfx-pack/..."</code>) in the listen-only <a href="gallery/">sound gallery</a>. You can share a single-item link, copy its <code>nostr:naddr...</code> reference or JSON, or open it in the studio to remix it. In nokakoi v1.161.0 and later, an naddr quote in a post becomes a pack card where each sound can be auditioned and the pack applied directly. In v1.162.0 and later, the settings screen can also check the applied pack for updates and update it to the latest version. The <a href="cards/">card implementation guide</a> explains how other clients can render the same cards.</p>
 <p class="ja-only">下の検索は、仕様ページ内で試すための簡易版。</p>
 <p class="en-only">The search below is a simple in-page version for trying the spec.</p>
 <div class="crow" style="display:flex;gap:10px;align-items:center;margin:10px 0;">
