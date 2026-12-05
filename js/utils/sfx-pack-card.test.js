@@ -139,7 +139,7 @@ describe('sfx-pack card', () => {
 
     expect(sm.set).toHaveBeenCalledWith('sfxPack', expect.objectContaining({
       title: 'テストパック',
-      source: { pubkey: event.pubkey, name: 'test-pack', eventId: event.id }
+      source: { pubkey: event.pubkey, name: 'test-pack', eventId: event.id, createdAt: 0 }
     }));
     expect(sm.settings.famicomSfx).toBe(true);
     expect(updated).toHaveBeenCalledTimes(1);

@@ -195,7 +195,8 @@ export function applySfxPackEvent(event, settingsManagerOverride = null) {
       source: {
         pubkey: typeof event.pubkey === 'string' ? event.pubkey : '',
         name: info.name,
-        eventId: typeof event.id === 'string' ? event.id : ''
+        eventId: typeof event.id === 'string' ? event.id : '',
+        createdAt: Number.isFinite(event.created_at) ? event.created_at : 0
       }
     });
     const sfxEnabled = typeof sm.get === 'function'

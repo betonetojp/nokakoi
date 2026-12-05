@@ -14,10 +14,12 @@ import { getMuteSetting, setMuteSetting } from '../../features/mute/mute.js';
 import { refreshEventsMuteState, invalidateMuteConfigCache } from '../renderers/render-helpers.js';
 import { setupSettingsSummarySync, updateSettingsGroupSummaries } from './settings-summary.js';
 import { playFamicomSfx, sanitizeSfxPack } from '../../utils/famicom-sfx.js';
+import { classifySfxPackUpdate, getSfxPackSource } from '../../utils/sfx-pack-update.js';
 
 export let _settingsManagerRef = null;
 export let _restartFeedsRef = null;
 let _sfxPackUpdatedListenerBound = false;
+let _pendingSfxPackUpdate = null;
 
 export function applySimpleDisplayMode(enabled) {
   try {
@@ -432,6 +434,8 @@ export function syncSfxPackUI(s) {
   try {
     const status = document.getElementById('sfxPackStatus');
     const clearBtn = document.getElementById('sfxPackClearBtn');
+    const checkBtn = document.getElementById('sfxPackCheckUpdateBtn');
+    const updateBtn = document.getElementById('sfxPackUpdateBtn');
     const raw = (s && s.sfxPack && typeof s.sfxPack === 'object') ? s.sfxPack : null;
     const pack = raw ? sanitizeSfxPack(raw) : null;
     if (status) {
@@ -443,6 +447,8 @@ export function syncSfxPackUI(s) {
       }
     }
     if (clearBtn) clearBtn.hidden = !pack;
+    if (checkBtn) checkBtn.hidden = !(pack && getSfxPackSource(raw));
+    if (updateBtn) updateBtn.hidden = !_pendingSfxPackUpdate;
   } catch (e) { }
 }
 
@@ -511,6 +517,7 @@ export function setupDisplaySettings(settingsManager, restartFeeds, resetScrollT
   if (!_sfxPackUpdatedListenerBound && typeof window !== 'undefined') {
     _sfxPackUpdatedListenerBound = true;
     window.addEventListener('nokakoi:sfx-pack-updated', () => {
+      _pendingSfxPackUpdate = null;
       const sm = _settingsManagerRef;
       if (!sm || !sm.settings) return;
       syncDisplayCheckbox('famicomSfxCheck', sm.settings.famicomSfx === true);
@@ -539,12 +546,14 @@ export function setupDisplaySettings(settingsManager, restartFeeds, resetScrollT
           source = {
             pubkey: typeof obj.pubkey === 'string' ? obj.pubkey : '',
             name: (dtag && String(dtag[1]).startsWith('sfx-pack/')) ? String(dtag[1]).slice('sfx-pack/'.length) : '',
-            eventId: typeof obj.id === 'string' ? obj.id : ''
+            eventId: typeof obj.id === 'string' ? obj.id : '',
+            createdAt: Number.isFinite(obj.created_at) ? obj.created_at : 0
           };
           obj = JSON.parse(obj.content);
         }
         const pack = sanitizeSfxPack(obj);
         if (!pack) { showMsg('sfxPack.errorInvalid', true); return; }
+        _pendingSfxPackUpdate = null;
         settingsManager.set('sfxPack', { ...pack, source });
         syncSfxPackUI(settingsManager.settings);
         window.dispatchEvent(new CustomEvent('nokakoi:sfx-pack-updated'));
@@ -559,6 +568,7 @@ export function setupDisplaySettings(settingsManager, restartFeeds, resetScrollT
   const sfxPackClearBtn = $('sfxPackClearBtn');
   if (sfxPackClearBtn) {
     sfxPackClearBtn.onclick = function () {
+      _pendingSfxPackUpdate = null;
       settingsManager.set('sfxPack', null);
       syncSfxPackUI(settingsManager.settings);
       window.dispatchEvent(new CustomEvent('nokakoi:sfx-pack-updated'));
@@ -569,6 +579,76 @@ export function setupDisplaySettings(settingsManager, restartFeeds, resetScrollT
         msg.textContent = t('sfxPack.clearedMsg');
         msg.classList.remove('is-error');
       }
+    };
+  }
+  const sfxPackCheckUpdateBtn = $('sfxPackCheckUpdateBtn');
+  if (sfxPackCheckUpdateBtn) {
+    sfxPackCheckUpdateBtn.onclick = async function () {
+      const msg = $('sfxPackMsg');
+      const showMsg = (key, isError) => {
+        if (!msg) return;
+        msg.hidden = false;
+        msg.textContent = t(key);
+        msg.classList.toggle('is-error', !!isError);
+      };
+      const raw = settingsManager.settings && settingsManager.settings.sfxPack;
+      const source = getSfxPackSource(raw);
+      if (!source) { showMsg('sfxPack.updateNotFound', true); return; }
+      sfxPackCheckUpdateBtn.disabled = true;
+      sfxPackCheckUpdateBtn.textContent = t('sfxPack.checkingUpdate');
+      try {
+        const state = typeof window !== 'undefined' ? window.__nostrState : null;
+        const { fetchLatestEvent } = await import('../../core/replaceable-event.js');
+        const latest = await fetchLatestEvent(state, 30078, source.pubkey, {
+          dTag: `sfx-pack/${source.name}`,
+          timeout: 5000
+        });
+        const result = classifySfxPackUpdate(raw, latest);
+        if (result.status === 'update') {
+          _pendingSfxPackUpdate = result;
+          showMsg('sfxPack.updateAvailable', false);
+        } else if (result.status === 'latest') {
+          _pendingSfxPackUpdate = null;
+          // 同じ内容で再公開されていたら出所だけ最新に寄せる
+          if (result.source && result.source.eventId && result.source.eventId !== source.eventId) {
+            settingsManager.set('sfxPack', { ...raw, source: result.source });
+            window.dispatchEvent(new CustomEvent('nokakoi:sfx-pack-updated'));
+          }
+          showMsg('sfxPack.updateLatest', false);
+        } else if (result.status === 'withdrawn') {
+          _pendingSfxPackUpdate = null;
+          showMsg('sfxPack.updateWithdrawn', true);
+        } else {
+          _pendingSfxPackUpdate = null;
+          showMsg('sfxPack.updateNotFound', true);
+        }
+      } catch (e) {
+        _pendingSfxPackUpdate = null;
+        showMsg('sfxPack.updateNotFound', true);
+      } finally {
+        sfxPackCheckUpdateBtn.disabled = false;
+        sfxPackCheckUpdateBtn.textContent = t('sfxPack.checkUpdate');
+        syncSfxPackUI(settingsManager.settings);
+      }
+    };
+  }
+  const sfxPackUpdateBtn = $('sfxPackUpdateBtn');
+  if (sfxPackUpdateBtn) {
+    sfxPackUpdateBtn.onclick = function () {
+      if (!_pendingSfxPackUpdate || !_pendingSfxPackUpdate.pack) return;
+      const pending = _pendingSfxPackUpdate;
+      _pendingSfxPackUpdate = null;
+      settingsManager.set('sfxPack', { ...pending.pack, source: pending.source });
+      syncSfxPackUI(settingsManager.settings);
+      window.dispatchEvent(new CustomEvent('nokakoi:sfx-pack-updated'));
+      window.dispatchEvent(new CustomEvent('nokakoi:settings-summary-dirty'));
+      const msg = $('sfxPackMsg');
+      if (msg) {
+        msg.hidden = false;
+        msg.textContent = t('sfxPack.updatedMsg');
+        msg.classList.remove('is-error');
+      }
+      playFamicomSfx('publish', { force: true });
     };
   }
   document.querySelectorAll('[data-sfx-kind]').forEach((box) => {
