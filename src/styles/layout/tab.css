@@ -59,7 +59,7 @@ body.theme-light .tabs {
     background: rgba(255, 255, 255, 0.04);
   }
   body.theme-light .tab:hover {
-    background: rgba(0, 0, 0, 0.04);
+    background: color-mix(in srgb, var(--text) 4%, transparent);
   }
 }
 .tab.active {

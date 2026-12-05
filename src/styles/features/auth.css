@@ -206,24 +206,6 @@
   background: var(--bg-hover);
 }
 
-/* ライトテーマ時のカード・モーダル背景の最適化 */
-body[data-theme="light"] .login-method-card {
-  background: #ffffff;
-  border-color: rgba(0, 0, 0, 0.12);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
-}
-
-body[data-theme="light"] .login-method-card:hover {
-  background: #f8fafc;
-  border-color: var(--accent);
-}
-
-body[data-theme="light"] #keygenSaveSection,
-body[data-theme="light"] #autoLoginOptions {
-  background: #ffffff !important;
-  border-color: rgba(0, 0, 0, 0.12) !important;
-}
-
 .account-item-main {
   display: flex;
   align-items: center;

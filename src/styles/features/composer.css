@@ -24,8 +24,8 @@
 
 body.theme-light #composer.composer-floating,
 body.theme-light #composer.floating {
-  border-color: rgba(226, 232, 240, 0.85);
-  box-shadow: 0 -8px 32px rgba(0, 0, 0, 0.08), inset 0 1px 0 0 rgba(255, 255, 255, 0.9);
+  border-color: color-mix(in srgb, var(--border) 85%, transparent);
+  box-shadow: 0 -8px 32px color-mix(in srgb, var(--text) 8%, transparent), inset 0 1px 0 0 color-mix(in srgb, var(--panel) 90%, transparent);
 }
 
 #composer.composer-floating h2, #composer.floating h2 { margin: 0 0 6px; font-size: 1rem; }
@@ -47,13 +47,13 @@ body.theme-light #composer.floating {
 
 body.theme-light #composer.composer-floating textarea,
 body.theme-light #composer.floating textarea {
-  background: rgba(255, 255, 255, 0.15);
-  border: 1px solid rgba(0, 0, 0, 0.10);
+  background: color-mix(in srgb, var(--panel) 15%, transparent);
+  border: 1px solid color-mix(in srgb, var(--text) 10%, transparent);
 }
 
 body.theme-light #composer.composer-floating textarea:focus,
 body.theme-light #composer.floating textarea:focus {
-  background: rgba(255, 255, 255, 0.35);
+  background: color-mix(in srgb, var(--panel) 35%, transparent);
   border-color: var(--accent);
   box-shadow: 0 0 0 3px var(--accent-focus);
 }
@@ -73,13 +73,13 @@ body.theme-light #composer.floating textarea:focus {
 
 body.theme-light #composer.composer-floating button.secondary,
 body.theme-light #composer.floating button.secondary {
-  background: rgba(0, 0, 0, 0.04);
-  border: 1px solid rgba(0, 0, 0, 0.1);
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+  border: 1px solid color-mix(in srgb, var(--text) 10%, transparent);
 }
 
 body.theme-light #composer.composer-floating button.secondary:hover,
 body.theme-light #composer.floating button.secondary:hover {
-  background: rgba(0, 0, 0, 0.08);
+  background: color-mix(in srgb, var(--text) 8%, transparent);
 }
 
 #composer.composer-floating .row, #composer.floating .row { justify-content: space-between; }
@@ -406,7 +406,7 @@ body.no-glass-effect.theme-light #composer.floating {
   background: var(--panel-base);
   background: var(--panel);
   border-color: var(--border);
-  box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.08);
+  box-shadow: 0 -8px 24px color-mix(in srgb, var(--text) 8%, transparent);
 }
 
 body.no-glass-effect #composer.composer-floating textarea,

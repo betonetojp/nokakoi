@@ -38,7 +38,7 @@ body.theme-light .ptr-indicator {
   background: var(--bg-panel);
   color: var(--text);
   border-color: var(--border);
-  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.12);
+  box-shadow: 0 4px 18px color-mix(in srgb, var(--text) 12%, transparent);
 }
 
 .ptr-indicator.ptr-pulling {

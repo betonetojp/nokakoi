@@ -311,16 +311,14 @@ evhead { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
   padding: 4px 8px;
   border-radius: var(--radius-pill);
 }
-body.theme-light .media-inline {
-  background: #fefefe;
-}
+body.theme-light .media-inline,
 body.theme-light .media-inline img,
 body.theme-light .media-inline video {
-  background: #ffffff;
+  background: var(--panel);
 }
 body.theme-light .media-inline-overlay {
-  background: rgba(255,255,255,0.85);
-  color: #333;
+  background: color-mix(in srgb, var(--panel) 85%, transparent);
+  color: var(--text);
 }
 .media-inline + .media-inline {
   margin-top: 6px;
@@ -1128,7 +1126,7 @@ body.theme-light img.icon-btn.icon-on-accent {
 }
 body.theme-light #eventModalContent pre,
 body.theme-light .article-quote-markdown pre {
-  background: rgba(0, 0, 0, 0.04);
+  background: color-mix(in srgb, var(--text) 4%, transparent);
 }
 #eventModalContent pre code,
 .article-quote-markdown pre code {
@@ -1382,7 +1380,7 @@ body.theme-light .event.muted-event-dim {
 }
 body.theme-light .event.muted-event-dim a,
 body.theme-light .event.muted-event-dim a:hover {
-  border-bottom-color: rgba(0,0,0,0.08) !important;
+  border-bottom-color: color-mix(in srgb, var(--text) 8%, transparent) !important;
 }
 .event.muted-event-dim img,
 .event.muted-event-dim video {
@@ -1396,7 +1394,7 @@ body.theme-light .event.muted-event-dim a:hover {
 }
 body.theme-light .event.muted-event-dim .reply-to,
 body.theme-light .event.muted-event-dim .event-quote {
-  background: rgba(0,0,0,0.05) !important;
+  background: color-mix(in srgb, var(--text) 5%, transparent) !important;
 }
 .event.muted-event-dim .event-actions-react button,
 .event.muted-event-dim .event-actions-bottom button,
@@ -1472,17 +1470,6 @@ button.cw-fold-bar-btn,
 button.muted-fold-expand-btn,
 .muted-fold-expand-btn {
   margin-left: 6px;
-}
-
-body.theme-light button.open-media,
-body.theme-light button.cw-fold-bar-btn,
-body.theme-light button.muted-fold-expand-btn,
-body.theme-light .open-media,
-body.theme-light .cw-fold-bar-btn,
-body.theme-light .muted-fold-expand-btn {
-  background: transparent !important;
-  color: var(--muted) !important;
-  border: 1px solid rgba(128, 128, 128, 0.22) !important;
 }
 
 button.open-media:hover:not(:disabled),

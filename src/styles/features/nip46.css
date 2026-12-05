@@ -22,10 +22,7 @@
 .nip46-tab.active {
   background: var(--accent);
   border-color: var(--accent);
-  color: #0b0c10;
-}
-body.theme-light .nip46-tab.active {
-  color: #fff;
+  color: var(--button-text);
 }
 
 .nip46-tab-content {

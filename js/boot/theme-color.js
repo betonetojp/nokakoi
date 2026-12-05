@@ -1,14 +1,4 @@
-// Keep these colors in sync with updateMetaThemeColor in theme-manager.js.
-const LIGHT_COLORS = {
-  pink: '#ffeaf5',
-  blue: '#e0f2fe',
-  purple: '#ede9fe',
-  green: '#d1fae5',
-  orange: '#ffedd5',
-  gray: '#e2e8f0',
-  okramodoki: '#e9eee3'
-};
-const DARK_COLOR = '#16181f';
+import { DARK_THEME_COLOR, LIGHT_THEME_COLORS } from '../config/theme-colors.js';
 
 function readSettings() {
   try {
@@ -69,7 +59,7 @@ function updateThemeColor() {
     }
     const theme = settings.theme || 'system';
     const colorTheme = settings.colorTheme || 'pink';
-    const color = isLight(theme) ? (LIGHT_COLORS[colorTheme] || '#ffffff') : DARK_COLOR;
+    const color = isLight(theme) ? (LIGHT_THEME_COLORS[colorTheme] || '#ffffff') : DARK_THEME_COLOR;
     let meta = document.querySelector('meta[name="theme-color"]');
     if (!meta) {
       meta = document.createElement('meta');

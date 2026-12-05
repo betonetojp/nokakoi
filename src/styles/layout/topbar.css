@@ -10,8 +10,8 @@
   transition: background-color 0.3s, border-color 0.3s;
 }
 body.theme-light .topbar {
-  border-bottom-color: rgba(226, 232, 240, 0.85);
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.03);
+  border-bottom-color: color-mix(in srgb, var(--border) 85%, transparent);
+  box-shadow: 0 4px 16px color-mix(in srgb, var(--text) 3%, transparent);
 }
 /* 透明効果無効化設定時 */
 body.no-glass-effect .topbar {
@@ -92,8 +92,8 @@ body.no-glass-effect .topbar {
 body.theme-light .topbar button,
 body.theme-light .topbar .secondary,
 body.theme-light .topbar a.secondary {
-  background: rgba(0, 0, 0, 0.04);
-  border-color: rgba(0, 0, 0, 0.1);
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+  border-color: color-mix(in srgb, var(--text) 10%, transparent);
 }
 body.theme-light .topbar .secondary {
   background: transparent;

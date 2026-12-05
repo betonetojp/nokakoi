@@ -360,11 +360,6 @@ body.theme-light .json-pre {
   box-shadow: none !important;
   transition: background 0.12s, color 0.12s, border-color 0.12s !important;
 }
-body.theme-light .read-more-btn {
-  background: transparent !important;
-  color: var(--muted) !important;
-  border: 1px solid rgba(128, 128, 128, 0.22) !important;
-}
 .read-more-btn:hover:not(:disabled) {
   background: rgba(255, 255, 255, 0.02) !important;
   color: var(--text) !important;

@@ -1,3 +1,4 @@
+import { DARK_THEME_COLOR, LIGHT_THEME_COLORS } from '../../config/theme-colors.js';
 import { _settingsManagerRef } from './display-settings.js';
 
 export function getCurrentThemeMode() {
@@ -70,22 +71,9 @@ export function updateMetaThemeColor() {
   try {
     const isLight = document.body.classList.contains('theme-light');
     const colorTheme = _settingsManagerRef ? (_settingsManagerRef.get('colorTheme') || 'pink') : 'pink';
-    let themeColor = '#16181f';
-
-    if (isLight) {
-      const lightColors = {
-        pink: '#ffeaf5',
-        blue: '#e0f2fe',
-        purple: '#ede9fe',
-        green: '#d1fae5',
-        orange: '#ffedd5',
-        gray: '#e2e8f0',
-        okramodoki: '#e9eee3'
-      };
-      themeColor = lightColors[colorTheme] || '#ffffff';
-    } else {
-      themeColor = '#16181f';
-    }
+    const themeColor = isLight
+      ? (LIGHT_THEME_COLORS[colorTheme] || '#ffffff')
+      : DARK_THEME_COLOR;
 
     let meta = document.querySelector('meta[name="theme-color"]');
     if (!meta) {
