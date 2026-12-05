@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>サウンドスタジオ — nokakoi sfx</title>
-<link rel="stylesheet" href="../studio.css?v=34">
+<link rel="stylesheet" href="../studio.css?v=35">
 <style>
   html[lang="ja"] .en-only { display: none; }
   html[lang="en"] .ja-only { display: none; }
@@ -33,25 +33,10 @@
 </header>
 
 <div class="studio-scroll">
-<div class="card">
-  <div class="crow">
-    <button id="connect" data-i18n="connect">NIP-07 で接続</button>
-    <span class="status" id="who" data-i18n="notConnected">未接続</span>
-  </div>
-  <div class="crow">
-    <button id="relayImport" data-i18n="relayImport">kind:10002 からリレーを読み込む</button>
-    <span class="status" id="relayStatus"></span>
-  </div>
-</div>
-
-<div class="warn">
-  <p><strong data-i18n="cautionTitle">公開する前に</strong></p>
-  <p data-i18n="caution"></p>
-</div>
-
 <div class="modetabs">
   <button id="modePackBtn" type="button" class="on"><span class="ja-only">効果音パック</span><span class="en-only">SFX Pack</span></button>
   <button id="modeSongBtn" type="button"><span class="ja-only">曲</span><span class="en-only">Song</span></button>
+  <button id="helperToggle" type="button" data-i18n="helperToggle">補助ウィンドウ</button>
 </div>
 
 <div id="packMode">
@@ -236,6 +221,22 @@
   <div id="songGalleryList"></div>
 </div>
 
+<div class="card">
+  <div class="crow">
+    <button id="connect" data-i18n="connect">NIP-07 で接続</button>
+    <span class="status" id="who" data-i18n="notConnected">未接続</span>
+  </div>
+  <div class="crow">
+    <button id="relayImport" data-i18n="relayImport">kind:10002 からリレーを読み込む</button>
+    <span class="status" id="relayStatus"></span>
+  </div>
+</div>
+
+<div class="warn">
+  <p><strong data-i18n="cautionTitle">公開する前に</strong></p>
+  <p data-i18n="caution"></p>
+</div>
+
 <footer>
   <span class="ja-only">サウンドスタジオ — <a href="../">効果音パック仕様 Draft 0.2</a> と <a href="../song/">曲仕様 Draft 0.1</a> の実装。署名は NIP-07、秘密鍵がこのページに触れることはありません。</span>
   <span class="en-only">Sound Studio — an implementation of the <a href="../">SFX pack spec Draft 0.2</a> and the <a href="../song/">song spec Draft 0.1</a>. Signing is via NIP-07; your secret key never touches this page.</span>
@@ -243,6 +244,21 @@
 </div>
 </div>
 <button id="toTop" type="button" aria-label="top">↑</button>
-<script src="../studio.js?v=34"></script>
+<div id="helperWin" style="display:none">
+  <div id="helperBar"><span data-i18n="helperTitle">編集補助</span><button id="helperClose" type="button" aria-label="close">×</button></div>
+  <div class="helperBody">
+    <div class="crow"><button class="play" id="helperPlay" data-i18n="play">▶ 再生</button>
+      <span class="clbl" data-i18n="tempo">テンポ:</span>
+      <input type="range" id="helperTempo" min="0.5" max="1.5" step="0.05" value="1">
+      <span class="clbl" id="helperTempoVal">100%</span></div>
+    <div class="crow"><label class="relaylbl"><input type="checkbox" id="helperRangeOn"> <span data-i18n="rangeLoop">範囲ループ</span></label></div>
+    <div class="crow"><span class="clbl" data-i18n="rangeFrom">開始小節:</span>
+      <input type="number" id="helperRangeStart" min="1" value="1" style="width:64px">
+      <span class="clbl" data-i18n="rangeTo">終了小節:</span>
+      <input type="number" id="helperRangeEnd" min="1" value="2" style="width:64px"></div>
+    <div class="crow"><span class="status" data-i18n="helperHint">スペースキーで再生/停止</span></div>
+  </div>
+</div>
+<script src="../studio.js?v=35"></script>
 </body>
 </html>

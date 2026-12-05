@@ -161,3 +161,22 @@ body.studio-page #toTop { display: none; }
   body.studio-page .jump a { padding: 2px 10px; font-size: .8rem; }
   body.studio-page .composer { padding: 12px; }
 }
+
+/* ===== helper window (studio page) ===== */
+.modetabs #helperToggle { margin-left: auto; }
+#helperWin { position: fixed; right: 16px; bottom: 16px; z-index: 60; width: 296px;
+  background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+  box-shadow: 0 10px 30px rgba(0,0,0,.3); }
+#helperBar { display: flex; align-items: center; justify-content: space-between;
+  padding: 7px 12px; cursor: move; border-bottom: 1px solid var(--border);
+  font-size: .85rem; font-weight: 700; user-select: none; touch-action: none; }
+#helperBar button { font: inherit; cursor: pointer; border: none; background: none;
+  color: var(--muted); font-size: 1rem; line-height: 1; padding: 2px 6px; }
+.helperBody { padding: 8px 12px 10px; }
+.helperBody button { font: inherit; cursor: pointer; border: 1px solid var(--border); background: var(--panel2);
+  color: var(--text); border-radius: 999px; padding: 4px 12px; font-size: .82rem; }
+.helperBody .play { background: var(--accent); color: var(--bg); border-color: transparent;
+  font-weight: 700; padding: 7px 20px; }
+.helperBody input[type="number"] { font: inherit; background: var(--code-bg); color: var(--text);
+  border: 1px solid var(--border); border-radius: 8px; padding: 5px 10px; font-size: .86rem; }
+.helperBody input[type="range"] { accent-color: var(--accent); vertical-align: middle; flex: 1; min-width: 70px; }
