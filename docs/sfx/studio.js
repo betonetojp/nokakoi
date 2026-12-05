@@ -24,7 +24,7 @@
       caution: '他人の曲のメロディをそのまま再現したパックや曲を公開すると、作曲者など権利者の著作権を侵害する可能性があります。公開は自己責任で行ってください。カバーを作る場合は短いフレーズに留める、原曲をクレジットするなど、権利者への配慮をお願いします。効果音の音色を寄せることは一般に問題になりにくいとされますが、個別の判断はできません。',
       search: 'パックを検索', searching: '検索中…', notFound: 'パックが見つかりませんでした',
       foundN: '{n} 件のパックが見つかりました', listen: '試聴:', mine: '（自分）', by: 'by ',
-      copyJson: 'JSON をコピー', copied: 'コピーしました', loadEditor: 'エディタに読み込む', del: '削除', openStudio: 'スタジオで開く',
+      copyJson: 'JSON をコピー', copied: 'コピーしました', copyPost: '投稿文をコピー', postCopied: '投稿文をコピーしました', loadEditor: 'エディタに読み込む', del: '削除', openStudio: 'スタジオで開く',
       badFormat: '形式が読み取れませんでした', previewBtn: '▶ 試聴',
       emptyMelody: '音符ボタンを押すと、ここに楽譜が並びます（チップを押すと削除）',
       packEmpty: 'パックはまだ空です。楽譜を作って「この楽譜をパックに追加」を押してください。',
@@ -80,7 +80,7 @@
       caution: 'Publishing a pack or song that reproduces someone else\'s melody as-is may infringe the composer\'s or rights holder\'s copyright. You publish at your own responsibility. If you make a cover, keep it to a short phrase and credit the original. Imitating the timbre of sound effects is generally considered less problematic, but no guarantee can be made for individual cases.',
       search: 'Search packs', searching: 'Searching…', notFound: 'No packs found',
       foundN: '{n} packs found', listen: 'Listen:', mine: ' (you)', by: 'by ',
-      copyJson: 'Copy JSON', copied: 'Copied', loadEditor: 'Load into editor', del: 'Delete', openStudio: 'Open in studio',
+      copyJson: 'Copy JSON', copied: 'Copied', copyPost: 'Copy post text', postCopied: 'Post text copied', loadEditor: 'Load into editor', del: 'Delete', openStudio: 'Open in studio',
       badFormat: 'Could not parse this pack', previewBtn: '▶ Play',
       emptyMelody: 'Press note buttons and the score builds up here (click a chip to remove it)',
       packEmpty: 'The pack is still empty. Make a score and press "Add this score to the pack".',
@@ -250,11 +250,7 @@
     if (pad && bits) ret.push((acc << (to - bits)) & maxv);
     return ret;
   }
-  function npubOf(hex) {
-    var bytes = [];
-    for (var i = 0; i < hex.length; i += 2) bytes.push(parseInt(hex.substr(i, 2), 16));
-    var words = convertBits(bytes, 8, 5, true);
-    var hrp = 'npub';
+  function bech32Encode(hrp, words) {
     var vals = [];
     for (var j = 0; j < hrp.length; j++) vals.push(hrp.charCodeAt(j) >> 5);
     vals.push(0);
@@ -275,6 +271,23 @@
     words.forEach(function (w) { out += BECH[w]; });
     for (var m = 0; m < 6; m++) out += BECH[(polymod >> (5 * (5 - m))) & 31];
     return out;
+  }
+  function hexToBytes(hex) {
+    var bytes = [];
+    for (var i = 0; i < hex.length; i += 2) bytes.push(parseInt(hex.substr(i, 2), 16));
+    return bytes;
+  }
+  function npubOf(hex) {
+    return bech32Encode('npub', convertBits(hexToBytes(hex), 8, 5, true));
+  }
+  function naddrOf(kind, pubkeyHex, identifier) {
+    var idBytes = [];
+    try { idBytes = Array.prototype.slice.call(new TextEncoder().encode(identifier)); }
+    catch (e) { for (var i = 0; i < identifier.length; i++) idBytes.push(identifier.charCodeAt(i) & 255); }
+    var tlv = [0, idBytes.length].concat(idBytes);
+    tlv = tlv.concat([1, 32]).concat(hexToBytes(pubkeyHex));
+    tlv = tlv.concat([2, 4, (kind >>> 24) & 255, (kind >>> 16) & 255, (kind >>> 8) & 255, kind & 255]);
+    return bech32Encode('naddr', convertBits(tlv, 8, 5, true));
   }
   function shortNpub(hex) {
     try { var n = npubOf(hex); return n.slice(0, 16) + '…'; } catch (e) { return hex.slice(0, 12) + '…'; }
@@ -789,6 +802,23 @@
     return head;
   }
 
+  function shareText(item, displayTitle, emoji, names) {
+    var ev = item.ev;
+    var d = '';
+    (ev.tags || []).forEach(function (tg) { if (tg[0] === 'd' && tg[1]) d = tg[1]; });
+    var who = names[ev.pubkey] || shortNpub(ev.pubkey);
+    return emoji + ' ' + displayTitle + '\uFF08' + who + '\uFF09\nnostr:' + naddrOf(ev.kind, ev.pubkey, d);
+  }
+  function addShareButton(arow, item, displayTitle, emoji, names) {
+    var sb = document.createElement('button');
+    sb.textContent = t('copyPost');
+    sb.onclick = function () {
+      if (navigator.clipboard) navigator.clipboard.writeText(shareText(item, displayTitle, emoji, names));
+      sb.textContent = t('postCopied');
+      setTimeout(function () { sb.textContent = t('copyPost'); }, 1500);
+    };
+    arow.appendChild(sb);
+  }
   function fmtSize(str) {
     var n = 0;
     try { n = new TextEncoder().encode(str).length; } catch (e) { n = str.length; }
@@ -842,7 +872,8 @@
       var ev = item.ev, pack = item.pack, name = item.name;
       var card = document.createElement('div');
       card.className = 'gcard' + (myPubkey && ev.pubkey === myPubkey ? ' mine' : '');
-      card.appendChild(cardHead(item, (pack && pack.title) ? pack.title : name, (pack && pack.title) ? 'sfx-pack/' + name : null, names));
+      var pTitle = (pack && pack.title) ? pack.title : name;
+      card.appendChild(cardHead(item, pTitle, (pack && pack.title) ? 'sfx-pack/' + name : null, names));
       if (!pack) {
         var bad = document.createElement('p');
         bad.className = 'status err';
@@ -877,6 +908,7 @@
         eb.textContent = t('openStudio');
         eb.onclick = function () { handoffToStudio('pack', name, ev.content); };
       }
+      addShareButton(arow, item, pTitle, '\uD83C\uDFA7', names);
       arow.appendChild(cb); arow.appendChild(eb);
       if (myPubkey && ev.pubkey === myPubkey) {
         var delb = document.createElement('button');
@@ -1352,7 +1384,8 @@
       var ev = item.ev, song = item.song, name = item.name;
       var card = document.createElement('div');
       card.className = 'gcard' + (myPubkey && ev.pubkey === myPubkey ? ' mine' : '');
-      card.appendChild(cardHead(item, (song && song.title) ? song.title : name, (song && song.title) ? 'sfx-song/' + name : null, names));
+      var sTitle = (song && song.title) ? song.title : name;
+      card.appendChild(cardHead(item, sTitle, (song && song.title) ? 'sfx-song/' + name : null, names));
       if (!song) {
         var bad = document.createElement('p');
         bad.className = 'status err';
@@ -1387,7 +1420,7 @@
         lb.textContent = t('openStudio');
         lb.onclick = function () { handoffToStudio('song', name, ev.content); };
       }
-      arow.appendChild(pb); arow.appendChild(cb); arow.appendChild(lb);
+      arow.appendChild(pb); addShareButton(arow, item, sTitle, '\uD83C\uDFB5', names); arow.appendChild(cb); arow.appendChild(lb);
       if (myPubkey && ev.pubkey === myPubkey) {
         var delb = document.createElement('button');
         delb.textContent = t('del');
