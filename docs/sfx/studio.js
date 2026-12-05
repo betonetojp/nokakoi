@@ -1987,15 +1987,29 @@
     };
     var mp = $('modePackBtn'), ms = $('modeSongBtn');
     if (mp && ms) {
-      var showMode = function (song) {
+      var showMode = function (song, skipUrl) {
         mp.classList.toggle('on', !song);
         ms.classList.toggle('on', song);
         $('packMode').style.display = song ? 'none' : '';
         $('songMode').style.display = song ? '' : 'none';
+        if (!skipUrl) {
+          try {
+            var u = new URL(window.location.href);
+            u.searchParams.set('mode', song ? 'song' : 'pack');
+            u.hash = '';
+            window.history.replaceState(null, '', u.toString());
+          } catch (e) {}
+        }
       };
       mp.onclick = function () { showMode(false); };
       ms.onclick = function () { showMode(true); renderPianoRoll(); };
-      showMode(false);
+      var initSong = false;
+      try {
+        var q = new URLSearchParams(window.location.search).get('mode');
+        if (q === 'song' || (!q && window.location.hash === '#song')) initSong = true;
+      } catch (e) {}
+      showMode(initSong, true);
+      if (initSong) renderPianoRoll();
     }
     var toTop = $('toTop');
     if (toTop) {

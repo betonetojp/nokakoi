@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Nostr 曲仕様案 — sfx-song/</title>
-<link rel="stylesheet" href="../studio.css?v=18">
+<link rel="stylesheet" href="../studio.css?v=19">
 <style>
   html[lang="ja"] .en-only { display: none; }
   html[lang="en"] .ja-only { display: none; }
@@ -22,8 +22,8 @@
   <div class="brand"><span class="dot">の</span> nokakoi</div>
   <h1><span class="ja-only">Nostr 曲仕様案</span><span class="en-only">Nostr Song Spec Proposal</span><span class="badge">Draft 0.1</span></h1>
   <p class="sub">
-    <span class="ja-only">効果音パック（<a href="../">sfx-pack</a>）の楽譜形式を「曲」に広げる姉妹仕様。複数トラックとテンポを持ち、ファミコンの音源構成を上限の目安にする。作って鳴らす場所は<a href="../studio/">スタジオ</a>。</span>
-    <span class="en-only">A sister spec to the <a href="../">SFX pack spec</a>, extending its score format to full songs: multiple tracks and a tempo, modeled on the Famicom sound chip. Make and play songs in the <a href="../studio/">studio</a>.</span>
+    <span class="ja-only">効果音パック（<a href="../">sfx-pack</a>）の楽譜形式を「曲」に広げる姉妹仕様。複数トラックとテンポを持ち、ファミコンの音源構成を上限の目安にする。作って鳴らす場所は<a href="../studio/?mode=song">スタジオ</a>。</span>
+    <span class="en-only">A sister spec to the <a href="../">SFX pack spec</a>, extending its score format to full songs: multiple tracks and a tempo, modeled on the Famicom sound chip. Make and play songs in the <a href="../studio/?mode=song">studio</a>.</span>
   </p>
 </header>
 
@@ -99,8 +99,8 @@
 
 <h2><span class="ja-only">6. 状態とロードマップ</span><span class="en-only">6. Status and roadmap</span></h2>
 <ul>
-  <li class="ja-only"><strong>スタジオ（<a href="../studio/">/docs/sfx/studio/</a>）:</strong> 曲 JSON の読み込み・再生（トラック別調整つき）・NIP-07 公開・ギャラリー検索を実装済み（2026-12-05）。聴く専用の<a href="../gallery/">ギャラリーページ</a>も公開</li>
-  <li class="en-only"><strong>Studio (<a href="../studio/">/docs/sfx/studio/</a>):</strong> song JSON loading, playback (with per-track controls), NIP-07 publishing, and a gallery are implemented (2026-12-05). A listen-only <a href="../gallery/">gallery page</a> is also live</li>
+  <li class="ja-only"><strong>スタジオ（<a href="../studio/?mode=song">/docs/sfx/studio/</a>）:</strong> 曲 JSON の読み込み・再生（トラック別調整つき）・NIP-07 公開・ギャラリー検索を実装済み（2026-12-05）。聴く専用の<a href="../gallery/">ギャラリーページ</a>も公開</li>
+  <li class="en-only"><strong>Studio (<a href="../studio/?mode=song">/docs/sfx/studio/</a>):</strong> song JSON loading, playback (with per-track controls), NIP-07 publishing, and a gallery are implemented (2026-12-05). A listen-only <a href="../gallery/">gallery page</a> is also live</li>
   <li class="ja-only"><strong>✅ 曲エディタ:</strong> スタジオにトラック式エディタ（鍵盤＋拍で steps を追加、最大4トラック）を実装済み（2026-12-05）</li>
   <li class="ja-only"><strong>次:</strong> repeat 記法の仕様化、nokakoi 本体での曲再生の検討</li>
   <li class="en-only"><strong>✅ Song editor:</strong> a track-style editor (keyboard + beats, up to 4 tracks) is implemented in the studio (2026-12-05)</li>
@@ -108,12 +108,12 @@
 </ul>
 
 <footer>
-  <span class="ja-only">Nostr 曲仕様案 Draft 0.1 — <a href="../">効果音パック仕様</a>の姉妹仕様。作る・鳴らすは<a href="../studio/">スタジオ</a>で。</span>
-  <span class="en-only">Nostr Song Spec Proposal Draft 0.1 — a sister spec to the <a href="../">SFX pack spec</a>. Make and play songs in the <a href="../studio/">studio</a>.</span>
+  <span class="ja-only">Nostr 曲仕様案 Draft 0.1 — <a href="../">効果音パック仕様</a>の姉妹仕様。作る・鳴らすは<a href="../studio/?mode=song">スタジオ</a>で。</span>
+  <span class="en-only">Nostr Song Spec Proposal Draft 0.1 — a sister spec to the <a href="../">SFX pack spec</a>. Make and play songs in the <a href="../studio/?mode=song">studio</a>.</span>
 </footer>
 
 </div>
 <button id="toTop" type="button" aria-label="top">↑</button>
-<script src="../studio.js?v=18"></script>
+<script src="../studio.js?v=19"></script>
 </body>
 </html>
