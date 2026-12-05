@@ -20,9 +20,9 @@
 <header>
   <div class="brand"><span class="dot">の</span> nokakoi</div>
   <h1><span class="ja-only">Nostr サウンドパック仕様案</span><span class="en-only">Nostr Sound Pack Spec Proposal</span><span class="badge">Draft 0.2</span></h1>
-  <p class="sub ja-only">8-bit 効果音の「楽譜」を Nostr イベントで運び、対応クライアントが Web Audio で再生する仕様の提案と、作曲インターフェースの試作。このページ自体が、作曲・署名公開・検索試聴のできる「スタジオ」として動く（署名は NIP-07）。</p>
-  <p class="sub en-only">A proposal for carrying 8-bit sound-effect &quot;scores&quot; in Nostr events, played back by supporting clients with Web Audio, plus a prototype composer. This page itself works as a studio: compose, sign &amp; publish, search &amp; listen (signing via NIP-07).</p>
-  <div class="jump"><a href="#studio"><span class="ja-only">▶ スタジオで作る・公開する</span><span class="en-only">▶ Compose &amp; publish in the studio</span></a><a href="#gallery"><span class="ja-only">▶ みんなのパックを聴く</span><span class="en-only">▶ Listen to everyone's packs</span></a><a href="studio/"><span class="ja-only">▶ スタジオ単独ページ</span><span class="en-only">▶ Studio-only page</span></a><a href="gallery/"><span class="ja-only">▶ サウンドギャラリー</span><span class="en-only">▶ Sound gallery</span></a><a href="song/"><span class="ja-only">▶ 曲仕様（sfx-song）</span><span class="en-only">▶ Song spec (sfx-song)</span></a></div>
+  <p class="sub ja-only">8-bit 効果音の「楽譜」を Nostr イベントで運び、対応クライアントが Web Audio で再生する仕様の提案。作る・公開するのは<a href="studio/">スタジオ</a>、公開作品を聴くのは<a href="gallery/">サウンドギャラリー</a>で。このページは仕様本文が中心で、試作スタジオと検索も埋め込んでいる。</p>
+  <p class="sub en-only">A proposal for carrying 8-bit sound-effect &quot;scores&quot; in Nostr events, played back by supporting clients with Web Audio. Make and publish in the <a href="studio/">studio</a>; listen to published works in the <a href="gallery/">sound gallery</a>. This page is mainly the spec text, with a prototype studio and search embedded.</p>
+  <div class="jump"><a href="studio/"><span class="ja-only">▶ スタジオで作る・公開する</span><span class="en-only">▶ Compose &amp; publish in the studio</span></a><a href="gallery/"><span class="ja-only">▶ サウンドギャラリー</span><span class="en-only">▶ Sound gallery</span></a><a href="song/"><span class="ja-only">▶ 曲仕様（sfx-song）</span><span class="en-only">▶ Song spec (sfx-song)</span></a></div>
 </header>
 
 <h2><span class="ja-only">1. 概要</span><span class="en-only">1. Overview</span></h2>
@@ -87,6 +87,8 @@
   <tr><td><code>error</code></td><td><span class="ja-only">失敗・エラー</span><span class="en-only">Failure / error</span></td></tr>
 </table>
 
+<p><span class="ja-only">nokakoi には拡張音として <code>selectDown</code>（選択・下）、<code>selectUp</code>（選択・上）、<code>toggle</code>（トグル）もある。標準語彙ではなく、名前が一致したクライアントだけが差し替える。</span><span class="en-only">nokakoi also has extension sounds: <code>selectDown</code>, <code>selectUp</code>, and <code>toggle</code>. They are not part of the standard vocabulary; only clients that use the same names will substitute them.</span></p>
+
 <h3><span class="ja-only">更新と取り下げ</span><span class="en-only">Updates and withdrawal</span></h3>
 <ul>
   <li><span class="ja-only">同じ <code>d</code> で新しい版を公開すれば置き換わる（修正はこれで）</span><span class="en-only">Publishing a newer version under the same <code>d</code> replaces it (this is how fixes are made)</span></li>
@@ -95,10 +97,10 @@
 </ul>
 
 <h2 id="studio"><span class="ja-only">3. スタジオ: 作曲と公開</span><span class="en-only">3. Studio: compose and publish</span></h2>
-<p class="ja-only">音符ボタンを押すと、その場で鳴りながら楽譜が組み上がる。できた楽譜を標準の音名に割り当ててパックにまとめ、
+<p class="ja-only">通常の作曲は、パックと曲の両方を扱える<a href="studio/">スタジオ単独ページ</a>で。ここには仕様を試すためのパック用試作を埋め込んでいる。音符ボタンを押すと、その場で鳴りながら楽譜が組み上がる。できた楽譜を音名に割り当ててパックにまとめ、
 <strong>NIP-07</strong>（ブラウザ拡張の署名者）で署名すれば、そのまま kind:30078 としてリレーに公開できる。
 秘密鍵がこのページに触れることはない。署名者がない環境では、パック JSON をコピーして持ち出すだけでも使える。</p>
-<p class="en-only">Press note buttons and the score builds up, playing as you go. Assign the finished score to standard sound names to form a pack, sign it with <strong>NIP-07</strong> (a browser-extension signer), and it is published to relays as kind:30078. Your secret key never touches this page. Without a signer, you can still copy the pack JSON and carry it elsewhere.</p>
+<p class="en-only">For regular composing, use the <a href="studio/">standalone studio</a>, which handles both packs and songs. A pack prototype is embedded here for trying the spec. Press note buttons and the score builds up, playing as you go. Assign the finished score to sound names to form a pack, sign it with <strong>NIP-07</strong> (a browser-extension signer), and it is published to relays as kind:30078. Your secret key never touches this page. Without a signer, you can still copy the pack JSON and carry it elsewhere.</p>
 <div class="composer" id="composer">
   <div class="crow"><span class="clbl" id="presetLabel" data-i18n="preset">プリセット:</span>
     <span id="presetBtns"><button data-preset="publish"><span class="ja-only">投稿音</span><span class="en-only">Post</span></button>
@@ -195,9 +197,10 @@
 </div>
 
 <h2 id="gallery"><span class="ja-only">4. みんなのパック</span><span class="en-only">4. Everyone's packs</span></h2>
-<p class="ja-only">リレーに公開されたサウンドパック（kind:30078、<code>d="sfx-pack/..."</code>）を検索して、その場で試聴できる。
-気に入ったパックは JSON をコピーして対応クライアントに持ち込んだり、このページのエディタに読み込んで改造したりできる。</p>
-<p class="en-only">Search sound packs published on relays (kind:30078, <code>d="sfx-pack/..."</code>) and listen right here. Copy a pack's JSON to bring it into a supporting client, or load it into this page's editor and remix it.</p>
+<p class="ja-only">リレーに公開されたサウンドパック（kind:30078、<code>d="sfx-pack/..."</code>）は、聴く専用の<a href="gallery/">サウンドギャラリー</a>で探せる。単体リンクの共有、<code>nostr:naddr...</code> のコピー、JSON のコピー、スタジオで開いて改造することもできる。nokakoi v1.161.0 以降では、投稿内の naddr 引用がパックカードになり、その場で各音を試聴して直接適用できる。</p>
+<p class="en-only">Find published sound packs (kind:30078, <code>d="sfx-pack/..."</code>) in the listen-only <a href="gallery/">sound gallery</a>. You can share a single-item link, copy its <code>nostr:naddr...</code> reference or JSON, or open it in the studio to remix it. In nokakoi v1.161.0 and later, an naddr quote in a post becomes a pack card where each sound can be auditioned and the pack applied directly.</p>
+<p class="ja-only">下の検索は、仕様ページ内で試すための簡易版。</p>
+<p class="en-only">The search below is a simple in-page version for trying the spec.</p>
 <div class="crow" style="display:flex;gap:10px;align-items:center;margin:10px 0;">
   <button class="gbtn" id="search" data-i18n="search">パックを検索</button>
   <span class="status" id="gStatus"></span>
@@ -208,8 +211,8 @@
 <h3><span class="ja-only">第1層: ローカル割当（仕様の芯）</span><span class="en-only">Layer 1: local assignment (the core of the spec)</span></h3>
 <p class="ja-only">どの操作でどの音名を鳴らすかはクライアントの自由。パックは音の定義だけを持つ。
 ユーザーは好きなパックを取り込んで、自分のクライアントの操作音を丸ごと差し替えられる。
-nokakoi の現在の効果音（種類別 ON/OFF つき）はこの層の実装にあたる。</p>
-<p class="en-only">Which action plays which sound name is up to the client; a pack only holds sound definitions. Users can import a favorite pack and replace all of their client's UI sounds. nokakoi's current sound effects (with per-kind toggles) are an implementation of this layer.</p>
+nokakoi の現在の効果音（種類別 ON/OFF つき）はこの層の実装にあたり、設定への貼り付け取り込みと、naddr カードからの直接適用に対応している。</p>
+<p class="en-only">Which action plays which sound name is up to the client; a pack only holds sound definitions. Users can import a favorite pack and replace all of their client's UI sounds. nokakoi's current sound effects (with per-kind toggles) implement this layer, with paste-to-import in settings and direct apply from naddr cards.</p>
 <h3><span class="ja-only">第2層: 遠隔トリガー（任意・上級）</span><span class="en-only">Layer 2: remote triggers (optional, advanced)</span></h3>
 <p class="ja-only">投稿イベントに <code>["sfx", "zap"]</code> タグを付けると、対応クライアントがその投稿の表示・到着時に著者のパックの音を鳴らす。
 面白い反面、悪用の余地があるため、仕様側で次のガードを必須とする:</p>
@@ -231,22 +234,22 @@ nokakoi の現在の効果音（種類別 ON/OFF つき）はこの層の実装�
   <li><span class="ja-only">kind の選択: 当面は kind:30078 + <code>d="sfx-pack/..."</code>。普及したら専用 kind の NIP 化を検討</span><span class="en-only">Kind choice: for now, kind:30078 + <code>d="sfx-pack/..."</code>. If it spreads, consider proposing a dedicated kind as a NIP</span></li>
   <li><span class="ja-only">音名の語彙の管理: 最初は本書の推奨名で緩やかに。衝突したら「先に使われた意味」を尊重</span><span class="en-only">Vocabulary management: start loosely with the recommended names here. If meanings collide, respect the meaning that was used first</span></li>
   <li><span class="ja-only">パックの発見方法: 著者のパックは kind:30078 のクエリで引ける。おすすめパックの紹介はリスト（kind:30003 等）の応用があり得る</span><span class="en-only">Discovering packs: an author's packs can be queried via kind:30078. Curated recommendations could use lists (kind:30003 etc.)</span></li>
-  <li><span class="ja-only">音量の上限値、1音の長さ上限など、数値のリミットは実装しながら詰める</span><span class="en-only">Numeric limits (volume caps, per-sound length caps) will be tuned as implementations progress</span></li>
+  <li><span class="ja-only">数値のリミット: 作る側には長さ制限や警告を置かない。読む側の nokakoi は、音名32種まで・1音32音まで・合計4秒で打ち切る。2秒は作る側の目安として残す</span><span class="en-only">Numeric limits: creation has no length limit or warning. On the reading side, nokakoi truncates to 32 sound names, 32 notes per sound, and 4 seconds total. Two seconds remains a guideline for creators</span></li>
 </ul>
 
-<h2><span class="ja-only">7. ロードマップ</span><span class="en-only">7. Roadmap</span></h2>
+<h2><span class="ja-only">7. 状態とロードマップ</span><span class="en-only">7. Status and roadmap</span></h2>
 <ul>
-  <li><span class="ja-only"><strong>✅ スタジオ（本ページ）:</strong> 作曲・パック構築・NIP-07 署名公開・検索試聴・削除（kind:5＋取り下げ）まで実装済み（2026-12-04）</span><span class="en-only"><strong>✅ Studio (this page):</strong> composing, pack building, NIP-07 signing &amp; publishing, search &amp; listening, and deletion (kind:5 + withdrawal) are implemented (2026-12-04)</span></li>
+  <li><span class="ja-only"><strong>✅ スタジオとギャラリー:</strong> <a href="studio/">スタジオ単独ページ</a>でパック／曲の作曲・NIP-07 署名公開・削除（kind:5＋取り下げ）まで実装済み。聴く専用の<a href="gallery/">サウンドギャラリー</a>には単体共有リンクと naddr コピーもある（2026-12-05）</span><span class="en-only"><strong>✅ Studio and gallery:</strong> the <a href="studio/">standalone studio</a> supports composing packs and songs, NIP-07 signing &amp; publishing, and deletion (kind:5 + withdrawal). The listen-only <a href="gallery/">sound gallery</a> also has single-item share links and naddr copying (2026-12-05)</span></li>
   <li><span class="ja-only"><strong>✅ Phase 1:</strong> nokakoi v1.158.0 で取り込み（貼り付け）と再生を実装し、本番で稼働中。パックが定義しない音は内蔵音で補完する。最初のパック3点（nokakoi デフォルト／かわいいパック／へんな音）も公開済み</span><span class="en-only"><strong>✅ Phase 1:</strong> nokakoi v1.158.0 implements import (paste) and playback, live in production. Sounds a pack does not define fall back to the built-ins. The first three packs (nokakoi default / kawaii pack / henna oto) are published</span></li>
-  <li><span class="ja-only"><strong>Phase 2:</strong> nokakoi からリレー経由で直接取り込み（著者とパック名の指定、検索と選択、更新の確認）。スタジオの NIP-46 対応（Android の署名者アプリ連携）</span><span class="en-only"><strong>Phase 2:</strong> direct import from relays in nokakoi (specify author + pack name, search &amp; select, update checks). NIP-46 support in the studio (signer-app integration on Android)</span></li>
+  <li><span class="ja-only"><strong>✅ カード表示:</strong> nokakoi v1.160.0 で曲カード再生、v1.161.0 でパックカードの試聴・直接適用を実装。取り下げ・不正なイベントでも生 JSON は出さない</span><span class="en-only"><strong>✅ Cards:</strong> nokakoi v1.160.0 adds playable song cards, and v1.161.0 adds pack-card audition and direct apply. Withdrawn or invalid events do not show raw JSON</span></li>
+  <li><span class="ja-only"><strong>Phase 2（残り）:</strong> nokakoi 内でのリレー検索・選択、適用中パックの更新確認。スタジオの NIP-46 対応は当面見送りで、署名は NIP-07 のみ</span><span class="en-only"><strong>Phase 2 (remaining):</strong> relay search and selection inside nokakoi, plus update checks for the applied pack. Studio NIP-46 support is shelved for now; signing is NIP-07 only</span></li>
   <li><span class="ja-only"><strong>Phase 3:</strong> 遠隔トリガー（<code>sfx</code> タグ）の試験導入。ガード条件の検証から</span><span class="en-only"><strong>Phase 3:</strong> trial introduction of remote triggers (the <code>sfx</code> tag), starting with verifying the guard conditions</span></li>
   <li><span class="ja-only"><strong>✅ 曲仕様（分離）:</strong> 姉妹仕様 <a href="song/">sfx-song/ Draft 0.1</a> を分離して公開（2026-12-05）。最大4トラック（矩形×2＋三角＋ノイズ）、BPM＋拍、トラックごとの波形・音量</span><span class="en-only"><strong>✅ Song spec (separated):</strong> the sister spec <a href="song/">sfx-song/ Draft 0.1</a> was published separately (2026-12-05). Up to 4 tracks (square ×2 + triangle + noise), BPM + beats, per-track wave &amp; volume</span></li>
-  <li><span class="ja-only"><strong>✅ スタジオ単独ページ:</strong> <a href="studio/">/docs/sfx/studio/</a> — 仕様文なしで作る・鳴らす・公開するだけのページ（日英切替、ライト／ダーク、kind:10002 からのリレー読み込み対応）</span><span class="en-only"><strong>✅ Studio-only page:</strong> <a href="studio/">/docs/sfx/studio/</a> — a page just for making, playing, and publishing, without the spec text (JA/EN toggle, light/dark, relay import from kind:10002)</span></li>
 </ul>
 
 <footer>
-  <span class="ja-only">Nostr サウンドパック仕様案 Draft 0.2 — nokakoi の 8-bit 効果音（v1.155.0〜v1.158.0）の設計から派生した提案。本文と、作曲・署名公開・検索試聴ができるスタジオを含む。</span>
-  <span class="en-only">Nostr Sound Pack Spec Proposal Draft 0.2 — derived from the design of nokakoi's 8-bit sound effects (v1.155.0–v1.158.0). Contains the text and a studio for composing, signing &amp; publishing, and searching &amp; listening.</span>
+  <span class="ja-only">Nostr サウンドパック仕様案 Draft 0.2 — nokakoi の 8-bit 効果音の設計から派生した提案。作るのは<a href="studio/">スタジオ</a>、聴くのは<a href="gallery/">ギャラリー</a>、曲は<a href="song/">sfx-song 仕様</a>へ。</span>
+  <span class="en-only">Nostr Sound Pack Spec Proposal Draft 0.2 — derived from the design of nokakoi's 8-bit sound effects. Make in the <a href="studio/">studio</a>, listen in the <a href="gallery/">gallery</a>, and see the <a href="song/">sfx-song spec</a> for songs.</span>
 </footer>
 
 </div>
