@@ -132,3 +132,32 @@ footer { color: var(--muted); font-size: .8rem; border-top: 1px solid var(--bord
 .trackctl { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 6px 2px;
   border-bottom: 1px dashed var(--border); font-size: .86rem; }
 .trackctl .tnm { font-family: ui-monospace, Menlo, monospace; color: var(--accent); min-width: 86px; }
+
+/* ===== studio page: full-screen app shell ===== */
+body.studio-page { height: 100dvh; display: flex; flex-direction: column; overflow: hidden; }
+body.studio-page .wrap { max-width: none; width: 100%; flex: 1; min-height: 0;
+  display: flex; flex-direction: column; padding: 10px 16px 12px; }
+body.studio-page .toolbar { margin-bottom: 2px; }
+body.studio-page header { display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
+  padding-bottom: 8px; margin-bottom: 2px; }
+body.studio-page h1 { font-size: 1.12rem; margin: 0; }
+body.studio-page .sub { display: none; }
+body.studio-page .jump { margin-top: 0; margin-left: auto; }
+body.studio-page .studio-scroll { flex: 1; min-height: 0; overflow-y: auto; padding-bottom: 10px; }
+body.studio-page .card { margin: 8px 0; padding: 10px 14px; }
+body.studio-page .warn { margin: 8px 0; padding: 8px 14px; font-size: .86rem; }
+body.studio-page .modetabs { position: sticky; top: 0; z-index: 5; background: var(--bg);
+  margin: 6px 0 8px; padding: 6px 0; }
+body.studio-page #notes, body.studio-page #songNotes { max-width: 680px; }
+body.studio-page footer { margin-top: 26px; }
+body.studio-page #toTop { display: none; }
+@media (min-width: 980px) {
+  body.studio-page #galleryList, body.studio-page #songGalleryList {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(400px, 1fr)); gap: 10px; }
+  body.studio-page .gcard { margin: 0; }
+}
+@media (max-width: 640px) {
+  body.studio-page .wrap { padding: 8px 10px 10px; }
+  body.studio-page .jump a { padding: 2px 10px; font-size: .8rem; }
+  body.studio-page .composer { padding: 12px; }
+}
