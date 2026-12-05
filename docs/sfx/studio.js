@@ -1118,7 +1118,7 @@
     function beatsOf(lenNum, dots) { var b = 4 / lenNum, add = b; for (var d = 0; d < dots; d++) { add /= 2; b += add; } return Math.round(b * 1000) / 1000; }
     segments.forEach(function (rawSeg) {
       var seg = expand(String(rawSeg).toUpperCase());
-      var steps = [], oct = 4, defLen = 4, vol = null, lastEv = -1, i = 0, gateFreq = 0;
+      var steps = [], oct = 4, defLen = 4, vol = null, lastEv = -1, i = 0;
       while (i < seg.length) {
         var c = seg[i];
         if (c === ' ' || c === '\n' || c === '\r' || c === '\t' || c === ',') { i++; continue; }
@@ -1136,44 +1136,19 @@
         if (c === '>') { oct = Math.min(9, oct + 1); i++; continue; }
         if (c === '<') { oct = Math.max(0, oct - 1); i++; continue; }
         if (c === 'V') { var mv = /^V(\d+)/.exec(seg.slice(i)); if (mv) { if (vol === null) vol = parseInt(mv[1], 10); i += mv[0].length; } else i++; continue; }
-        if (c === '(') { // portamento group: approximate the glide with a pitch staircase
+        if (c === '(') { // portamento group: one step with the starting note, so it stays editable
           var close = seg.indexOf(')', i);
           if (close < 0) { i++; continue; }
-          var inner = seg.slice(i + 1, close);
+          var im = /([A-G])([#+-])?/.exec(seg.slice(i + 1, close));
           var jp = close + 1;
           var mnp = /^(\d+)/.exec(seg.slice(jp));
           var lenP = mnp ? parseInt(mnp[1], 10) : defLen;
           if (mnp) jp += mnp[1].length;
           var dotsP = 0; while (seg[jp] === '.') { dotsP++; jp++; }
-          var totalP = beatsOf(lenP, dotsP);
-          var pitches = [], locOct = oct;
-          for (var q = 0; q < inner.length; q++) {
-            var ch = inner[q];
-            if (ch === '>') { locOct = Math.min(9, locOct + 1); continue; }
-            if (ch === '<') { locOct = Math.max(0, locOct - 1); continue; }
-            if ('CDEFGAB'.indexOf(ch) >= 0) {
-              var ac2 = 0;
-              if (inner[q + 1] === '#' || inner[q + 1] === '+') { ac2 = 1; q++; }
-              else if (inner[q + 1] === '-') { ac2 = -1; q++; }
-              pitches.push(midiToFreq((locOct + 1) * 12 + NOTE_SEMI[ch] + ac2));
-            }
-          }
-          oct = locOct;
-          if (pitches.length === 1) {
-            steps.push([Math.round(pitches[0] * 100) / 100, totalP]);
+          if (im) {
+            var semiP = NOTE_SEMI[im[1]] + (im[2] === '#' || im[2] === '+' ? 1 : im[2] === '-' ? -1 : 0);
+            steps.push([Math.round(midiToFreq((oct + 1) * 12 + semiP) * 100) / 100, beatsOf(lenP, dotsP)]);
             lastEv = steps.length - 1;
-          } else if (pitches.length >= 2) {
-            var nSub = Math.max(2, Math.round(totalP * 8));
-            var subLen = Math.round((totalP / nSub) * 1000) / 1000;
-            var segsP = pitches.length - 1;
-            for (var k2 = 0; k2 < nSub; k2++) {
-              var x = (k2 / nSub) * segsP;
-              var si = Math.min(segsP - 1, Math.floor(x));
-              var fq = pitches[si] * Math.pow(pitches[si + 1] / pitches[si], x - si);
-              steps.push([Math.round(fq * 100) / 100, subLen]);
-            }
-            lastEv = steps.length - 1;
-            gateFreq = pitches[pitches.length - 1];
           }
           i = jp; continue;
         }
@@ -1184,22 +1159,26 @@
           var lenNum = mn ? parseInt(mn[1], 10) : defLen;
           if (mn) j += mn[1].length;
           var dots = 0; while (seg[j] === '.') { dots++; j++; }
-          var beatsN = beatsOf(lenNum, dots);
-          if (c === 'R') { steps.push([0, beatsN]); gateFreq = 0; }
-          else {
-            var fqN = Math.round(midiToFreq((oct + 1) * 12 + NOTE_SEMI[c] + acc) * 100) / 100;
-            if (gateFreq && beatsN > 0.12 && Math.abs(fqN - gateFreq) / gateFreq < 0.01) {
-              steps.push([0, 0.06]);
-              steps.push([fqN, Math.round((beatsN - 0.06) * 1000) / 1000]);
-            } else steps.push([fqN, beatsN]);
-            gateFreq = 0;
-          }
+          if (c === 'R') steps.push([0, beatsOf(lenNum, dots)]);
+          else steps.push([Math.round(midiToFreq((oct + 1) * 12 + NOTE_SEMI[c] + acc) * 100) / 100, beatsOf(lenNum, dots)]);
           lastEv = steps.length - 1;
           i = j; continue;
         }
         if (c === '&' || c === '^') {
           var j2 = i + 1;
           while (seg[j2] === ' ') j2++;
+          if (lastEv >= 0 && seg[j2] === '(') {
+            var close2 = seg.indexOf(')', j2);
+            if (close2 >= 0) {
+              var k2 = close2 + 1;
+              var mn4 = /^(\d+)/.exec(seg.slice(k2));
+              var len4 = mn4 ? parseInt(mn4[1], 10) : defLen;
+              if (mn4) k2 += mn4[1].length;
+              var dots4 = 0; while (seg[k2] === '.') { dots4++; k2++; }
+              steps[lastEv][1] = Math.round((steps[lastEv][1] + beatsOf(len4, dots4)) * 1000) / 1000;
+              i = k2; continue;
+            }
+          }
           if (lastEv >= 0 && 'CDEFGABR'.indexOf(seg[j2]) >= 0) {
             var k = j2 + 1;
             if (seg[k] === '#' || seg[k] === '+' || seg[k] === '-') k++;
