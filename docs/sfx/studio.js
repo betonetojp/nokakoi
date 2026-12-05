@@ -13,7 +13,7 @@
       packName: 'パック名:', packTitle: '表示名:', packTitlePh: 'かわいいパック（任意・日本語OK）',
       wave: '波形:', volume: '音量:',
       waveSquare: 'square（矩形波）', waveTriangle: 'triangle（三角波）', waveSine: 'sine（正弦波）', waveSaw: 'sawtooth（のこぎり波）', waveNoise: 'noise（ノイズ）',
-      copyPack: 'パック JSON をコピー',
+      copyPack: 'パック JSON をコピー', copySong: '曲 JSON をコピー', copyFailed: 'コピーできませんでした',
       pasteLabel: 'JSON から読み込む（パックの content、またはイベント JSON 丸ごとでも可）:',
       pasteLoad: '貼り付けた JSON を読み込む',
       nip07: 'NIP-07 で公開', connect: 'NIP-07 で接続', notConnected: '未接続',
@@ -34,7 +34,7 @@
       jsonEmpty: 'JSON が空です', jsonBad: 'JSON として読み取れませんでした',
       contentBad: 'イベントの content が JSON ではありませんでした',
       packBad: 'パックとして読み取れませんでした（sounds が空か形式違い）',
-      loadedPack: 'パック「{n}」をエディタに読み込みました', packCopied: 'パック JSON をコピーしました',
+      loadedPack: 'パック「{n}」をエディタに読み込みました', packCopied: 'パック JSON をコピーしました', songCopied: '曲 JSON をコピーしました',
       noSigner: '署名者拡張（NIP-07）が見つかりません。nos2x や Alby などを有効にしてください',
       connected: '接続中: ', connectDenied: '接続が拒否されました',
       packEmptyPub: 'パックが空です', pickRelay: '公開先リレーを選んでください',
@@ -72,7 +72,7 @@
       packName: 'Pack name:', packTitle: 'Title:', packTitlePh: 'My cute pack (optional)',
       wave: 'Wave:', volume: 'Volume:',
       waveSquare: 'square', waveTriangle: 'triangle', waveSine: 'sine', waveSaw: 'sawtooth', waveNoise: 'noise',
-      copyPack: 'Copy pack JSON',
+      copyPack: 'Copy pack JSON', copySong: 'Copy song JSON', copyFailed: 'Could not copy',
       pasteLabel: 'Load from JSON (pack content, or a whole event JSON):',
       pasteLoad: 'Load pasted JSON',
       nip07: 'Publish with NIP-07', connect: 'Connect with NIP-07', notConnected: 'Not connected',
@@ -93,7 +93,7 @@
       jsonEmpty: 'JSON is empty', jsonBad: 'Could not parse as JSON',
       contentBad: 'The event content was not JSON',
       packBad: 'Could not read as a pack (empty sounds or wrong format)',
-      loadedPack: 'Loaded pack "{n}" into the editor', packCopied: 'Pack JSON copied',
+      loadedPack: 'Loaded pack "{n}" into the editor', packCopied: 'Pack JSON copied', songCopied: 'Song JSON copied',
       noSigner: 'No NIP-07 signer extension found. Enable nos2x, Alby, etc.',
       connected: 'Connected: ', connectDenied: 'Connection was rejected',
       packEmptyPub: 'The pack is empty', pickRelay: 'Choose at least one relay',
@@ -244,6 +244,30 @@
   }
   function slugify(v) {
     return (v || '').toLowerCase().replace(/[^a-z0-9-_]+/g, '-').replace(/^-+|-+$/g, '');
+  }
+
+  function copyTextWithStatus(text, st, successKey) {
+    function done(ok) {
+      if (!st) return;
+      st.textContent = t(ok ? successKey : 'copyFailed');
+      st.className = 'status ' + (ok ? 'ok' : 'err');
+    }
+    function fallback() {
+      var ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      var ok = false;
+      try { ok = document.execCommand('copy'); } catch (e) {}
+      document.body.removeChild(ta);
+      done(ok);
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () { done(true); }, fallback);
+    } else fallback();
   }
 
   /* ================= bech32 (npub) ================= */
@@ -747,10 +771,7 @@
       loadPackIntoEditor(name, pack);
     };
     $('copyPack').onclick = function () {
-      if (navigator.clipboard) navigator.clipboard.writeText(fmtPackText());
-      var st = $('editStatus');
-      st.textContent = t('packCopied');
-      st.className = 'status ok';
+      copyTextWithStatus(fmtPackText(), $('packCopyStatus') || $('editStatus'), 'packCopied');
     };
     $('publish').onclick = function () {
       var st = $('pubStatus');
@@ -1611,6 +1632,14 @@
         st.textContent = t('signCanceled');
         st.className = 'status err';
       });
+    };
+    if ($('copySong')) $('copySong').onclick = function () {
+      var st = $('songCopyStatus');
+      if (!currentSong) {
+        if (st) { st.textContent = t('songEmptyPub'); st.className = 'status err'; }
+        return;
+      }
+      copyTextWithStatus(fmtSongText(currentSong), st, 'songCopied');
     };
     if ($('songSearch')) $('songSearch').onclick = runSongSearch;
     renderSongPreview();

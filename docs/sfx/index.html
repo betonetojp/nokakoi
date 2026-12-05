@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Nostr サウンドパック仕様案 — 8-bit 効果音をイベントで運ぶ</title>
-<link rel="stylesheet" href="studio.css?v=40">
+<link rel="stylesheet" href="studio.css?v=41">
 <style>
   html[lang="ja"] .en-only { display: none; }
   html[lang="en"] .ja-only { display: none; }
@@ -169,7 +169,7 @@
   <div id="packList"></div>
   <pre class="out" id="json"></pre>
   <div class="crow">
-    <button id="copyPack" data-i18n="copyPack">パック JSON をコピー</button>
+    <button id="copyPack" data-i18n="copyPack">パック JSON をコピー</button><span class="status" id="packCopyStatus"></span>
   </div>
   <div class="crow"><span class="clbl" data-i18n="pasteLabel">JSON から読み込む（パックの content、またはイベント JSON 丸ごとでも可）:</span></div>
   <textarea id="pasteBox" rows="4" placeholder='{"version":1,"wave":"square","volume":0.06,"sounds":{"publish":[[523.25,0.045]]}}'></textarea>
@@ -256,6 +256,6 @@ nokakoi の現在の効果音（種類別 ON/OFF つき）はこの層の実装�
 </div>
 <button id="toTop" type="button" aria-label="ページトップへ戻る">↑</button>
 
-<script src="studio.js?v=40"></script>
+<script src="studio.js?v=41"></script>
 </body>
 </html>

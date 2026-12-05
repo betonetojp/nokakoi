@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>サウンドスタジオ — nokakoi sfx</title>
-<link rel="stylesheet" href="../studio.css?v=40">
+<link rel="stylesheet" href="../studio.css?v=41">
 <style>
   html[lang="ja"] .en-only { display: none; }
   html[lang="en"] .ja-only { display: none; }
@@ -114,7 +114,7 @@
     <div id="packList"></div>
     <pre class="out" id="json"></pre>
     <div class="crow">
-      <button id="copyPack" data-i18n="copyPack">パック JSON をコピー</button>
+      <button id="copyPack" data-i18n="copyPack">パック JSON をコピー</button><span class="status" id="packCopyStatus"></span>
     </div>
     <h3 data-i18n="nip07">NIP-07 で公開</h3>
     <div class="crow"><span class="clbl" data-i18n="pubTo">公開先:</span><span id="pubRelayList"></span></div>
@@ -207,6 +207,9 @@
       <span class="clbl" id="songTempoVal">100%</span>
     </div>
     <pre class="out" id="songJson"></pre>
+    <div class="crow">
+      <button id="copySong" data-i18n="copySong">曲 JSON をコピー</button><span class="status" id="songCopyStatus"></span>
+    </div>
     <h3 data-i18n="nip07">NIP-07 で公開</h3>
     <div class="crow"><span class="clbl" data-i18n="pubTo">公開先:</span><span id="songPubRelayList"></span></div>
     <div class="crow">
@@ -262,6 +265,6 @@
     <div id="helperHintWrap"><div class="crow"><span class="status helperHint" data-i18n="helperHint">スペースキーで再生/停止</span></div></div>
   </div>
 </div>
-<script src="../studio.js?v=40"></script>
+<script src="../studio.js?v=41"></script>
 </body>
 </html>
