@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>サウンドスタジオ — nokakoi sfx</title>
-<link rel="stylesheet" href="../studio.css?v=29">
+<link rel="stylesheet" href="../studio.css?v=30">
 <style>
   html[lang="ja"] .en-only { display: none; }
   html[lang="en"] .ja-only { display: none; }
@@ -60,11 +60,11 @@
     <div class="crow">
       <button id="pasteLoad" data-i18n="pasteLoad">貼り付けた JSON を読み込む</button>
     </div>
-    <div class="crow"><span class="clbl" data-i18n="preset">プリセット:</span>
-      <button data-preset="publish">publish</button>
+    <div class="crow"><span class="clbl" id="presetLabel" data-i18n="preset">プリセット:</span>
+      <span id="presetBtns"><button data-preset="publish">publish</button>
       <button data-preset="zap">zap</button>
       <button data-preset="notify">notify</button>
-      <button data-preset="error">error</button>
+      <button data-preset="error">error</button></span>
     </div>
     <div class="crow"><span class="clbl" data-i18n="octLabel">オクターブ:</span>
       <button class="accb" id="packOctDown">−</button>
@@ -239,6 +239,6 @@
 
 </div>
 <button id="toTop" type="button" aria-label="top">↑</button>
-<script src="../studio.js?v=29"></script>
+<script src="../studio.js?v=30"></script>
 </body>
 </html>

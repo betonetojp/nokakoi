@@ -26,7 +26,7 @@
       foundN: '{n} 件のパックが見つかりました', listen: '試聴:', mine: '（自分）', by: 'by ',
       copyJson: 'JSON をコピー', copied: 'コピーしました', share: '共有', copyNaddr: 'naddr をコピー', naddrCopied: 'naddr をコピーしました',
       singleNote: '共有リンクで開いています（この1件だけ表示中）', viewAll: 'ギャラリー全体を見る', singleNotFound: '共有された作品が見つかりませんでした。通常の一覧を表示します', loadEditor: 'エディタに読み込む', del: '削除', openStudio: 'スタジオで開く',
-      badFormat: '形式が読み取れませんでした', previewBtn: '▶ 試聴',
+      badFormat: '形式が読み取れませんでした', previewBtn: '▶ 試聴', editSound: '編集', editLoaded: '「{t}」を楽譜に読み込みました',
       emptyMelody: '音符ボタンを押すと、ここに楽譜が並びます（チップを押すと削除）',
       packEmpty: 'パックはまだ空です。楽譜を作って「この楽譜をパックに追加」を押してください。',
       restName: '休符', notesUnit: '音',
@@ -83,7 +83,7 @@
       foundN: '{n} packs found', listen: 'Listen:', mine: ' (you)', by: 'by ',
       copyJson: 'Copy JSON', copied: 'Copied', share: 'Share', copyNaddr: 'Copy naddr', naddrCopied: 'naddr copied',
       singleNote: 'Opened from a share link (showing just this one)', viewAll: 'View the whole gallery', singleNotFound: 'The shared item was not found — showing the full list', loadEditor: 'Load into editor', del: 'Delete', openStudio: 'Open in studio',
-      badFormat: 'Could not parse this pack', previewBtn: '▶ Play',
+      badFormat: 'Could not parse this pack', previewBtn: '▶ Play', editSound: 'Edit', editLoaded: 'Loaded "{t}" into the score',
       emptyMelody: 'Press note buttons and the score builds up here (click a chip to remove it)',
       packEmpty: 'The pack is still empty. Make a score and press "Add this score to the pack".',
       restName: 'rest', notesUnit: ' notes',
@@ -557,6 +557,65 @@
     return o;
   }
 
+  var presetOriginals = null;
+  function wirePresetButton(b) {
+    b.onclick = function () {
+      melody = PRESETS[b.dataset.preset].map(function (n) { return [n[0], n[1]]; });
+      ensureTargetOption(b.dataset.preset);
+      $('targetSound').value = b.dataset.preset;
+      playSeq(melody, packWave(), packVol());
+      renderPack();
+    };
+  }
+  function loadSoundIntoMelody(nm) {
+    var seq = packSounds[nm];
+    if (!seq) return;
+    melody = seq.map(function (n) { return [n[0], n[1]]; });
+    ensureTargetOption(nm);
+    $('targetSound').value = nm;
+    playSeq(melody, packWave(), packVol());
+    renderPack();
+    var st = $('editStatus');
+    if (st) { st.textContent = t('editLoaded', { t: nm }); st.className = 'status ok'; }
+  }
+  function renderPresetRow() {
+    var prow = $('presetBtns');
+    if (!prow) return;
+    if (!presetOriginals) {
+      presetOriginals = Array.prototype.map.call(prow.children, function (c) { return c.cloneNode(true); });
+    }
+    var plbl = $('presetLabel');
+    prow.innerHTML = '';
+    var pnames = Object.keys(packSounds);
+    if (pnames.length) {
+      if (plbl) {
+        var tEl = $('packTitle'), nEl = $('packName');
+        plbl.textContent = ((tEl && tEl.value) || (nEl && nEl.value) || t('preset')) + ':';
+      }
+      pnames.forEach(function (nm) {
+        var b = document.createElement('button');
+        b.textContent = nm;
+        b.onclick = function () { loadSoundIntoMelody(nm); };
+        prow.appendChild(b);
+      });
+    } else {
+      if (plbl) plbl.textContent = t('preset');
+      presetOriginals.forEach(function (orig) {
+        var b = orig.cloneNode(true);
+        wirePresetButton(b);
+        prow.appendChild(b);
+      });
+    }
+  }
+  function ensureTargetOption(nm) {
+    var sel = $('targetSound');
+    if (!sel) return;
+    for (var i = 0; i < sel.options.length; i++) if (sel.options[i].value === nm) return;
+    var o = document.createElement('option');
+    o.value = nm;
+    o.textContent = nm;
+    sel.appendChild(o);
+  }
   function renderPack() {
     if (!$('notes')) return;
     document.querySelectorAll('.dur').forEach(function (b) {
@@ -574,6 +633,7 @@
     });
     $('dval').textContent = 'sfx-pack/' + packName();
     $('volVal').textContent = packVol().toFixed(2);
+    renderPresetRow();
     var list = $('packList');
     list.innerHTML = '';
     var names = Object.keys(packSounds);
@@ -589,6 +649,7 @@
       meta.className = 'meta';
       meta.textContent = (SOUND_LABELS[nm] || '') + ' / ' + seq.length + t('notesUnit') + ' / ' + total.toFixed(2) + 's';
       var sp = document.createElement('span'); sp.className = 'sp';
+      ensureTargetOption(nm);
       var pb = document.createElement('button');
       pb.textContent = t('previewBtn');
       pb.onclick = function () { playSeq(seq, packWave(), packVol()); };
@@ -641,14 +702,6 @@
     if ($('packFlat')) $('packFlat').onclick = function () { packAcc = packAcc === -1 ? 0 : -1; renderPackKeys(); };
     document.querySelectorAll('.dur').forEach(function (b) {
       b.onclick = function () { dur = parseFloat(b.dataset.dur); renderPack(); };
-    });
-    document.querySelectorAll('[data-preset]').forEach(function (b) {
-      b.onclick = function () {
-        melody = PRESETS[b.dataset.preset].slice();
-        $('targetSound').value = b.dataset.preset;
-        playSeq(melody, packWave(), packVol());
-        renderPack();
-      };
     });
     $('rest').onclick = function () { melody.push([0, dur]); renderPack(); };
     $('play').onclick = function () { playSeq(melody, packWave(), packVol()); };
@@ -732,8 +785,9 @@
     $('packTitle').value = pack.title || '';
     var first = Object.keys(packSounds)[0];
     if (first) {
-      melody = packSounds[first].slice();
-      $('targetSound').value = SOUND_LABELS[first] ? first : 'publish';
+      melody = packSounds[first].map(function (n) { return [n[0], n[1]]; });
+      ensureTargetOption(first);
+      $('targetSound').value = first;
     }
     renderPack();
     var st = $('editStatus');

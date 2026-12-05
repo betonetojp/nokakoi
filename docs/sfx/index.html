@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Nostr サウンドパック仕様案 — 8-bit 効果音をイベントで運ぶ</title>
-<link rel="stylesheet" href="studio.css?v=29">
+<link rel="stylesheet" href="studio.css?v=30">
 <style>
   html[lang="ja"] .en-only { display: none; }
   html[lang="en"] .ja-only { display: none; }
@@ -100,11 +100,11 @@
 秘密鍵がこのページに触れることはない。署名者がない環境では、パック JSON をコピーして持ち出すだけでも使える。</p>
 <p class="en-only">Press note buttons and the score builds up, playing as you go. Assign the finished score to standard sound names to form a pack, sign it with <strong>NIP-07</strong> (a browser-extension signer), and it is published to relays as kind:30078. Your secret key never touches this page. Without a signer, you can still copy the pack JSON and carry it elsewhere.</p>
 <div class="composer" id="composer">
-  <div class="crow"><span class="clbl" data-i18n="preset">プリセット:</span>
-    <button data-preset="publish"><span class="ja-only">投稿音</span><span class="en-only">Post</span></button>
+  <div class="crow"><span class="clbl" id="presetLabel" data-i18n="preset">プリセット:</span>
+    <span id="presetBtns"><button data-preset="publish"><span class="ja-only">投稿音</span><span class="en-only">Post</span></button>
     <button data-preset="zap"><span class="ja-only">コイン</span><span class="en-only">Coin</span></button>
     <button data-preset="notify"><span class="ja-only">通知音</span><span class="en-only">Notify</span></button>
-    <button data-preset="error"><span class="ja-only">エラー</span><span class="en-only">Error</span></button>
+    <button data-preset="error"><span class="ja-only">エラー</span><span class="en-only">Error</span></button></span>
   </div>
   <div class="crow"><span class="clbl" data-i18n="octLabel">オクターブ:</span>
     <button class="accb" id="packOctDown">−</button>
@@ -249,6 +249,6 @@ nokakoi の現在の効果音（種類別 ON/OFF つき）はこの層の実装�
 </div>
 <button id="toTop" type="button" aria-label="ページトップへ戻る">↑</button>
 
-<script src="studio.js?v=29"></script>
+<script src="studio.js?v=30"></script>
 </body>
 </html>
