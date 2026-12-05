@@ -60,6 +60,7 @@ footer { color: var(--muted); font-size: .8rem; border-top: 1px solid var(--bord
 /* ===== composer / studio ===== */
 .composer { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 18px; }
 .crow { display: flex; flex-wrap: wrap; gap: 5px; margin: 8px 0; align-items: center; }
+#songChips { max-height: 148px; overflow-y: auto; align-content: flex-start; }
 .clbl { font-size: .78rem; color: var(--muted); margin-right: 2px; }
 .composer button { font: inherit; cursor: pointer; border: 1px solid var(--border); background: var(--panel2);
   color: var(--text); border-radius: 999px; padding: 4px 12px; font-size: .82rem; }
