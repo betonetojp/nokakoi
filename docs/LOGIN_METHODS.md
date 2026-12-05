@@ -1,6 +1,6 @@
 # nokakoi ログイン方式
 
-nokakoi が扱う 4 種類の署名ログイン＋公開鍵による閲覧専用（Read-only）モードと、マルチアカウント切替のデータフローです。脅威モデルは [SECURITY.md](SECURITY.md) を参照してください。
+nokakoi が扱う 4 種類の署名ログイン＋公開鍵による閲覧専用（Read-only）モードと、マルチアカウント切替のデータフローです。脅威モデルは [SECURITY.md](SECURITY.md)、ユーザー向けの手順は[ログインガイド](https://nokakoi.com/docs/login-guide.html)を参照してください。
 
 ---
 
