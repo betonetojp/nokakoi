@@ -182,3 +182,6 @@ body.studio-page #toTop { display: none; }
 .helperBody input[type="range"] { accent-color: var(--accent); vertical-align: middle; flex: 1; min-width: 70px; }
 .helperBody .hmute.muted { opacity: .45; text-decoration: line-through; }
 .helperBody .hmute.sel { border-color: var(--accent); color: var(--accent); font-weight: 700; }
+#helperMutes { flex-wrap: nowrap; }
+.helperBody .hmute { flex: 1; padding: 4px 6px; }
+.helperBody .helperHint { white-space: pre-line; line-height: 1.55; }
