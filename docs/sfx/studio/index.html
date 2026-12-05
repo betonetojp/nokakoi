@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>サウンドスタジオ — nokakoi sfx</title>
-<link rel="stylesheet" href="../studio.css?v=30">
+<link rel="stylesheet" href="../studio.css?v=31">
 <style>
   html[lang="ja"] .en-only { display: none; }
   html[lang="en"] .ja-only { display: none; }
@@ -93,12 +93,15 @@
       <select id="targetSound">
         <option value="tab">tab</option>
         <option value="select">select</option>
+        <option value="selectDown">selectDown</option>
+        <option value="selectUp">selectUp</option>
         <option value="press">press</option>
         <option value="publish" selected>publish</option>
         <option value="react">react</option>
         <option value="zap">zap</option>
         <option value="notify">notify</option>
         <option value="error">error</option>
+        <option value="toggle">toggle</option>
       </select>
       <button id="assign" data-i18n="assign">この楽譜をパックに追加</button>
       <span class="status" id="editStatus"></span>
@@ -239,6 +242,6 @@
 
 </div>
 <button id="toTop" type="button" aria-label="top">↑</button>
-<script src="../studio.js?v=30"></script>
+<script src="../studio.js?v=31"></script>
 </body>
 </html>

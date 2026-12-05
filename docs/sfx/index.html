@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Nostr サウンドパック仕様案 — 8-bit 効果音をイベントで運ぶ</title>
-<link rel="stylesheet" href="studio.css?v=30">
+<link rel="stylesheet" href="studio.css?v=31">
 <style>
   html[lang="ja"] .en-only { display: none; }
   html[lang="en"] .ja-only { display: none; }
@@ -133,12 +133,15 @@
     <select id="targetSound">
       <option value="tab">tab（タブ切替）</option>
       <option value="select">select（選択）</option>
+      <option value="selectDown">selectDown（選択・下）</option>
+      <option value="selectUp">selectUp（選択・上）</option>
       <option value="press">press（押下）</option>
       <option value="publish" selected>publish（投稿）</option>
       <option value="react">react（リアクション）</option>
       <option value="zap">zap（Zap）</option>
       <option value="notify">notify（通知）</option>
       <option value="error">error（エラー）</option>
+      <option value="toggle">toggle（トグル）</option>
     </select>
     <button id="assign" data-i18n="assign">この楽譜をパックに追加</button>
     <span class="status" id="editStatus"></span>
@@ -249,6 +252,6 @@ nokakoi の現在の効果音（種類別 ON/OFF つき）はこの層の実装�
 </div>
 <button id="toTop" type="button" aria-label="ページトップへ戻る">↑</button>
 
-<script src="studio.js?v=30"></script>
+<script src="studio.js?v=31"></script>
 </body>
 </html>

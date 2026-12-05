@@ -167,7 +167,7 @@
     notify: [[1318.51,0.05],[1567.98,0.09]],
     error: [[233.08,0.09],[155.56,0.16]]
   };
-  var SOUND_LABELS = { tab:'タブ切替', select:'選択', press:'押下', publish:'投稿', react:'リアクション', zap:'Zap', notify:'通知', error:'エラー' };
+  var SOUND_LABELS = { tab:'タブ切替', select:'選択', selectDown:'選択・下', selectUp:'選択・上', press:'押下', publish:'投稿', react:'リアクション', zap:'Zap', notify:'通知', error:'エラー', toggle:'トグル' };
   var DEFAULT_RELAYS = ['wss://yabu.me','wss://relay-jp.nostr.wirednet.jp','wss://nos.lol','wss://relay.damus.io'];
   var readRelays = DEFAULT_RELAYS.slice();
   var writeRelays = DEFAULT_RELAYS.slice();
