@@ -43,6 +43,8 @@
       delNeedConnect: '先に「NIP-07 で接続」してください', deleting: '削除中…', delSent: '削除を送信しました（再検索で確認）',
       delFail: '署名がキャンセルされたか、失敗しました',
       songPasteLabel: '曲 JSON を貼り付け（sfx-song の content、またはイベント JSON 丸ごとでも可）:',
+      mmlLabel: 'MML を貼り付け:', mmlLoad: 'MML から変換して読み込む', mmlBad: 'MML を解釈できませんでした',
+      mmlDone: 'MML から変換しました（{t} トラック・{n} 音）', mmlDropped: '4 トラックを超えた分は省略しました',
       songLoad: '曲を読み込む', songName: '曲名（パック名）:', songTitlePh: 'テストドライブ（任意・日本語OK）',
       songBad: '曲として読み取れませんでした（tracks が空か形式違い）',
       songLoaded: '曲「{n}」を読み込みました（{t}トラック / {b}拍 / 約{s}秒）',
@@ -97,6 +99,8 @@
       delNeedConnect: 'Connect with NIP-07 first', deleting: 'Deleting…', delSent: 'Deletion sent (search again to confirm)',
       delFail: 'Signing was canceled or failed',
       songPasteLabel: 'Paste a song JSON (sfx-song content, or a whole event JSON):',
+      mmlLabel: 'Paste MML:', mmlLoad: 'Convert from MML and load', mmlBad: 'Could not parse that MML',
+      mmlDone: 'Converted from MML ({t} tracks, {n} notes)', mmlDropped: 'Tracks beyond 4 were dropped',
       songLoad: 'Load song', songName: 'Song name:', songTitlePh: 'Test Drive (optional)',
       songBad: 'Could not read as a song (empty tracks or wrong format)',
       songLoaded: 'Loaded "{n}" ({t} tracks / {b} beats / ~{s}s)',
@@ -1067,6 +1071,79 @@
     var pub = $('songPublish');
     if (pub) pub.disabled = !(myPubkey && currentSong);
   }
+  function parseMml(src) {
+    var text = String(src || '').replace(/\/\/[^\n]*/g, ' ').toUpperCase();
+    function expand(s) {
+      var out = '', i = 0;
+      while (i < s.length) {
+        if (s[i] === '[') {
+          var depth = 1, j = i + 1;
+          while (j < s.length && depth > 0) { if (s[j] === '[') depth++; else if (s[j] === ']') depth--; j++; }
+          if (depth !== 0) { out += s[i]; i++; continue; }
+          var body = expand(s.slice(i + 1, j - 1));
+          var m = /^(\d+)/.exec(s.slice(j));
+          var cnt = m ? parseInt(m[1], 10) : 2;
+          if (cnt > 64) cnt = 64;
+          for (var k = 0; k < cnt; k++) out += body;
+          i = j + (m ? m[1].length : 0);
+        } else { out += s[i]; i++; }
+      }
+      return out;
+    }
+    text = expand(text);
+    var waves = ['square', 'square', 'triangle', 'noise'];
+    var bpm = 120, bpmSet = false, tracks = [], dropped = 0;
+    function beatsOf(lenNum, dots) { var b = 4 / lenNum, add = b; for (var d = 0; d < dots; d++) { add /= 2; b += add; } return Math.round(b * 1000) / 1000; }
+    text.split(';').forEach(function (seg) {
+      var steps = [], oct = 4, defLen = 4, vol = null, lastEv = -1, i = 0;
+      while (i < seg.length) {
+        var c = seg[i];
+        if (c === ' ' || c === '\n' || c === '\r' || c === '\t' || c === ',') { i++; continue; }
+        if (c === 'T') { var mt = /^T(\d+)/.exec(seg.slice(i)); if (mt) { if (!bpmSet) { bpm = parseInt(mt[1], 10); bpmSet = true; } i += mt[0].length; } else i++; continue; }
+        if (c === 'L') { var ml = /^L(\d+)/.exec(seg.slice(i)); if (ml) { defLen = parseInt(ml[1], 10) || 4; i += ml[0].length; } else i++; continue; }
+        if (c === 'O') { var mo = /^O(\d)/.exec(seg.slice(i)); if (mo) { oct = parseInt(mo[1], 10); i += mo[0].length; } else i++; continue; }
+        if (c === '>') { oct = Math.min(9, oct + 1); i++; continue; }
+        if (c === '<') { oct = Math.max(0, oct - 1); i++; continue; }
+        if (c === 'V') { var mv = /^V(\d+)/.exec(seg.slice(i)); if (mv) { if (vol === null) vol = parseInt(mv[1], 10); i += mv[0].length; } else i++; continue; }
+        if ('CDEFGABR'.indexOf(c) >= 0) {
+          var j = i + 1, acc = 0;
+          if (seg[j] === '#' || seg[j] === '+') { acc = 1; j++; } else if (seg[j] === '-') { acc = -1; j++; }
+          var mn = /^(\d+)/.exec(seg.slice(j));
+          var lenNum = mn ? parseInt(mn[1], 10) : defLen;
+          if (mn) j += mn[1].length;
+          var dots = 0; while (seg[j] === '.') { dots++; j++; }
+          if (c === 'R') steps.push([0, beatsOf(lenNum, dots)]);
+          else steps.push([Math.round(midiToFreq((oct + 1) * 12 + NOTE_SEMI[c] + acc) * 100) / 100, beatsOf(lenNum, dots)]);
+          lastEv = steps.length - 1;
+          i = j; continue;
+        }
+        if (c === '&' || c === '^') {
+          var j2 = i + 1;
+          while (seg[j2] === ' ') j2++;
+          if (lastEv >= 0 && 'CDEFGABR'.indexOf(seg[j2]) >= 0) {
+            var k = j2 + 1;
+            if (seg[k] === '#' || seg[k] === '+' || seg[k] === '-') k++;
+            var mn2 = /^(\d+)/.exec(seg.slice(k));
+            var len2 = mn2 ? parseInt(mn2[1], 10) : defLen;
+            if (mn2) k += mn2[1].length;
+            var dots2 = 0; while (seg[k] === '.') { dots2++; k++; }
+            steps[lastEv][1] = Math.round((steps[lastEv][1] + beatsOf(len2, dots2)) * 1000) / 1000;
+            i = k; continue;
+          }
+          i++; continue;
+        }
+        i++;
+      }
+      if (!steps.length) return;
+      if (tracks.length >= 4) { dropped++; return; }
+      var wave = waves[tracks.length];
+      if (wave === 'noise') steps = steps.map(function (n) { return [n[0] > 0 ? 1 : 0, n[1]]; });
+      var volume = vol === null ? 0.2 : Math.max(0.02, Math.min(0.3, Math.round((vol / 15) * 0.25 * 100) / 100));
+      tracks.push({ wave: wave, volume: volume, steps: steps });
+    });
+    if (!tracks.length) return null;
+    return { song: { version: 1, title: '', bpm: Math.max(40, Math.min(300, bpm)), loop: false, tracks: tracks }, dropped: dropped };
+  }
   function loadSong(name, song, scroll) {
     currentSong = song;
     songNameVal = slugify(name) || 'my-song';
@@ -1108,6 +1185,21 @@
       var ttl = $('songTitle').value.trim();
       if (ttl) song.title = ttl;
       loadSong(name, song, false);
+    };
+    if ($('songMmlLoad')) $('songMmlLoad').onclick = function () {
+      var st = $('songMmlStatus');
+      var raw = ($('songMmlBox').value || '').trim();
+      if (!raw) { st.textContent = t('jsonEmpty'); st.className = 'status err'; return; }
+      var res = parseMml(raw);
+      var song = res && sanitizeSong(res.song);
+      if (!song) { st.textContent = t('mmlBad'); st.className = 'status err'; return; }
+      var ttl2 = $('songTitle').value.trim();
+      if (ttl2) song.title = ttl2;
+      loadSong(slugify($('songName').value) || 'my-song', song, false);
+      var nn = 0;
+      song.tracks.forEach(function (tr) { tr.steps.forEach(function (x) { if (x[0] > 0) nn++; }); });
+      st.textContent = t('mmlDone', { t: song.tracks.length, n: nn }) + (res.dropped ? ' ' + t('mmlDropped') : '');
+      st.className = 'status ok';
     };
     if ($('songName')) $('songName').oninput = function () {
       songNameVal = slugify($('songName').value) || 'my-song';

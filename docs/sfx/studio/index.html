@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>サウンドスタジオ — nokakoi sfx</title>
-<link rel="stylesheet" href="../studio.css?v=16">
+<link rel="stylesheet" href="../studio.css?v=17">
 <style>
   html[lang="ja"] .en-only { display: none; }
   html[lang="en"] .ja-only { display: none; }
@@ -140,6 +140,12 @@
       <button id="songPasteLoad" data-i18n="songLoad">曲を読み込む</button>
       <span class="status" id="songEditStatus"></span>
     </div>
+    <div class="crow"><span class="clbl" data-i18n="mmlLabel">MML を貼り付け:</span></div>
+    <textarea id="songMmlBox" rows="4" placeholder="T160 L8 O4 CDEFGAB&gt;C ; O3 L4 C E G E"></textarea>
+    <div class="crow">
+      <button id="songMmlLoad" data-i18n="mmlLoad">MML から変換して読み込む</button>
+      <span class="status" id="songMmlStatus"></span>
+    </div>
     <div class="crow"><span class="clbl" data-i18n="songName">曲名（パック名）:</span>
       <input type="text" id="songName" value="my-song">
       <span class="clbl">d = <code id="dvalSong">sfx-song/my-song</code></span>
@@ -218,6 +224,6 @@
 
 </div>
 <button id="toTop" type="button" aria-label="top">↑</button>
-<script src="../studio.js?v=16"></script>
+<script src="../studio.js?v=17"></script>
 </body>
 </html>
