@@ -25,10 +25,18 @@ describe('prepareSfxPublish', () => {
   });
 
   it('名前が規則外なら公開に進めない', () => {
-    for (const bad of ['', 'My Song', 'テスト', 'a_b', '-lead', 'trail-']) {
+    for (const bad of ['', 'My Song', 'テスト', '-lead', 'trail-', '_lead', 'trail_']) {
       const res = prepareSfxPublish('song', bad, SONG);
       expect(res.ok).toBe(false);
       expect(res.error).toBe('invalid-name');
+    }
+  });
+
+  it('アンダースコアを含む名前も使える（スタジオ・仕様と一致）', () => {
+    for (const good of ['a_b', 'my_song-2', 'a_b-c_d']) {
+      const res = prepareSfxPublish('song', good, SONG);
+      expect(res.ok).toBe(true);
+      expect(res.dTag).toBe('sfx-song/' + good);
     }
   });
 

@@ -49,6 +49,8 @@ let currentReplyTarget = null;
 let currentGeohashTarget = null;
 let currentChannelTarget = null;
 let currentQuoteMode = false;
+let currentCwEnabled = false;
+let currentCwReason = '';
 let __composerLastState = null;
 let __composerLastNip19 = null;
 function isUserLoggedIn(state) {
@@ -550,6 +552,11 @@ export function getReplyTarget() {
   return currentReplyTarget;
 }
 
+export function getComposerCw() {
+  if (!currentCwEnabled) return null;
+  return { enabled: true, reason: currentCwReason };
+}
+
 export function getQuoteMode() {
   return !!currentQuoteMode;
 }
@@ -1036,10 +1043,43 @@ export function setupComposerUI(state, { getOmochatRelays, consumeShareText }) {
     }
   }
 
+  // CW（閲覧注意）: トグルで理由入力欄を開き、状態は actions が window 経由で読む
+  const cwToggleBtn = $('#cwToggleBtn');
+  const cwReasonRow = $('#cwReasonRow');
+  const cwReasonInput = $('#cwReasonInput');
+  function syncCwUi() {
+    if (cwToggleBtn) {
+      cwToggleBtn.setAttribute('aria-pressed', currentCwEnabled ? 'true' : 'false');
+      cwToggleBtn.classList.toggle('cw-active', currentCwEnabled);
+    }
+    if (cwReasonRow) cwReasonRow.hidden = !currentCwEnabled;
+  }
+  function resetComposerCw() {
+    currentCwEnabled = false;
+    currentCwReason = '';
+    if (cwReasonInput) cwReasonInput.value = '';
+    syncCwUi();
+  }
+  try { if (typeof window !== 'undefined') window.getComposerCw = getComposerCw; } catch (e) { }
+  if (cwToggleBtn) {
+    cwToggleBtn.onclick = () => {
+      currentCwEnabled = !currentCwEnabled;
+      syncCwUi();
+      if (currentCwEnabled && cwReasonInput) cwReasonInput.focus();
+    };
+  }
+  if (cwReasonInput) {
+    cwReasonInput.addEventListener('input', () => { currentCwReason = cwReasonInput.value; });
+  }
+  syncCwUi();
+
   const publishBtn = $('#publishBtn');
   if (publishBtn) {
     publishBtn.onclick = async () => {
       await executePublishAction();
+      // 送信成功時は本文がクリアされる。その場合は CW もリセットする
+      const ni = $('#noteInput');
+      if (ni && !ni.value) resetComposerCw();
     };
   }
 

@@ -6,7 +6,7 @@ import { sanitizeSfxPack } from './famicom-sfx.js';
 // 純粋関数で組み立てる（署名・送信は js/core/replaceable-event.js が担う）。
 
 export const SFX_PUBLISH_MARKER = 'nokakoi-sfx';
-export const SFX_PUBLISH_NAME_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+export const SFX_PUBLISH_NAME_RE = /^[a-z0-9]+([-_]+[a-z0-9]+)*$/;
 
 function canonical(value) {
   if (Array.isArray(value)) return '[' + value.map(canonical).join(',') + ']';

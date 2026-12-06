@@ -860,7 +860,12 @@ export function setupDisplaySettings(settingsManager, restartFeeds, resetScrollT
             }
           });
           if (!confirmed && latest && res.event && latest.id === res.event.id && resultEl) {
+            confirmed = true;
             resultEl.textContent = resultEl.textContent.replace(t('sfxPublish.confirming'), t('sfxPublish.confirmed'));
+          }
+          if (!confirmed && resultEl) {
+            // タイムアウトまでに応答が無ければ「確認中…」を残さず、その旨に差し替える
+            resultEl.textContent = resultEl.textContent.replace(t('sfxPublish.confirming'), t('sfxPublish.confirmTimeout'));
           }
         }
       } catch (e) {

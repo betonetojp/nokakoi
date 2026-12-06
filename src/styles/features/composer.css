@@ -478,3 +478,30 @@ body.no-glass-effect #composer.floating button.secondary:hover {
     font-size: 0.9rem;
   }
 }
+
+/* CW（閲覧注意）トグルと理由入力 */
+#cwToggleBtn.cw-active {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 15%, transparent);
+}
+
+.composer-cw-row {
+  margin-top: 8px;
+}
+
+.composer-cw-row input {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 6px 8px;
+  color: var(--text);
+}
+
+.composer-cw-row input:focus {
+  border-color: var(--accent);
+  outline: none;
+  box-shadow: 0 0 0 3px var(--accent-focus);
+}

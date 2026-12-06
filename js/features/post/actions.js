@@ -197,6 +197,30 @@ function addCustomEmojiTags(draft) {
 }
 
 /**
+ * コンポーザーの CW 状態から content-warning タグを作る（NIP-36）
+ */
+export function buildContentWarningTag(cw) {
+  if (!cw || !cw.enabled) return null;
+  const reason = typeof cw.reason === 'string' ? cw.reason.trim() : '';
+  return reason ? ['content-warning', reason] : ['content-warning'];
+}
+
+function addContentWarningTag(draft) {
+  try {
+    const cw = (typeof window !== 'undefined' && typeof window.getComposerCw === 'function')
+      ? window.getComposerCw()
+      : null;
+    const tag = buildContentWarningTag(cw);
+    if (!tag) return;
+    if (!Array.isArray(draft.tags)) draft.tags = [];
+    if (draft.tags.some(t => Array.isArray(t) && t[0] === 'content-warning')) return;
+    draft.tags.push(tag);
+  } catch (e) {
+    console.warn('[Actions] CW タグ追加に失敗:', e);
+  }
+}
+
+/**
  * 本文から p / t / q / emoji タグを補完（kind:1, 42, 1111 等）
  */
 export function enrichDraftTagsFromContent(draft) {
@@ -204,6 +228,7 @@ export function enrichDraftTagsFromContent(draft) {
   addHashtagTags(draft);
   addQuoteTags(draft);
   addCustomEmojiTags(draft);
+  addContentWarningTag(draft);
 }
 
 // NIP-07 用のドラフト検証・補完 (aka-profiles / nostr-tools 等の厳格な検証エラーを防止)
