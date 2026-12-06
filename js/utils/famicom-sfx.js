@@ -217,7 +217,16 @@ function resumeAudioContext(ctx) {
 // resume() を受け付けなくなることがある（タップもリロードも効かない）。
 // ジェスチャ内 resume で復帰しなかった context は作り直して復旧を試みる。
 let _resumeAttemptCtx = null;
+let _resumeAttemptTimer = null;
 let _resumeStuckCtx = null;
+
+function clearResumeAttempt() {
+  if (_resumeAttemptTimer !== null) {
+    clearTimeout(_resumeAttemptTimer);
+    _resumeAttemptTimer = null;
+  }
+  _resumeAttemptCtx = null;
+}
 
 function playPrimerBuffer(ctx) {
   try {
@@ -235,6 +244,7 @@ function attemptAudioUnlock() {
   if (!ctx) return;
   if (ctx.state === 'running') {
     _resumeStuckCtx = null;
+    clearResumeAttempt();
     return;
   }
   if (_resumeStuckCtx === ctx) {
@@ -247,7 +257,7 @@ function attemptAudioUnlock() {
     _audioCtx = null;
     _sfxStateWatchCtx = null;
     _resumeStuckCtx = null;
-    _resumeAttemptCtx = null;
+    clearResumeAttempt();
     ctx = getAudioContext();
     if (!ctx) return;
     watchSfxState(ctx);
@@ -258,8 +268,16 @@ function attemptAudioUnlock() {
   if (_resumeAttemptCtx !== ctx) {
     _resumeAttemptCtx = ctx;
     const target = ctx;
-    setTimeout(() => {
-      if (_audioCtx === target && target.state !== 'running') _resumeStuckCtx = target;
+    _resumeAttemptTimer = setTimeout(() => {
+      _resumeAttemptTimer = null;
+      if (_audioCtx === target && target.state !== 'running') {
+        _resumeStuckCtx = target;
+      } else if (target.state === 'running' && _resumeAttemptCtx === target) {
+        // 正常に running へ遷移した試行は記録を消す。残しておくと、同じ
+        // context が後で（他タブ復帰など）固着したときに固着判定タイマーを
+        // 張り直せず、作り直し復旧が発動しなくなる。
+        _resumeAttemptCtx = null;
+      }
     }, 400);
   }
 }
@@ -388,6 +406,6 @@ export function _resetFamicomSfxForTest() {
   _audioCtx = null;
   _pendingSfx = null;
   _sfxStateWatchCtx = null;
-  _resumeAttemptCtx = null;
+  clearResumeAttempt();
   _resumeStuckCtx = null;
 }

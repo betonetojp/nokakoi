@@ -129,6 +129,79 @@ describe('famicom 8-bit sound effects', () => {
     }
   });
 
+  it('recreates the context when it gets stuck after a tab switch, even though it ran fine before', () => {
+    vi.useFakeTimers();
+    try {
+      const instances = [];
+      window.AudioContext = vi.fn(function () {
+        this.state = 'suspended';
+        this.currentTime = 0;
+        this.destination = {};
+        this.reviveOnResume = true;
+        const self = this;
+        this.resume = vi.fn(() => {
+          if (self.reviveOnResume) self.state = 'running';
+          return Promise.resolve();
+        });
+        this.close = vi.fn().mockResolvedValue();
+        this.addEventListener = vi.fn();
+        this.createBuffer = vi.fn(() => ({}));
+        this.createBufferSource = vi.fn(() => ({ buffer: null, connect: vi.fn(), start: vi.fn() }));
+        this.createOscillator = vi.fn(() => ({
+          type: 'sine',
+          frequency: { setValueAtTime: vi.fn() },
+          connect: vi.fn(),
+          start: vi.fn(),
+          stop: vi.fn()
+        }));
+        this.createGain = vi.fn(() => ({
+          gain: { setValueAtTime: vi.fn(), linearRampToValueAtTime: vi.fn() },
+          connect: vi.fn()
+        }));
+        instances.push(this);
+      });
+
+      localStorage.setItem('appSettings', JSON.stringify({ famicomSfx: true }));
+
+      // First gesture: the context is created suspended and resume() revives
+      // it to running, as on a normal first tap.
+      document.dispatchEvent(new Event('click'));
+      expect(instances.length).toBe(1);
+      expect(instances[0].resume).toHaveBeenCalled();
+      expect(instances[0].state).toBe('running');
+
+      // The 400ms stuck check fires while running; the context keeps being
+      // used normally afterwards.
+      vi.advanceTimersByTime(500);
+      document.dispatchEvent(new Event('click'));
+      expect(instances.length).toBe(1);
+      expect(instances[0].close).not.toHaveBeenCalled();
+
+      // After switching to another tab and back, the same context is stuck
+      // in interrupted and resume() no longer revives it.
+      instances[0].reviveOnResume = false;
+      instances[0].state = 'interrupted';
+
+      // First gesture after returning: resume is attempted again, and the
+      // stuck judgement needs a fresh 400ms window (no recreation yet).
+      const resumeCallsBefore = instances[0].resume.mock.calls.length;
+      document.dispatchEvent(new Event('click'));
+      expect(instances[0].resume.mock.calls.length).toBeGreaterThan(resumeCallsBefore);
+      expect(instances[0].close).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(500);
+      expect(instances[0].close).not.toHaveBeenCalled();
+      expect(instances.length).toBe(1);
+
+      // The next gesture closes the stuck context and creates a fresh one.
+      document.dispatchEvent(new Event('click'));
+      expect(instances[0].close).toHaveBeenCalled();
+      expect(instances.length).toBe(2);
+      expect(instances[1].resume).toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('schedules square-wave tones for tab, react, publish, and toggle when enabled', () => {
     const createMockOsc = () => ({
       type: 'sine',
