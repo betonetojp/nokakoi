@@ -142,6 +142,17 @@
 .sfx-pack-msg.is-error {
   color: var(--danger);
 }
+.sfx-pack-import {
+  margin-top: 8px;
+}
+.sfx-pack-import summary {
+  cursor: pointer;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.sfx-pack-import textarea {
+  margin-top: 8px;
+}
 
 .confirm-message {
   margin: 16px 0;

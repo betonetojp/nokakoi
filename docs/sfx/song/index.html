@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Nostr 曲仕様案 — sfx-song/</title>
-<link rel="stylesheet" href="../studio.css?v=45">
+<link rel="stylesheet" href="../studio.css?v=46">
 <style>
   html[lang="ja"] .en-only { display: none; }
   html[lang="en"] .ja-only { display: none; }
@@ -50,7 +50,7 @@
 <table>
   <tr><th><span class="ja-only">フィールド</span><span class="en-only">Field</span></th><th><span class="ja-only">意味</span><span class="en-only">Meaning</span></th></tr>
   <tr><td><code>version</code></td><td><span class="ja-only">形式のバージョン（現在 1）</span><span class="en-only">Format version (currently 1)</span></td></tr>
-  <tr><td><code>title</code></td><td><span class="ja-only">表示名（任意・日本語可）。d の名前は ASCII スラッグ</span><span class="en-only">Display title (optional, any language). The d name is an ASCII slug</span></td></tr>
+  <tr><td><code>title</code></td><td><span class="ja-only">表示名（任意・日本語可）。d の名前は ASCII スラッグ（英小文字・数字・ハイフン・アンダースコア）</span><span class="en-only">Display title (optional, any language). The d name is an ASCII slug (lowercase letters, digits, hyphens, underscores)</span></td></tr>
   <tr><td><code>bpm</code></td><td><span class="ja-only">テンポ。steps の長さは「拍」単位で、この bpm で秒に換算する</span><span class="en-only">Tempo. Step lengths are in beats, converted to seconds with this bpm</span></td></tr>
   <tr><td><code>loop</code></td><td><span class="ja-only">ループ再生を想定した曲かどうか（任意）</span><span class="en-only">Whether the song is meant to loop (optional)</span></td></tr>
   <tr><td><code>tracks</code></td><td><span class="ja-only">最大4トラック。各トラックは wave / volume / steps を持つ</span><span class="en-only">Up to 4 tracks. Each track has wave / volume / steps</span></td></tr>
@@ -118,6 +118,6 @@
 
 </div>
 <button id="toTop" type="button" aria-label="top">↑</button>
-<script src="../studio.js?v=45"></script>
+<script src="../studio.js?v=46"></script>
 </body>
 </html>

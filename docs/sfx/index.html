@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Nostr サウンドパック仕様案 — 8-bit 効果音をイベントで運ぶ</title>
-<link rel="stylesheet" href="studio.css?v=45">
+<link rel="stylesheet" href="studio.css?v=46">
 <style>
   html[lang="ja"] .en-only { display: none; }
   html[lang="en"] .ja-only { display: none; }
@@ -61,7 +61,7 @@
 <table>
   <tr><th><span class="ja-only">フィールド</span><span class="en-only">Field</span></th><th><span class="ja-only">意味</span><span class="en-only">Meaning</span></th></tr>
   <tr><td><code>version</code></td><td><span class="ja-only">形式のバージョン（現在 1）</span><span class="en-only">The format version (currently 1)</span></td></tr>
-  <tr><td><code>title</code></td><td><span class="ja-only">表示名（任意）。言語は自由（日本語可）。d の名前は ASCII スラッグとし、クライアントは title があればそちらを優先表示してよい</span><span class="en-only">Display title (optional). Any language is fine (Japanese OK). The d name is an ASCII slug; clients may prefer the title when present</span></td></tr>
+  <tr><td><code>title</code></td><td><span class="ja-only">表示名（任意）。言語は自由（日本語可）。d の名前は ASCII スラッグ（英小文字・数字・ハイフン・アンダースコア）とし、クライアントは title があればそちらを優先表示してよい</span><span class="en-only">Display title (optional). Any language is fine (Japanese OK). The d name is an ASCII slug (lowercase letters, digits, hyphens, underscores); clients may prefer the title when present</span></td></tr>
   <tr><td><code>wave</code></td><td><span class="ja-only">波形。<code>square</code>（矩形波＝ファミコンのパルス波系）/ <code>triangle</code> / <code>sine</code> / <code>sawtooth</code></span><span class="en-only">Waveform. <code>square</code> (the Famicom pulse family) / <code>triangle</code> / <code>sine</code> / <code>sawtooth</code></span></td></tr>
   <tr><td><code>volume</code></td><td><span class="ja-only">基準音量 0〜1。クライアントは上限を設けてよい</span><span class="en-only">Base volume, 0–1. Clients may cap it</span></td></tr>
   <tr><td><code>sounds</code></td><td><span class="ja-only">音の名前 → 楽譜。楽譜は <code>[周波数, 秒]</code> の配列</span><span class="en-only">Sound name → score. A score is an array of <code>[frequency, seconds]</code></span></td></tr>
@@ -247,11 +247,9 @@ nokakoi の現在の効果音（種類別 ON/OFF つき）はこの層の実装�
 <ul>
   <li><span class="ja-only"><strong>✅ スタジオとギャラリー:</strong> <a href="studio/">スタジオ単独ページ</a>でパック／曲の作曲・NIP-07 署名公開・削除（kind:5＋取り下げ）まで実装済み。聴く専用の<a href="gallery/">サウンドギャラリー</a>には単体共有リンクと naddr コピーもある（2026-12-05）</span><span class="en-only"><strong>✅ Studio and gallery:</strong> the <a href="studio/">standalone studio</a> supports composing packs and songs, NIP-07 signing &amp; publishing, and deletion (kind:5 + withdrawal). The listen-only <a href="gallery/">sound gallery</a> also has single-item share links and naddr copying (2026-12-05)</span></li>
   <li><span class="ja-only"><strong>✅ Phase 1:</strong> nokakoi v1.158.0 で取り込み（貼り付け）と再生を実装し、本番で稼働中。パックが定義しない音は内蔵音で補完する。最初のパック3点（nokakoi デフォルト／かわいいパック／へんな音）も公開済み</span><span class="en-only"><strong>✅ Phase 1:</strong> nokakoi v1.158.0 implements import (paste) and playback, live in production. Sounds a pack does not define fall back to the built-ins. The first three packs (nokakoi default / kawaii pack / henna oto) are published</span></li>
-  <li><span class="ja-only"><strong>✅ カード表示:</strong> nokakoi v1.160.0 で曲カード再生、v1.161.0 でパックカードの試聴・直接適用を実装。取り下げ・不正なイベントでも生 JSON は出さない</span><span class="en-only"><strong>✅ Cards:</strong> nokakoi v1.160.0 adds playable song cards, and v1.161.0 adds pack-card audition and direct apply. Withdrawn or invalid events do not show raw JSON</span></li>
-  <li><span class="ja-only"><strong>✅ 更新確認:</strong> nokakoi v1.162.0 で、適用中パックの更新確認と最新版への更新を実装</span><span class="en-only"><strong>✅ Update checks:</strong> nokakoi v1.162.0 adds applied-pack update checks and updating to the latest version</span></li>
-  <li><span class="ja-only"><strong>✅ Phase 2:</strong> nokakoi v1.163.0 で、設定画面からのリレー検索・選択を実装。スタジオの NIP-46 対応は当面見送りで、署名は NIP-07 のみ</span><span class="en-only"><strong>✅ Phase 2:</strong> nokakoi v1.163.0 adds relay search and selection in settings. Studio NIP-46 support is shelved for now; signing is NIP-07 only</span></li>
+  <li><span class="ja-only"><strong>✅ nokakoi の実装:</strong> 曲カード再生（v1.160.0）、パックカードの試聴・直接適用（v1.161.0。取り下げ・不正なイベントでも生 JSON は出さない）、適用中パックの更新確認（v1.162.0）、設定画面からのリレー検索・選択（v1.163.0）まで実装済み。スタジオの NIP-46 対応は当面見送りで、署名は NIP-07 のみ</span><span class="en-only"><strong>✅ Implemented in nokakoi:</strong> playable song cards (v1.160.0), pack-card audition and direct apply (v1.161.0; withdrawn or invalid events never show raw JSON), applied-pack update checks (v1.162.0), and relay search &amp; selection in settings (v1.163.0). Studio NIP-46 support is shelved for now; signing is NIP-07 only</span></li>
   <li><span class="ja-only"><strong>Phase 3:</strong> 遠隔トリガー（<code>sfx</code> タグ）の試験導入。ガード条件の検証から</span><span class="en-only"><strong>Phase 3:</strong> trial introduction of remote triggers (the <code>sfx</code> tag), starting with verifying the guard conditions</span></li>
-  <li><span class="ja-only"><strong>✅ 曲仕様（分離）:</strong> 姉妹仕様 <a href="song/">sfx-song/ Draft 0.1</a> を分離して公開（2026-12-05）。最大4トラック（矩形×2＋三角＋ノイズ）、BPM＋拍、トラックごとの波形・音量</span><span class="en-only"><strong>✅ Song spec (separated):</strong> the sister spec <a href="song/">sfx-song/ Draft 0.1</a> was published separately (2026-12-05). Up to 4 tracks (square ×2 + triangle + noise), BPM + beats, per-track wave &amp; volume</span></li>
+  <li><span class="ja-only"><strong>✅ 曲仕様（分離）:</strong> 姉妹仕様 <a href="song/">sfx-song/ Draft 0.2</a> を分離して公開（2026-12-05）。最大4トラック（矩形×2＋三角＋ノイズ）、BPM＋拍、トラックごとの波形・音量</span><span class="en-only"><strong>✅ Song spec (separated):</strong> the sister spec <a href="song/">sfx-song/ Draft 0.1</a> was published separately (2026-12-05). Up to 4 tracks (square ×2 + triangle + noise), BPM + beats, per-track wave &amp; volume</span></li>
 </ul>
 
 <footer>
@@ -262,6 +260,6 @@ nokakoi の現在の効果音（種類別 ON/OFF つき）はこの層の実装�
 </div>
 <button id="toTop" type="button" aria-label="ページトップへ戻る">↑</button>
 
-<script src="studio.js?v=45"></script>
+<script src="studio.js?v=46"></script>
 </body>
 </html>

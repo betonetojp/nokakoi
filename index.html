@@ -250,16 +250,21 @@
               <div class="sfx-pack-actions sfx-pack-search-actions">
                 <button type="button" id="sfxPackSearchBtn" class="secondary" data-i18n="sfxPack.searchRelay">リレーから探す</button>
               </div>
+              <p id="sfxPackMsg" class="sfx-pack-msg" hidden></p>
               <div id="sfxPackSearchResults" class="sfx-pack-search-results" hidden></div>
-              <textarea id="sfxPackInput" rows="4" data-i18n-placeholder="sfxPack.placeholder" placeholder="パックの JSON（またはイベント JSON）を貼り付け"></textarea>
+              <details class="sfx-pack-import">
+                <summary data-i18n="sfxPack.importJson">JSON を貼り付けて取り込む</summary>
+                <textarea id="sfxPackInput" rows="4" data-i18n-placeholder="sfxPack.placeholder" placeholder="パックの JSON（またはイベント JSON）を貼り付け"></textarea>
+                <div class="sfx-pack-actions">
+                  <button type="button" id="sfxPackApplyBtn" class="secondary" data-i18n="sfxPack.apply">読み込んで適用</button>
+                </div>
+              </details>
               <div class="sfx-pack-actions">
-                <button type="button" id="sfxPackApplyBtn" class="secondary" data-i18n="sfxPack.apply">読み込んで適用</button>
                 <button type="button" id="sfxPackClearBtn" class="secondary" data-i18n="sfxPack.clear" hidden>内蔵に戻す</button>
                 <button type="button" id="sfxPackCheckUpdateBtn" class="secondary" data-i18n="sfxPack.checkUpdate" hidden>更新を確認</button>
                 <button type="button" id="sfxPackUpdateBtn" class="secondary" data-i18n="sfxPack.updateToLatest" hidden>最新版に更新</button>
                 <a class="sfx-pack-link" href="https://nokakoi.com/docs/sfx/gallery/" target="_blank" rel="noopener" data-i18n="sfxPack.find">パックを探す・作る</a>
               </div>
-              <p id="sfxPackMsg" class="sfx-pack-msg" hidden></p>
             </div>
           </div>
         </details>

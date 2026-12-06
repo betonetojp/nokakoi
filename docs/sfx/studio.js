@@ -10,7 +10,9 @@
       preset: 'プリセット:', len: '長さ:', durS: '短 0.045', durM: '中 0.09', durL: '長 0.18', rest: '休符を追加',
       play: '▶ 再生', stop: '⏹ 停止', undo: '1つ消す', clear: 'クリア',
       assignTo: '割り当てる音:', assign: 'この楽譜をパックに追加',
-      packName: 'パック名:', packTitle: '表示名:', packTitlePh: 'かわいいパック（任意・日本語OK）',
+      packName: '登録名:', packTitle: '表示名:', packTitlePh: 'かわいいパック（任意・日本語OK）',
+      nameRulePack: '識別子 sfx-pack/登録名 として公開されます。使える文字は半角英数字と - _ のみ（大文字は小文字になります）',
+      nameRuleSong: '識別子 sfx-song/登録名 として公開されます。使える文字は半角英数字と - _ のみ（大文字は小文字になります）',
       wave: '波形:', volume: '音量:',
       waveSquare: 'square（矩形波）', waveTriangle: 'triangle（三角波）', waveSine: 'sine（正弦波）', waveSaw: 'sawtooth（のこぎり波）', waveNoise: 'noise（ノイズ）',
       copyPack: 'パック JSON をコピー', copySong: '曲 JSON をコピー', copyFailed: 'コピーできませんでした',
@@ -41,6 +43,9 @@
       signing: '署名を待っています…（拡張の確認ダイアログを見てください）', publishing: '公開中…',
       signCanceled: '署名がキャンセルされました',
       nameRequired: '名前を入力してください', checkExisting: '既存の公開を確認中…',
+      pubNeedConnect: 'NIP-07 で接続すると公開できます', pubNeedPackName: '登録名が未入力です',
+      pubNeedSongName: '登録名が未入力です', pubNeedSounds: '音が入っていません',
+      pubNeedSlug: '名前には半角英数字を使ってください',
       overwriteWarn: '「{d}」は既に公開されています。上書きしますか？', pubCanceled: '公開をキャンセルしました',
       delConfirm: 'パック「{n}」を削除します。\n削除リクエスト（kind:5）と空パックでの上書きを全リレーに送信します。\n非対応リレーや保存済みのコピーには残る場合があります。よろしいですか？',
       delNeedConnect: '先に「NIP-07 で接続」してください', deleting: '削除中…', delSent: '削除を送信しました（再検索で確認）',
@@ -48,7 +53,7 @@
       songPasteLabel: '曲 JSON を貼り付け（sfx-song の content、またはイベント JSON 丸ごとでも可）:',
       mmlLabel: 'MML を貼り付け:', mmlLoad: 'MML から変換して読み込む', mmlBad: 'MML を解釈できませんでした',
       mmlDone: 'MML から変換しました（{t} トラック・{n} 音）', mmlDropped: '4 トラックを超えた分は省略しました',
-      songLoad: '曲を読み込む', songName: '曲名（パック名）:', songTitlePh: 'テストドライブ（任意・日本語OK）',
+      songLoad: '曲を読み込む', songName: '登録名:', songTitlePh: 'テストドライブ（任意・日本語OK）',
       songBad: '曲として読み取れませんでした（tracks が空か形式違い）',
       songLoaded: '曲「{n}」を読み込みました（{t}トラック / {b}拍 / 約{s}秒）',
       songPublish: '署名して公開', songEmptyPub: '曲が読み込まれていません',
@@ -71,7 +76,9 @@
       preset: 'Presets:', len: 'Length:', durS: 'Short 0.045', durM: 'Mid 0.09', durL: 'Long 0.18', rest: 'Add rest',
       play: '▶ Play', stop: '⏹ Stop', undo: 'Undo', clear: 'Clear',
       assignTo: 'Assign to:', assign: 'Add this score to the pack',
-      packName: 'Pack name:', packTitle: 'Title:', packTitlePh: 'My cute pack (optional)',
+      packName: 'Registered name:', packTitle: 'Title:', packTitlePh: 'My cute pack (optional)',
+      nameRulePack: 'Published under the identifier sfx-pack/<name>. ASCII letters and digits plus - and _ only (uppercase becomes lowercase)',
+      nameRuleSong: 'Published under the identifier sfx-song/<name>. ASCII letters and digits plus - and _ only (uppercase becomes lowercase)',
       wave: 'Wave:', volume: 'Volume:',
       waveSquare: 'square', waveTriangle: 'triangle', waveSine: 'sine', waveSaw: 'sawtooth', waveNoise: 'noise',
       copyPack: 'Copy pack JSON', copySong: 'Copy song JSON', copyFailed: 'Could not copy',
@@ -102,6 +109,9 @@
       signing: 'Waiting for signature… (check the extension dialog)', publishing: 'Publishing…',
       signCanceled: 'Signing was canceled',
       nameRequired: 'Please enter a name', checkExisting: 'Checking for an existing publication…',
+      pubNeedConnect: 'Connect with NIP-07 to publish', pubNeedPackName: 'Registered name is empty',
+      pubNeedSongName: 'Registered name is empty', pubNeedSounds: 'No sounds yet',
+      pubNeedSlug: 'Use ASCII letters and digits for the name',
       overwriteWarn: '"{d}" is already published. Overwrite it?', pubCanceled: 'Publishing canceled',
       delConfirm: 'Delete pack "{n}"?\nA deletion request (kind:5) and an empty-pack overwrite will be sent to all relays.\nCopies on non-supporting relays or saved elsewhere may remain. Continue?',
       delNeedConnect: 'Connect with NIP-07 first', deleting: 'Deleting…', delSent: 'Deletion sent (search again to confirm)',
@@ -109,7 +119,7 @@
       songPasteLabel: 'Paste a song JSON (sfx-song content, or a whole event JSON):',
       mmlLabel: 'Paste MML:', mmlLoad: 'Convert from MML and load', mmlBad: 'Could not parse that MML',
       mmlDone: 'Converted from MML ({t} tracks, {n} notes)', mmlDropped: 'Tracks beyond 4 were dropped',
-      songLoad: 'Load song', songName: 'Song name:', songTitlePh: 'Test Drive (optional)',
+      songLoad: 'Load song', songName: 'Registered name:', songTitlePh: 'Test Drive (optional)',
       songBad: 'Could not read as a song (empty tracks or wrong format)',
       songLoaded: 'Loaded "{n}" ({t} tracks / {b} beats / ~{s}s)',
       songPublish: 'Sign & publish', songEmptyPub: 'No song loaded',
@@ -517,12 +527,17 @@
     document.querySelectorAll('.' + cls).forEach(function (c) { if (c.checked) urls.push(c.value); });
     return urls;
   }
+  function setRelayStatus(text, cls) {
+    ['relayStatus', 'relayStatusSong'].forEach(function (id) {
+      var el = $(id);
+      if (el) { el.textContent = text; el.className = cls; }
+    });
+  }
   function importRelaysFrom10002() {
-    var st = $('relayStatus');
-    if (!myPubkey) { if (st) { st.textContent = t('relayImportNeed'); st.className = 'status err'; } return; }
-    if (st) { st.textContent = t('searching'); st.className = 'status'; }
+    if (!myPubkey) { setRelayStatus(t('relayImportNeed'), 'status err'); return; }
+    setRelayStatus(t('searching'), 'status');
     queryRelays(DEFAULT_RELAYS, { kinds: [10002], authors: [myPubkey], limit: 1 }).then(function (evs) {
-      if (!evs.length) { if (st) { st.textContent = t('relayNotFound'); st.className = 'status'; } return; }
+      if (!evs.length) { setRelayStatus(t('relayNotFound'), 'status'); return; }
       var ev = evs.sort(function (a, b) { return b.created_at - a.created_at; })[0];
       var r = [], w = [];
       (ev.tags || []).forEach(function (tag) {
@@ -537,10 +552,7 @@
       if (r.length) readRelays = r.slice(0, 12);
       if (w.length) writeRelays = w.slice(0, 12);
       renderRelayChecks();
-      if (st) {
-        st.textContent = (r.length + w.length) + t('relayImported', { r: readRelays.length, w: writeRelays.length });
-        st.className = 'status ok';
-      }
+      setRelayStatus((r.length + w.length) + t('relayImported', { r: readRelays.length, w: writeRelays.length }), 'status ok');
     });
   }
 
@@ -761,6 +773,14 @@
       fmtPackText();
     var pub = $('publish');
     if (pub) pub.disabled = !(myPubkey && names.length && packName());
+    var pubHint = $('pubHint');
+    if (pubHint) {
+      var rawPackName = $('packName') ? $('packName').value.trim() : '';
+      pubHint.textContent = !myPubkey ? t('pubNeedConnect')
+        : rawPackName && !packName() ? t('pubNeedSlug')
+        : !packName() ? t('pubNeedPackName')
+        : !names.length ? t('pubNeedSounds') : '';
+    }
     savePackDraft();
   }
 
@@ -866,6 +886,7 @@
             return (r.ok ? '✅ ' : '❌ ') + r.url.replace('wss://', '') + (r.msg ? ' — ' + r.msg : '');
           }).join('<br>');
           st.className = 'status ' + (okCount ? 'ok' : 'err');
+          if (okCount) runPackSearch();
         });
       }, function () {
         st.textContent = t('signCanceled');
@@ -897,32 +918,42 @@
   }
 
   /* ================= NIP-07 ================= */
+  function setWho(text, cls) {
+    ['who', 'whoSong'].forEach(function (id) {
+      var el = $(id);
+      if (el) { el.textContent = text; el.className = cls; }
+    });
+  }
   function initNip07() {
-    if (!$('connect')) return;
-    $('connect').onclick = function () {
-      var who = $('who');
+    if (!$('connect') && !$('connectSong')) return;
+    var doConnect = function () {
       if (!window.nostr || !window.nostr.getPublicKey) {
-        who.textContent = t('noSigner');
-        who.className = 'status err';
+        setWho(t('noSigner'), 'status err');
         return;
       }
       window.nostr.getPublicKey().then(function (pk) {
         myPubkey = pk;
-        who.textContent = t('connected') + npubOf(pk);
-        who.className = 'status ok';
+        setWho(t('connected') + npubOf(pk), 'status ok');
         renderPack();
         renderSongPreview();
         if (galleryCache) renderPackGallery(galleryCache.packs, galleryCache.names);
         if (songGalleryCache) renderSongGallery(songGalleryCache.songs, songGalleryCache.names);
-        var ri = $('relayImport');
-        if (ri) ri.disabled = false;
+        ['relayImport', 'relayImportSong'].forEach(function (id) {
+          var ri = $(id);
+          if (ri) ri.disabled = false;
+        });
       }, function () {
-        who.textContent = t('connectDenied');
-        who.className = 'status err';
+        setWho(t('connectDenied'), 'status err');
       });
     };
-    var ri = $('relayImport');
-    if (ri) { ri.disabled = !myPubkey; ri.onclick = importRelaysFrom10002; }
+    ['connect', 'connectSong'].forEach(function (id) {
+      var btn = $(id);
+      if (btn) btn.onclick = doConnect;
+    });
+    ['relayImport', 'relayImportSong'].forEach(function (id) {
+      var ri = $(id);
+      if (ri) { ri.disabled = !myPubkey; ri.onclick = importRelaysFrom10002; }
+    });
   }
 
   /* ================= galleries (shared helpers) ================= */
@@ -1484,6 +1515,14 @@
   }
   function renderSongPreview() {
     if (!$('songJson')) return;
+    var hint = $('songPubHint');
+    if (hint) {
+      var rawSongName = $('songName') ? $('songName').value.trim() : '';
+      hint.textContent = !myPubkey ? t('pubNeedConnect')
+        : !currentSong ? t('songEmptyPub')
+        : rawSongName && !songNameVal ? t('pubNeedSlug')
+        : !songNameVal ? t('pubNeedSongName') : '';
+    }
     if (!currentSong) { $('songJson').textContent = ''; return; }
     $('songJson').textContent =
       '// ' + t('songContentComment') + ' (kind:30078, d="sfx-song/' + songNameVal + '")\n' +
@@ -1730,6 +1769,7 @@
             return (r.ok ? '✅ ' : '❌ ') + r.url.replace('wss://', '') + (r.msg ? ' — ' + r.msg : '');
           }).join('<br>');
           st.className = 'status ' + (okCount ? 'ok' : 'err');
+          if (okCount) runSongSearch();
         });
       }, function () {
         st.textContent = t('signCanceled');

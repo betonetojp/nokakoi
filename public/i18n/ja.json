@@ -853,6 +853,7 @@
   "sfxPack.statusApplied": "適用中: {name}（{count} 音）",
   "sfxPack.unnamed": "名称未設定",
   "sfxPack.placeholder": "パックの JSON（またはイベント JSON）を貼り付け",
+  "sfxPack.importJson": "JSON を貼り付けて取り込む",
   "sfxPack.apply": "読み込んで適用",
   "sfxPack.clear": "内蔵に戻す",
   "sfxPack.checkUpdate": "更新を確認",

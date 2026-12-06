@@ -853,6 +853,7 @@
   "sfxPack.statusApplied": "Active: {name} ({count} sounds)",
   "sfxPack.unnamed": "Untitled",
   "sfxPack.placeholder": "Paste a pack JSON (or a full event JSON)",
+  "sfxPack.importJson": "Import from pasted JSON",
   "sfxPack.apply": "Load & apply",
   "sfxPack.clear": "Back to built-in",
   "sfxPack.checkUpdate": "Check for updates",

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>サウンドスタジオ — nokakoi sfx</title>
-<link rel="stylesheet" href="../studio.css?v=45">
+<link rel="stylesheet" href="../studio.css?v=46">
 <style>
   html[lang="ja"] .en-only { display: none; }
   html[lang="en"] .ja-only { display: none; }
@@ -93,10 +93,11 @@
       <button id="assign" data-i18n="assign">この楽譜をパックに追加</button>
       <span class="status" id="editStatus"></span>
     </div>
-    <div class="crow"><span class="clbl" data-i18n="packName">パック名:</span>
+    <div class="crow"><span class="clbl" data-i18n="packName">登録名:</span>
       <input type="text" id="packName" placeholder="my-pack">
       <span class="clbl">d = <code id="dval">sfx-pack/</code></span>
     </div>
+    <div class="crow"><span class="status" data-i18n="nameRulePack">識別子 sfx-pack/登録名 として公開されます。使える文字は半角英数字と - _ のみ（大文字は小文字になります）</span></div>
     <div class="crow"><span class="clbl" data-i18n="packTitle">表示名:</span>
       <input type="text" id="packTitle" data-i18n-ph="packTitlePh" placeholder="">
     </div>
@@ -119,7 +120,16 @@
     <h3 data-i18n="nip07">NIP-07 で公開</h3>
     <div class="crow"><span class="clbl" data-i18n="pubTo">公開先:</span><span id="pubRelayList"></span></div>
     <div class="crow">
+      <button id="connect" data-i18n="connect">NIP-07 で接続</button>
+      <span class="status" id="who" data-i18n="notConnected">未接続</span>
+    </div>
+    <div class="crow">
+      <button id="relayImport" data-i18n="relayImport">kind:10002 からリレーを読み込む</button>
+      <span class="status" id="relayStatus"></span>
+    </div>
+    <div class="crow">
       <button class="pubbtn" id="publish" data-i18n="publish" disabled>署名して公開</button>
+      <span class="status" id="pubHint"></span>
     </div>
     <p class="status" id="pubStatus"></p>
   </div>
@@ -147,10 +157,11 @@
       <button id="songMmlLoad" data-i18n="mmlLoad">MML から変換して読み込む</button>
       <span class="status" id="songMmlStatus"></span>
     </div>
-    <div class="crow"><span class="clbl" data-i18n="songName">曲名（パック名）:</span>
+    <div class="crow"><span class="clbl" data-i18n="songName">登録名:</span>
       <input type="text" id="songName" placeholder="my-song">
       <span class="clbl">d = <code id="dvalSong">sfx-song/</code></span>
     </div>
+    <div class="crow"><span class="status" data-i18n="nameRuleSong">識別子 sfx-song/登録名 として公開されます。使える文字は半角英数字と - _ のみ（大文字は小文字になります）</span></div>
     <div class="crow"><span class="clbl" data-i18n="packTitle">表示名:</span>
       <input type="text" id="songTitle" data-i18n-ph="songTitlePh" placeholder="">
     </div>
@@ -213,7 +224,16 @@
     <h3 data-i18n="nip07">NIP-07 で公開</h3>
     <div class="crow"><span class="clbl" data-i18n="pubTo">公開先:</span><span id="songPubRelayList"></span></div>
     <div class="crow">
+      <button id="connectSong" data-i18n="connect">NIP-07 で接続</button>
+      <span class="status" id="whoSong" data-i18n="notConnected">未接続</span>
+    </div>
+    <div class="crow">
+      <button id="relayImportSong" data-i18n="relayImport">kind:10002 からリレーを読み込む</button>
+      <span class="status" id="relayStatusSong"></span>
+    </div>
+    <div class="crow">
       <button class="pubbtn" id="songPublish" data-i18n="songPublish" disabled>署名して公開</button>
+      <span class="status" id="songPubHint"></span>
     </div>
     <p class="status" id="songPubStatus"></p>
   </div>
@@ -224,17 +244,6 @@
     <span class="status" id="songGStatus"></span>
   </div>
   <div id="songGalleryList"></div>
-</div>
-
-<div class="card">
-  <div class="crow">
-    <button id="connect" data-i18n="connect">NIP-07 で接続</button>
-    <span class="status" id="who" data-i18n="notConnected">未接続</span>
-  </div>
-  <div class="crow">
-    <button id="relayImport" data-i18n="relayImport">kind:10002 からリレーを読み込む</button>
-    <span class="status" id="relayStatus"></span>
-  </div>
 </div>
 
 <div class="warn">
@@ -265,6 +274,6 @@
     <div id="helperHintWrap"><div class="crow"><span class="status helperHint" data-i18n="helperHint">スペースキーで再生/停止</span></div></div>
   </div>
 </div>
-<script src="../studio.js?v=45"></script>
+<script src="../studio.js?v=46"></script>
 </body>
 </html>
