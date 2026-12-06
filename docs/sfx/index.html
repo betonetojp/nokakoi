@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Nostr サウンドパック仕様案 — 8-bit 効果音をイベントで運ぶ</title>
-<link rel="stylesheet" href="studio.css?v=42">
+<link rel="stylesheet" href="studio.css?v=43">
 <style>
   html[lang="ja"] .en-only { display: none; }
   html[lang="en"] .ja-only { display: none; }
@@ -149,8 +149,8 @@
     <span class="status" id="editStatus"></span>
   </div>
   <div class="crow"><span class="clbl" data-i18n="packName">パック名:</span>
-    <input type="text" id="packName" value="my-pack">
-    <span class="clbl">d = <code id="dval">sfx-pack/my-pack</code><span class="ja-only">（英小文字・数字・ハイフン・アンダースコア）</span><span class="en-only"> (lowercase letters, digits, hyphens, underscores)</span></span>
+    <input type="text" id="packName" placeholder="my-pack">
+    <span class="clbl">d = <code id="dval">sfx-pack/</code><span class="ja-only">（英小文字・数字・ハイフン・アンダースコア）</span><span class="en-only"> (lowercase letters, digits, hyphens, underscores)</span></span>
   </div>
   <div class="crow"><span class="clbl" data-i18n="packTitle">表示名:</span>
     <input type="text" id="packTitle" data-i18n-ph="packTitlePh" placeholder="">
@@ -256,6 +256,6 @@ nokakoi の現在の効果音（種類別 ON/OFF つき）はこの層の実装�
 </div>
 <button id="toTop" type="button" aria-label="ページトップへ戻る">↑</button>
 
-<script src="studio.js?v=42"></script>
+<script src="studio.js?v=43"></script>
 </body>
 </html>

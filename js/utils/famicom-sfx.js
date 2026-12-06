@@ -196,16 +196,34 @@ function getAudioContext() {
   }
 }
 
-function scheduleSfxNotes(notes, wave, vol) {
-  const ctx = getAudioContext();
-  if (!ctx || !Array.isArray(notes) || !notes.length) return false;
-
-  if (ctx.state !== 'running' && typeof ctx.resume === 'function') {
+function resumeAudioContext(ctx) {
+  if (ctx && ctx.state !== 'running' && typeof ctx.resume === 'function') {
     try {
       const p = ctx.resume();
       if (p && typeof p.catch === 'function') p.catch(() => {});
     } catch (e) { }
   }
+}
+
+// iOS Safari では、スワイプのような操作の途中で鳴らす音はユーザー操作の
+// 文脈から外れて AudioContext を resume できないことがある。画面のどこを
+// 触っても（スワイプの開始時点でも）あらかじめ resume を試みておくことで、
+// 後からプログラム的に鳴らす音も出るようにする。
+let _unlockInstalled = false;
+function installAudioUnlock() {
+  if (_unlockInstalled || typeof document === 'undefined' || !document.addEventListener) return;
+  _unlockInstalled = true;
+  const unlock = () => { resumeAudioContext(getAudioContext()); };
+  document.addEventListener('pointerdown', unlock, { passive: true });
+  document.addEventListener('touchend', unlock, { passive: true });
+}
+installAudioUnlock();
+
+function scheduleSfxNotes(notes, wave, vol) {
+  const ctx = getAudioContext();
+  if (!ctx || !Array.isArray(notes) || !notes.length) return false;
+
+  resumeAudioContext(ctx);
 
   let cursor = typeof ctx.currentTime === 'number' ? ctx.currentTime : 0;
   for (const [freq, duration] of notes) {

@@ -40,6 +40,8 @@
       packEmptyPub: 'パックが空です', pickRelay: '公開先リレーを選んでください',
       signing: '署名を待っています…（拡張の確認ダイアログを見てください）', publishing: '公開中…',
       signCanceled: '署名がキャンセルされました',
+      nameRequired: '名前を入力してください', checkExisting: '既存の公開を確認中…',
+      overwriteWarn: '「{d}」は既に公開されています。上書きしますか？', pubCanceled: '公開をキャンセルしました',
       delConfirm: 'パック「{n}」を削除します。\n削除リクエスト（kind:5）と空パックでの上書きを全リレーに送信します。\n非対応リレーや保存済みのコピーには残る場合があります。よろしいですか？',
       delNeedConnect: '先に「NIP-07 で接続」してください', deleting: '削除中…', delSent: '削除を送信しました（再検索で確認）',
       delFail: '署名がキャンセルされたか、失敗しました',
@@ -99,6 +101,8 @@
       packEmptyPub: 'The pack is empty', pickRelay: 'Choose at least one relay',
       signing: 'Waiting for signature… (check the extension dialog)', publishing: 'Publishing…',
       signCanceled: 'Signing was canceled',
+      nameRequired: 'Please enter a name', checkExisting: 'Checking for an existing publication…',
+      overwriteWarn: '"{d}" is already published. Overwrite it?', pubCanceled: 'Publishing canceled',
       delConfirm: 'Delete pack "{n}"?\nA deletion request (kind:5) and an empty-pack overwrite will be sent to all relays.\nCopies on non-supporting relays or saved elsewhere may remain. Continue?',
       delNeedConnect: 'Connect with NIP-07 first', deleting: 'Deleting…', delSent: 'Deletion sent (search again to confirm)',
       delFail: 'Signing was canceled or failed',
@@ -417,6 +421,16 @@
       return out;
     });
   }
+  // Publishing under a name that already has an event overwrites it (kind:30078
+  // is replaceable), so check first and ask. A failed check must not block.
+  function confirmOverwrite(dTag, st) {
+    st.textContent = t('checkExisting');
+    st.className = 'status';
+    return queryRelays(readRelays, { kinds: [30078], authors: [myPubkey], '#d': [dTag], limit: 1 }).then(function (evs) {
+      if (!evs.length) return true;
+      return window.confirm(t('overwriteWarn', { d: dTag }));
+    }, function () { return true; });
+  }
   function publishOne(url, ev) {
     return new Promise(function (resolve) {
       var ws;
@@ -533,7 +547,7 @@
 
   function packWave() { return $('waveSel') ? $('waveSel').value : 'square'; }
   function packVol() { return $('vol') ? parseFloat($('vol').value) : 0.06; }
-  function packName() { return slugify($('packName') ? $('packName').value : '') || 'my-pack'; }
+  function packName() { return slugify($('packName') ? $('packName').value : ''); }
   function fmtStepsWrapped(steps, indent) {
     var parts = steps.map(function (n) { return '[' + n[0] + ',' + n[1] + ']'; });
     var lines = [], cur = '';
@@ -704,7 +718,7 @@
       '\n\n// ' + t('packContentComment') + ' (kind:30078, d="sfx-pack/' + packName() + '")\n' +
       fmtPackText();
     var pub = $('publish');
-    if (pub) pub.disabled = !(myPubkey && names.length);
+    if (pub) pub.disabled = !(myPubkey && names.length && packName());
     savePackDraft();
   }
 
@@ -786,6 +800,7 @@
       var st = $('pubStatus');
       if (!myPubkey) return;
       if (!Object.keys(packSounds).length) { st.textContent = t('packEmptyPub'); st.className = 'status err'; return; }
+      if (!packName()) { st.textContent = t('nameRequired'); st.className = 'status err'; return; }
       var urls = checkedUrls('pubRelay');
       if (!urls.length) { st.textContent = t('pickRelay'); st.className = 'status err'; return; }
       var ev = {
@@ -794,9 +809,13 @@
         tags: [['d', 'sfx-pack/' + packName()]],
         content: JSON.stringify(packObject())
       };
-      st.textContent = t('signing');
-      st.className = 'status';
-      window.nostr.signEvent(ev).then(function (signed) {
+      confirmOverwrite('sfx-pack/' + packName(), st).then(function (ok) {
+        if (!ok) { st.textContent = t('pubCanceled'); st.className = 'status err'; return; }
+        st.textContent = t('signing');
+        st.className = 'status';
+        return window.nostr.signEvent(ev);
+      }).then(function (signed) {
+        if (!signed) return;
         st.textContent = t('publishing');
         return Promise.all(urls.map(function (u) { return publishOne(u, signed); })).then(function (rs) {
           var okCount = 0;
@@ -1269,7 +1288,7 @@
 
   /* ================= song player ================= */
   var currentSong = null;
-  var songNameVal = 'my-song';
+  var songNameVal = '';
   var songPlaying = null; // {nodes:[], timer:null, btn}
   var playRange = { on: false, start: 0, end: 0 }; // beats, helper window range loop
   function syncPlayLabels() {
@@ -1400,7 +1419,7 @@
       '// ' + t('songContentComment') + ' (kind:30078, d="sfx-song/' + songNameVal + '")\n' +
       fmtSongText(currentSong);
     var pub = $('songPublish');
-    if (pub) pub.disabled = !(myPubkey && currentSong);
+    if (pub) pub.disabled = !(myPubkey && currentSong && songNameVal);
     saveSongDraft();
   }
   function parseMml(src) {
@@ -1537,7 +1556,7 @@
   }
   function loadSong(name, song, scroll) {
     currentSong = song;
-    songNameVal = slugify(name) || 'my-song';
+    songNameVal = slugify(name) || '';
     if ($('songName')) $('songName').value = songNameVal;
     if ($('songTitle')) $('songTitle').value = song.title || '';
     if ($('dvalSong')) $('dvalSong').textContent = 'sfx-song/' + songNameVal;
@@ -1565,7 +1584,7 @@
       if (!raw) { st.textContent = t('jsonEmpty'); st.className = 'status err'; return; }
       var obj;
       try { obj = JSON.parse(raw); } catch (e) { st.textContent = t('jsonBad'); st.className = 'status err'; return; }
-      var name = slugify($('songName').value) || 'my-song';
+      var name = slugify($('songName').value);
       if (obj && typeof obj.content === 'string') {
         (obj.tags || []).forEach(function (tg) {
           if (tg[0] === 'd' && String(tg[1]).indexOf('sfx-song/') === 0) name = String(tg[1]).slice('sfx-song/'.length);
@@ -1587,14 +1606,14 @@
       if (!song) { st.textContent = t('mmlBad'); st.className = 'status err'; return; }
       var ttl2 = $('songTitle').value.trim();
       if (ttl2) song.title = ttl2;
-      loadSong(slugify($('songName').value) || 'my-song', song, false);
+      loadSong(slugify($('songName').value), song, false);
       var nn = 0;
       song.tracks.forEach(function (tr) { tr.steps.forEach(function (x) { if (x[0] > 0) nn++; }); });
       st.textContent = t('mmlDone', { t: song.tracks.length, n: nn }) + (res.dropped ? ' ' + t('mmlDropped') : '');
       st.className = 'status ok';
     };
     if ($('songName')) $('songName').oninput = function () {
-      songNameVal = slugify($('songName').value) || 'my-song';
+      songNameVal = slugify($('songName').value);
       if ($('dvalSong')) $('dvalSong').textContent = 'sfx-song/' + songNameVal;
       renderSongPreview();
     };
@@ -1617,6 +1636,7 @@
       if (!currentSong) { st.textContent = t('songEmptyPub'); st.className = 'status err'; return; }
       var totalSteps = currentSong.tracks.reduce(function (a, tr) { return a + tr.steps.length; }, 0);
       if (!totalSteps) { st.textContent = t('songBad'); st.className = 'status err'; return; }
+      if (!songNameVal) { st.textContent = t('nameRequired'); st.className = 'status err'; return; }
       var urls = checkedUrls('songPubRelay');
       if (!urls.length) { st.textContent = t('pickRelay'); st.className = 'status err'; return; }
       var ev = {
@@ -1625,9 +1645,13 @@
         tags: [['d', 'sfx-song/' + songNameVal]],
         content: JSON.stringify(songObject(currentSong))
       };
-      st.textContent = t('signing');
-      st.className = 'status';
-      window.nostr.signEvent(ev).then(function (signed) {
+      confirmOverwrite('sfx-song/' + songNameVal, st).then(function (ok) {
+        if (!ok) { st.textContent = t('pubCanceled'); st.className = 'status err'; return; }
+        st.textContent = t('signing');
+        st.className = 'status';
+        return window.nostr.signEvent(ev);
+      }).then(function (signed) {
+        if (!signed) return;
         st.textContent = t('publishing');
         return Promise.all(urls.map(function (u) { return publishOne(u, signed); })).then(function (rs) {
           var okCount = 0;
@@ -2365,7 +2389,7 @@
       currentSong = null;
       ensureSong();
       if ($('songTitle')) currentSong.title = $('songTitle').value.trim();
-      songNameVal = slugify($('songName') ? $('songName').value : '') || 'my-song';
+      songNameVal = slugify($('songName') ? $('songName').value : '');
       if ($('dvalSong')) $('dvalSong').textContent = 'sfx-song/' + songNameVal;
       syncSongAfterEdit();
     };
@@ -2501,7 +2525,7 @@
     if (!$('packDraftStatus') || !$('notes')) return null;
     return {
       version: 1,
-      name: $('packName') ? $('packName').value : 'my-pack',
+      name: $('packName') ? $('packName').value : '',
       title: $('packTitle') ? $('packTitle').value : '',
       wave: packWave(),
       volume: packVol(),
@@ -2513,7 +2537,7 @@
     };
   }
   function isDefaultPackDraft(state) {
-    return state.name === 'my-pack' && !state.title && state.wave === 'square' &&
+    return (state.name === '' || state.name === 'my-pack') && !state.title && state.wave === 'square' &&
       Math.abs(state.volume - 0.06) < 0.001 && state.target === 'publish' &&
       JSON.stringify(state.melody) === JSON.stringify(PRESETS.publish) &&
       !Object.keys(state.sounds).length && Math.abs(state.dur - 0.09) < 0.001 && state.oct === 5;
@@ -2540,7 +2564,7 @@
     packSounds = cleanSounds;
     dur = [0.045, 0.09, 0.18].indexOf(Number(draft.dur)) >= 0 ? Number(draft.dur) : 0.09;
     packOct = Math.max(3, Math.min(6, parseInt(draft.oct, 10) || 5));
-    if ($('packName')) $('packName').value = String(draft.name || 'my-pack').slice(0, 128);
+    if ($('packName')) $('packName').value = String(draft.name || '').slice(0, 128);
     if ($('packTitle')) $('packTitle').value = String(draft.title || '').slice(0, 128);
     if ($('waveSel') && ['square', 'triangle', 'sine', 'sawtooth'].indexOf(draft.wave) >= 0) $('waveSel').value = draft.wave;
     if ($('vol')) $('vol').value = Math.max(0.01, Math.min(0.3, Number(draft.volume) || 0.06));
@@ -2586,7 +2610,7 @@
     };
   }
   function isDefaultSongDraft(state) {
-    if (state.name !== 'my-song' || state.title || state.bpm !== 120 || state.loop) return false;
+    if ((state.name !== '' && state.name !== 'my-song') || state.title || state.bpm !== 120 || state.loop) return false;
     if (!state.song) return true;
     return !state.song.title && state.song.bpm === 120 && !state.song.loop &&
       state.song.tracks.length === 1 && state.song.tracks[0].wave === 'square' &&
@@ -2610,7 +2634,7 @@
       return;
     }
     currentSong = cleanSong;
-    songNameVal = slugify(draft.name) || 'my-song';
+    songNameVal = slugify(draft.name);
     if ($('songName')) $('songName').value = String(draft.name || songNameVal).slice(0, 128);
     if ($('songTitle')) $('songTitle').value = String(draft.title || (cleanSong && cleanSong.title) || '').slice(0, 128);
     if ($('songBpm')) $('songBpm').value = Math.max(40, Math.min(300, Number(draft.bpm) || (cleanSong && cleanSong.bpm) || 120));
