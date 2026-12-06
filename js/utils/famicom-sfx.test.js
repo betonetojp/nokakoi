@@ -29,6 +29,60 @@ describe('famicom 8-bit sound effects', () => {
     expect(isFamicomSfxEnabled()).toBe(true);
   });
 
+  it('defers scheduling while the context is not running, flushes when it runs, and drops stale requests', () => {
+    const oscs = [];
+    const resume = vi.fn().mockResolvedValue();
+    let stateChangeHandler = null;
+    let ctxRef = null;
+    window.AudioContext = vi.fn(function () {
+      this.state = 'interrupted';
+      this.currentTime = 1.0;
+      this.destination = {};
+      this.resume = resume;
+      this.addEventListener = (type, fn) => { if (type === 'statechange') stateChangeHandler = fn; };
+      this.createOscillator = () => {
+        const o = {
+          type: 'sine',
+          frequency: { setValueAtTime: vi.fn() },
+          connect: vi.fn(),
+          start: vi.fn(),
+          stop: vi.fn()
+        };
+        oscs.push(o);
+        return o;
+      };
+      this.createGain = () => ({
+        gain: { setValueAtTime: vi.fn(), linearRampToValueAtTime: vi.fn() },
+        connect: vi.fn()
+      });
+      ctxRef = this;
+    });
+
+    localStorage.setItem('appSettings', JSON.stringify({ famicomSfx: true }));
+
+    // Not running: resume is attempted but nothing is scheduled into the
+    // frozen timeline (no zombie sound later).
+    expect(playFamicomSfx('tab')).toBe(true);
+    expect(resume).toHaveBeenCalled();
+    expect(oscs.length).toBe(0);
+
+    // Once running, the pending sound is scheduled.
+    ctxRef.state = 'running';
+    stateChangeHandler();
+    expect(oscs.length).toBe(2);
+    expect(oscs[0].type).toBe('square');
+
+    // A request that stays unresumed past its expiry is dropped, not played.
+    ctxRef.state = 'interrupted';
+    expect(playFamicomSfx('tab')).toBe(true);
+    expect(oscs.length).toBe(2);
+    const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 10000);
+    ctxRef.state = 'running';
+    stateChangeHandler();
+    nowSpy.mockRestore();
+    expect(oscs.length).toBe(2);
+  });
+
   it('schedules square-wave tones for tab, react, publish, and toggle when enabled', () => {
     const createMockOsc = () => ({
       type: 'sine',
@@ -44,8 +98,8 @@ describe('famicom 8-bit sound effects', () => {
     const oscs = [];
     const resume = vi.fn().mockResolvedValue();
     window.AudioContext = vi.fn(function () {
-      this.state = 'interrupted';
-      this.currentTime = 1.0;
+      this.state = 'running';
+      this.currentTime = 0;
       this.destination = {};
       this.resume = resume;
       this.createOscillator = () => {
@@ -64,7 +118,6 @@ describe('famicom 8-bit sound effects', () => {
     localStorage.setItem('appSettings', JSON.stringify({ famicomSfx: true }));
 
     expect(playFamicomSfx('tab')).toBe(true);
-    expect(resume).toHaveBeenCalledTimes(1);
     expect(oscs.length).toBe(2);
     expect(oscs[0].type).toBe('square');
 
