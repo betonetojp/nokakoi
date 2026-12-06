@@ -5,7 +5,7 @@
 
 // バージョンは js/config/version.js で一元管理
 // (リリース時は `npm run version:update` で自動同期されます)
-const CACHE_VERSION = 'v1.163.1';
+const CACHE_VERSION = 'v1.163.2';
 const CACHE_NAME = `nokakoi-${CACHE_VERSION}`;
 
 // ローカル開発時のみ詳細ログを有効化
@@ -94,6 +94,16 @@ self.addEventListener('fetch', (event) => {
     // GET以外はキャッシュしない
     if (request.method !== 'GET') {
       event.respondWith(fetch(request));
+      return;
+    }
+    // スコープ外のリクエスト（/.well-known/ の LNURL 等）は扱わない。
+    // アプリ外の動的応答をキャッシュ優先で固定してしまわないよう、ブラウザ標準の取得に任せる
+    const scopePath = new URL(self.registration.scope).pathname;
+    if (!url.pathname.startsWith(scopePath)) {
+      return;
+    }
+    // no-store / no-cache 指定のリクエストはキャッシュを介さない
+    if (request.cache === 'no-store' || request.cache === 'no-cache') {
       return;
     }
     // HTML/CSS/JSは常にネットワーク優先（バージョン付きファイルはキャッシュしない）
