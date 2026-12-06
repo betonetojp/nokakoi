@@ -212,27 +212,75 @@ function resumeAudioContext(ctx) {
 // 触っても（スワイプの開始時点でも）あらかじめ resume を試みておくことで、
 // 後からプログラム的に鳴らす音も出るようにする。あわせてジェスチャの中で
 // 無音バッファを一度再生する定番のアンロックも行う。
+//
+// 他タブへ行って戻ると、iOS では AudioContext が interrupted のまま
+// resume() を受け付けなくなることがある（タップもリロードも効かない）。
+// ジェスチャ内 resume で復帰しなかった context は作り直して復旧を試みる。
+let _resumeAttemptCtx = null;
+let _resumeStuckCtx = null;
+
+function playPrimerBuffer(ctx) {
+  try {
+    if (typeof ctx.createBuffer === 'function' && typeof ctx.createBufferSource === 'function') {
+      const src = ctx.createBufferSource();
+      src.buffer = ctx.createBuffer(1, 1, 22050);
+      src.connect(ctx.destination);
+      src.start(0);
+    }
+  } catch (e) { }
+}
+
+function attemptAudioUnlock() {
+  let ctx = getAudioContext();
+  if (!ctx) return;
+  if (ctx.state === 'running') {
+    _resumeStuckCtx = null;
+    return;
+  }
+  if (_resumeStuckCtx === ctx) {
+    try {
+      if (typeof ctx.close === 'function') {
+        const closing = ctx.close();
+        if (closing && typeof closing.catch === 'function') closing.catch(() => {});
+      }
+    } catch (e) { }
+    _audioCtx = null;
+    _sfxStateWatchCtx = null;
+    _resumeStuckCtx = null;
+    _resumeAttemptCtx = null;
+    ctx = getAudioContext();
+    if (!ctx) return;
+    watchSfxState(ctx);
+  }
+  const p = resumeAudioContext(ctx);
+  playPrimerBuffer(ctx);
+  if (p && typeof p.then === 'function') p.then(flushPendingSfx, () => {});
+  if (_resumeAttemptCtx !== ctx) {
+    _resumeAttemptCtx = ctx;
+    const target = ctx;
+    setTimeout(() => {
+      if (_audioCtx === target && target.state !== 'running') _resumeStuckCtx = target;
+    }, 400);
+  }
+}
+
 let _unlockInstalled = false;
 function installAudioUnlock() {
   if (_unlockInstalled || typeof document === 'undefined' || !document.addEventListener) return;
   _unlockInstalled = true;
-  const unlock = () => {
-    const ctx = getAudioContext();
-    if (!ctx) return;
-    resumeAudioContext(ctx);
-    try {
-      if (typeof ctx.createBuffer === 'function' && typeof ctx.createBufferSource === 'function') {
-        const src = ctx.createBufferSource();
-        src.buffer = ctx.createBuffer(1, 1, 22050);
-        src.connect(ctx.destination);
-        src.start(0);
-      }
-    } catch (e) { }
-  };
+  const unlock = () => { attemptAudioUnlock(); };
   document.addEventListener('pointerdown', unlock, { passive: true });
   document.addEventListener('touchstart', unlock, { passive: true });
   document.addEventListener('touchend', unlock, { passive: true });
   document.addEventListener('click', unlock, { passive: true });
+  // バックグラウンドから戻った直後にも復帰を試みる（ジェスチャ外なので
+  // 通らないこともあるが、保留中の音の flush につながる場合がある）
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+      const ctx = getAudioContext();
+      if (ctx && ctx.state !== 'running') resumeAudioContext(ctx);
+    }
+  });
 }
 installAudioUnlock();
 
@@ -340,4 +388,6 @@ export function _resetFamicomSfxForTest() {
   _audioCtx = null;
   _pendingSfx = null;
   _sfxStateWatchCtx = null;
+  _resumeAttemptCtx = null;
+  _resumeStuckCtx = null;
 }

@@ -83,6 +83,52 @@ describe('famicom 8-bit sound effects', () => {
     expect(oscs.length).toBe(2);
   });
 
+  it('recreates a stuck AudioContext on the next gesture when resume never revives it', () => {
+    vi.useFakeTimers();
+    try {
+      const instances = [];
+      window.AudioContext = vi.fn(function () {
+        this.state = 'interrupted';
+        this.currentTime = 0;
+        this.destination = {};
+        this.resume = vi.fn().mockResolvedValue();
+        this.close = vi.fn().mockResolvedValue();
+        this.addEventListener = vi.fn();
+        this.createBuffer = vi.fn(() => ({}));
+        this.createBufferSource = vi.fn(() => ({ buffer: null, connect: vi.fn(), start: vi.fn() }));
+        this.createOscillator = vi.fn(() => ({
+          type: 'sine',
+          frequency: { setValueAtTime: vi.fn() },
+          connect: vi.fn(),
+          start: vi.fn(),
+          stop: vi.fn()
+        }));
+        this.createGain = vi.fn(() => ({
+          gain: { setValueAtTime: vi.fn(), linearRampToValueAtTime: vi.fn() },
+          connect: vi.fn()
+        }));
+        instances.push(this);
+      });
+
+      localStorage.setItem('appSettings', JSON.stringify({ famicomSfx: true }));
+
+      // First gesture: resume is attempted on the original context.
+      document.dispatchEvent(new Event('click'));
+      expect(instances.length).toBe(1);
+      expect(instances[0].resume).toHaveBeenCalled();
+
+      // It never reaches running, so it is judged stuck; the next gesture
+      // closes it and creates a fresh context instead of retrying forever.
+      vi.advanceTimersByTime(500);
+      document.dispatchEvent(new Event('click'));
+      expect(instances[0].close).toHaveBeenCalled();
+      expect(instances.length).toBe(2);
+      expect(instances[1].resume).toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('schedules square-wave tones for tab, react, publish, and toggle when enabled', () => {
     const createMockOsc = () => ({
       type: 'sine',
