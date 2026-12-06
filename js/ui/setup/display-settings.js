@@ -17,6 +17,7 @@ import { setupSettingsSummarySync, updateSettingsGroupSummaries } from './settin
 import { playFamicomSfx, sanitizeSfxPack } from '../../utils/famicom-sfx.js';
 import { classifySfxPackUpdate, getSfxPackSource } from '../../utils/sfx-pack-update.js';
 import { fetchSfxPackSearchResults } from '../../utils/sfx-pack-search.js';
+import { prepareSfxPublish, buildSfxPublishDraft } from '../../utils/sfx-publish.js';
 import { bindSfxPackCard, isSfxPackApplied, renderSfxPackBodyHtml } from '../../utils/sfx-pack-card.js';
 
 export let _settingsManagerRef = null;
@@ -717,6 +718,157 @@ export function setupDisplaySettings(settingsManager, restartFeeds, resetScrollT
       playFamicomSfx('publish', { force: true });
     };
   }
+  const SFX_PUBLISH_RIGHTS_KEY = 'nokakoi:sfx-publish-rights-seen';
+  let _sfxPrepared = null;
+  const sfxPublishCheckBtn = $('sfxPublishCheckBtn');
+  const sfxPublishBtn = $('sfxPublishBtn');
+  if (sfxPublishCheckBtn && sfxPublishBtn) {
+    const checkMsg = $('sfxPublishCheckMsg');
+    const pubMsg = $('sfxPublishMsg');
+    const summaryEl = $('sfxPublishSummary');
+    const rightsEl = $('sfxPublishRights');
+    const resultEl = $('sfxPublishResult');
+    const showLine = (el, key, isError, params) => {
+      if (!el) return;
+      el.hidden = false;
+      el.textContent = t(key, params);
+      el.classList.toggle('is-error', !!isError);
+    };
+    const getPublishType = () => {
+      const checked = document.querySelector('input[name="sfxPublishType"]:checked');
+      return checked && checked.value === 'pack' ? 'pack' : 'song';
+    };
+    const getState = () => (typeof window !== 'undefined' ? window.__nostrState : null);
+    const getPubkey = () => {
+      try { return localStorage.getItem('pubkey') || ''; } catch (e) { return ''; }
+    };
+    const invalidatePrepared = () => {
+      _sfxPrepared = null;
+      sfxPublishBtn.disabled = true;
+      if (summaryEl) summaryEl.hidden = true;
+      if (resultEl) resultEl.hidden = true;
+    };
+    document.querySelectorAll('input[name="sfxPublishType"]').forEach((radio) => {
+      radio.addEventListener('change', () => {
+        const prefix = $('sfxPublishPrefix');
+        if (prefix) prefix.textContent = getPublishType() === 'pack' ? 'sfx-pack/' : 'sfx-song/';
+        invalidatePrepared();
+      });
+    });
+    const nameInput = $('sfxPublishName');
+    const jsonInput = $('sfxPublishInput');
+    if (nameInput) nameInput.addEventListener('input', invalidatePrepared);
+    if (jsonInput) jsonInput.addEventListener('input', invalidatePrepared);
+
+    sfxPublishCheckBtn.onclick = async function () {
+      const type = getPublishType();
+      const prepared = prepareSfxPublish(type, nameInput ? nameInput.value : '', jsonInput ? jsonInput.value : '');
+      if (!prepared.ok) {
+        _sfxPrepared = null;
+        sfxPublishBtn.disabled = true;
+        if (summaryEl) summaryEl.hidden = true;
+        const key = prepared.error === 'invalid-json' ? 'sfxPublish.errorInvalidJson'
+          : prepared.error === 'invalid-name' ? 'sfxPublish.errorInvalidName'
+          : 'sfxPublish.errorInvalidContent';
+        showLine(checkMsg, key, true);
+        return;
+      }
+      _sfxPrepared = prepared;
+      if (checkMsg) checkMsg.hidden = true;
+      if (summaryEl) {
+        const s = prepared.summary;
+        summaryEl.hidden = false;
+        summaryEl.textContent = prepared.type === 'song'
+          ? t(s.title ? 'sfxPublish.summarySong' : 'sfxPublish.summarySongNoTitle',
+              { title: s.title, bpm: s.bpm, beats: s.beats, sec: Math.round(s.durationSec), tracks: s.trackCount })
+          : t(s.title ? 'sfxPublish.summaryPack' : 'sfxPublish.summaryPackNoTitle',
+              { title: s.title, count: s.soundCount });
+        if (prepared.normalized) summaryEl.textContent += '（' + t('sfxPublish.normalized') + '）';
+      }
+      // 権利の注意書きは初回のみ、公開ボタンの直前に出す
+      try {
+        if (!localStorage.getItem(SFX_PUBLISH_RIGHTS_KEY) && rightsEl) {
+          rightsEl.hidden = false;
+          rightsEl.textContent = t('sfxPublish.rights');
+          localStorage.setItem(SFX_PUBLISH_RIGHTS_KEY, '1');
+        }
+      } catch (e) { }
+      const state = getState();
+      if (state && state.signer === 'read-only') {
+        sfxPublishBtn.disabled = true;
+        showLine(pubMsg, 'sfxPublish.errorReadonly', true);
+        return;
+      }
+      if (pubMsg) pubMsg.hidden = true;
+      sfxPublishBtn.disabled = false;
+      // 同名の既存公開があれば上書き警告を出す
+      const pubkey = getPubkey();
+      if (state && pubkey) {
+        try {
+          const { fetchLatestEvent } = await import('../../core/replaceable-event.js');
+          const existing = await fetchLatestEvent(state, 30078, pubkey, { dTag: prepared.dTag, timeout: 4000 });
+          if (existing && _sfxPrepared === prepared) {
+            showLine(checkMsg, 'sfxPublish.overwriteWarn', false);
+          }
+        } catch (e) { }
+      }
+    };
+
+    sfxPublishBtn.onclick = async function () {
+      if (!_sfxPrepared) return;
+      const prepared = _sfxPrepared;
+      const state = getState();
+      if (!state) { showLine(pubMsg, 'sfxPublish.errorNoState', true); return; }
+      if (state.signer === 'read-only') { showLine(pubMsg, 'sfxPublish.errorReadonly', true); return; }
+      const pubkey = getPubkey();
+      sfxPublishBtn.disabled = true;
+      showLine(pubMsg, 'sfxPublish.publishing', false);
+      if (resultEl) resultEl.hidden = true;
+      try {
+        const { publishReplaceableEvent, fetchLatestEvent } = await import('../../core/replaceable-event.js');
+        const draft = buildSfxPublishDraft(prepared, pubkey);
+        const res = await publishReplaceableEvent(state, draft);
+        if (!res || !res.ok) {
+          showLine(pubMsg, 'sfxPublish.publishFailed', true);
+          sfxPublishBtn.disabled = false;
+          return;
+        }
+        showLine(pubMsg, 'sfxPublish.published', false);
+        playFamicomSfx('publish', { force: true });
+        if (resultEl) {
+          resultEl.hidden = false;
+          let naddr = '';
+          try {
+            const nip19 = getNip19();
+            if (nip19 && typeof nip19.naddrEncode === 'function') {
+              naddr = nip19.naddrEncode({ kind: 30078, pubkey, identifier: prepared.dTag, relays: [] });
+            }
+          } catch (e) { }
+          resultEl.textContent = (naddr ? 'nostr:' + naddr + ' / ' : '') + t('sfxPublish.confirming');
+        }
+        // 読み取りリレーから1件でも返れば確認できたことにする（全応答は待たない）
+        if (pubkey) {
+          let confirmed = false;
+          const latest = await fetchLatestEvent(state, 30078, pubkey, {
+            dTag: prepared.dTag,
+            timeout: 8000,
+            onEvent: (ev) => {
+              if (ev && res.event && ev.id === res.event.id && resultEl) {
+                confirmed = true;
+                resultEl.textContent = resultEl.textContent.replace(t('sfxPublish.confirming'), t('sfxPublish.confirmed'));
+              }
+            }
+          });
+          if (!confirmed && latest && res.event && latest.id === res.event.id && resultEl) {
+            resultEl.textContent = resultEl.textContent.replace(t('sfxPublish.confirming'), t('sfxPublish.confirmed'));
+          }
+        }
+      } catch (e) {
+        showLine(pubMsg, 'sfxPublish.publishFailed', true);
+        sfxPublishBtn.disabled = false;
+      }
+    };
+  }
   document.querySelectorAll('[data-sfx-kind]').forEach((box) => {
     box.onchange = function () {
       const current = settingsManager.settings.famicomSfxKinds;
@@ -1125,6 +1277,7 @@ export function setupDisplaySettings(settingsManager, restartFeeds, resetScrollT
           if (fsInput) fsInput.value = String(FONT_SIZE_DEFAULT);
         } catch (e) { }
         try { clearGeoRelayCache(); } catch (e) { }
+        try { localStorage.removeItem('nokakoi:sfx-publish-rights-seen'); } catch (e) { }
         if (typeof updatePostLinkButtonAndModal === 'function') updatePostLinkButtonAndModal(POSTLINK_DEFAULT_TITLE, POSTLINK_DEFAULT_URL);
         if (typeof resetScrollToTopButtonPosition === 'function') resetScrollToTopButtonPosition();
         const registrations = await navigator.serviceWorker.getRegistrations();

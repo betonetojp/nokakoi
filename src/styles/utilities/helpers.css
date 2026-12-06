@@ -142,6 +142,48 @@
 .sfx-pack-msg.is-error {
   color: var(--danger);
 }
+.sfx-publish-block {
+  margin-top: 16px;
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+}
+.sfx-publish-types {
+  display: flex;
+  gap: 16px;
+  margin: 6px 0;
+}
+.sfx-publish-name-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 6px 0;
+}
+.sfx-publish-prefix {
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: 0.82rem;
+  color: var(--muted);
+  white-space: nowrap;
+}
+#sfxPublishName {
+  flex: 1;
+  min-width: 0;
+  background: var(--bg-secondary);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 6px 8px;
+  font-size: 0.85rem;
+}
+#sfxPublishInput {
+  width: 100%;
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: 0.78rem;
+  background: var(--bg-secondary);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 6px 8px;
+}
 .sfx-pack-import {
   margin-top: 8px;
 }

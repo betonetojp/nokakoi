@@ -270,6 +270,36 @@
                 <a class="sfx-pack-link" href="https://nokakoi.com/docs/sfx/gallery/" target="_blank" rel="noopener" data-i18n="sfxPack.find">パックを探す・作る</a>
               </div>
             </div>
+            <div class="sfx-publish-block">
+              <div class="sfx-pack-head" data-i18n="sfxPublish.title">サウンドを公開</div>
+              <p class="sfx-pack-note" data-i18n="sfxPublish.note">スタジオで作った曲やパックの JSON を、今のアカウントで公開できます</p>
+              <div class="sfx-publish-types">
+                <label class="setting-row-clickable">
+                  <input type="radio" name="sfxPublishType" value="song" checked>
+                  <span data-i18n="sfxPublish.typeSong">曲</span>
+                </label>
+                <label class="setting-row-clickable">
+                  <input type="radio" name="sfxPublishType" value="pack">
+                  <span data-i18n="sfxPublish.typePack">パック</span>
+                </label>
+              </div>
+              <div class="sfx-publish-name-row">
+                <span class="sfx-publish-prefix" id="sfxPublishPrefix">sfx-song/</span>
+                <input type="text" id="sfxPublishName" data-i18n-placeholder="sfxPublish.namePlaceholder" placeholder="登録名（半角小文字・数字・ハイフン）">
+              </div>
+              <textarea id="sfxPublishInput" rows="4" data-i18n-placeholder="sfxPublish.jsonPlaceholder" placeholder="曲やパックの JSON（またはイベント JSON）を貼り付け"></textarea>
+              <div class="sfx-pack-actions">
+                <button type="button" id="sfxPublishCheckBtn" class="secondary" data-i18n="sfxPublish.check">内容を確認</button>
+                <span id="sfxPublishCheckMsg" class="sfx-pack-msg" hidden></span>
+              </div>
+              <p id="sfxPublishSummary" class="sfx-pack-status" hidden></p>
+              <p id="sfxPublishRights" class="sfx-pack-note" hidden></p>
+              <div class="sfx-pack-actions">
+                <button type="button" id="sfxPublishBtn" class="secondary" data-i18n="sfxPublish.publish" disabled>署名して公開</button>
+                <span id="sfxPublishMsg" class="sfx-pack-msg" hidden></span>
+              </div>
+              <p id="sfxPublishResult" class="sfx-pack-status" hidden></p>
+            </div>
           </div>
         </details>
         <details class="settings-group">
