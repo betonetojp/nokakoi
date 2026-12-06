@@ -93,8 +93,30 @@ body.theme-light #composer.floating button.secondary:hover {
   margin: 0 !important;
 }
 
-.composer-spacer-btn {
+.composer-row {
+  justify-content: space-between;
+  align-items: center;
+}
+
+.composer-actions-left,
+.composer-actions-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.composer-actions-left {
+  flex: 1;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.composer-actions-right {
   margin-left: auto;
+  flex-shrink: 0;
+}
+
+.composer-icon-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;

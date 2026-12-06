@@ -906,6 +906,8 @@ export function setupComposerUI(state, { getOmochatRelays, consumeShareText }) {
     } catch (e) { }
   }
 
+  let resetComposerCw = () => {};
+
   async function executePublishAction() {
     const noteInput = $('#noteInput');
     const content = (noteInput && noteInput.value || '').trim();
@@ -1041,6 +1043,10 @@ export function setupComposerUI(state, { getOmochatRelays, consumeShareText }) {
         blurComposerAfterPublish();
       }
     }
+
+    if (success) {
+      resetComposerCw();
+    }
   }
 
   // CW（閲覧注意）: トグルで理由入力欄を開き、状態は actions が window 経由で読む
@@ -1054,12 +1060,12 @@ export function setupComposerUI(state, { getOmochatRelays, consumeShareText }) {
     }
     if (cwReasonRow) cwReasonRow.hidden = !currentCwEnabled;
   }
-  function resetComposerCw() {
+  resetComposerCw = () => {
     currentCwEnabled = false;
     currentCwReason = '';
     if (cwReasonInput) cwReasonInput.value = '';
     syncCwUi();
-  }
+  };
   try { if (typeof window !== 'undefined') window.getComposerCw = getComposerCw; } catch (e) { }
   if (cwToggleBtn) {
     cwToggleBtn.onclick = () => {
@@ -1070,6 +1076,12 @@ export function setupComposerUI(state, { getOmochatRelays, consumeShareText }) {
   }
   if (cwReasonInput) {
     cwReasonInput.addEventListener('input', () => { currentCwReason = cwReasonInput.value; });
+    cwReasonInput.addEventListener('keydown', async function (e) {
+      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+        e.preventDefault();
+        await executePublishAction();
+      }
+    });
   }
   syncCwUi();
 
@@ -1077,9 +1089,6 @@ export function setupComposerUI(state, { getOmochatRelays, consumeShareText }) {
   if (publishBtn) {
     publishBtn.onclick = async () => {
       await executePublishAction();
-      // 送信成功時は本文がクリアされる。その場合は CW もリセットする
-      const ni = $('#noteInput');
-      if (ni && !ni.value) resetComposerCw();
     };
   }
 
