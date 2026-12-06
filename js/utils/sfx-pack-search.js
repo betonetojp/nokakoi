@@ -4,6 +4,9 @@ import { getSfxPackEventInfo } from './sfx-pack-card.js';
 export const SFX_PACK_SEARCH_LIMIT = 200;
 export const SFX_PACK_SEARCH_TIMEOUT_MS = 5000;
 export const SFX_PACK_SEARCH_MAX_RESULTS = 50;
+// 発見用のマーカー tag。kind:30078 は他アプリの利用が多く、無絞り検索では
+// 直近のトラフィックしか取れないため、タグ付きイベントは '#t' でも引く。
+export const SFX_PACK_SEARCH_MARKER = 'nokakoi-sfx';
 
 // kind:30078 の取得結果から sfx-pack だけを拾い、作者＋パック名ごとに
 // 最新版だけを残す。最新版が取り下げ・不正なら、古い版は出さない。
@@ -33,7 +36,7 @@ export function collectSfxPackSearchResults(events) {
     .slice(0, SFX_PACK_SEARCH_MAX_RESULTS);
 }
 
-function collectViaSubscribe(state, relays, filter, timeoutMs) {
+function collectViaSubscribe(state, relays, filters, timeoutMs) {
   return new Promise((resolve) => {
     const byId = new Map();
     let settledRelays = 0;
@@ -50,7 +53,7 @@ function collectViaSubscribe(state, relays, filter, timeoutMs) {
     };
     const timer = setTimeout(finish, timeoutMs);
     try {
-      sub = state.pool.subscribeMany(relays, [filter], {
+      sub = state.pool.subscribeMany(relays, filters, {
         onevent(event) {
           if (event && event.id) byId.set(event.id, event);
         },
@@ -73,12 +76,17 @@ export async function fetchSfxPackSearchResults(state, options = {}) {
   if (!relays.length) return [];
 
   const timeoutMs = Number.isFinite(options.timeout) ? options.timeout : SFX_PACK_SEARCH_TIMEOUT_MS;
-  const filter = { kinds: [30078], limit: SFX_PACK_SEARCH_LIMIT };
+  // 無絞り検索（直近の未タグ付けアイテム用）とマーカー tag 検索（古い
+  // アイテムも混雑と無関係に拾う）を併用し、結果をマージする。
+  const filters = [
+    { kinds: [30078], limit: SFX_PACK_SEARCH_LIMIT },
+    { kinds: [30078], '#t': [SFX_PACK_SEARCH_MARKER], limit: SFX_PACK_SEARCH_LIMIT }
+  ];
   let events = [];
   if (typeof state.pool.querySync === 'function') {
-    events = await state.pool.querySync(relays, filter, { maxWait: timeoutMs });
+    events = await state.pool.querySync(relays, filters, { maxWait: timeoutMs });
   } else if (typeof state.pool.subscribeMany === 'function') {
-    events = await collectViaSubscribe(state, relays, filter, timeoutMs);
+    events = await collectViaSubscribe(state, relays, filters, timeoutMs);
   }
   return collectSfxPackSearchResults(events);
 }

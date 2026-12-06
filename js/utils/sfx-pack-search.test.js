@@ -53,7 +53,7 @@ describe('collectSfxPackSearchResults', () => {
 });
 
 describe('fetchSfxPackSearchResults', () => {
-  it('queries read relays once for kind:30078', async () => {
+  it('queries read relays with an unfiltered scan and a marker-tag scan', async () => {
     const querySync = vi.fn(async () => [packEvent({ id: 'found' })]);
     const state = {
       pool: { querySync },
@@ -67,10 +67,30 @@ describe('fetchSfxPackSearchResults', () => {
 
     expect(querySync).toHaveBeenCalledWith(
       ['wss://read.example'],
-      { kinds: [30078], limit: 200 },
+      [
+        { kinds: [30078], limit: 200 },
+        { kinds: [30078], '#t': ['nokakoi-sfx'], limit: 200 }
+      ],
       { maxWait: 1234 }
     );
     expect(results.map((item) => item.event.id)).toEqual(['found']);
+  });
+
+  it('merges tagged and untagged results, keeping the latest per pack', async () => {
+    const tagged = packEvent({ id: 'tagged-old', createdAt: 50, title: 'タグ付き' });
+    tagged.tags.push(['t', 'nokakoi-sfx']);
+    const querySync = vi.fn(async () => [
+      packEvent({ id: 'recent', name: 'recent-pack', createdAt: 300, title: '最近の' }),
+      tagged
+    ]);
+    const state = {
+      pool: { querySync },
+      relays: [{ url: 'wss://read.example/', read: true, write: false }]
+    };
+
+    const results = await fetchSfxPackSearchResults(state);
+
+    expect(results.map((item) => item.event.id)).toEqual(['recent', 'tagged-old']);
   });
 
   it('returns an empty list without a pool or read relays', async () => {

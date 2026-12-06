@@ -421,6 +421,24 @@
       return out;
     });
   }
+  // Discovery for the galleries: an unfiltered kind:30078 scan only reaches
+  // the last hour or so of traffic (other apps publish 30078 constantly),
+  // so items carrying the marker tag are also queried by '#t' directly and
+  // merged in. The unfiltered scan still catches recent untagged items.
+  var SFX_MARKER_TAG = 'nokakoi-sfx';
+  function queryDiscoveryEvents(onPartial) {
+    var seen = {}, acc = [];
+    var doneCount = 0;
+    function merge(evs, isFinal) {
+      evs.forEach(function (ev) {
+        if (ev && ev.id && !seen[ev.id]) { seen[ev.id] = 1; acc.push(ev); }
+      });
+      if (isFinal) doneCount++;
+      if (onPartial) { try { onPartial(acc.slice(), doneCount === 2); } catch (e) {} }
+    }
+    queryRelaysProgressive(readRelays, { kinds: [30078], limit: 200 }, merge);
+    queryRelaysProgressive(readRelays, { kinds: [30078], '#t': [SFX_MARKER_TAG], limit: 200 }, merge);
+  }
   // Like queryRelays, but calls onPartial(mergedEvents, isFinal) every time
   // one relay finishes, so callers can render progressively instead of
   // waiting for the slowest relay (a dead relay costs its full timeout).
@@ -830,7 +848,7 @@
       var ev = {
         kind: 30078,
         created_at: Math.floor(Date.now() / 1000),
-        tags: [['d', 'sfx-pack/' + packName()]],
+        tags: [['d', 'sfx-pack/' + packName()], ['t', 'nokakoi-sfx']],
         content: JSON.stringify(packObject())
       };
       confirmOverwrite('sfx-pack/' + packName(), st).then(function (ok) {
@@ -948,7 +966,7 @@
     };
     var emptyEv = {
       kind: 30078, created_at: now + 1,
-      tags: [['d', prefix + item.name]],
+      tags: [['d', prefix + item.name], ['t', 'nokakoi-sfx']],
       content: emptyContent
     };
     btn.disabled = true;
@@ -1268,7 +1286,7 @@
         }
       });
     }
-    queryRelaysProgressive(readRelays, { kinds: [30078], limit: 200 }, function (evs, isFinal) {
+    queryDiscoveryEvents(function (evs, isFinal) {
       if (token !== packSearchToken) return;
       var items = buildGalleryItems(evs, 'sfx-pack/', false);
       lastItems = items;
@@ -1694,7 +1712,7 @@
       var ev = {
         kind: 30078,
         created_at: Math.floor(Date.now() / 1000),
-        tags: [['d', 'sfx-song/' + songNameVal]],
+        tags: [['d', 'sfx-song/' + songNameVal], ['t', 'nokakoi-sfx']],
         content: JSON.stringify(songObject(currentSong))
       };
       confirmOverwrite('sfx-song/' + songNameVal, st).then(function (ok) {
@@ -1815,7 +1833,7 @@
         }
       });
     }
-    queryRelaysProgressive(readRelays, { kinds: [30078], limit: 200 }, function (evs, isFinal) {
+    queryDiscoveryEvents(function (evs, isFinal) {
       if (token !== songSearchToken) return;
       var items = buildGalleryItems(evs, 'sfx-song/', true);
       lastItems = items;

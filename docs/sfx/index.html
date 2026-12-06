@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Nostr サウンドパック仕様案 — 8-bit 効果音をイベントで運ぶ</title>
-<link rel="stylesheet" href="studio.css?v=44">
+<link rel="stylesheet" href="studio.css?v=45">
 <style>
   html[lang="ja"] .en-only { display: none; }
   html[lang="en"] .ja-only { display: none; }
@@ -19,7 +19,7 @@
 
 <header>
   <div class="brand"><span class="dot">の</span> nokakoi</div>
-  <h1><span class="ja-only">Nostr サウンドパック仕様案</span><span class="en-only">Nostr Sound Pack Spec Proposal</span><span class="badge">Draft 0.2</span></h1>
+  <h1><span class="ja-only">Nostr サウンドパック仕様案</span><span class="en-only">Nostr Sound Pack Spec Proposal</span><span class="badge">Draft 0.3</span></h1>
   <p class="sub ja-only">8-bit 効果音の「楽譜」を Nostr イベントで運び、対応クライアントが Web Audio で再生する仕様の提案。作る・公開するのは<a href="studio/">スタジオ</a>、公開作品を聴くのは<a href="gallery/">サウンドギャラリー</a>で。このページは仕様本文が中心で、試作スタジオと検索も埋め込んでいる。</p>
   <p class="sub en-only">A proposal for carrying 8-bit sound-effect &quot;scores&quot; in Nostr events, played back by supporting clients with Web Audio. Make and publish in the <a href="studio/">studio</a>; listen to published works in the <a href="gallery/">sound gallery</a>. This page is mainly the spec text, with a prototype studio and search embedded.</p>
   <div class="jump"><a href="studio/"><span class="ja-only">▶ スタジオで作る・公開する</span><span class="en-only">▶ Compose &amp; publish in the studio</span></a><a href="gallery/"><span class="ja-only">▶ サウンドギャラリー</span><span class="en-only">▶ Sound gallery</span></a><a href="song/"><span class="ja-only">▶ 曲仕様（sfx-song）</span><span class="en-only">▶ Song spec (sfx-song)</span></a><a href="cards/"><span class="ja-only">▶ カード実装ガイド</span><span class="en-only">▶ Card implementation guide</span></a></div>
@@ -47,7 +47,7 @@
 内容は1つの JSON:</p>
 <p class="en-only">A pack is published as <strong>kind:30078</strong> (a parameterized replaceable event) with <code>d = "sfx-pack/&lt;name&gt;"</code>. The content is a single JSON:</p>
 <pre>{
-  <span class="cm">// kind: 30078, tags: [["d", "sfx-pack/8bit-default"]]</span>
+  <span class="cm">// kind: 30078, tags: [["d", "sfx-pack/8bit-default"], ["t", "nokakoi-sfx"]]</span>
   "version": 1,
   "title": "基本の 8-bit セット",
   "wave": "square",
@@ -94,6 +94,12 @@
   <li><span class="ja-only">同じ <code>d</code> で新しい版を公開すれば置き換わる（修正はこれで）</span><span class="en-only">Publishing a newer version under the same <code>d</code> replaces it (this is how fixes are made)</span></li>
   <li><span class="ja-only"><code>sounds</code> を空にした版で上書きすると「取り下げ」。クライアントは取り下げられたパックを表示・再生しない</span><span class="en-only">Overwriting with empty <code>sounds</code> withdraws the pack. Clients do not display or play withdrawn packs</span></li>
   <li><span class="ja-only">NIP-09 の削除リクエスト（kind:5、a タグで座標を指定）も併用できる。ただし削除はリレーへの依頼であり、全てのコピーの消去は保証されない</span><span class="en-only">NIP-09 deletion requests (kind:5, pointing at the coordinates with an a tag) may also be used. But deletion is a request to relays; erasure of all copies is not guaranteed</span></li>
+</ul>
+
+<h3><span class="ja-only">発見（ディスカバリ）</span><span class="en-only">Discovery</span></h3>
+<ul>
+  <li><span class="ja-only">公開イベントにはマーカーとして <code>["t", "nokakoi-sfx"]</code> タグを付ける（曲仕様と共通）。kind:30078 は他アプリの利用が多く、無絞りの検索では直近のトラフィックしか取得できないため、一覧の発見にはこのタグでの絞り込みが要る</span><span class="en-only">Published events carry the marker tag <code>["t", "nokakoi-sfx"]</code> (shared with the song spec). kind:30078 is heavily used by other apps, so an unfiltered scan only reaches recent traffic; listing discovery needs this tag filter</span></li>
+  <li><span class="ja-only">クライアントは <code>{"kinds":[30078], "#t":["nokakoi-sfx"]}</code> で一覧を取得し、<code>d</code> の接頭辞でパックと曲を振り分ける。タグのない旧イベントは無絞り検索の併用で拾ってよい。特定の1件は作者＋<code>#d</code> の指定で常に取得できる</span><span class="en-only">Clients list items with <code>{"kinds":[30078], "#t":["nokakoi-sfx"]}</code> and split packs from songs by the <code>d</code> prefix. Older untagged events may be picked up by also running an unfiltered scan. A specific item can always be fetched by author + <code>#d</code></span></li>
 </ul>
 
 <h2 id="studio"><span class="ja-only">3. スタジオ: 作曲と公開</span><span class="en-only">3. Studio: compose and publish</span></h2>
@@ -249,13 +255,13 @@ nokakoi の現在の効果音（種類別 ON/OFF つき）はこの層の実装�
 </ul>
 
 <footer>
-  <span class="ja-only">Nostr サウンドパック仕様案 Draft 0.2 — nokakoi の 8-bit 効果音の設計から派生した提案。作るのは<a href="studio/">スタジオ</a>、聴くのは<a href="gallery/">ギャラリー</a>、曲は<a href="song/">sfx-song 仕様</a>へ。</span>
-  <span class="en-only">Nostr Sound Pack Spec Proposal Draft 0.2 — derived from the design of nokakoi's 8-bit sound effects. Make in the <a href="studio/">studio</a>, listen in the <a href="gallery/">gallery</a>, and see the <a href="song/">sfx-song spec</a> for songs.</span>
+  <span class="ja-only">Nostr サウンドパック仕様案 Draft 0.3 — nokakoi の 8-bit 効果音の設計から派生した提案。作るのは<a href="studio/">スタジオ</a>、聴くのは<a href="gallery/">ギャラリー</a>、曲は<a href="song/">sfx-song 仕様</a>へ。</span>
+  <span class="en-only">Nostr Sound Pack Spec Proposal Draft 0.3 — derived from the design of nokakoi's 8-bit sound effects. Make in the <a href="studio/">studio</a>, listen in the <a href="gallery/">gallery</a>, and see the <a href="song/">sfx-song spec</a> for songs.</span>
 </footer>
 
 </div>
 <button id="toTop" type="button" aria-label="ページトップへ戻る">↑</button>
 
-<script src="studio.js?v=44"></script>
+<script src="studio.js?v=45"></script>
 </body>
 </html>

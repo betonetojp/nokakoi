@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Nostr 曲仕様案 — sfx-song/</title>
-<link rel="stylesheet" href="../studio.css?v=44">
+<link rel="stylesheet" href="../studio.css?v=45">
 <style>
   html[lang="ja"] .en-only { display: none; }
   html[lang="en"] .ja-only { display: none; }
@@ -20,7 +20,7 @@
 
 <header>
   <div class="brand"><span class="dot">の</span> nokakoi</div>
-  <h1><span class="ja-only">Nostr 曲仕様案</span><span class="en-only">Nostr Song Spec Proposal</span><span class="badge">Draft 0.1</span></h1>
+  <h1><span class="ja-only">Nostr 曲仕様案</span><span class="en-only">Nostr Song Spec Proposal</span><span class="badge">Draft 0.2</span></h1>
   <p class="sub">
     <span class="ja-only">効果音パック（<a href="../">sfx-pack</a>）の楽譜形式を「曲」に広げる姉妹仕様。複数トラックとテンポを持ち、ファミコンの音源構成を上限の目安にする。作るのは<a href="../studio/?mode=song">スタジオ</a>、聴くのは<a href="../gallery/">ギャラリー</a>。nokakoi では naddr 引用が再生カードになる。他のクライアント向けの実装方法は<a href="../cards/">カード実装ガイド</a>へ。</span>
     <span class="en-only">A sister spec to the <a href="../">SFX pack spec</a>, extending its score format to full songs: multiple tracks and a tempo, modeled on the Famicom sound chip. Make songs in the <a href="../studio/?mode=song">studio</a>, listen in the <a href="../gallery/">gallery</a>, and play naddr quotes as cards in nokakoi. See the <a href="../cards/">card implementation guide</a> for other clients.</span>
@@ -30,10 +30,12 @@
 <h2><span class="ja-only">1. 概要</span><span class="en-only">1. Overview</span></h2>
 <p class="ja-only">曲は <strong>kind:30078</strong> に <code>d = "sfx-song/&lt;名前&gt;"</code> で公開する。効果音パックとは名前空間を分け、仕様も独立させる（パック側は安定、曲側は試行錯誤の段階）。再生はクライアント側の Web Audio で行い、音声ファイルは運ばない。</p>
 <p class="en-only">A song is published as <strong>kind:30078</strong> with <code>d = "sfx-song/&lt;name&gt;"</code>. The namespace and the spec are separate from SFX packs (packs are stable; songs are experimental). Playback is client-side Web Audio; no audio files are transferred.</p>
+<p class="ja-only">公開イベントには、発見用にパック仕様と共通のマーカー <code>["t", "nokakoi-sfx"]</code> を付ける（理由と取得方法は<a href="../">パック仕様の「発見」</a>を参照）。</p>
+<p class="en-only">Published events carry the discovery marker <code>["t", "nokakoi-sfx"]</code>, shared with the pack spec (see <a href="../">Discovery in the pack spec</a> for why and how to fetch).</p>
 
 <h2><span class="ja-only">2. 形式</span><span class="en-only">2. Format</span></h2>
 <pre>{
-  <span class="cm">// kind: 30078, tags: [["d", "sfx-song/test-drive"]]</span>
+  <span class="cm">// kind: 30078, tags: [["d", "sfx-song/test-drive"], ["t", "nokakoi-sfx"]]</span>
   "version": 1,
   "title": "テストドライブ",
   "bpm": 160,
@@ -110,12 +112,12 @@
 </ul>
 
 <footer>
-  <span class="ja-only">Nostr 曲仕様案 Draft 0.1 — <a href="../">効果音パック仕様</a>の姉妹仕様。作るのは<a href="../studio/?mode=song">スタジオ</a>、聴くのは<a href="../gallery/">ギャラリー</a>で。</span>
-  <span class="en-only">Nostr Song Spec Proposal Draft 0.1 — a sister spec to the <a href="../">SFX pack spec</a>. Make in the <a href="../studio/?mode=song">studio</a> and listen in the <a href="../gallery/">gallery</a>.</span>
+  <span class="ja-only">Nostr 曲仕様案 Draft 0.2 — <a href="../">効果音パック仕様</a>の姉妹仕様。作るのは<a href="../studio/?mode=song">スタジオ</a>、聴くのは<a href="../gallery/">ギャラリー</a>で。</span>
+  <span class="en-only">Nostr Song Spec Proposal Draft 0.2 — a sister spec to the <a href="../">SFX pack spec</a>. Make in the <a href="../studio/?mode=song">studio</a> and listen in the <a href="../gallery/">gallery</a>.</span>
 </footer>
 
 </div>
 <button id="toTop" type="button" aria-label="top">↑</button>
-<script src="../studio.js?v=44"></script>
+<script src="../studio.js?v=45"></script>
 </body>
 </html>
