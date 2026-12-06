@@ -37,12 +37,14 @@ import { setupComposerUI, getComposerCw } from './composer.js';
 
 function mountComposerDom() {
   document.body.innerHTML = `
-    <textarea id="noteInput"></textarea>
+    <div class="composer-input-box">
+      <div id="publishResult" class="composer-publish-result muted" role="status" aria-live="polite"></div>
+      <textarea id="noteInput"></textarea>
+    </div>
     <div class="row composer-row">
       <div class="composer-actions-left">
         <button id="publishBtn" type="button">投稿する</button>
         <button id="cwToggleBtn" type="button" aria-pressed="false">CW</button>
-        <span id="publishResult"></span>
       </div>
       <div class="composer-actions-right">
         <button id="steganographyBtn" type="button"></button>
@@ -69,6 +71,7 @@ describe('composer CW リセット動作', () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     delete window.getComposerCw;
     document.body.innerHTML = '';
   });
@@ -140,5 +143,52 @@ describe('composer CW リセット動作', () => {
     expect(cwBtn.getAttribute('aria-pressed')).toBe('false');
     expect(cwRow.hidden).toBe(true);
     expect(cwReason.value).toBe('');
+  });
+
+  it('送信成功メッセージは 3 秒後に自動クリアされる', async () => {
+    vi.useFakeTimers();
+    publishNoteMock.mockImplementationOnce(async (_state, _content, resultEl) => {
+      if (resultEl) resultEl.textContent = '投稿しました';
+      return true;
+    });
+
+    const noteInput = document.getElementById('noteInput');
+    const resultEl = document.getElementById('publishResult');
+    noteInput.value = '自動クリアテスト';
+    document.getElementById('publishBtn').click();
+
+    await vi.waitFor(() => expect(resultEl.textContent).toBe('投稿しました'));
+    vi.advanceTimersByTime(2999);
+    expect(resultEl.textContent).toBe('投稿しました');
+    vi.advanceTimersByTime(1);
+    expect(resultEl.textContent).toBe('');
+  });
+
+  it('次の文字入力で完了メッセージは即クリアされるが、エラー表示は消えない', async () => {
+    publishNoteMock.mockImplementationOnce(async (_state, _content, resultEl) => {
+      if (resultEl) resultEl.textContent = '投稿しました';
+      return true;
+    });
+
+    const noteInput = document.getElementById('noteInput');
+    const resultEl = document.getElementById('publishResult');
+    noteInput.value = '1回目の投稿';
+    document.getElementById('publishBtn').click();
+    await vi.waitFor(() => expect(resultEl.textContent).toBe('投稿しました'));
+
+    noteInput.value = '次';
+    noteInput.dispatchEvent(new Event('input'));
+    expect(resultEl.textContent).toBe('');
+
+    publishNoteMock.mockImplementationOnce(async (_state, _content, resultEl2) => {
+      if (resultEl2) resultEl2.textContent = '投稿失敗';
+      return false;
+    });
+    document.getElementById('publishBtn').click();
+    await vi.waitFor(() => expect(resultEl.textContent).toBe('投稿失敗'));
+
+    noteInput.value = '次の修正';
+    noteInput.dispatchEvent(new Event('input'));
+    expect(resultEl.textContent).toBe('投稿失敗');
   });
 });

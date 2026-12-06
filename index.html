@@ -536,12 +536,14 @@
           <h2 id="composerTitle" data-i18n="composer.title">投稿</h2>
           <span id="composerAccountInfo" class="composer-account-info" role="button" tabindex="0" data-i18n-title="account.modal.title" title="アカウント管理"></span>
         </div>
-        <textarea id="noteInput" name="noteInput" rows="4" data-i18n="composer.placeholder" data-i18n-aria-label="composer.placeholder" aria-label="投稿内容" placeholder="どんな感じ？"></textarea>
+        <div class="composer-input-box">
+          <div id="publishResult" class="composer-publish-result muted" role="status" aria-live="polite"></div>
+          <textarea id="noteInput" name="noteInput" rows="4" data-i18n="composer.placeholder" data-i18n-aria-label="composer.placeholder" aria-label="投稿内容" placeholder="どんな感じ？"></textarea>
+        </div>
         <div class="row composer-row">
           <div class="composer-actions-left">
             <button id="publishBtn" type="button" data-i18n="publish">投稿する</button>
             <button id="cwToggleBtn" class="secondary" type="button" aria-pressed="false" data-i18n="composer.cw" data-i18n-title="composer.cwTitle" data-i18n-aria-label="composer.cwTitle">CW</button>
-            <span id="publishResult" class="muted"></span>
           </div>
           <div class="composer-actions-right">
             <button id="steganographyBtn" class="secondary composer-icon-btn" type="button" data-i18n-title="steganography.title" data-i18n-aria-label="steganography.title"><img src="icon/gyoza.png" alt="" class="icon-btn" aria-hidden="true"></button>

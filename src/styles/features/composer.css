@@ -98,6 +98,43 @@ body.theme-light #composer.floating button.secondary:hover {
   align-items: center;
 }
 
+/* 投稿入力エリア: 上段に送信ステータスが出ても投稿窓全体の高さを変えず入力欄だけ縮める */
+.composer-input-box {
+  display: flex;
+  flex-direction: column;
+  height: 118px;
+  min-height: 86px;
+  max-height: 40vh;
+  padding: 3px;
+  margin: -3px -3px 0;
+  resize: vertical;
+  overflow: hidden;
+}
+
+.composer-publish-result {
+  flex-shrink: 0;
+  font-size: 0.85rem;
+  line-height: 1.35;
+  padding: 0 2px 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.composer-publish-result:empty {
+  display: none;
+}
+
+.composer-input-box textarea,
+#composer.composer-floating .composer-input-box textarea,
+#composer.floating .composer-input-box textarea {
+  flex: 1 1 0;
+  min-height: 0;
+  max-height: none;
+  height: auto;
+  resize: none;
+}
+
 .composer-actions-left,
 .composer-actions-right {
   display: inline-flex;

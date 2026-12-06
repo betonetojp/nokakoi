@@ -907,11 +907,37 @@ export function setupComposerUI(state, { getOmochatRelays, consumeShareText }) {
   }
 
   let resetComposerCw = () => {};
+  let publishResultClearTimer = null;
+  let lastSuccessResultText = '';
+  function clearPublishResultAutoTimer() {
+    if (publishResultClearTimer !== null) {
+      clearTimeout(publishResultClearTimer);
+      publishResultClearTimer = null;
+    }
+  }
+  function scheduleClearSuccessPublishResult() {
+    const el = $('#publishResult');
+    const text = el ? el.textContent : '';
+    clearPublishResultAutoTimer();
+    if (!text) {
+      lastSuccessResultText = '';
+      return;
+    }
+    lastSuccessResultText = text;
+    publishResultClearTimer = setTimeout(() => {
+      const cur = $('#publishResult');
+      if (cur && cur.textContent === text) cur.textContent = '';
+      if (lastSuccessResultText === text) lastSuccessResultText = '';
+      publishResultClearTimer = null;
+    }, 3000);
+  }
 
   async function executePublishAction() {
     const noteInput = $('#noteInput');
     const content = (noteInput && noteInput.value || '').trim();
     if (!content) return;
+    clearPublishResultAutoTimer();
+    lastSuccessResultText = '';
     playFamicomSfx('press');
 
     // nsec投稿防止チェック（nsec1+58文字のみ警告）
@@ -1046,6 +1072,7 @@ export function setupComposerUI(state, { getOmochatRelays, consumeShareText }) {
 
     if (success) {
       resetComposerCw();
+      scheduleClearSuccessPublishResult();
     }
   }
 
@@ -1096,6 +1123,12 @@ export function setupComposerUI(state, { getOmochatRelays, consumeShareText }) {
   if (noteInput) {
     // 本文中の引用などの通知トグル同期
     noteInput.addEventListener('input', () => {
+      if (noteInput.value && lastSuccessResultText) {
+        const cur = $('#publishResult');
+        if (cur && cur.textContent === lastSuccessResultText) cur.textContent = '';
+        lastSuccessResultText = '';
+        clearPublishResultAutoTimer();
+      }
       try {
         const recipientsMgr = getReplyRecipientsManager();
         if (recipientsMgr) recipientsMgr.updateFromComposer();
