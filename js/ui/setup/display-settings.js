@@ -594,7 +594,7 @@ export function setupDisplaySettings(settingsManager, restartFeeds, resetScrollT
   const sfxPackApplyBtn = $('sfxPackApplyBtn');
   if (sfxPackApplyBtn) {
     sfxPackApplyBtn.onclick = function () {
-      const msg = $('sfxPackMsg');
+      const msg = $('sfxPackApplyMsg');
       const showMsg = (key, isError) => {
         if (!msg) return;
         msg.hidden = false;
@@ -639,7 +639,7 @@ export function setupDisplaySettings(settingsManager, restartFeeds, resetScrollT
       syncSfxPackUI(settingsManager.settings);
       window.dispatchEvent(new CustomEvent('nokakoi:sfx-pack-updated'));
       window.dispatchEvent(new CustomEvent('nokakoi:settings-summary-dirty'));
-      const msg = $('sfxPackMsg');
+      const msg = $('sfxPackClearMsg');
       if (msg) {
         msg.hidden = false;
         msg.textContent = t('sfxPack.clearedMsg');
@@ -650,7 +650,7 @@ export function setupDisplaySettings(settingsManager, restartFeeds, resetScrollT
   const sfxPackCheckUpdateBtn = $('sfxPackCheckUpdateBtn');
   if (sfxPackCheckUpdateBtn) {
     sfxPackCheckUpdateBtn.onclick = async function () {
-      const msg = $('sfxPackMsg');
+      const msg = $('sfxPackCheckMsg');
       const showMsg = (key, isError) => {
         if (!msg) return;
         msg.hidden = false;
@@ -708,7 +708,7 @@ export function setupDisplaySettings(settingsManager, restartFeeds, resetScrollT
       syncSfxPackUI(settingsManager.settings);
       window.dispatchEvent(new CustomEvent('nokakoi:sfx-pack-updated'));
       window.dispatchEvent(new CustomEvent('nokakoi:settings-summary-dirty'));
-      const msg = $('sfxPackMsg');
+      const msg = $('sfxPackUpdateMsg');
       if (msg) {
         msg.hidden = false;
         msg.textContent = t('sfxPack.updatedMsg');
