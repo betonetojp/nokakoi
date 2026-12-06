@@ -421,6 +421,29 @@
       return out;
     });
   }
+  // Like queryRelays, but calls onPartial(mergedEvents, isFinal) every time
+  // one relay finishes, so callers can render progressively instead of
+  // waiting for the slowest relay (a dead relay costs its full timeout).
+  function queryRelaysProgressive(urls, filter, onPartial) {
+    var seen = {}, acc = [];
+    var pending = urls.length;
+    if (!pending) {
+      if (onPartial) onPartial([], true);
+      return Promise.resolve([]);
+    }
+    return new Promise(function (resolve) {
+      urls.forEach(function (u) {
+        queryRelay(u, filter).then(function (evs) {
+          evs.forEach(function (ev) {
+            if (ev && ev.id && !seen[ev.id]) { seen[ev.id] = 1; acc.push(ev); }
+          });
+          pending--;
+          if (onPartial) { try { onPartial(acc.slice(), pending === 0); } catch (e) {} }
+          if (pending === 0) resolve(acc);
+        });
+      });
+    });
+  }
   // Publishing under a name that already has an event overwrites it (kind:30078
   // is replaceable), so check first and ask. A failed check must not block.
   function confirmOverwrite(dTag, st) {
@@ -544,6 +567,7 @@
   var packOct = 5, packAcc = 0;
   var packSounds = {};
   var galleryCache = null;
+  var packSearchToken = 0, songSearchToken = 0, singleSearchToken = 0;
 
   function packWave() { return $('waveSel') ? $('waveSel').value : 'square'; }
   function packVol() { return $('vol') ? parseFloat($('vol').value) : 0.06; }
@@ -1084,27 +1108,47 @@
   function runSingleSearch(type, ref) {
     var isSong = type === 'song';
     var prefix = isSong ? 'sfx-song/' : 'sfx-pack/';
-    queryRelays(readRelays, { kinds: [30078], authors: [ref.pubkey], '#d': [ref.identifier], limit: 5 }).then(function (evs) {
-      var items = buildGalleryItems(evs, prefix, isSong);
-      if (!items.length) {
-        showSingleNote(false, type);
-        if (isSong) runSongSearch(); else runPackSearch();
-        return;
-      }
-      var authors = [];
-      items.forEach(function (it) { if (authors.indexOf(it.ev.pubkey) < 0) authors.push(it.ev.pubkey); });
-      fetchProfiles(authors).then(function (names) {
-        if (isSong) { songGalleryCache = { songs: items, names: names }; renderSongGallery(items, names); }
-        else { galleryCache = { packs: items, names: names }; renderPackGallery(items, names); }
-        var list = $(isSong ? 'songGalleryList' : 'galleryList');
-        if (list && list.firstElementChild) {
-          list.firstElementChild.classList.add('shared');
+    var token = ++singleSearchToken;
+    var names = {};
+    var lastItems = null;
+    var scrolled = false;
+    var profilesStarted = false;
+    function show(items) {
+      lastItems = items;
+      if (isSong) { songGalleryCache = { songs: items, names: names }; renderSongGallery(items, names); }
+      else { galleryCache = { packs: items, names: names }; renderPackGallery(items, names); }
+      var list = $(isSong ? 'songGalleryList' : 'galleryList');
+      if (list && list.firstElementChild) {
+        list.firstElementChild.classList.add('shared');
+        if (!scrolled) {
+          scrolled = true;
           try { list.firstElementChild.scrollIntoView({ block: 'start' }); } catch (e) {}
         }
-        var st = $(isSong ? 'songGStatus' : 'gStatus');
-        if (st) st.textContent = '';
-        showSingleNote(true, type);
-      });
+      }
+      var st = $(isSong ? 'songGStatus' : 'gStatus');
+      if (st) st.textContent = '';
+      showSingleNote(true, type);
+    }
+    queryRelaysProgressive(readRelays, { kinds: [30078], authors: [ref.pubkey], '#d': [ref.identifier], limit: 5 }, function (evs, isFinal) {
+      if (token !== singleSearchToken) return;
+      var items = buildGalleryItems(evs, prefix, isSong);
+      if (items.length) {
+        show(items);
+        if (!profilesStarted) {
+          profilesStarted = true;
+          var authors = [];
+          items.forEach(function (it) { if (authors.indexOf(it.ev.pubkey) < 0) authors.push(it.ev.pubkey); });
+          fetchProfiles(authors).then(function (ns) {
+            if (token !== singleSearchToken) return;
+            names = ns;
+            if (lastItems && lastItems.length) show(lastItems);
+          });
+        }
+      }
+      if (isFinal && !items.length) {
+        showSingleNote(false, type);
+        if (isSong) runSongSearch(); else runPackSearch();
+      }
     });
   }
   function initGalleryPage() {
@@ -1205,36 +1249,44 @@
     var st = $('gStatus');
     st.textContent = t('searching');
     st.className = 'status';
-    queryRelays(readRelays, { kinds: [30078], limit: 200 }).then(function (evs) {
-      var packs = latestByD(evs, 'sfx-pack/');
-      if (!packs.length) {
-        st.textContent = t('notFound');
-        $('galleryList').innerHTML = '';
-        return;
-      }
+    var token = ++packSearchToken;
+    var names = {};
+    var lastItems = null;
+    var profileKey = null;
+    function ensureProfiles(items) {
       var authors = [];
-      packs.forEach(function (ev) { if (authors.indexOf(ev.pubkey) < 0) authors.push(ev.pubkey); });
-      fetchProfiles(authors).then(function (names) {
-        var items = packs.map(function (ev) {
-          var pack = null, withdrawn = false;
-          try {
-            var rawObj = JSON.parse(ev.content);
-            pack = sanitizePack(rawObj);
-            if (!pack && rawObj && rawObj.sounds && Object.keys(rawObj.sounds).length === 0) withdrawn = true;
-          } catch (e) {}
-          return { ev: ev, pack: pack, name: dOf(ev, 'sfx-pack/'), withdrawn: withdrawn };
-        }).filter(function (it) { return !it.withdrawn; });
-        galleryCache = { packs: items, names: names };
+      items.forEach(function (it) { if (authors.indexOf(it.ev.pubkey) < 0) authors.push(it.ev.pubkey); });
+      var key = authors.slice().sort().join(',');
+      if (key === profileKey) return;
+      profileKey = key;
+      fetchProfiles(authors).then(function (ns) {
+        if (token !== packSearchToken) return;
+        names = ns;
+        if (lastItems && lastItems.length) {
+          galleryCache = { packs: lastItems, names: names };
+          renderPackGallery(lastItems, names);
+        }
+      });
+    }
+    queryRelaysProgressive(readRelays, { kinds: [30078], limit: 200 }, function (evs, isFinal) {
+      if (token !== packSearchToken) return;
+      var items = buildGalleryItems(evs, 'sfx-pack/', false);
+      lastItems = items;
+      galleryCache = { packs: items, names: names };
+      if (items.length) {
+        renderPackGallery(items, names);
+        ensureProfiles(items);
+      }
+      if (isFinal) {
         if (!items.length) {
           $('galleryList').innerHTML = '';
           st.textContent = t('notFound');
           st.className = 'status';
-          return;
+        } else {
+          st.textContent = t('foundN', { n: items.length });
+          st.className = 'status ok';
         }
-        renderPackGallery(items, names);
-        st.textContent = t('foundN', { n: items.length });
-        st.className = 'status ok';
-      });
+      }
     });
   }
 
@@ -1744,36 +1796,44 @@
     var st = $('songGStatus');
     st.textContent = t('searching');
     st.className = 'status';
-    queryRelays(readRelays, { kinds: [30078], limit: 200 }).then(function (evs) {
-      var songs = latestByD(evs, 'sfx-song/');
-      if (!songs.length) {
-        st.textContent = t('songNotFound');
-        $('songGalleryList').innerHTML = '';
-        return;
-      }
+    var token = ++songSearchToken;
+    var names = {};
+    var lastItems = null;
+    var profileKey = null;
+    function ensureProfiles(items) {
       var authors = [];
-      songs.forEach(function (ev) { if (authors.indexOf(ev.pubkey) < 0) authors.push(ev.pubkey); });
-      fetchProfiles(authors).then(function (names) {
-        var items = songs.map(function (ev) {
-          var song = null, withdrawn = false;
-          try {
-            var rawObj = JSON.parse(ev.content);
-            song = sanitizeSong(rawObj);
-            if (!song && rawObj && Array.isArray(rawObj.tracks) && rawObj.tracks.length === 0) withdrawn = true;
-          } catch (e) {}
-          return { ev: ev, song: song, name: dOf(ev, 'sfx-song/'), withdrawn: withdrawn };
-        }).filter(function (it) { return !it.withdrawn; });
-        songGalleryCache = { songs: items, names: names };
+      items.forEach(function (it) { if (authors.indexOf(it.ev.pubkey) < 0) authors.push(it.ev.pubkey); });
+      var key = authors.slice().sort().join(',');
+      if (key === profileKey) return;
+      profileKey = key;
+      fetchProfiles(authors).then(function (ns) {
+        if (token !== songSearchToken) return;
+        names = ns;
+        if (lastItems && lastItems.length) {
+          songGalleryCache = { songs: lastItems, names: names };
+          renderSongGallery(lastItems, names);
+        }
+      });
+    }
+    queryRelaysProgressive(readRelays, { kinds: [30078], limit: 200 }, function (evs, isFinal) {
+      if (token !== songSearchToken) return;
+      var items = buildGalleryItems(evs, 'sfx-song/', true);
+      lastItems = items;
+      songGalleryCache = { songs: items, names: names };
+      if (items.length) {
+        renderSongGallery(items, names);
+        ensureProfiles(items);
+      }
+      if (isFinal) {
         if (!items.length) {
           $('songGalleryList').innerHTML = '';
           st.textContent = t('songNotFound');
           st.className = 'status';
-          return;
+        } else {
+          st.textContent = t('songFoundN', { n: items.length });
+          st.className = 'status ok';
         }
-        renderSongGallery(items, names);
-        st.textContent = t('songFoundN', { n: items.length });
-        st.className = 'status ok';
-      });
+      }
     });
   }
 
