@@ -137,15 +137,36 @@ describe('getSfxSongEventInfo / renderSfxSongBodyHtml', () => {
     expect(getSfxSongEventInfo(songEvent({ tags: [['d', 'sfx-song/']] }))).toBeNull();
   });
 
-  it('renders title, BPM, duration, track count and loop without raw JSON', () => {
+  it('renders title, BPM, duration, track count, loop and mini piano roll without raw JSON', () => {
     const html = renderSfxSongBodyHtml(songEvent());
     expect(html).toContain('sfx-song-play');
     expect(html).toContain('テスト曲');
     expect(html).toContain('120 BPM · 0:02 · 2トラック · 全体ループ');
+    expect(html).toContain('sfx-song-roll');
+    expect(html).toContain('sfx-song-roll-svg');
+    expect(html).toContain('sfx-song-roll-tr0');
+    expect(html).toContain('sfx-song-roll-tr1');
+    expect(html).toContain('sfx-song-roll-playhead');
+    expect(html).not.toContain('NaN');
     expect(html).not.toContain('"tracks"');
   });
 
-  it('renders withdrawn songs as a disabled card', () => {
+  it('renders noise-only songs cleanly without NaN', () => {
+    const ev = songEvent({
+      content: JSON.stringify({
+        version: 1,
+        title: 'リズムだけ',
+        bpm: 120,
+        tracks: [{ wave: 'noise', volume: 0.15, steps: [[1, 0.5], [0, 0.5], [1, 1]] }]
+      })
+    });
+    const html = renderSfxSongBodyHtml(ev);
+    expect(html).toContain('sfx-song-roll');
+    expect(html).toContain('sfx-song-roll-tr0');
+    expect(html).not.toContain('NaN');
+  });
+
+  it('renders withdrawn songs as a disabled card without piano roll', () => {
     const ev = songEvent({ content: JSON.stringify({ version: 1, title: '消えた曲', tracks: [] }) });
     const info = getSfxSongEventInfo(ev);
     expect(info.song).toBeNull();
@@ -154,6 +175,7 @@ describe('getSfxSongEventInfo / renderSfxSongBodyHtml', () => {
     expect(html).toContain('消えた曲');
     expect(html).toContain('取り下げられています');
     expect(html).toContain('disabled');
+    expect(html).not.toContain('sfx-song-roll');
   });
 });
 
@@ -257,5 +279,49 @@ describe('sfx song playback', () => {
     button.remove();
     vi.advanceTimersByTime(250);
     expect(button.textContent).toBe('▶');
+  });
+
+  it('animates mini piano roll playhead across loop and resets on card switch/stop', () => {
+    const ev = songEvent();
+    const firstRoot = document.createElement('div');
+    firstRoot.innerHTML = renderSfxSongBodyHtml(ev);
+    document.body.appendChild(firstRoot);
+    bindSfxSongCard(firstRoot, ev);
+
+    const secondRoot = document.createElement('div');
+    secondRoot.innerHTML = renderSfxSongBodyHtml(ev);
+    document.body.appendChild(secondRoot);
+    bindSfxSongCard(secondRoot, ev);
+
+    const firstBtn = firstRoot.querySelector('.sfx-song-play');
+    const firstRoll = firstRoot.querySelector('.sfx-song-roll');
+    const firstLine = firstRoot.querySelector('.sfx-song-roll-playhead');
+    const secondBtn = secondRoot.querySelector('.sfx-song-play');
+    const secondRoll = secondRoot.querySelector('.sfx-song-roll');
+    const secondLine = secondRoot.querySelector('.sfx-song-roll-playhead');
+
+    firstBtn.click();
+    expect(firstRoll.classList.contains('playing')).toBe(true);
+    expect(firstLine.getAttribute('x1')).toBe('0');
+
+    const ctx = FakeAudioContext.instances[0];
+    ctx.currentTime = 1.0;
+    vi.advanceTimersByTime(250);
+    expect(firstLine.getAttribute('x1')).toBe('475');
+    expect(firstLine.getAttribute('x2')).toBe('475');
+
+    ctx.currentTime = 2.55;
+    vi.advanceTimersByTime(250);
+    expect(firstLine.getAttribute('x1')).toBe('250');
+
+    secondBtn.click();
+    expect(firstRoll.classList.contains('playing')).toBe(false);
+    expect(firstLine.getAttribute('x1')).toBe('0');
+    expect(firstLine.getAttribute('x2')).toBe('0');
+    expect(secondRoll.classList.contains('playing')).toBe(true);
+
+    secondBtn.click();
+    expect(secondRoll.classList.contains('playing')).toBe(false);
+    expect(secondLine.getAttribute('x1')).toBe('0');
   });
 });

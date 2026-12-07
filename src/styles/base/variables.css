@@ -61,6 +61,12 @@
   --quote-border: rgba(170, 150, 218, 0.35);
   --channel-bg: rgba(124, 165, 216, 0.07);
   --channel-border: rgba(124, 165, 216, 0.35);
+
+  /* sfx-song ピアノロールのトラック配色（docs/sfx/studio.css と統一） */
+  --sfx-tr1: #e287b2;
+  --sfx-tr2: #60a5fa;
+  --sfx-tr3: #7bc47f;
+  --sfx-tr4: #f5b963;
 }
 
 body {
@@ -123,6 +129,12 @@ body.theme-light {
   /* スクロールバー */
   --scrollbar-track: #f0f0f4;
   --scrollbar-thumb: #cfcfd6;
+
+  /* sfx-song ピアノロールのトラック配色（docs/sfx/studio.css と統一） */
+  --sfx-tr1: #b45425;
+  --sfx-tr2: #2563eb;
+  --sfx-tr3: #2e7d32;
+  --sfx-tr4: #a16207;
 }
 
 /* ---------------------------------

@@ -283,6 +283,7 @@ describe('resolveAndRenderQuote kind routing', () => {
     expect(card.textContent).not.toContain('"tracks"');
     expect(card.querySelector('.sfx-song-play')).not.toBeNull();
     expect(card.querySelector('.sfx-song-play').disabled).toBe(false);
+    expect(card.querySelector('.sfx-song-roll')).not.toBeNull();
   });
 
   it('renders kind:30078 sfx-pack as an auditionable pack card instead of raw JSON', async () => {

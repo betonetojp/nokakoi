@@ -5,6 +5,8 @@ const SFX_SONG_WAVES = ['square', 'triangle', 'sine', 'sawtooth', 'noise'];
 const NOTE_OFFSETS = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 const SCHEDULE_AHEAD_SEC = 1.5;
 const SCHEDULER_INTERVAL_MS = 250;
+const ROLL_VIEW_WIDTH = 1000;
+const ROLL_VIEW_HEIGHT = 36;
 
 function sanitizeTitle(value) {
   if (typeof value !== 'string') return '';
@@ -123,6 +125,134 @@ export function formatSfxSongDuration(durationSec) {
   return minutes + ':' + String(seconds).padStart(2, '0');
 }
 
+function roundSvg(value) {
+  return Math.round(value * 10) / 10;
+}
+
+function freqToMidi(freq) {
+  return 69 + 12 * Math.log2(freq / 440);
+}
+
+function renderSfxSongRollHtml(song) {
+  if (!song || !Array.isArray(song.tracks) || !song.tracks.length || !(song.beats > 0)) {
+    return '';
+  }
+  const totalBeats = Math.max(song.beats, 0.01);
+  let hasPitch = false;
+  let minMidi = 84;
+  let maxMidi = 48;
+  let hasNoise = false;
+
+  for (const tr of song.tracks) {
+    if (tr.wave === 'noise') {
+      if (tr.steps.some((step) => step[0] > 0)) hasNoise = true;
+      continue;
+    }
+    for (const step of tr.steps) {
+      if (step[0] > 0) {
+        const m = Math.round(freqToMidi(step[0]));
+        if (!hasPitch) {
+          minMidi = m;
+          maxMidi = m;
+          hasPitch = true;
+        } else {
+          if (m < minMidi) minMidi = m;
+          if (m > maxMidi) maxMidi = m;
+        }
+      }
+    }
+  }
+
+  if (!hasPitch) {
+    minMidi = 54;
+    maxMidi = 78;
+  } else {
+    minMidi -= 1;
+    maxMidi += 1;
+  }
+  if (maxMidi - minMidi < 12) {
+    const mid = Math.round((minMidi + maxMidi) / 2);
+    minMidi = mid - 6;
+    maxMidi = mid + 6;
+  }
+
+  let drumH = 0;
+  let pitchTop = 2.5;
+  let pitchH = 31;
+  if (hasNoise && hasPitch) {
+    drumH = 8;
+    pitchTop = 2;
+    pitchH = 23;
+  } else if (hasNoise && !hasPitch) {
+    drumH = ROLL_VIEW_HEIGHT;
+    pitchTop = 0;
+    pitchH = 0;
+  }
+
+  const gridSegs = [];
+  const barStep = totalBeats > 128 ? 16 : (totalBeats > 64 ? 8 : 4);
+  for (let bb = barStep; bb < totalBeats; bb += barStep) {
+    const gx = roundSvg((bb / totalBeats) * ROLL_VIEW_WIDTH);
+    gridSegs.push('M' + gx + ' 0V' + ROLL_VIEW_HEIGHT);
+  }
+  if (hasNoise && hasPitch) {
+    gridSegs.push('M0 27.5H' + ROLL_VIEW_WIDTH);
+  }
+  const gridPath = gridSegs.length
+    ? '<path class="sfx-song-roll-grid" d="' + gridSegs.join('') + '"/>'
+    : '';
+
+  const trackPaths = [];
+  const pitchSpan = Math.max(maxMidi - minMidi, 1);
+  for (let ti = song.tracks.length - 1; ti >= 0; ti--) {
+    const tr = song.tracks[ti];
+    const segs = [];
+    const seen = tr.steps.length > 512 ? new Set() : null;
+    let beat = 0;
+    for (const [freq, dur] of tr.steps) {
+      if (freq > 0) {
+        const x = (beat / totalBeats) * ROLL_VIEW_WIDTH;
+        const rawW = (dur / totalBeats) * ROLL_VIEW_WIDTH;
+        const gap = Math.min(2, rawW * 0.16);
+        const w = Math.min(Math.max(1.5, rawW - gap), Math.max(0.5, ROLL_VIEW_WIDTH - x));
+        let nh;
+        let ny;
+        if (tr.wave === 'noise') {
+          nh = hasPitch ? (dur >= 0.25 ? 4.5 : 2.5) : (dur >= 0.25 ? 12 : 6);
+          ny = hasPitch
+            ? (ROLL_VIEW_HEIGHT - drumH) + (drumH - nh) / 2
+            : (ROLL_VIEW_HEIGHT - nh) / 2;
+        } else {
+          const midi = Math.round(freqToMidi(freq));
+          const ratio = Math.min(Math.max((midi - minMidi) / pitchSpan, 0), 1);
+          nh = ti === 0 ? 3.2 : 2.4;
+          ny = pitchTop + (1 - ratio) * Math.max(pitchH - nh, 0);
+        }
+        let skip = false;
+        if (seen) {
+          const key = Math.round(x * 0.5) * 64 + Math.round(ny);
+          if (seen.has(key)) skip = true;
+          else seen.add(key);
+        }
+        if (!skip) {
+          segs.push('M' + roundSvg(x) + ' ' + roundSvg(ny) + 'h' + roundSvg(w) + 'v' + roundSvg(nh) + 'h' + roundSvg(-w) + 'Z');
+        }
+      }
+      beat += dur;
+    }
+    if (segs.length) {
+      trackPaths.push('<path class="sfx-song-roll-note sfx-song-roll-tr' + (ti % 4) + '" d="' + segs.join('') + '"/>');
+    }
+  }
+
+  return '<div class="sfx-song-roll" aria-hidden="true">' +
+    '<svg class="sfx-song-roll-svg" viewBox="0 0 ' + ROLL_VIEW_WIDTH + ' ' + ROLL_VIEW_HEIGHT + '" preserveAspectRatio="none">' +
+    gridPath +
+    trackPaths.join('') +
+    '<line class="sfx-song-roll-playhead" x1="0" y1="0" x2="0" y2="' + ROLL_VIEW_HEIGHT + '" vector-effect="non-scaling-stroke"/>' +
+    '</svg></div>';
+}
+
 export function renderSfxSongBodyHtml(event, options = {}) {
   const info = getSfxSongEventInfo(event);
   if (!info) return '';
@@ -141,12 +271,14 @@ export function renderSfxSongBodyHtml(event, options = {}) {
     metaHtml = escapeHtml(t(info.withdrawn ? 'sfxSong.withdrawn' : 'sfxSong.unavailable'));
   }
   const playLabel = escapeHtml(t('sfxSong.play'));
+  const rollHtml = song ? renderSfxSongRollHtml(song) : '';
   return '<div class="sfx-song-body">' +
     '<button type="button" class="sfx-song-play" aria-label="' + playLabel + '" title="' + playLabel + '" aria-pressed="false"' + (song ? '' : ' disabled') + '>▶</button>' +
     '<div class="sfx-song-info">' +
     '<div class="sfx-song-title">' + titleHtml + '</div>' +
     '<div class="sfx-song-meta">' + metaHtml + '</div>' +
     '</div>' +
+    rollHtml +
     '</div>';
 }
 
@@ -195,17 +327,54 @@ function setPlayButtonState(button, playing) {
   button.classList.toggle('playing', playing);
 }
 
+function setRollPlayhead(rollEl, playheadEl, playing, x = 0) {
+  if (rollEl && rollEl.classList) {
+    rollEl.classList.toggle('playing', playing);
+  }
+  if (playheadEl && typeof playheadEl.setAttribute === 'function') {
+    const val = String(roundSvg(x));
+    playheadEl.setAttribute('x1', val);
+    playheadEl.setAttribute('x2', val);
+  }
+}
+
+function computeRollPlayheadX(state) {
+  const elapsed = state.ctx.currentTime - state.playStart;
+  if (!(elapsed > 0)) return 0;
+  const progress = state.song.loop
+    ? ((elapsed % state.durationSec) / state.durationSec)
+    : Math.min(elapsed / state.durationSec, 1);
+  return roundSvg(progress * ROLL_VIEW_WIDTH);
+}
+
+function scheduleRollFrame(state) {
+  if (!state.rollEl || !state.playheadEl) return;
+  if (typeof window === 'undefined' || typeof window.requestAnimationFrame !== 'function') return;
+  const tick = () => {
+    if (_currentPlayback !== state) return;
+    if (!state.rollEl.isConnected) return;
+    setRollPlayhead(state.rollEl, state.playheadEl, true, computeRollPlayheadX(state));
+    state.rafId = window.requestAnimationFrame(tick);
+  };
+  state.rafId = window.requestAnimationFrame(tick);
+}
+
 export function stopSfxSongPlayback() {
   const state = _currentPlayback;
   if (!state) return false;
   _currentPlayback = null;
   if (state.timer) clearTimeout(state.timer);
+  if (state.rafId && typeof window !== 'undefined' && typeof window.cancelAnimationFrame === 'function') {
+    window.cancelAnimationFrame(state.rafId);
+  }
+  state.rafId = null;
   for (const node of state.nodes) {
     try { node.stop(); } catch (e) { }
     try { node.disconnect(); } catch (e) { }
   }
   state.nodes.clear();
   setPlayButtonState(state.button, false);
+  setRollPlayhead(state.rollEl, state.playheadEl, false, 0);
   return true;
 }
 
@@ -335,19 +504,30 @@ export function toggleSfxSongPlayback(song, button) {
   if (!ctx) return false;
   resumeAudioContext(ctx);
 
+  const cardBody = typeof button.closest === 'function' ? button.closest('.sfx-song-body') : null;
+  const rollEl = cardBody ? cardBody.querySelector('.sfx-song-roll') : null;
+  const playheadEl = rollEl ? rollEl.querySelector('.sfx-song-roll-playhead') : null;
+  const startAt = ctx.currentTime + 0.05;
+
   const state = {
     song,
     button,
     ctx,
     notes: flattenSongNotes(song),
     durationSec: Math.max(song.durationSec || 0, 0.01),
-    cycleStart: ctx.currentTime + 0.05,
+    playStart: startAt,
+    cycleStart: startAt,
     index: 0,
     nodes: new Set(),
-    timer: null
+    timer: null,
+    rollEl,
+    playheadEl,
+    rafId: null
   };
   _currentPlayback = state;
   setPlayButtonState(button, true);
+  setRollPlayhead(rollEl, playheadEl, true, 0);
+  scheduleRollFrame(state);
   schedulePlayback(state);
   return _currentPlayback === state;
 }

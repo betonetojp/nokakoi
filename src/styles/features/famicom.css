@@ -187,6 +187,26 @@ body.famicom-mode.theme-light .reply-recipients-container {
   color: #1a1a1a !important;
 }
 
+body.famicom-mode .sfx-song-roll {
+  border: 1px solid var(--fc-gray) !important;
+  border-radius: 0 !important;
+  background: #000000 !important;
+}
+body.famicom-mode .sfx-song-roll.playing {
+  border-color: var(--fc-white) !important;
+}
+body.famicom-mode.theme-light .sfx-song-roll {
+  border: 1px solid var(--fc-dark-red) !important;
+  border-radius: 0 !important;
+  background: var(--fc-cream-panel) !important;
+}
+body.famicom-mode.theme-light .sfx-song-roll.playing {
+  border-color: var(--fc-red) !important;
+}
+body.famicom-mode .sfx-song-roll-note {
+  fill-opacity: 1;
+}
+
 /* --------------------------------------------------------------------------
    ボタン・タブ（カクカクした立体ピクセルボタン）
    -------------------------------------------------------------------------- */

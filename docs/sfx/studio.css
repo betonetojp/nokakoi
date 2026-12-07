@@ -6,6 +6,7 @@
   --code-bg: #0e1017; --note-hi: #22263a;
   --ok: #7bc47f; --err: #e08080;
   --warn-bg: rgba(245,158,11,.08); --warn-border: rgba(245,158,11,.35);
+  --tr1: #e287b2; --tr2: #60a5fa; --tr3: #7bc47f; --tr4: #f5b963;
 }
 :root[data-theme="light"] {
   --bg: #f6f4f1; --panel: #ffffff; --panel2: #efece8;
@@ -14,6 +15,7 @@
   --code-bg: #faf8f5; --note-hi: #e8e2d9;
   --ok: #2e7d32; --err: #c62828;
   --warn-bg: rgba(217,119,6,.08); --warn-border: rgba(217,119,6,.4);
+  --tr1: #b45425; --tr2: #2563eb; --tr3: #2e7d32; --tr4: #a16207;
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--text);
@@ -77,6 +79,10 @@ footer { color: var(--muted); font-size: .8rem; border-top: 1px solid var(--bord
 .composer .chip { background: var(--panel2); border: 1px solid var(--border); border-radius: 999px;
   padding: 2px 10px; font-size: .8rem; cursor: pointer; }
 .composer .chip small { color: var(--muted); }
+.composer .chip.tchip { display: inline-flex; align-items: center; gap: 6px; }
+.composer .chip.tchip .gdot { width: 8px; height: 8px; border-radius: 50%; background: var(--tc, var(--accent)); flex: none; }
+.composer .chip.tchip.on { background: var(--tc, var(--accent)); color: var(--bg); border-color: transparent; font-weight: 600; }
+.composer .chip.tchip.on .gdot { background: var(--bg); opacity: .75; }
 .composer .nchip { background: var(--accent-dim); border: 1px dashed var(--accent); color: var(--text);
   border-radius: 999px; padding: 2px 10px; font-size: .8rem; cursor: pointer;
   font-family: ui-monospace, Menlo, monospace; }
@@ -125,6 +131,21 @@ footer { color: var(--muted); font-size: .8rem; border-top: 1px solid var(--bord
 .gcard .srow .clbl { font-size: .78rem; color: var(--muted); margin-right: 2px; }
 .gcard button { font: inherit; cursor: pointer; border: 1px solid var(--border); background: var(--panel2);
   color: var(--text); border-radius: 999px; padding: 3px 12px; font-size: .8rem; }
+.gcard .grollwrap { overflow-x: auto; margin: 10px 0 8px; border: 1px solid var(--border);
+  border-radius: 9px; background: var(--code-bg); }
+.gcard .groll { display: block; }
+.gcard .gtracks { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; align-items: center; }
+.gcard .gtrack { display: inline-flex; align-items: center; gap: 6px; font: inherit; cursor: pointer;
+  border: 1px solid var(--border); background: var(--panel2); color: var(--text); border-radius: 999px;
+  padding: 2px 10px; font-size: .78rem; font-family: ui-monospace, Menlo, monospace; }
+.gcard .gtrack .gdot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.gcard .gtrack.muted { opacity: .42; text-decoration: line-through; background: transparent; }
+.gcard a.pname { text-decoration: none; }
+.gcard a.pname:hover { text-decoration: underline; }
+.gcard .gloop { display: inline-flex; align-items: center; gap: 5px; margin-left: 4px;
+  font-size: .8rem; color: var(--muted); cursor: pointer; user-select: none; }
+.gcard .gloop.on { color: var(--text); }
+.gcard .gloop input { accent-color: var(--accent); margin: 0; cursor: pointer; }
 .modetabs { display: flex; gap: 8px; margin: 18px 0 4px; }
 .modetabs button { font: inherit; cursor: pointer; border: 1px solid var(--border); background: var(--panel2);
   color: var(--text); border-radius: 999px; padding: 6px 20px; font-size: .9rem; }
@@ -183,9 +204,10 @@ body.studio-page #toTop { display: none; }
   border: 1px solid var(--border); border-radius: 8px; padding: 5px 10px; font-size: .86rem; }
 .helperBody input[type="range"] { accent-color: var(--accent); vertical-align: middle; flex: 1; min-width: 70px; }
 .helperBody .hmute.muted { opacity: .45; text-decoration: line-through; }
-.helperBody .hmute.sel { border-color: var(--accent); color: var(--accent); font-weight: 700; }
+.helperBody .hmute.sel { border-color: var(--tc, var(--accent)); color: var(--tc, var(--accent)); font-weight: 700; }
 #helperMutes { flex-wrap: nowrap; }
-.helperBody .hmute { flex: 1; padding: 4px 6px; }
+.helperBody .hmute { flex: 1; padding: 4px 6px; display: inline-flex; align-items: center; justify-content: center; gap: 4px; }
+.helperBody .hmute .gdot { width: 7px; height: 7px; border-radius: 50%; background: var(--tc, var(--accent)); flex: none; }
 .helperBody .helperHint { white-space: pre-line; line-height: 1.55; }
 #helperHintWrap { display: grid; grid-template-rows: minmax(0, 1fr); opacity: 1; visibility: visible;
   transition: grid-template-rows .18s ease, opacity .18s ease, visibility 0s; }
