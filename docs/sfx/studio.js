@@ -210,7 +210,7 @@
     }
     return ctx;
   }
-  function tone(freq, d, when, wave, vol, dest) {
+  function tone(freq, d, when, wave, vol, dest, onDone) {
     if (!freq) return null;
     var c = ac(), o = c.createOscillator(), g = c.createGain();
     o.type = wave || 'square';
@@ -218,6 +218,11 @@
     g.gain.setValueAtTime(vol || 0.07, when);
     g.gain.linearRampToValueAtTime(0.0001, when + d);
     o.connect(g); g.connect(dest || c.destination);
+    o.onended = function () {
+      try { o.disconnect(); } catch (e) {}
+      try { g.disconnect(); } catch (e) {}
+      if (onDone) onDone(o);
+    };
     o.start(when); o.stop(when + d);
     return o;
   }
@@ -230,15 +235,22 @@
     }
     return noiseBuf;
   }
-  function noiseHit(d, when, vol, dest) {
+  function noiseHit(d, when, vol, dest, onDone) {
     var c = ac(), src = c.createBufferSource(), g = c.createGain(), f = c.createBiquadFilter();
+    var dur = Math.max(d, 0.03);
     src.buffer = getNoiseBuf();
     src.loop = true;
     f.type = 'lowpass'; f.frequency.value = 4000;
     g.gain.setValueAtTime(vol || 0.15, when);
-    g.gain.exponentialRampToValueAtTime(0.0001, when + Math.max(d, 0.03));
+    g.gain.exponentialRampToValueAtTime(0.0001, when + dur);
     src.connect(f); f.connect(g); g.connect(dest || c.destination);
-    src.start(when, Math.random() * 1.5); src.stop(when + Math.max(d, 0.03) + 0.02);
+    src.onended = function () {
+      try { src.disconnect(); } catch (e) {}
+      try { f.disconnect(); } catch (e) {}
+      try { g.disconnect(); } catch (e) {}
+      if (onDone) onDone(src);
+    };
+    src.start(when, Math.random() * 1.5); src.stop(when + dur + 0.02);
     return src;
   }
   function playSeq(seq, wave, vol) {
@@ -1401,16 +1413,28 @@
   var songGalleryCache = null;
   var singleRollState = null; // { eventId, song, canvas, wrap, muted: [] }
 
+  var SONG_SCHEDULE_AHEAD = 1.5;
+  var SONG_LOOP_AHEAD = 0.35;
+  var SONG_SCHEDULER_MS = 200;
+
   function stopSong() {
     if (!songPlaying) return;
-    songPlaying.nodes.forEach(function (n) { try { n.stop(); } catch (e) {} try { n.disconnect(); } catch (e) {} });
-    if (songPlaying.trackGains) {
-      songPlaying.trackGains.forEach(function (g) { try { g.disconnect(); } catch (e) {} });
-    }
-    if (songPlaying.timer) clearTimeout(songPlaying.timer);
-    if (songPlaying.btn) songPlaying.btn.textContent = t('play');
+    var st = songPlaying;
     songPlaying = null;
     rollPlay = null;
+    if (st.timer) clearTimeout(st.timer);
+    if (st.rafId && window.cancelAnimationFrame) {
+      try { window.cancelAnimationFrame(st.rafId); } catch (e) {}
+    }
+    if (st.nodes && typeof st.nodes.forEach === 'function') {
+      st.nodes.forEach(function (n) { try { n.stop(); } catch (e) {} try { n.disconnect(); } catch (e) {} });
+      if (typeof st.nodes.clear === 'function') st.nodes.clear();
+    }
+    if (st.trackGains) {
+      st.trackGains.forEach(function (g) { try { g.disconnect(); } catch (e) {} });
+    }
+    if (st.btn) st.btn.textContent = t('play');
+    if (singleRollState) singleRollState.scrollBeat = 0;
     renderPianoRoll();
     renderSingleSongRoll();
     syncPlayLabels();
@@ -1435,8 +1459,8 @@
     var useLiveMutes = !!(opts && Array.isArray(opts.mutes));
     var ui = useLiveMutes ? [] : trackUiState();
     var start = c.currentTime + 0.05;
-    var nodes = [];
     var trackGains = [];
+    var notes = [];
     var total = songBeats(song);
     var rStart = 0, rEnd = total, rangeOn = false;
     if (!useLiveMutes && song === currentSong && playRange.on && playRange.end > playRange.start && playRange.start < total) {
@@ -1448,48 +1472,107 @@
     song.tracks.forEach(function (tr, ti) {
       var u = ui[ti] || {};
       if (!useLiveMutes && u.mute) return;
-      var dest = null;
       if (useLiveMutes && typeof c.createGain === 'function') {
         var tg = c.createGain();
         tg.gain.value = opts.mutes[ti] ? 0 : 1;
         tg.connect(c.destination);
         trackGains[ti] = tg;
-        dest = tg;
       } else if (useLiveMutes && opts.mutes[ti]) {
         return;
       }
       var wave = (!useLiveMutes && u.wave) ? u.wave : tr.wave;
       var vol = (!useLiveMutes && u.vol !== null && u.vol !== undefined && !isNaN(u.vol)) ? u.vol : tr.volume;
+      var clampedVol = Math.min(vol, 0.3);
       var bt = 0;
       tr.steps.forEach(function (n) {
         var ns = bt, ne = bt + n[1];
         bt = ne;
         if (n[0] <= 0 || ne <= rStart || ns >= rEnd) return;
         var cs = Math.max(ns, rStart), ce = Math.min(ne, rEnd);
-        var d = (ce - cs) * beatSec;
-        var tt = start + (cs - rStart) * beatSec;
-        if (wave === 'noise') { var nz = noiseHit(Math.max(d, 0.03), tt, Math.min(vol, 0.3), dest); if (nz) nodes.push(nz); }
-        else { var oc = tone(n[0], d, tt, wave, Math.min(vol, 0.3), dest); if (oc) nodes.push(oc); }
+        notes.push({
+          ti: ti,
+          startSec: (cs - rStart) * beatSec,
+          durSec: (ce - cs) * beatSec,
+          freq: n[0],
+          wave: wave,
+          vol: clampedVol
+        });
       });
     });
-    var durMs = (rEnd - rStart) * beatSec * 1000 + 150;
-    var timer = setTimeout(function () {
-      var shouldLoop = rangeOn || (opts && opts.loopRef ? !!opts.loopRef.on : ($('songLoop') ? $('songLoop').checked : song.loop));
-      if (shouldLoop && songPlaying) { playSong(song, songPlaying.btn || btn, opts); }
-      else stopSong();
-    }, durMs);
-    songPlaying = {
-      nodes: nodes,
+    notes.sort(function (a, b) { return a.startSec - b.startSec; });
+
+    var cycleDurSec = Math.max((rEnd - rStart) * beatSec, 0.01);
+    function shouldLoop() {
+      return rangeOn || (opts && opts.loopRef ? !!opts.loopRef.on : ($('songLoop') ? $('songLoop').checked : !!song.loop));
+    }
+
+    var st = {
+      ctx: c,
+      nodes: typeof Set === 'function' ? new Set() : [],
       trackGains: trackGains,
-      timer: timer,
+      notes: notes,
+      index: 0,
+      playStart: start,
+      cycleStart: start,
+      cycleDurSec: cycleDurSec,
+      beatSec: beatSec,
+      rStart: rStart,
+      rEnd: rEnd,
+      shouldLoop: shouldLoop,
+      timer: null,
+      rafId: null,
       btn: btn || null,
       singleRoll: !!(opts && opts.singleRoll),
       song: song,
       eventId: (opts && opts.eventId) || null
     };
-    rollPlay = { startMs: Date.now(), beatSec: beatSec, totalBeats: rEnd, startBeat: rStart };
+    var removeNode = function (nd) {
+      if (nd && st.nodes && typeof st.nodes.delete === 'function') st.nodes.delete(nd);
+    };
+    function scheduleTick() {
+      if (songPlaying !== st) return;
+      var now = c.currentTime;
+      var horizon = now + SONG_SCHEDULE_AHEAD;
+      var loopHorizon = now + SONG_LOOP_AHEAD;
+
+      while (true) {
+        if (st.index >= st.notes.length) {
+          var cycleEnd = st.cycleStart + st.cycleDurSec;
+          if (!st.shouldLoop() || cycleEnd > loopHorizon) break;
+          st.cycleStart = cycleEnd;
+          st.index = 0;
+          continue;
+        }
+        var note = st.notes[st.index];
+        var when = st.cycleStart + note.startSec;
+        if (when > horizon) break;
+        st.index += 1;
+
+        var startAt = Math.max(when, now + 0.01);
+        var rem = note.durSec - (startAt - when);
+        if (rem <= 0) continue;
+        var dest = st.trackGains[note.ti] || null;
+        var nd = note.wave === 'noise'
+          ? noiseHit(Math.max(rem, 0.03), startAt, note.vol, dest, removeNode)
+          : tone(note.freq, rem, startAt, note.wave, note.vol, dest, removeNode);
+        if (nd) {
+          if (typeof st.nodes.add === 'function') st.nodes.add(nd);
+          else st.nodes.push(nd);
+        }
+      }
+
+      if (!st.shouldLoop() && now >= st.cycleStart + st.cycleDurSec + 0.05) {
+        stopSong();
+        return;
+      }
+      st.timer = setTimeout(scheduleTick, SONG_SCHEDULER_MS);
+    }
+
+    songPlaying = st;
+    rollPlay = { beatSec: beatSec, totalBeats: rEnd, startBeat: rStart };
+    scheduleTick();
     if (($('songRoll') || (singleRollState && singleRollState.canvas && singleRollState.canvas.isConnected)) && window.requestAnimationFrame) {
-      requestAnimationFrame(rollTick);
+      st.rafId = requestAnimationFrame(rollTick);
     }
     if (btn) btn.textContent = t('stop');
     syncPlayLabels();
@@ -1869,7 +1952,20 @@
         cv.className = 'groll';
         rwrap.appendChild(cv);
         card.appendChild(rwrap);
-        singleRollState = { eventId: ev.id, song: song, canvas: cv, wrap: rwrap, muted: muted, loopRef: loopRef };
+        var prevScroll = (singleRollState && singleRollState.eventId === ev.id) ? (singleRollState.scrollBeat || 0) : 0;
+        var prevCache = (singleRollState && singleRollState.eventId === ev.id && singleRollState.cache && singleRollState.cache.song === song)
+          ? singleRollState.cache
+          : null;
+        singleRollState = {
+          eventId: ev.id,
+          song: song,
+          canvas: cv,
+          wrap: rwrap,
+          muted: muted,
+          loopRef: loopRef,
+          scrollBeat: prevScroll,
+          cache: prevCache
+        };
         var trow = document.createElement('div');
         trow.className = 'gtracks';
         song.tracks.forEach(function (tr, ti) {
@@ -2036,11 +2132,14 @@
     var wrap = cv.parentElement;
     var availW = (wrap && wrap.clientWidth) || 800;
     var totalBeats = songBeats(currentSong) || 4;
-    var pxPerBeat = Math.max(10, availW / totalBeats);
     var labelW = 42;
     var rulerH = 18;
     var headerH = 15;
-    var dpr = window.devicePixelRatio || 1;
+    var MAX_CANVAS_PX = 4096;
+    var pxPerBeat = Math.max(10, availW / totalBeats);
+    if (labelW + totalBeats * pxPerBeat + 4 > MAX_CANVAS_PX) {
+      pxPerBeat = Math.max(2, (MAX_CANVAS_PX - labelW - 4) / totalBeats);
+    }
     var lanes = currentSong.tracks.map(function (tr) {
       if (tr.wave === 'noise') return { tr: tr, noise: true, h: 30, min: 0, max: 0 };
       var midis = [];
@@ -2052,7 +2151,10 @@
     });
     var totalH = rulerH + lanes.reduce(function (a, l) { return a + headerH + l.h + 4; }, 0);
     var w = Math.ceil(labelW + totalBeats * pxPerBeat) + 4;
-    if (cv.width !== w * dpr || cv.height !== totalH * dpr) { cv.width = w * dpr; cv.height = totalH * dpr; }
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    if (w * dpr > MAX_CANVAS_PX) dpr = Math.max(1, MAX_CANVAS_PX / w);
+    var cw = Math.min(MAX_CANVAS_PX, Math.floor(w * dpr)), ch = Math.floor(totalH * dpr);
+    if (cv.width !== cw || cv.height !== ch) { cv.width = cw; cv.height = ch; }
     cv.style.width = w + 'px';
     cv.style.height = totalH + 'px';
     var ctx = cv.getContext('2d');
@@ -2066,10 +2168,15 @@
     var muted = cssVar('--muted', '#6d6875');
     var text = cssVar('--text', '#23202b');
     var trCols = trackColors();
+    var scrollL = (wrap && wrap.scrollLeft) || 0;
+    var visL = Math.max(labelW, scrollL - 40);
+    var visR = Math.min(w, scrollL + availW + 40);
+    var bb0 = Math.max(0, Math.floor((visL - labelW) / pxPerBeat));
+    var bb1 = Math.min(totalBeats, Math.ceil((visR - labelW) / pxPerBeat));
     ctx.font = '11px system-ui, sans-serif';
     // ruler
     ctx.fillStyle = muted;
-    for (var b = 0; b <= totalBeats; b += 4) {
+    for (var b = Math.floor(bb0 / 4) * 4; b <= bb1; b += 4) {
       var x = labelW + b * pxPerBeat;
       ctx.fillText('' + (b / 4 + 1), x + 3, 12);
     }
@@ -2097,12 +2204,12 @@
         for (var bm = lane.min; bm <= lane.max; bm++) {
           var pc = ((bm % 12) + 12) % 12;
           if (pc === 1 || pc === 3 || pc === 6 || pc === 8 || pc === 10) {
-            ctx.fillRect(labelW, gy + (lane.max - bm) * rowH, w - labelW, rowH);
+            ctx.fillRect(visL, gy + (lane.max - bm) * rowH, Math.max(0, visR - visL), rowH);
           }
         }
       }
-      // grid: bar / beat lines
-      for (var bb = 0; bb <= totalBeats; bb++) {
+      // grid: bar / beat lines (visible range only)
+      for (var bb = bb0; bb <= bb1; bb++) {
         var gx = labelW + bb * pxPerBeat;
         ctx.strokeStyle = bb % 4 === 0 ? border : accentDim;
         ctx.beginPath(); ctx.moveTo(gx, gy); ctx.lineTo(gx, gy + lane.h); ctx.stroke();
@@ -2113,7 +2220,7 @@
           if (m % 12 === 0) {
             var ry = gy + (lane.max - m) * rowH;
             ctx.strokeStyle = border;
-            ctx.beginPath(); ctx.moveTo(labelW, ry); ctx.lineTo(w, ry); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(visL, ry); ctx.lineTo(visR, ry); ctx.stroke();
             ctx.fillStyle = muted;
             var noteNames = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
             if (ry + rowH - 3 >= gy + 10) {
@@ -2126,20 +2233,22 @@
           }
         }
       }
-      // notes
+      // notes (visible range only)
       var t = 0;
       lane.tr.steps.forEach(function (n) {
         if (n[0] > 0) {
           var nx = labelW + t * pxPerBeat;
           var nw = Math.max(2, n[1] * pxPerBeat - 1);
-          var inSel = rollSel && rollSel.lane === ti && t >= rollSel.start && t < rollSel.end &&
-            (lane.noise || (Math.round(freqToMidi(n[0])) >= rollSel.minMidi && Math.round(freqToMidi(n[0])) <= rollSel.maxMidi));
-          ctx.fillStyle = inSel ? text : trCol;
-          if (lane.noise) {
-            ctx.fillRect(nx, gy + 4, nw, lane.h - 8);
-          } else {
-            var row = lane.max - Math.round(freqToMidi(n[0]));
-            ctx.fillRect(nx, gy + row * rowH + 1, nw, Math.max(2, rowH - 2));
+          if (nx + nw >= visL && nx <= visR) {
+            var inSel = rollSel && rollSel.lane === ti && t >= rollSel.start && t < rollSel.end &&
+              (lane.noise || (Math.round(freqToMidi(n[0])) >= rollSel.minMidi && Math.round(freqToMidi(n[0])) <= rollSel.maxMidi));
+            ctx.fillStyle = inSel ? text : trCol;
+            if (lane.noise) {
+              ctx.fillRect(nx, gy + 4, nw, lane.h - 8);
+            } else {
+              var row = lane.max - Math.round(freqToMidi(n[0]));
+              ctx.fillRect(nx, gy + row * rowH + 1, nw, Math.max(2, rowH - 2));
+            }
           }
         }
         t += n[1];
@@ -2221,41 +2330,36 @@
     }
     rollDirty = false;
   }
-  function currentSingleRollBeat() {
-    if (!songPlaying || !songPlaying.singleRoll || !rollPlay) return null;
-    var beat = (rollPlay.startBeat || 0) + (Date.now() - rollPlay.startMs) / 1000 / rollPlay.beatSec;
-    return beat > rollPlay.totalBeats ? rollPlay.totalBeats : beat;
+  function currentPlayBeat() {
+    if (!songPlaying) return null;
+    var now = songPlaying.ctx.currentTime;
+    var cycleElapsed = now - songPlaying.cycleStart;
+    var cycleBeats = Math.max(songPlaying.rEnd - songPlaying.rStart, 0.01);
+    var beatInCycle;
+    if (cycleElapsed < 0 && songPlaying.cycleStart > songPlaying.playStart) {
+      beatInCycle = cycleBeats + cycleElapsed / songPlaying.beatSec;
+    } else {
+      beatInCycle = Math.max(0, cycleElapsed / songPlaying.beatSec);
+    }
+    if (songPlaying.shouldLoop()) return songPlaying.rStart + (beatInCycle % cycleBeats);
+    return Math.min(songPlaying.rEnd, songPlaying.rStart + beatInCycle);
   }
-  function renderSingleSongRoll(playBeat) {
-    if (!singleRollState || !singleRollState.canvas || !singleRollState.canvas.isConnected) return;
-    var s = singleRollState.song, cv = singleRollState.canvas, wrap = singleRollState.wrap;
-    if (!s || !wrap) return;
-    var availW = wrap.clientWidth || 720;
+  function currentSingleRollBeat() {
+    if (!songPlaying || !songPlaying.singleRoll) return null;
+    return currentPlayBeat();
+  }
+  function getSingleRollCache(s) {
+    if (singleRollState && singleRollState.cache && singleRollState.cache.song === s) {
+      return singleRollState.cache;
+    }
     var totalBeats = songBeats(s) || 4;
-    var pxPerBeat = Math.max(14, availW / totalBeats);
-    var w = Math.ceil(totalBeats * pxPerBeat);
-    var h = 152;
-    var dpr = Math.min(window.devicePixelRatio || 1, 2);
-    if (cv.width !== w * dpr || cv.height !== h * dpr) { cv.width = w * dpr; cv.height = h * dpr; }
-    cv.style.width = w + 'px';
-    cv.style.height = h + 'px';
-    var ctx = cv.getContext('2d');
-    if (!ctx) return;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, w, h);
-    var border = cssVar('--border', '#262a3a');
-    var muted = cssVar('--muted', '#8492a6');
-    var text = cssVar('--text', '#e2e8f0');
-    var accentDim = cssVar('--accent-dim', 'rgba(226,135,178,.14)');
-    var trCols = trackColors();
-    var rulerH = 18;
-    var hasNoise = s.tracks.some(function (tr) { return tr.wave === 'noise'; });
-    var drumH = hasNoise ? 22 : 0;
-    var pitchTop = rulerH + 4;
-    var pitchH = h - pitchTop - drumH - 6;
+    var hasNoise = false;
     var minMidi = 84, maxMidi = 48, hasPitch = false;
     s.tracks.forEach(function (tr) {
-      if (tr.wave === 'noise') return;
+      if (tr.wave === 'noise') {
+        if (tr.steps.some(function (n) { return n[0] > 0; })) hasNoise = true;
+        return;
+      }
       tr.steps.forEach(function (n) {
         if (n[0] > 0) {
           var m = Math.round(freqToMidi(n[0]));
@@ -2270,9 +2374,121 @@
       var mid = Math.round((minMidi + maxMidi) / 2);
       minMidi = mid - 6; maxMidi = mid + 6;
     }
+    var notes = [];
+    for (var ti = s.tracks.length - 1; ti >= 0; ti--) {
+      var tr = s.tracks[ti];
+      var isNoise = tr.wave === 'noise';
+      var bt = 0;
+      for (var si = 0; si < tr.steps.length; si++) {
+        var step = tr.steps[si], freq = step[0], dur = step[1];
+        if (freq > 0) {
+          notes.push({
+            ti: ti,
+            bt: bt,
+            dur: dur,
+            noise: isNoise,
+            midi: isNoise ? 0 : Math.round(freqToMidi(freq))
+          });
+        }
+        bt += dur;
+      }
+    }
+    var cache = {
+      song: s,
+      totalBeats: totalBeats,
+      hasNoise: hasNoise,
+      hasPitch: hasPitch,
+      minMidi: minMidi,
+      maxMidi: maxMidi,
+      notes: notes
+    };
+    if (singleRollState) singleRollState.cache = cache;
+    return cache;
+  }
+  function bindSingleRollPan(cv) {
+    if (!cv || cv.dataset.panBound === '1') return;
+    cv.dataset.panBound = '1';
+    var drag = null;
+    cv.addEventListener('wheel', function (e) {
+      if (songPlaying || !singleRollState || !(singleRollState.maxScroll > 0)) return;
+      var deltaPx = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : (e.shiftKey ? e.deltaY : 0);
+      if (!deltaPx) return;
+      e.preventDefault();
+      var next = (singleRollState.scrollBeat || 0) + deltaPx / (singleRollState.pxPerBeat || 14);
+      singleRollState.scrollBeat = Math.max(0, Math.min(singleRollState.maxScroll, next));
+      renderSingleSongRoll();
+    }, { passive: false });
+    cv.addEventListener('pointerdown', function (e) {
+      if (songPlaying || !singleRollState || !(singleRollState.maxScroll > 0)) return;
+      if (e.button !== undefined && e.button !== 0) return;
+      drag = { x: e.clientX, startBeat: singleRollState.scrollBeat || 0 };
+      if (cv.setPointerCapture) { try { cv.setPointerCapture(e.pointerId); } catch (er) {} }
+    });
+    cv.addEventListener('pointermove', function (e) {
+      if (!drag || !singleRollState) return;
+      var dx = e.clientX - drag.x;
+      var next = drag.startBeat - dx / (singleRollState.pxPerBeat || 14);
+      singleRollState.scrollBeat = Math.max(0, Math.min(singleRollState.maxScroll, next));
+      renderSingleSongRoll();
+    });
+    var endDrag = function () { drag = null; };
+    cv.addEventListener('pointerup', endDrag);
+    cv.addEventListener('pointercancel', endDrag);
+  }
+  function renderSingleSongRoll(playBeat) {
+    if (!singleRollState || !singleRollState.canvas || !singleRollState.canvas.isConnected) return;
+    var s = singleRollState.song, cv = singleRollState.canvas, wrap = singleRollState.wrap;
+    if (!s || !wrap) return;
+    bindSingleRollPan(cv);
+    var cache = getSingleRollCache(s);
+    var availW = wrap.clientWidth || 720;
+    var w = Math.max(240, Math.floor(availW));
+    var h = 152;
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    var cw = Math.floor(w * dpr), ch = Math.floor(h * dpr);
+    if (cv.width !== cw || cv.height !== ch) { cv.width = cw; cv.height = ch; }
+    cv.style.width = w + 'px';
+    cv.style.height = h + 'px';
+    var ctx = cv.getContext('2d');
+    if (!ctx) return;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+
+    var totalBeats = cache.totalBeats;
+    var pxPerBeat = Math.max(14, w / totalBeats);
+    var viewBeats = w / pxPerBeat;
+    var maxScroll = Math.max(0, totalBeats - viewBeats);
+    singleRollState.pxPerBeat = pxPerBeat;
+    singleRollState.maxScroll = maxScroll;
+    cv.style.touchAction = maxScroll > 0 ? 'pan-y' : '';
+    cv.style.cursor = maxScroll > 0 ? 'grab' : '';
+
+    var winStart;
+    if (playBeat !== undefined && playBeat !== null && maxScroll > 0) {
+      winStart = Math.max(0, Math.min(maxScroll, playBeat - viewBeats * 0.25));
+      singleRollState.scrollBeat = winStart;
+    } else {
+      winStart = Math.max(0, Math.min(maxScroll, singleRollState.scrollBeat || 0));
+      singleRollState.scrollBeat = winStart;
+    }
+    var winEnd = winStart + viewBeats;
+
+    var border = cssVar('--border', '#262a3a');
+    var muted = cssVar('--muted', '#8492a6');
+    var text = cssVar('--text', '#e2e8f0');
+    var accentDim = cssVar('--accent-dim', 'rgba(226,135,178,.14)');
+    var trCols = trackColors();
+    var rulerH = 18;
+    var drumH = cache.hasNoise ? 22 : 0;
+    var pitchTop = rulerH + 4;
+    var pitchH = h - pitchTop - drumH - 6;
+    var minMidi = cache.minMidi, maxMidi = cache.maxMidi;
+
     ctx.font = '11px system-ui, sans-serif';
-    for (var bb = 0; bb <= totalBeats; bb++) {
-      var gx = bb * pxPerBeat;
+    var bbStart = Math.max(0, Math.floor(winStart));
+    var bbEnd = Math.min(Math.ceil(totalBeats), Math.ceil(winEnd));
+    for (var bb = bbStart; bb <= bbEnd; bb++) {
+      var gx = (bb - winStart) * pxPerBeat;
       if (bb % 4 === 0) {
         ctx.strokeStyle = border;
         ctx.beginPath(); ctx.moveTo(gx + 0.5, 0); ctx.lineTo(gx + 0.5, h); ctx.stroke();
@@ -2294,50 +2510,41 @@
         ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(w, cy); ctx.stroke();
       }
     }
-    if (hasNoise) {
+    if (cache.hasNoise) {
       var drumTop = h - drumH;
       ctx.strokeStyle = border;
       ctx.beginPath(); ctx.moveTo(0, drumTop - 1.5); ctx.lineTo(w, drumTop - 1.5); ctx.stroke();
     }
     var mutes = singleRollState.muted || [];
-    for (var ti = s.tracks.length - 1; ti >= 0; ti--) {
-      var tr = s.tracks[ti];
-      var isMuted = !!mutes[ti];
-      ctx.fillStyle = trCols[ti % trCols.length];
-      var bt = 0;
-      for (var si = 0; si < tr.steps.length; si++) {
-        var step = tr.steps[si], freq = step[0], dur = step[1];
-        if (freq > 0) {
-          var nx = bt * pxPerBeat;
-          var nw = Math.max(2, dur * pxPerBeat - 1.5);
-          var active = !isMuted && playBeat !== undefined && playBeat !== null && playBeat >= bt && playBeat < bt + dur;
-          ctx.globalAlpha = isMuted ? 0.14 : (active ? 1 : 0.78);
-          if (tr.wave === 'noise') {
-            var nh = dur >= 0.25 ? 10 : 5;
-            var ny = (h - drumH) + (drumH - nh) / 2;
-            ctx.fillRect(nx, ny, nw, nh);
-          } else {
-            var midi = Math.round(freqToMidi(freq));
-            var ratio = (midi - minMidi) / (maxMidi - minMidi);
-            var py = pitchTop + (1 - Math.min(Math.max(ratio, 0), 1)) * (pitchH - 5);
-            var ph = ti === 0 ? 5.5 : 4;
-            ctx.fillRect(nx, py, nw, ph);
-          }
-        }
-        bt += dur;
+    var notes = cache.notes;
+    for (var ni = 0; ni < notes.length; ni++) {
+      var n = notes[ni];
+      if (n.bt + n.dur < winStart || n.bt > winEnd) continue;
+      var nx = (n.bt - winStart) * pxPerBeat;
+      var nw = Math.max(2, n.dur * pxPerBeat - 1.5);
+      var isMuted = !!mutes[n.ti];
+      var active = !isMuted && playBeat !== undefined && playBeat !== null && playBeat >= n.bt && playBeat < n.bt + n.dur;
+      ctx.fillStyle = trCols[n.ti % trCols.length];
+      ctx.globalAlpha = isMuted ? 0.14 : (active ? 1 : 0.78);
+      if (n.noise) {
+        var nh = n.dur >= 0.25 ? 10 : 5;
+        var ny = (h - drumH) + (drumH - nh) / 2;
+        ctx.fillRect(nx, ny, nw, nh);
+      } else {
+        var ratio = (n.midi - minMidi) / (maxMidi - minMidi);
+        var py = pitchTop + (1 - Math.min(Math.max(ratio, 0), 1)) * (pitchH - 5);
+        var ph = n.ti === 0 ? 5.5 : 4;
+        ctx.fillRect(nx, py, nw, ph);
       }
     }
     ctx.globalAlpha = 1;
     if (playBeat !== undefined && playBeat !== null) {
-      var px = Math.min(playBeat, totalBeats) * pxPerBeat;
-      ctx.strokeStyle = text;
-      ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.moveTo(px, 0); ctx.lineTo(px, h); ctx.stroke();
-      ctx.lineWidth = 1;
-      if (wrap.clientWidth && w > wrap.clientWidth) {
-        var viewL = wrap.scrollLeft, viewR = viewL + wrap.clientWidth;
-        if (px > viewR - 30) wrap.scrollLeft = Math.max(0, px - 70);
-        else if (px < viewL) wrap.scrollLeft = Math.max(0, px - 30);
+      var px = (Math.min(playBeat, totalBeats) - winStart) * pxPerBeat;
+      if (px >= -2 && px <= w + 2) {
+        ctx.strokeStyle = text;
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(px, 0); ctx.lineTo(px, h); ctx.stroke();
+        ctx.lineWidth = 1;
       }
     }
   }
@@ -2635,11 +2842,12 @@
   }
   function rollTick() {
     if (!songPlaying || !rollPlay) { renderPianoRoll(); renderSingleSongRoll(); return; }
-    var beat = (rollPlay.startBeat || 0) + (Date.now() - rollPlay.startMs) / 1000 / rollPlay.beatSec;
-    if (beat > rollPlay.totalBeats) beat = rollPlay.totalBeats;
+    var beat = currentPlayBeat();
     renderPianoRoll(beat);
     if (songPlaying.singleRoll) renderSingleSongRoll(beat);
-    if (window.requestAnimationFrame) requestAnimationFrame(rollTick);
+    if (songPlaying && window.requestAnimationFrame) {
+      songPlaying.rafId = requestAnimationFrame(rollTick);
+    }
   }
 
   /* ================= song editor ================= */
