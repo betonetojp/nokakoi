@@ -685,9 +685,11 @@ body.theme-light img.icon-btn.icon-on-accent {
 
 /* 曲（kind:30078 / sfx-song）カード */
 .sfx-song-body {
-  display: flex;
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr);
   align-items: center;
-  gap: 10px;
+  column-gap: 10px;
+  row-gap: 6px;
   margin-top: 4px;
 }
 .sfx-song-play {
@@ -716,7 +718,6 @@ body.theme-light img.icon-btn.icon-on-accent {
   opacity: 0.65;
 }
 .sfx-song-info {
-  flex: 1 1 0;
   min-width: 0;
 }
 .sfx-song-title {
@@ -736,10 +737,10 @@ body.theme-light img.icon-btn.icon-on-accent {
   text-overflow: ellipsis;
 }
 .sfx-song-roll {
-  flex: 0 1 42%;
-  min-width: 150px;
-  max-width: 340px;
-  height: 38px;
+  grid-column: 1 / -1;
+  width: 100%;
+  max-width: 440px;
+  height: 34px;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: rgba(128, 128, 128, 0.07);
@@ -776,19 +777,6 @@ body.theme-light img.icon-btn.icon-on-accent {
 }
 .sfx-song-roll.playing .sfx-song-roll-playhead {
   opacity: 0.95;
-}
-@media (max-width: 600px) {
-  .sfx-song-body {
-    flex-wrap: wrap;
-    row-gap: 6px;
-  }
-  .sfx-song-roll {
-    flex: 0 0 100%;
-    width: 100%;
-    min-width: 0;
-    max-width: none;
-    height: 32px;
-  }
 }
 
 /* 効果音パック（kind:30078 / sfx-pack）カード */
