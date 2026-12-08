@@ -1037,7 +1037,23 @@
     pn.textContent = displayTitle;
     var au = document.createElement('span');
     au.className = 'author';
-    au.textContent = t('by') + (names[ev.pubkey] || shortNpub(ev.pubkey)) + (myPubkey && ev.pubkey === myPubkey ? t('mine') : '');
+    var auName = names[ev.pubkey] || shortNpub(ev.pubkey);
+    var npub = '';
+    try { if (ev.pubkey) npub = npubOf(ev.pubkey); } catch (e) {}
+    if (npub) {
+      au.appendChild(document.createTextNode(t('by')));
+      var auLink = document.createElement('a');
+      auLink.href = 'https://nokakoi.com/app/' + npub;
+      auLink.target = '_blank';
+      auLink.rel = 'noopener noreferrer';
+      auLink.textContent = auName;
+      au.appendChild(auLink);
+      if (myPubkey && ev.pubkey === myPubkey) {
+        au.appendChild(document.createTextNode(t('mine')));
+      }
+    } else {
+      au.textContent = t('by') + auName + (myPubkey && ev.pubkey === myPubkey ? t('mine') : '');
+    }
     var dt = document.createElement('span');
     dt.className = 'date';
     dt.textContent = new Date(ev.created_at * 1000).toLocaleString(lang === 'ja' ? 'ja-JP' : 'en-US') + ' · ' + fmtSize(ev.content);
