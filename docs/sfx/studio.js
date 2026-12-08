@@ -856,7 +856,7 @@
       if (!raw) { st.textContent = t('jsonEmpty'); st.className = 'status err'; return; }
       var obj;
       try { obj = JSON.parse(raw); } catch (e) { st.textContent = t('jsonBad'); st.className = 'status err'; return; }
-      var name = packName();
+      var name = '';
       if (obj && typeof obj.content === 'string') {
         (obj.tags || []).forEach(function (tg) {
           if (tg[0] === 'd' && String(tg[1]).indexOf('sfx-pack/') === 0) name = String(tg[1]).slice('sfx-pack/'.length);
@@ -924,7 +924,7 @@
     }
     renderPack();
     var st = $('editStatus');
-    st.textContent = t('loadedPack', { n: name });
+    st.textContent = t('loadedPack', { n: pack.title || name || (lang === 'en' ? 'Untitled' : '無題') });
     st.className = 'status ok';
     $('composer').scrollIntoView({ behavior: 'smooth' });
   }
@@ -1810,7 +1810,7 @@
     var st = $('songEditStatus');
     if (st) {
       var beats = songBeats(song);
-      st.textContent = t('songLoaded', { n: song.title || songNameVal, t: song.tracks.length, b: Math.round(beats), s: Math.round(beats * 60 / song.bpm) });
+      st.textContent = t('songLoaded', { n: song.title || songNameVal || (lang === 'en' ? 'Untitled' : '無題'), t: song.tracks.length, b: Math.round(beats), s: Math.round(beats * 60 / song.bpm) });
       st.className = 'status ok';
     }
     if (scroll && $('songStudio')) $('songStudio').scrollIntoView({ behavior: 'smooth' });
@@ -1824,7 +1824,7 @@
       if (!raw) { st.textContent = t('jsonEmpty'); st.className = 'status err'; return; }
       var obj;
       try { obj = JSON.parse(raw); } catch (e) { st.textContent = t('jsonBad'); st.className = 'status err'; return; }
-      var name = slugify($('songName').value);
+      var name = '';
       if (obj && typeof obj.content === 'string') {
         (obj.tags || []).forEach(function (tg) {
           if (tg[0] === 'd' && String(tg[1]).indexOf('sfx-song/') === 0) name = String(tg[1]).slice('sfx-song/'.length);
@@ -1833,8 +1833,6 @@
       }
       var song = sanitizeSong(obj);
       if (!song) { st.textContent = t('songBad'); st.className = 'status err'; return; }
-      var ttl = $('songTitle').value.trim();
-      if (ttl) song.title = ttl;
       loadSong(name, song, false);
     };
     if ($('songMmlLoad')) $('songMmlLoad').onclick = function () {
