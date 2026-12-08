@@ -324,4 +324,21 @@ describe('sfx song playback', () => {
     expect(secondRoll.classList.contains('playing')).toBe(false);
     expect(secondLine.getAttribute('x1')).toBe('0');
   });
+
+  it('shares a single AudioContext instance with famicom-sfx', async () => {
+    const { playFamicomSfx, _resetFamicomSfxForTest } = await import('./famicom-sfx.js');
+    localStorage.setItem('appSettings', JSON.stringify({ famicomSfx: true }));
+    try {
+      expect(playFamicomSfx('tab')).toBe(true);
+      expect(FakeAudioContext.instances).toHaveLength(1);
+
+      const song = sanitizeSfxSong(JSON.parse(songEvent().content));
+      const button = makeButton();
+      expect(toggleSfxSongPlayback(song, button)).toBe(true);
+      expect(FakeAudioContext.instances).toHaveLength(1);
+    } finally {
+      _resetFamicomSfxForTest();
+      localStorage.clear();
+    }
+  });
 });

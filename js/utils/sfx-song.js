@@ -1,5 +1,11 @@
 import { escapeHtml, replaceBadgeEmoji } from './utils.js';
 import { t } from './i18n.js';
+import {
+  getSharedAudioContext,
+  resumeSharedAudioContext,
+  onSharedAudioContextReset,
+  _resetSharedAudioContextForTest
+} from './sfx-audio-context.js';
 
 const SFX_SONG_WAVES = ['square', 'triangle', 'sine', 'sawtooth', 'noise'];
 const NOTE_OFFSETS = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
@@ -282,37 +288,22 @@ export function renderSfxSongBodyHtml(event, options = {}) {
     '</div>';
 }
 
-let _audioCtx = null;
 let _noiseBuffer = null;
+let _noiseBufferCtx = null;
 let _currentPlayback = null;
 
-function getAudioContext() {
-  try {
-    if (_audioCtx && _audioCtx.state !== 'closed') return _audioCtx;
-    if (typeof window === 'undefined') return null;
-    const Ctor = window.AudioContext || window.webkitAudioContext;
-    if (!Ctor) return null;
-    _audioCtx = new Ctor();
-    return _audioCtx;
-  } catch (e) {
-    return null;
-  }
-}
-
-function resumeAudioContext(ctx) {
-  if (ctx && ctx.state !== 'running' && typeof ctx.resume === 'function') {
-    try {
-      const p = ctx.resume();
-      if (p && typeof p.catch === 'function') p.catch(() => {});
-    } catch (e) { }
-  }
-}
+onSharedAudioContextReset(() => {
+  stopSfxSongPlayback();
+  _noiseBuffer = null;
+  _noiseBufferCtx = null;
+});
 
 function getNoiseBuffer(ctx) {
-  if (!_noiseBuffer) {
+  if (!_noiseBuffer || _noiseBufferCtx !== ctx) {
     _noiseBuffer = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
     const data = _noiseBuffer.getChannelData(0);
     for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+    _noiseBufferCtx = ctx;
   }
   return _noiseBuffer;
 }
@@ -500,9 +491,9 @@ export function toggleSfxSongPlayback(song, button) {
     return false;
   }
   stopSfxSongPlayback();
-  const ctx = getAudioContext();
+  const ctx = getSharedAudioContext({ create: true });
   if (!ctx) return false;
-  resumeAudioContext(ctx);
+  resumeSharedAudioContext(ctx);
 
   const cardBody = typeof button.closest === 'function' ? button.closest('.sfx-song-body') : null;
   const rollEl = cardBody ? cardBody.querySelector('.sfx-song-roll') : null;
@@ -549,6 +540,7 @@ export function bindSfxSongCard(root, event) {
 
 export function _resetSfxSongForTest() {
   stopSfxSongPlayback();
-  _audioCtx = null;
   _noiseBuffer = null;
+  _noiseBufferCtx = null;
+  _resetSharedAudioContextForTest();
 }

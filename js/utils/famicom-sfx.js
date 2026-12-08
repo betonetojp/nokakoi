@@ -1,4 +1,13 @@
 import { getSettingsManager } from '../core/app-context.js';
+import {
+  getSharedAudioContext,
+  resumeSharedAudioContext,
+  isSharedAudioContextStuck,
+  probeAudioContextLiveness,
+  registerAutoCreatePredicate,
+  onSharedAudioContextStateChange,
+  _resetSharedAudioContextForTest
+} from './sfx-audio-context.js';
 
 const SFX_PATTERNS = {
   tab: [[523.25, 0.035], [659.25, 0.045]],
@@ -120,8 +129,6 @@ export function getAppliedSfxPack(settingsManagerOverride = null) {
   }
 }
 
-let _audioCtx = null;
-
 function readAppSettingsFromStorage() {
   try {
     if (typeof localStorage === 'undefined') return null;
@@ -183,170 +190,49 @@ export function isFamicomSfxEnabled(settingsManagerOverride = null) {
   }
 }
 
-function getAudioContext() {
-  try {
-    if (_audioCtx && _audioCtx.state !== 'closed') return _audioCtx;
-    if (typeof window === 'undefined') return null;
-    const Ctor = window.AudioContext || window.webkitAudioContext;
-    if (!Ctor) return null;
-    _audioCtx = new Ctor();
-    return _audioCtx;
-  } catch (e) {
-    return null;
-  }
-}
-
-function resumeAudioContext(ctx) {
-  if (ctx && ctx.state !== 'running' && typeof ctx.resume === 'function') {
-    try {
-      const p = ctx.resume();
-      if (p && typeof p.catch === 'function') p.catch(() => {});
-      return p;
-    } catch (e) { }
-  }
-  return undefined;
-}
-
-// iOS Safari では、スワイプのような操作の途中で鳴らす音はユーザー操作の
-// 文脈から外れて AudioContext を resume できないことがある。画面のどこを
-// 触っても（スワイプの開始時点でも）あらかじめ resume を試みておくことで、
-// 後からプログラム的に鳴らす音も出るようにする。あわせてジェスチャの中で
-// 無音バッファを一度再生する定番のアンロックも行う。
-//
-// 他タブへ行って戻ると、iOS では AudioContext が interrupted のまま
-// resume() を受け付けなくなることがある（タップもリロードも効かない）。
-// ジェスチャ内 resume で復帰しなかった context は作り直して復旧を試みる。
-let _resumeAttemptCtx = null;
-let _resumeAttemptTimer = null;
-let _resumeStuckCtx = null;
-
-function clearResumeAttempt() {
-  if (_resumeAttemptTimer !== null) {
-    clearTimeout(_resumeAttemptTimer);
-    _resumeAttemptTimer = null;
-  }
-  _resumeAttemptCtx = null;
-}
-
-function playPrimerBuffer(ctx) {
-  try {
-    if (typeof ctx.createBuffer === 'function' && typeof ctx.createBufferSource === 'function') {
-      const src = ctx.createBufferSource();
-      src.buffer = ctx.createBuffer(1, 1, 22050);
-      src.connect(ctx.destination);
-      src.start(0);
-    }
-  } catch (e) { }
-}
-
-function attemptAudioUnlock() {
-  let ctx = getAudioContext();
-  if (!ctx) return;
-  if (ctx.state === 'running') {
-    _resumeStuckCtx = null;
-    clearResumeAttempt();
-    return;
-  }
-  if (_resumeStuckCtx === ctx) {
-    try {
-      if (typeof ctx.close === 'function') {
-        const closing = ctx.close();
-        if (closing && typeof closing.catch === 'function') closing.catch(() => {});
-      }
-    } catch (e) { }
-    _audioCtx = null;
-    _sfxStateWatchCtx = null;
-    _resumeStuckCtx = null;
-    clearResumeAttempt();
-    ctx = getAudioContext();
-    if (!ctx) return;
-    watchSfxState(ctx);
-  }
-  const p = resumeAudioContext(ctx);
-  playPrimerBuffer(ctx);
-  if (p && typeof p.then === 'function') p.then(flushPendingSfx, () => {});
-  if (_resumeAttemptCtx !== ctx) {
-    _resumeAttemptCtx = ctx;
-    const target = ctx;
-    _resumeAttemptTimer = setTimeout(() => {
-      _resumeAttemptTimer = null;
-      if (_audioCtx === target && target.state !== 'running') {
-        _resumeStuckCtx = target;
-      } else if (target.state === 'running' && _resumeAttemptCtx === target) {
-        // 正常に running へ遷移した試行は記録を消す。残しておくと、同じ
-        // context が後で（他タブ復帰など）固着したときに固着判定タイマーを
-        // 張り直せず、作り直し復旧が発動しなくなる。
-        _resumeAttemptCtx = null;
-      }
-    }, 400);
-  }
-}
-
-let _unlockInstalled = false;
-function installAudioUnlock() {
-  if (_unlockInstalled || typeof document === 'undefined' || !document.addEventListener) return;
-  _unlockInstalled = true;
-  const unlock = () => { attemptAudioUnlock(); };
-  document.addEventListener('pointerdown', unlock, { passive: true });
-  document.addEventListener('touchstart', unlock, { passive: true });
-  document.addEventListener('touchend', unlock, { passive: true });
-  document.addEventListener('click', unlock, { passive: true });
-  // バックグラウンドから戻った直後にも復帰を試みる（ジェスチャ外なので
-  // 通らないこともあるが、保留中の音の flush につながる場合がある）
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') {
-      const ctx = getAudioContext();
-      if (ctx && ctx.state !== 'running') resumeAudioContext(ctx);
-    }
-  });
-}
-installAudioUnlock();
-
 // AudioContext が running でないときに現在時刻で予約すると、凍結した
 // タイムラインに音が残り、後で resume された瞬間に文脈の違う音が鳴る
 // （起動時のタブ音が最初のタップで鳴る）うえ、iOS では最初のスワイプの
 // 音のようにそもそも鳴らないこともある。running になるまで保留し、
 // 間に合わなければ捨てる（保留は最新1件のみ・短時間で失効）。
 let _pendingSfx = null;
-let _sfxStateWatchCtx = null;
 
 function flushPendingSfx() {
-  const ctx = _audioCtx;
+  const ctx = getSharedAudioContext({ create: false });
   const pending = _pendingSfx;
-  if (!ctx || !pending || ctx.state !== 'running') return;
+  if (!ctx || !pending || ctx.state !== 'running' || isSharedAudioContextStuck(ctx)) return;
   _pendingSfx = null;
   if (Date.now() > pending.expiresAt) return;
   scheduleSfxNow(ctx, pending.notes, pending.wave, pending.vol);
 }
 
-function watchSfxState(ctx) {
-  if (_sfxStateWatchCtx === ctx) return;
-  _sfxStateWatchCtx = ctx;
-  if (typeof ctx.addEventListener === 'function') {
-    ctx.addEventListener('statechange', flushPendingSfx);
-  } else if ('onstatechange' in ctx) {
-    ctx.onstatechange = flushPendingSfx;
-  }
-}
+registerAutoCreatePredicate(() => isFamicomSfxEnabled());
+onSharedAudioContextStateChange(flushPendingSfx);
 
 function scheduleSfxNotes(notes, wave, vol) {
-  const ctx = getAudioContext();
+  const ctx = getSharedAudioContext({ create: true });
   if (!ctx || !Array.isArray(notes) || !notes.length) return false;
 
-  if (!ctx.state || ctx.state === 'running') {
+  if ((!ctx.state || ctx.state === 'running') && !isSharedAudioContextStuck(ctx)) {
     return scheduleSfxNow(ctx, notes, wave, vol);
   }
 
-  const p = resumeAudioContext(ctx);
-  if (p && typeof p.then === 'function') p.then(flushPendingSfx, () => {});
+  if (!isSharedAudioContextStuck(ctx)) {
+    resumeSharedAudioContext(ctx);
+  }
   _pendingSfx = { notes, wave, vol, expiresAt: Date.now() + 600 };
-  watchSfxState(ctx);
   return true;
 }
 
 function scheduleSfxNow(ctx, notes, wave, vol) {
   let cursor = typeof ctx.currentTime === 'number' ? ctx.currentTime : 0;
+  let totalDuration = 0;
   for (const [freq, duration] of notes) {
+    if (!(freq > 0)) {
+      cursor += duration;
+      totalDuration += duration;
+      continue;
+    }
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = wave;
@@ -357,11 +243,20 @@ function scheduleSfxNow(ctx, notes, wave, vol) {
 
     osc.connect(gain);
     gain.connect(ctx.destination);
+    osc.onended = () => {
+      try { osc.disconnect(); } catch (e) { }
+      try { gain.disconnect(); } catch (e) { }
+    };
     osc.start(cursor);
     osc.stop(cursor + duration);
 
     cursor += duration;
+    totalDuration += duration;
   }
+  probeAudioContextLiveness(
+    ctx,
+    Math.min(600, Math.max(250, Math.ceil(totalDuration * 1000) + 100))
+  );
   return true;
 }
 
@@ -403,9 +298,6 @@ export function playFamicomSfx(kind = 'tab', options = {}) {
 }
 
 export function _resetFamicomSfxForTest() {
-  _audioCtx = null;
   _pendingSfx = null;
-  _sfxStateWatchCtx = null;
-  clearResumeAttempt();
-  _resumeStuckCtx = null;
+  _resetSharedAudioContextForTest();
 }

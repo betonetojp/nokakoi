@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { isFamicomSfxEnabled, playFamicomSfx, sanitizeSfxPack, getAppliedSfxPack, _resetFamicomSfxForTest } from './famicom-sfx.js';
+import { isFamicomSfxEnabled, playFamicomSfx, playSfxPackSound, sanitizeSfxPack, getAppliedSfxPack, _resetFamicomSfxForTest } from './famicom-sfx.js';
 
 describe('famicom 8-bit sound effects', () => {
   let originalAudioContext;
@@ -321,6 +321,334 @@ describe('famicom 8-bit sound effects', () => {
 
     expect(() => playFamicomSfx('tab')).not.toThrow();
     expect(playFamicomSfx('tab')).toBe(false);
+  });
+
+  function installLifecycleAudioMock(getInitialState = () => 'running') {
+    const resolveState = typeof getInitialState === 'function' ? getInitialState : () => getInitialState;
+    const instances = [];
+    window.AudioContext = vi.fn(function () {
+      this.state = resolveState();
+      this.currentTime = 1.0;
+      this.destination = {};
+      this.oscs = [];
+      this.gains = [];
+      this.resume = vi.fn().mockResolvedValue();
+      this.suspend = vi.fn().mockResolvedValue();
+      this.close = vi.fn().mockResolvedValue();
+      this.addEventListener = vi.fn();
+      this.createBuffer = vi.fn(() => ({}));
+      this.createBufferSource = vi.fn(() => ({
+        buffer: null,
+        connect: vi.fn(),
+        disconnect: vi.fn(),
+        start: vi.fn(),
+        onended: null
+      }));
+      this.createOscillator = () => {
+        const o = {
+          type: 'sine',
+          frequency: { setValueAtTime: vi.fn() },
+          connect: vi.fn(),
+          disconnect: vi.fn(),
+          start: vi.fn(),
+          stop: vi.fn(),
+          onended: null
+        };
+        this.oscs.push(o);
+        return o;
+      };
+      this.createGain = () => {
+        const g = {
+          gain: { setValueAtTime: vi.fn(), linearRampToValueAtTime: vi.fn() },
+          connect: vi.fn(),
+          disconnect: vi.fn()
+        };
+        this.gains.push(g);
+        return g;
+      };
+      instances.push(this);
+    });
+    return instances;
+  }
+
+  function mockVisibilityState(getter) {
+    const original = Object.getOwnPropertyDescriptor(document, 'visibilityState');
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      get: getter
+    });
+    return () => {
+      if (original) Object.defineProperty(document, 'visibilityState', original);
+      else delete document.visibilityState;
+    };
+  }
+
+  function mockUserAgent(uaGetter) {
+    const resolveUa = typeof uaGetter === 'function' ? uaGetter : () => uaGetter;
+    const original = Object.getOwnPropertyDescriptor(navigator, 'userAgent');
+    Object.defineProperty(navigator, 'userAgent', {
+      configurable: true,
+      get: resolveUa
+    });
+    return () => {
+      if (original) Object.defineProperty(navigator, 'userAgent', original);
+      else delete navigator.userAgent;
+    };
+  }
+
+  it('recreates a running context whose currentTime is frozen after visibilitychange (hidden -> visible) + 300ms wait on the next click', () => {
+    vi.useFakeTimers();
+    let vis = 'visible';
+    const restoreVis = mockVisibilityState(() => vis);
+    try {
+      const instances = installLifecycleAudioMock('running');
+      localStorage.setItem('appSettings', JSON.stringify({ famicomSfx: true }));
+
+      expect(playFamicomSfx('tab')).toBe(true);
+      expect(instances).toHaveLength(1);
+      instances[0].currentTime = 2.0;
+      vi.advanceTimersByTime(300);
+
+      vis = 'hidden';
+      document.dispatchEvent(new Event('visibilitychange'));
+      vis = 'visible';
+      document.dispatchEvent(new Event('visibilitychange'));
+
+      // currentTime remains frozen at 2.0 after returning to foreground
+      vi.advanceTimersByTime(300);
+      expect(instances[0].close).not.toHaveBeenCalled();
+
+      document.dispatchEvent(new Event('click'));
+      expect(instances[0].close).toHaveBeenCalledTimes(1);
+      expect(instances).toHaveLength(2);
+    } finally {
+      restoreVis();
+      vi.useRealTimers();
+    }
+  });
+
+  it('recreates immediately on the first click (>= 80ms after visible) if currentTime has not advanced since returning to foreground', () => {
+    vi.useFakeTimers();
+    let vis = 'visible';
+    const restoreVis = mockVisibilityState(() => vis);
+    try {
+      const instances = installLifecycleAudioMock('running');
+      localStorage.setItem('appSettings', JSON.stringify({ famicomSfx: true }));
+
+      expect(playFamicomSfx('tab')).toBe(true);
+      instances[0].currentTime = 2.0;
+      vi.advanceTimersByTime(300);
+
+      vis = 'hidden';
+      document.dispatchEvent(new Event('visibilitychange'));
+      vis = 'visible';
+      document.dispatchEvent(new Event('visibilitychange'));
+
+      // Quick tap at 100ms (before the 250ms liveness probe completes)
+      vi.advanceTimersByTime(100);
+      document.dispatchEvent(new Event('click'));
+      expect(instances[0].close).toHaveBeenCalledTimes(1);
+      expect(instances).toHaveLength(2);
+    } finally {
+      restoreVis();
+      vi.useRealTimers();
+    }
+  });
+
+  it('does not recreate a healthy running context whose currentTime advances after visible', () => {
+    vi.useFakeTimers();
+    let vis = 'visible';
+    const restoreVis = mockVisibilityState(() => vis);
+    try {
+      const instances = installLifecycleAudioMock('running');
+      localStorage.setItem('appSettings', JSON.stringify({ famicomSfx: true }));
+
+      expect(playFamicomSfx('tab')).toBe(true);
+      instances[0].currentTime = 2.0;
+      vi.advanceTimersByTime(300);
+
+      vis = 'hidden';
+      document.dispatchEvent(new Event('visibilitychange'));
+      vis = 'visible';
+      document.dispatchEvent(new Event('visibilitychange'));
+
+      instances[0].currentTime = 2.1;
+      vi.advanceTimersByTime(100);
+      document.dispatchEvent(new Event('click'));
+      vi.advanceTimersByTime(300);
+      document.dispatchEvent(new Event('click'));
+
+      expect(instances[0].close).not.toHaveBeenCalled();
+      expect(instances).toHaveLength(1);
+    } finally {
+      restoreVis();
+      vi.useRealTimers();
+    }
+  });
+
+  it('detects a silently frozen running context during playFamicomSfx() without visibilitychange and recreates on the next click', () => {
+    vi.useFakeTimers();
+    try {
+      const instances = installLifecycleAudioMock('running');
+      localStorage.setItem('appSettings', JSON.stringify({ famicomSfx: true }));
+
+      expect(playFamicomSfx('tab')).toBe(true);
+      expect(instances[0].oscs).toHaveLength(2);
+
+      // currentTime never advances -> liveness probe marks context stuck
+      vi.advanceTimersByTime(400);
+
+      // Next playback attempt while stuck does not schedule on frozen ctx
+      expect(playFamicomSfx('tab')).toBe(true);
+      expect(instances[0].oscs).toHaveLength(2);
+
+      document.dispatchEvent(new Event('click'));
+      expect(instances[0].close).toHaveBeenCalledTimes(1);
+      expect(instances).toHaveLength(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('runs capture-phase unlock and stuck recreation even when a clicked button calls stopPropagation()', () => {
+    vi.useFakeTimers();
+    let nextState = 'interrupted';
+    const btn = document.createElement('button');
+    document.body.appendChild(btn);
+    try {
+      const instances = installLifecycleAudioMock(() => nextState);
+      localStorage.setItem('appSettings', JSON.stringify({ famicomSfx: true }));
+
+      document.dispatchEvent(new Event('click'));
+      expect(instances).toHaveLength(1);
+      vi.advanceTimersByTime(500);
+
+      nextState = 'running';
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        playFamicomSfx('tab');
+      });
+
+      btn.click();
+      expect(instances[0].close).toHaveBeenCalledTimes(1);
+      expect(instances).toHaveLength(2);
+      expect(instances[0].oscs).toHaveLength(0);
+      expect(instances[1].oscs).toHaveLength(2);
+    } finally {
+      btn.remove();
+      vi.useRealTimers();
+    }
+  });
+
+  it('does not arm stuck recreation or close an interrupted context on pointerdown, touchstart, or vertical scroll, while non-scroll touchend tap does', () => {
+    vi.useFakeTimers();
+    try {
+      const instances = installLifecycleAudioMock('interrupted');
+      localStorage.setItem('appSettings', JSON.stringify({ famicomSfx: true }));
+
+      const makeTouch = (type, x, y) => Object.assign(new Event(type, { bubbles: true }), {
+        touches: [{ clientX: x, clientY: y }],
+        changedTouches: [{ clientX: x, clientY: y }]
+      });
+
+      // pointerdown alone never arms stuck recreation
+      document.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+      expect(instances).toHaveLength(1);
+      vi.advanceTimersByTime(500);
+      document.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+      expect(instances[0].close).not.toHaveBeenCalled();
+      expect(instances).toHaveLength(1);
+
+      // touchstart alone never arms stuck recreation
+      document.dispatchEvent(makeTouch('touchstart', 100, 100));
+      vi.advanceTimersByTime(500);
+      document.dispatchEvent(makeTouch('touchstart', 100, 100));
+      expect(instances[0].close).not.toHaveBeenCalled();
+      expect(instances).toHaveLength(1);
+
+      // Vertical scroll (touchstart -> touchmove dy > 12 -> touchend) does not arm stuck recreation
+      document.dispatchEvent(makeTouch('touchstart', 100, 100));
+      document.dispatchEvent(makeTouch('touchmove', 100, 140));
+      document.dispatchEvent(makeTouch('touchend', 100, 140));
+      vi.advanceTimersByTime(500);
+
+      // First non-scroll tap sees nothing armed yet, so it arms the stuck timer without closing
+      document.dispatchEvent(makeTouch('touchstart', 100, 100));
+      document.dispatchEvent(makeTouch('touchend', 100, 100));
+      expect(instances[0].close).not.toHaveBeenCalled();
+      expect(instances).toHaveLength(1);
+
+      vi.advanceTimersByTime(500);
+
+      // Second non-scroll tap recreates the stuck context
+      document.dispatchEvent(makeTouch('touchstart', 100, 100));
+      document.dispatchEvent(makeTouch('touchend', 100, 100));
+      expect(instances[0].close).toHaveBeenCalledTimes(1);
+      expect(instances).toHaveLength(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('suspends running context on hidden only on iOS, avoids creating on visible when absent, and avoids resuming interrupted on visible', () => {
+    let vis = 'visible';
+    let ua = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
+    const restoreVis = mockVisibilityState(() => vis);
+    const restoreUa = mockUserAgent(() => ua);
+    try {
+      const iosInstances = installLifecycleAudioMock('running');
+      localStorage.setItem('appSettings', JSON.stringify({ famicomSfx: true }));
+
+      // No context exists yet -> visible must not create one
+      document.dispatchEvent(new Event('visibilitychange'));
+      expect(iosInstances).toHaveLength(0);
+
+      // On iOS, hidden proactively suspends a running context
+      expect(playFamicomSfx('tab')).toBe(true);
+      expect(iosInstances).toHaveLength(1);
+      vis = 'hidden';
+      document.dispatchEvent(new Event('visibilitychange'));
+      expect(iosInstances[0].suspend).toHaveBeenCalledTimes(1);
+
+      // On desktop, hidden does not suspend
+      _resetFamicomSfxForTest();
+      vis = 'visible';
+      ua = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36';
+      const desktopInstances = installLifecycleAudioMock('running');
+      expect(playFamicomSfx('tab')).toBe(true);
+      vis = 'hidden';
+      document.dispatchEvent(new Event('visibilitychange'));
+      expect(desktopInstances[0].suspend).not.toHaveBeenCalled();
+
+      // Returning visible while interrupted must not call resume() out of gesture
+      desktopInstances[0].state = 'interrupted';
+      desktopInstances[0].resume.mockClear();
+      vis = 'visible';
+      document.dispatchEvent(new Event('visibilitychange'));
+      expect(desktopInstances[0].resume).not.toHaveBeenCalled();
+    } finally {
+      restoreUa();
+      restoreVis();
+    }
+  });
+
+  it('skips oscillator creation for rest notes (0 Hz) and disconnects nodes when onended fires', () => {
+    const instances = installLifecycleAudioMock('running');
+    expect(playSfxPackSound({
+      version: 1,
+      wave: 'square',
+      volume: 0.1,
+      sounds: { tab: [[440, 0.05], [0, 0.05], [880, 0.05]] }
+    }, 'tab')).toBe(true);
+
+    const ctx = instances[0];
+    expect(ctx.oscs).toHaveLength(2);
+    expect(ctx.oscs[0].start).toHaveBeenCalledWith(1.0);
+    expect(ctx.oscs[1].start).toHaveBeenCalledWith(1.1);
+
+    ctx.oscs[0].onended();
+    expect(ctx.oscs[0].disconnect).toHaveBeenCalledTimes(1);
+    expect(ctx.gains[0].disconnect).toHaveBeenCalledTimes(1);
   });
 
 describe('sound packs (Phase 1)', () => {
