@@ -911,6 +911,8 @@
   "sfxSong.untitled": "無題の曲",
   "sfxSong.play": "曲を再生",
   "sfxSong.stop": "曲を停止",
+  "sfxSong.playLabel": "{title} を再生",
+  "sfxSong.stopLabel": "{title} を停止",
   "sfxSong.meta": "{bpm} BPM · {duration} · {tracks}トラック",
   "sfxSong.loop": "全体ループ",
   "sfxSong.unavailable": "再生できません",

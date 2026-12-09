@@ -304,11 +304,14 @@ describe('<nokakoi-sfx-card> Web Component', () => {
     card.addEventListener('nokakoi-sfx-stop', onStop);
 
     const playBtn = root.querySelector('.play-btn');
+    expect(playBtn.getAttribute('aria-label')).toBe('ワンショット曲 を再生');
     playBtn.click();
     expect(FakeAudioContext.instances).toHaveLength(1);
     expect(card.playing).toBe(true);
     expect(playBtn.textContent).toBe('⏹');
     expect(playBtn.getAttribute('aria-pressed')).toBe('true');
+    expect(playBtn.getAttribute('aria-label')).toBe('ワンショット曲 を停止');
+    expect(root.querySelector('.meta').textContent).toBe('120 BPM · 0:00 / 0:01 · 1トラック');
     expect(onPlay).toHaveBeenCalledTimes(1);
 
     const ctx = FakeAudioContext.instances[0];
@@ -321,10 +324,12 @@ describe('<nokakoi-sfx-card> Web Component', () => {
     expect(card.playing).toBe(false);
     expect(playBtn.textContent).toBe('▶');
     expect(playBtn.getAttribute('aria-pressed')).toBe('false');
+    expect(playBtn.getAttribute('aria-label')).toBe('ワンショット曲 を再生');
+    expect(root.querySelector('.meta').textContent).toBe('120 BPM · 0:01 · 1トラック');
     expect(onStop).toHaveBeenCalledTimes(1);
   });
 
-  it('animates playhead across loops and stops previous card when another starts', () => {
+  it('animates playhead across loops, updates elapsed time, and stops previous card when another starts', () => {
     const card1 = document.createElement('nokakoi-sfx-card');
     card1.event = songEvent();
     const card2 = document.createElement('nokakoi-sfx-card');
@@ -339,15 +344,22 @@ describe('<nokakoi-sfx-card> Web Component', () => {
     ctx.currentTime = 1.0;
     vi.advanceTimersByTime(250);
     expect(card1.shadowRoot.querySelector('.sfx-roll-playhead').getAttribute('x1')).toBe('475');
+    expect(card1.shadowRoot.querySelector('.meta').textContent).toBe('120 BPM · 0:00 / 0:02 · 2トラック · 全体ループ');
+
+    ctx.currentTime = 1.2;
+    vi.advanceTimersByTime(250);
+    expect(card1.shadowRoot.querySelector('.meta').textContent).toBe('120 BPM · 0:01 / 0:02 · 2トラック · 全体ループ');
 
     ctx.currentTime = 2.55;
     vi.advanceTimersByTime(250);
     expect(card1.shadowRoot.querySelector('.sfx-roll-playhead').getAttribute('x1')).toBe('250');
+    expect(card1.shadowRoot.querySelector('.meta').textContent).toBe('120 BPM · 0:00 / 0:02 · 2トラック · 全体ループ');
 
     card2.shadowRoot.querySelector('.play-btn').click();
     expect(card1.playing).toBe(false);
     expect(card1.shadowRoot.querySelector('.play-btn').textContent).toBe('▶');
     expect(card1.shadowRoot.querySelector('.sfx-roll-playhead').getAttribute('x1')).toBe('0');
+    expect(card1.shadowRoot.querySelector('.meta').textContent).toBe('120 BPM · 0:02 · 2トラック · 全体ループ');
     expect(stopEvents1).toHaveLength(1);
     expect(card2.playing).toBe(true);
     expect(card2.shadowRoot.querySelector('.play-btn').textContent).toBe('⏹');
@@ -368,6 +380,7 @@ describe('<nokakoi-sfx-card> Web Component', () => {
     card.setAttribute('frameless', '');
     expect(card.playing).toBe(true);
     expect(card.shadowRoot.querySelector('.play-btn').textContent).toBe('⏹');
+    expect(card.shadowRoot.querySelector('.play-btn').getAttribute('aria-label')).toBe('Stop テスト曲');
     expect(card.shadowRoot.querySelector('.meta').textContent).toContain('Loop all');
 
     card.event = packEvent();
@@ -403,23 +416,35 @@ describe('<nokakoi-sfx-card> Web Component', () => {
     expect(card.shadowRoot.textContent).not.toContain('broken');
   });
 
-  it('renders pack card with ordered sounds, audition playback, and optional show-apply/applied', () => {
+  it('renders pack card with ordered sounds, audition highlight, and optional show-apply/applied', () => {
     const card = document.createElement('nokakoi-sfx-card');
     card.event = packEvent();
     document.body.appendChild(card);
 
+    const soundsGroup = card.shadowRoot.querySelector('.sounds');
+    expect(soundsGroup.getAttribute('role')).toBe('group');
+    expect(soundsGroup.getAttribute('aria-label')).toBe('試聴: テストパック');
     const soundNames = Array.from(card.shadowRoot.querySelectorAll('.sound-btn')).map((b) => b.dataset.sound);
     expect(soundNames).toEqual(['tab', 'zap', 'customA', 'customZ']);
     expect(card.shadowRoot.querySelector('.apply-btn')).toBeNull();
 
     const auditions = [];
     card.addEventListener('nokakoi-sfx-audition', (e) => auditions.push(e.detail));
-    card.shadowRoot.querySelector('[data-sound="tab"]').click();
+    const tabBtn = card.shadowRoot.querySelector('[data-sound="tab"]');
+    const zapBtn = card.shadowRoot.querySelector('[data-sound="zap"]');
+    tabBtn.click();
     expect(FakeAudioContext.instances).toHaveLength(1);
     const ctx = FakeAudioContext.instances[0];
     expect(ctx.oscillators).toHaveLength(2);
     expect(ctx.oscillators[0].type).toBe('triangle');
     expect(auditions[0].sound).toBe('tab');
+    expect(tabBtn.classList.contains('playing')).toBe(true);
+
+    zapBtn.click();
+    expect(tabBtn.classList.contains('playing')).toBe(false);
+    expect(zapBtn.classList.contains('playing')).toBe(true);
+    vi.advanceTimersByTime(200);
+    expect(zapBtn.classList.contains('playing')).toBe(false);
 
     card.setAttribute('show-apply', '');
     const applies = [];

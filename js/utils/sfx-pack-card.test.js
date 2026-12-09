@@ -98,6 +98,7 @@ describe('sfx-pack card', () => {
     const html = renderSfxPackBodyHtml(packEvent());
     expect(html).toContain('テストパック');
     expect(html).toContain('3音 · triangle');
+    expect(html).toContain('role="group"');
     expect(html).toContain('data-sfx-pack-sound="tab"');
     expect(html).toContain('data-sfx-pack-sound="zap"');
     expect(html).toContain('このパックを適用');
@@ -119,33 +120,47 @@ describe('sfx-pack card', () => {
     expect(invalidHtml).not.toContain('"sounds"');
   });
 
-  it('auditions with the pack wave/volume and applies the pack from the card', () => {
-    const event = packEvent();
-    const sm = fakeSettingsManager();
-    const root = document.createElement('div');
-    root.innerHTML = renderSfxPackBodyHtml(event, { settingsManager: sm });
-    document.body.appendChild(root);
-    expect(bindSfxPackCard(root, event, sm)).toBe(true);
+  it('auditions with the pack wave/volume, highlights active chip, and applies the pack from the card', () => {
+    vi.useFakeTimers();
+    try {
+      const event = packEvent();
+      const sm = fakeSettingsManager();
+      const root = document.createElement('div');
+      root.innerHTML = renderSfxPackBodyHtml(event, { settingsManager: sm });
+      document.body.appendChild(root);
+      expect(bindSfxPackCard(root, event, sm)).toBe(true);
 
-    root.querySelector('[data-sfx-pack-sound="tab"]').click();
-    expect(oscs).toHaveLength(2);
-    expect(oscs[0].type).toBe('triangle');
-    expect(gains[0].gain.setValueAtTime).toHaveBeenCalledWith(0.12, 1);
+      const tabBtn = root.querySelector('[data-sfx-pack-sound="tab"]');
+      const zapBtn = root.querySelector('[data-sfx-pack-sound="zap"]');
+      tabBtn.click();
+      expect(oscs).toHaveLength(2);
+      expect(oscs[0].type).toBe('triangle');
+      expect(gains[0].gain.setValueAtTime).toHaveBeenCalledWith(0.12, 1);
+      expect(tabBtn.classList.contains('playing')).toBe(true);
 
-    const updated = vi.fn();
-    window.addEventListener('nokakoi:sfx-pack-updated', updated, { once: true });
-    const applyButton = root.querySelector('.sfx-pack-apply');
-    applyButton.click();
+      zapBtn.click();
+      expect(tabBtn.classList.contains('playing')).toBe(false);
+      expect(zapBtn.classList.contains('playing')).toBe(true);
+      vi.advanceTimersByTime(200);
+      expect(zapBtn.classList.contains('playing')).toBe(false);
 
-    expect(sm.set).toHaveBeenCalledWith('sfxPack', expect.objectContaining({
-      title: 'テストパック',
-      source: { pubkey: event.pubkey, name: 'test-pack', eventId: event.id, createdAt: 0 }
-    }));
-    expect(sm.settings.famicomSfx).toBe(true);
-    expect(updated).toHaveBeenCalledTimes(1);
-    expect(isSfxPackApplied(event, sm)).toBe(true);
-    expect(applyButton.disabled).toBe(true);
-    expect(applyButton.textContent).toBe('適用中');
+      const updated = vi.fn();
+      window.addEventListener('nokakoi:sfx-pack-updated', updated, { once: true });
+      const applyButton = root.querySelector('.sfx-pack-apply');
+      applyButton.click();
+
+      expect(sm.set).toHaveBeenCalledWith('sfxPack', expect.objectContaining({
+        title: 'テストパック',
+        source: { pubkey: event.pubkey, name: 'test-pack', eventId: event.id, createdAt: 0 }
+      }));
+      expect(sm.settings.famicomSfx).toBe(true);
+      expect(updated).toHaveBeenCalledTimes(1);
+      expect(isSfxPackApplied(event, sm)).toBe(true);
+      expect(applyButton.disabled).toBe(true);
+      expect(applyButton.textContent).toBe('適用中');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('marks an already-applied pack in the rendered card', () => {

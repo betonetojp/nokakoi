@@ -275,6 +275,20 @@ body.famicom-mode.theme-light .btn-react:active {
   color: var(--fc-white) !important;
 }
 
+body.famicom-mode .sfx-song-play.playing,
+body.famicom-mode .sfx-pack-sound.playing {
+  background-color: var(--fc-red) !important;
+  border-color: var(--fc-gold) !important;
+  color: var(--fc-white) !important;
+}
+
+body.famicom-mode.theme-light .sfx-song-play.playing,
+body.famicom-mode.theme-light .sfx-pack-sound.playing {
+  background-color: var(--fc-dark-red) !important;
+  border-color: var(--fc-red) !important;
+  color: var(--fc-white) !important;
+}
+
 body.famicom-mode .color-theme-swatch.is-active {
   border-color: var(--fc-gold) !important;
   color: var(--fc-gold) !important;

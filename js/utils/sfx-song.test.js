@@ -8,6 +8,8 @@ vi.mock('./i18n.js', () => ({
       'sfxSong.untitled': '無題の曲',
       'sfxSong.play': '曲を再生',
       'sfxSong.stop': '曲を停止',
+      'sfxSong.playLabel': '{title} を再生',
+      'sfxSong.stopLabel': '{title} を停止',
       'sfxSong.meta': '{bpm} BPM · {duration} · {tracks}トラック',
       'sfxSong.loop': '全体ループ',
       'sfxSong.unavailable': '再生できません',
@@ -294,35 +296,50 @@ describe('sfx song playback', () => {
     bindSfxSongCard(secondRoot, ev);
 
     const firstBtn = firstRoot.querySelector('.sfx-song-play');
+    const firstMeta = firstRoot.querySelector('.sfx-song-meta');
     const firstRoll = firstRoot.querySelector('.sfx-song-roll');
     const firstLine = firstRoot.querySelector('.sfx-song-roll-playhead');
     const secondBtn = secondRoot.querySelector('.sfx-song-play');
+    const secondMeta = secondRoot.querySelector('.sfx-song-meta');
     const secondRoll = secondRoot.querySelector('.sfx-song-roll');
     const secondLine = secondRoot.querySelector('.sfx-song-roll-playhead');
 
+    expect(firstBtn.getAttribute('aria-label')).toBe('テスト曲 を再生');
     firstBtn.click();
     expect(firstRoll.classList.contains('playing')).toBe(true);
+    expect(firstBtn.getAttribute('aria-label')).toBe('テスト曲 を停止');
     expect(firstLine.getAttribute('x1')).toBe('0');
+    expect(firstMeta.textContent).toBe('120 BPM · 0:00 / 0:02 · 2トラック · 全体ループ');
 
     const ctx = FakeAudioContext.instances[0];
     ctx.currentTime = 1.0;
     vi.advanceTimersByTime(250);
     expect(firstLine.getAttribute('x1')).toBe('475');
     expect(firstLine.getAttribute('x2')).toBe('475');
+    expect(firstMeta.textContent).toBe('120 BPM · 0:00 / 0:02 · 2トラック · 全体ループ');
+
+    ctx.currentTime = 1.2;
+    vi.advanceTimersByTime(250);
+    expect(firstMeta.textContent).toBe('120 BPM · 0:01 / 0:02 · 2トラック · 全体ループ');
 
     ctx.currentTime = 2.55;
     vi.advanceTimersByTime(250);
     expect(firstLine.getAttribute('x1')).toBe('250');
+    expect(firstMeta.textContent).toBe('120 BPM · 0:00 / 0:02 · 2トラック · 全体ループ');
 
     secondBtn.click();
     expect(firstRoll.classList.contains('playing')).toBe(false);
     expect(firstLine.getAttribute('x1')).toBe('0');
     expect(firstLine.getAttribute('x2')).toBe('0');
+    expect(firstBtn.getAttribute('aria-label')).toBe('テスト曲 を再生');
+    expect(firstMeta.textContent).toBe('120 BPM · 0:02 · 2トラック · 全体ループ');
     expect(secondRoll.classList.contains('playing')).toBe(true);
+    expect(secondMeta.textContent).toBe('120 BPM · 0:00 / 0:02 · 2トラック · 全体ループ');
 
     secondBtn.click();
     expect(secondRoll.classList.contains('playing')).toBe(false);
     expect(secondLine.getAttribute('x1')).toBe('0');
+    expect(secondMeta.textContent).toBe('120 BPM · 0:02 · 2トラック · 全体ループ');
   });
 
   it('shares a single AudioContext instance with famicom-sfx', async () => {

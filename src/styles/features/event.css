@@ -711,6 +711,9 @@ body.theme-light img.icon-btn.icon-on-accent {
 .sfx-song-play:hover:not(:disabled) {
   opacity: 0.88;
 }
+.sfx-song-play.playing {
+  box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent);
+}
 .sfx-song-play:disabled {
   background: var(--border);
   color: var(--muted);
@@ -735,6 +738,7 @@ body.theme-light img.icon-btn.icon-on-accent {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
 }
 .sfx-song-roll {
   grid-column: 1 / -1;
@@ -849,6 +853,11 @@ body.theme-light img.icon-btn.icon-on-accent {
 .sfx-pack-sound:hover {
   border-color: var(--accent);
   color: var(--accent);
+}
+.sfx-pack-sound.playing {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--button-text);
 }
 
 /* 記事（kind:30023）引用カード */

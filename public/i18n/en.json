@@ -911,6 +911,8 @@
   "sfxSong.untitled": "Untitled Song",
   "sfxSong.play": "Play song",
   "sfxSong.stop": "Stop song",
+  "sfxSong.playLabel": "Play {title}",
+  "sfxSong.stopLabel": "Stop {title}",
   "sfxSong.meta": "{bpm} BPM · {duration} · {tracks} tracks",
   "sfxSong.loop": "Loop all",
   "sfxSong.unavailable": "Cannot play",

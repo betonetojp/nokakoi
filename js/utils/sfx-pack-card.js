@@ -21,6 +21,15 @@ const KNOWN_SOUND_ORDER = [
 
 const _applyButtons = new Set();
 let _updatedListenerBound = false;
+let _activeAudition = null;
+
+function clearActiveAudition() {
+  const prev = _activeAudition;
+  _activeAudition = null;
+  if (prev && prev.button && prev.button.classList) {
+    prev.button.classList.remove('playing');
+  }
+}
 
 function cleanTitle(value) {
   if (typeof value !== 'string') return '';
@@ -150,7 +159,7 @@ export function renderSfxPackBodyHtml(event, options = {}) {
       '</button>'
     : '';
   const soundsHtml = info.pack
-    ? '<div class="sfx-pack-sounds">' + info.soundNames.map((name) => {
+    ? '<div class="sfx-pack-sounds" role="group" aria-label="' + escapeHtml(t('sfx.preview') + ': ' + title) + '">' + info.soundNames.map((name) => {
         const label = escapeHtml(t('sfx.preview') + ': ' + soundLabel(name));
         return '<button type="button" class="sfx-pack-sound" data-sfx-pack-sound="' + escapeHtml(name) +
           '" aria-label="' + label + '" title="' + label + '">▶ ' + escapeHtml(name) + '</button>';
@@ -229,7 +238,19 @@ export function bindSfxPackCard(root, event, settingsManager = null) {
     button.addEventListener('click', (e) => {
       e.preventDefault();
       e.stopPropagation();
-      playSfxPackSound(info.pack, button.dataset.sfxPackSound);
+      clearActiveAudition();
+      const entry = { button };
+      _activeAudition = entry;
+      const ok = playSfxPackSound(info.pack, button.dataset.sfxPackSound, {
+        onEnd: () => {
+          if (_activeAudition === entry) clearActiveAudition();
+        }
+      });
+      if (ok) {
+        button.classList.add('playing');
+      } else if (_activeAudition === entry) {
+        clearActiveAudition();
+      }
     });
   });
 
@@ -253,5 +274,6 @@ export function bindSfxPackCard(root, event, settingsManager = null) {
 }
 
 export function _resetSfxPackCardForTest() {
+  clearActiveAudition();
   _applyButtons.clear();
 }

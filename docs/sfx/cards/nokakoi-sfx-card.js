@@ -28,6 +28,7 @@ const ROLL_VIEW_WIDTH = 1000;
 const ROLL_VIEW_HEIGHT = 36;
 const SCHEDULE_AHEAD_SEC = 1.5;
 const SCHEDULER_INTERVAL_MS = 250;
+const MIN_AUDITION_HIGHLIGHT_MS = 180;
 
 const RESUME_STUCK_MS = 400;
 const LIVENESS_PROBE_MS = 250;
@@ -42,6 +43,8 @@ const DEFAULT_LABELS = {
     unnamed: '名称未設定',
     play: '曲を再生',
     stop: '曲を停止',
+    playLabel: '{title} を再生',
+    stopLabel: '{title} を停止',
     loop: '全体ループ',
     unavailable: '再生できません',
     packUnavailable: '試聴できません',
@@ -71,6 +74,8 @@ const DEFAULT_LABELS = {
     unnamed: 'Untitled',
     play: 'Play song',
     stop: 'Stop song',
+    playLabel: 'Play {title}',
+    stopLabel: 'Stop {title}',
     loop: 'Loop all',
     unavailable: 'Cannot play',
     packUnavailable: 'Cannot preview',
@@ -349,6 +354,14 @@ export function formatSfxSongDuration(durationSec) {
   return minutes + ':' + String(seconds).padStart(2, '0');
 }
 
+function formatSfxSongElapsed(elapsedSec, totalDurationSec) {
+  const total = Math.max(0, Math.round(Number(totalDurationSec) || 0));
+  const sec = Math.min(total, Math.floor(Math.max(0, Number(elapsedSec) || 0)));
+  const minutes = Math.floor(sec / 60);
+  const seconds = sec % 60;
+  return minutes + ':' + String(seconds).padStart(2, '0');
+}
+
 /**
  * Render the mini piano-roll SVG for a sanitized song (pure numeric geometry only).
  */
@@ -549,11 +562,19 @@ function suspendAudioContext(ctx) {
   }
 }
 
+function clearPendingPackSfx() {
+  const prev = _pendingPackSfx;
+  _pendingPackSfx = null;
+  if (prev && typeof prev.onEnd === 'function') {
+    try { prev.onEnd(); } catch (_e) { }
+  }
+}
+
 function handleAudioContextReset() {
   stopSfxSong();
   _noiseBuffer = null;
   _noiseBufferCtx = null;
-  _pendingPackSfx = null;
+  clearPendingPackSfx();
 }
 
 function probeAudioContextLiveness(ctx = _audioCtx, delayMs = LIVENESS_PROBE_MS) {
@@ -928,6 +949,15 @@ function computeSongProgress(state) {
     : Math.min(elapsed / state.durationSec, 1);
 }
 
+function computeSongElapsed(state) {
+  const now = typeof state.ctx.currentTime === 'number' ? state.ctx.currentTime : 0;
+  const elapsed = now - state.playStart;
+  if (!(elapsed > 0)) return 0;
+  return state.song.loop
+    ? (elapsed % state.durationSec)
+    : Math.min(elapsed, state.durationSec);
+}
+
 function scheduleRollFrame(state) {
   if (typeof state.onProgress !== 'function') return;
   if (typeof window === 'undefined' || typeof window.requestAnimationFrame !== 'function') return;
@@ -937,7 +967,7 @@ function scheduleRollFrame(state) {
       stopSfxSong();
       return;
     }
-    try { state.onProgress(computeSongProgress(state)); } catch (_e) { }
+    try { state.onProgress(computeSongProgress(state), computeSongElapsed(state)); } catch (_e) { }
     state.rafId = window.requestAnimationFrame(tick);
   };
   state.rafId = window.requestAnimationFrame(tick);
@@ -979,6 +1009,9 @@ function schedulePlayback(state) {
   if (!state.song.loop && now >= endAt + 0.05) {
     stopSfxSong();
     return;
+  }
+  if (state.onProgress) {
+    try { state.onProgress(computeSongProgress(state), computeSongElapsed(state)); } catch (_e) { }
   }
   state.timer = setTimeout(() => schedulePlayback(state), SCHEDULER_INTERVAL_MS);
 }
@@ -1045,7 +1078,7 @@ export function playSfxSong(songInput, options = {}) {
 
   _currentPlayback = state;
   if (state.onProgress) {
-    try { state.onProgress(0); } catch (_e) { }
+    try { state.onProgress(0, 0); } catch (_e) { }
   }
   scheduleRollFrame(state);
   schedulePlayback(state);
@@ -1062,7 +1095,7 @@ export function playSfxSong(songInput, options = {}) {
   };
 }
 
-function schedulePackSfxNow(ctx, notes, wave, vol) {
+function schedulePackSfxNow(ctx, notes, wave, vol, onEnd = null) {
   let cursor = typeof ctx.currentTime === 'number' ? ctx.currentTime : 0;
   let totalDuration = 0;
   for (const [freq, duration] of notes) {
@@ -1093,6 +1126,11 @@ function schedulePackSfxNow(ctx, notes, wave, vol) {
     ctx,
     Math.min(600, Math.max(250, Math.ceil(totalDuration * 1000) + 100))
   );
+  if (typeof onEnd === 'function') {
+    setTimeout(() => {
+      try { onEnd(); } catch (_e) { }
+    }, Math.max(Math.ceil(totalDuration * 1000), MIN_AUDITION_HIGHLIGHT_MS));
+  }
   return true;
 }
 
@@ -1101,14 +1139,19 @@ function flushPendingPackSfx() {
   const pending = _pendingPackSfx;
   if (!ctx || !pending || ctx.state !== 'running' || (!_customCtxProvider && _stuckCtx === ctx)) return;
   _pendingPackSfx = null;
-  if (Date.now() > pending.expiresAt) return;
-  schedulePackSfxNow(ctx, pending.notes, pending.wave, pending.vol);
+  if (Date.now() > pending.expiresAt) {
+    if (typeof pending.onEnd === 'function') {
+      try { pending.onEnd(); } catch (_e) { }
+    }
+    return;
+  }
+  schedulePackSfxNow(ctx, pending.notes, pending.wave, pending.vol, pending.onEnd);
 }
 
 /**
  * Play one sound from an sfx-pack (pack object or Nostr event).
  */
-export function playSfxPackSound(packInput, soundName) {
+export function playSfxPackSound(packInput, soundName, options = {}) {
   try {
     const pack = sanitizeSfxPack(packInput);
     if (!pack || !pack.sounds || !Array.isArray(pack.sounds[soundName]) || !pack.sounds[soundName].length) {
@@ -1120,12 +1163,14 @@ export function playSfxPackSound(packInput, soundName) {
       ctx = recreateAudioContext(ctx);
       if (!ctx) return false;
     }
+    const onEnd = options && typeof options.onEnd === 'function' ? options.onEnd : null;
     const notes = pack.sounds[soundName];
     if ((!ctx.state || ctx.state === 'running') && (_customCtxProvider || _stuckCtx !== ctx)) {
-      return schedulePackSfxNow(ctx, notes, pack.wave, pack.volume);
+      return schedulePackSfxNow(ctx, notes, pack.wave, pack.volume, onEnd);
     }
+    clearPendingPackSfx();
     resumeAudioContext(ctx);
-    _pendingPackSfx = { notes, wave: pack.wave, vol: pack.volume, expiresAt: Date.now() + 600 };
+    _pendingPackSfx = { notes, wave: pack.wave, vol: pack.volume, expiresAt: Date.now() + 600, onEnd };
     return true;
   } catch (_e) {
     return false;
@@ -1139,7 +1184,7 @@ export function _resetForTest() {
   stopSfxSong();
   _noiseBuffer = null;
   _noiseBufferCtx = null;
-  _pendingPackSfx = null;
+  clearPendingPackSfx();
   _customCtxProvider = null;
   _audioCtx = null;
   _watchedCtx = null;
@@ -1322,6 +1367,10 @@ const CARD_STYLES = `
   opacity: 0.88;
 }
 
+.play-btn.playing {
+  box-shadow: 0 0 0 2px var(--_bg), 0 0 0 4px var(--_accent);
+}
+
 .play-btn:disabled {
   background: var(--_border);
   color: var(--_muted);
@@ -1349,6 +1398,7 @@ const CARD_STYLES = `
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
 }
 
 .roll {
@@ -1456,6 +1506,12 @@ const CARD_STYLES = `
   border-color: var(--_accent);
   color: var(--_accent);
 }
+
+.sound-btn.playing {
+  border-color: var(--_accent);
+  background: var(--_accent);
+  color: var(--_accent-fg);
+}
 `;
 
 function resolveCardInput(raw) {
@@ -1523,9 +1579,14 @@ export class NokakoiSfxCardElement extends BaseElement {
     this._customLabels = null;
     this._playbackHandle = null;
     this._lastProgress = 0;
+    this._lastElapsedSec = 0;
     this._playButtonEl = null;
+    this._metaEl = null;
+    this._lastMetaText = '';
     this._rollEl = null;
     this._playheadEl = null;
+    this._auditionSound = null;
+    this._auditionToken = null;
     this._observer = null;
     this._domReadyHandler = null;
     if (typeof this.attachShadow === 'function') {
@@ -1539,6 +1600,8 @@ export class NokakoiSfxCardElement extends BaseElement {
 
   set event(value) {
     this.stop();
+    this._auditionSound = null;
+    this._auditionToken = null;
     this._disconnectObservers();
     if (value == null || value === '') {
       this._eventRaw = null;
@@ -1586,6 +1649,8 @@ export class NokakoiSfxCardElement extends BaseElement {
 
   disconnectedCallback() {
     this._disconnectObservers();
+    this._auditionSound = null;
+    this._auditionToken = null;
     this.stop();
   }
 
@@ -1604,14 +1669,17 @@ export class NokakoiSfxCardElement extends BaseElement {
     const eventPayload = this._eventRaw;
     const handle = playSfxSong(info.song, {
       isConnected: () => this.isConnected,
-      onProgress: (progress) => {
+      onProgress: (progress, elapsedSec = 0) => {
         this._lastProgress = progress;
+        this._lastElapsedSec = elapsedSec;
         this._updatePlayhead(progress);
+        this._updateSongMeta(info.song, elapsedSec);
       },
       onStop: () => {
         this._playbackHandle = null;
         this._lastProgress = 0;
-        this._syncPlaybackUi(false, 0);
+        this._lastElapsedSec = 0;
+        this._syncPlaybackUi(false, 0, null);
         this._emit('nokakoi-sfx-stop', {
           type: 'song',
           info: this.info,
@@ -1624,7 +1692,8 @@ export class NokakoiSfxCardElement extends BaseElement {
     if (!handle) return false;
     this._playbackHandle = handle;
     this._lastProgress = 0;
-    this._syncPlaybackUi(true, 0);
+    this._lastElapsedSec = 0;
+    this._syncPlaybackUi(true, 0, 0);
     this._emit('nokakoi-sfx-play', {
       type: 'song',
       info: this.info,
@@ -1654,7 +1723,23 @@ export class NokakoiSfxCardElement extends BaseElement {
     if (!info || info.type !== 'pack' || !info.pack || !Array.isArray(info.pack.sounds[name])) {
       return false;
     }
-    const ok = playSfxPackSound(info.pack, name);
+    const token = {};
+    this._auditionToken = token;
+    this._auditionSound = name;
+    const ok = playSfxPackSound(info.pack, name, {
+      onEnd: () => {
+        if (this._auditionToken === token) {
+          this._auditionToken = null;
+          this._auditionSound = null;
+          this._syncAuditionUi();
+        }
+      }
+    });
+    if (!ok && this._auditionToken === token) {
+      this._auditionToken = null;
+      this._auditionSound = null;
+    }
+    this._syncAuditionUi();
     this._emit('nokakoi-sfx-audition', {
       type: 'pack',
       sound: name,
@@ -1692,6 +1777,45 @@ export class NokakoiSfxCardElement extends BaseElement {
           : {})
       }
     };
+  }
+
+  _formatSongMeta(song, L, elapsedSec = null) {
+    const total = formatSfxSongDuration(song.durationSec);
+    const duration = elapsedSec == null
+      ? total
+      : formatSfxSongElapsed(elapsedSec, song.durationSec) + ' / ' + total;
+    let metaText = formatTemplate(L.songMeta, {
+      bpm: String(song.bpm),
+      duration,
+      tracks: song.tracks.length
+    });
+    if (song.loop) metaText += ' · ' + L.loop;
+    return metaText;
+  }
+
+  _resolvePlayAriaLabel(L, isPlaying, title) {
+    const template = isPlaying ? L.stopLabel : L.playLabel;
+    if (title && typeof template === 'string' && template.includes('{title}')) {
+      return formatTemplate(template, { title });
+    }
+    return isPlaying ? L.stop : L.play;
+  }
+
+  _updateSongMeta(song, elapsedSec = null) {
+    if (!this._metaEl || !song) return;
+    const L = this._resolveLabels();
+    const nextText = this._formatSongMeta(song, L, elapsedSec);
+    if (nextText !== this._lastMetaText) {
+      this._lastMetaText = nextText;
+      this._metaEl.textContent = nextText;
+    }
+  }
+
+  _syncAuditionUi() {
+    if (!this.shadowRoot || typeof this.shadowRoot.querySelectorAll !== 'function') return;
+    this.shadowRoot.querySelectorAll('.sound-btn').forEach((btn) => {
+      btn.classList.toggle('playing', !!this._auditionSound && btn.dataset.sound === this._auditionSound);
+    });
   }
 
   _disconnectObservers() {
@@ -1755,13 +1879,16 @@ export class NokakoiSfxCardElement extends BaseElement {
     }
   }
 
-  _syncPlaybackUi(isPlaying, progress = 0) {
+  _syncPlaybackUi(isPlaying, progress = 0, elapsedSec = null) {
+    const info = this._resolved;
     const L = this._resolveLabels();
+    const displayTitle = (info && info.title) || L.untitled;
     if (this._playButtonEl) {
-      const label = isPlaying ? L.stop : L.play;
+      const titleLabel = isPlaying ? L.stop : L.play;
+      const ariaLabel = this._resolvePlayAriaLabel(L, isPlaying, displayTitle);
       this._playButtonEl.textContent = isPlaying ? '⏹' : '▶';
-      this._playButtonEl.setAttribute('aria-label', label);
-      this._playButtonEl.setAttribute('title', label);
+      this._playButtonEl.setAttribute('aria-label', ariaLabel);
+      this._playButtonEl.setAttribute('title', titleLabel);
       this._playButtonEl.setAttribute('aria-pressed', isPlaying ? 'true' : 'false');
       this._playButtonEl.classList.toggle('playing', isPlaying);
     }
@@ -1769,6 +1896,9 @@ export class NokakoiSfxCardElement extends BaseElement {
       this._rollEl.classList.toggle('playing', isPlaying);
     }
     this._updatePlayhead(isPlaying ? progress : 0);
+    if (info && info.type === 'song' && info.song) {
+      this._updateSongMeta(info.song, isPlaying ? (elapsedSec == null ? 0 : elapsedSec) : null);
+    }
   }
 
   _render() {
@@ -1781,6 +1911,8 @@ export class NokakoiSfxCardElement extends BaseElement {
     root.appendChild(style);
 
     this._playButtonEl = null;
+    this._metaEl = null;
+    this._lastMetaText = '';
     this._rollEl = null;
     this._playheadEl = null;
 
@@ -1848,13 +1980,15 @@ export class NokakoiSfxCardElement extends BaseElement {
     root.appendChild(card);
 
     if (this.playing) {
-      this._syncPlaybackUi(true, this._lastProgress);
+      this._syncPlaybackUi(true, this._lastProgress, this._lastElapsedSec);
     }
   }
 
   _renderSongOrUnknownBody(body, info, L) {
     const song = info.type === 'song' ? info.song : null;
     const isPlaying = this.playing && !!song;
+    const displayTitle = info.title || L.untitled;
+    const statusText = info.withdrawn ? L.withdrawn : L.unavailable;
 
     const songBody = document.createElement('div');
     songBody.className = 'song-body';
@@ -1863,9 +1997,12 @@ export class NokakoiSfxCardElement extends BaseElement {
     playBtn.type = 'button';
     playBtn.className = 'play-btn';
     playBtn.setAttribute('part', 'play-button');
-    const playLabel = isPlaying ? L.stop : L.play;
-    playBtn.setAttribute('aria-label', playLabel);
-    playBtn.setAttribute('title', playLabel);
+    const titleLabel = song ? (isPlaying ? L.stop : L.play) : statusText;
+    const ariaLabel = song
+      ? this._resolvePlayAriaLabel(L, isPlaying, displayTitle)
+      : (displayTitle + ' — ' + statusText);
+    playBtn.setAttribute('aria-label', ariaLabel);
+    playBtn.setAttribute('title', titleLabel);
     playBtn.setAttribute('aria-pressed', isPlaying ? 'true' : 'false');
     if (!song) {
       playBtn.disabled = true;
@@ -1885,23 +2022,19 @@ export class NokakoiSfxCardElement extends BaseElement {
     const titleEl = document.createElement('div');
     titleEl.className = 'title';
     titleEl.setAttribute('part', 'title');
-    titleEl.textContent = info.title || L.untitled;
+    titleEl.textContent = displayTitle;
     infoBox.appendChild(titleEl);
 
     const metaEl = document.createElement('div');
     metaEl.className = 'meta';
     metaEl.setAttribute('part', 'meta');
     if (song) {
-      let metaText = formatTemplate(L.songMeta, {
-        bpm: String(song.bpm),
-        duration: formatSfxSongDuration(song.durationSec),
-        tracks: song.tracks.length
-      });
-      if (song.loop) metaText += ' · ' + L.loop;
-      metaEl.textContent = metaText;
+      metaEl.textContent = this._formatSongMeta(song, L, isPlaying ? this._lastElapsedSec : null);
     } else {
-      metaEl.textContent = info.withdrawn ? L.withdrawn : L.unavailable;
+      metaEl.textContent = statusText;
     }
+    this._metaEl = metaEl;
+    this._lastMetaText = metaEl.textContent;
     infoBox.appendChild(metaEl);
     songBody.appendChild(infoBox);
 
@@ -1924,6 +2057,7 @@ export class NokakoiSfxCardElement extends BaseElement {
 
   _renderPackBody(body, info, L) {
     const pack = info.pack;
+    const displayTitle = info.title || L.unnamed;
 
     const head = document.createElement('div');
     head.className = 'pack-head';
@@ -1934,7 +2068,7 @@ export class NokakoiSfxCardElement extends BaseElement {
     const titleEl = document.createElement('div');
     titleEl.className = 'title';
     titleEl.setAttribute('part', 'title');
-    titleEl.textContent = info.title || L.unnamed;
+    titleEl.textContent = displayTitle;
     infoBox.appendChild(titleEl);
 
     const metaEl = document.createElement('div');
@@ -1979,11 +2113,14 @@ export class NokakoiSfxCardElement extends BaseElement {
       const soundsEl = document.createElement('div');
       soundsEl.className = 'sounds';
       soundsEl.setAttribute('part', 'sounds');
+      soundsEl.setAttribute('role', 'group');
+      soundsEl.setAttribute('aria-label', L.preview + ': ' + displayTitle);
 
       for (const name of info.soundNames) {
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'sound-btn';
+        if (this._auditionSound === name) btn.classList.add('playing');
         btn.setAttribute('part', 'sound-button');
         btn.dataset.sound = name;
         const soundTitle = (L.soundLabels && L.soundLabels[name]) || name;

@@ -131,6 +131,37 @@ export function formatSfxSongDuration(durationSec) {
   return minutes + ':' + String(seconds).padStart(2, '0');
 }
 
+export function formatSfxSongElapsed(elapsedSec, totalDurationSec) {
+  const total = Math.max(0, Math.round(Number(totalDurationSec) || 0));
+  const sec = Math.min(total, Math.floor(Math.max(0, Number(elapsedSec) || 0)));
+  const minutes = Math.floor(sec / 60);
+  const seconds = sec % 60;
+  return minutes + ':' + String(seconds).padStart(2, '0');
+}
+
+function formatSfxSongMetaText(song, elapsedSec = null) {
+  const total = formatSfxSongDuration(song.durationSec);
+  const duration = elapsedSec == null
+    ? total
+    : formatSfxSongElapsed(elapsedSec, song.durationSec) + ' / ' + total;
+  let text = t('sfxSong.meta', {
+    bpm: Number.isInteger(song.bpm) ? String(song.bpm) : String(song.bpm),
+    duration,
+    tracks: song.tracks.length
+  });
+  if (song.loop) text += ' · ' + t('sfxSong.loop');
+  return text;
+}
+
+function resolvePlayAriaLabel(playing, title) {
+  const key = playing ? 'sfxSong.stopLabel' : 'sfxSong.playLabel';
+  if (title) {
+    const translated = t(key, { title });
+    if (translated && translated !== key) return translated;
+  }
+  return t(playing ? 'sfxSong.stop' : 'sfxSong.play');
+}
+
 function roundSvg(value) {
   return Math.round(value * 10) / 10;
 }
@@ -267,19 +298,15 @@ export function renderSfxSongBodyHtml(event, options = {}) {
   const titleHtml = (options && options.includeTitleIcon ? '🎵 ' : '') + replaceBadgeEmoji(escapeHtml(title));
   let metaHtml;
   if (song) {
-    metaHtml = escapeHtml(t('sfxSong.meta', {
-      bpm: Number.isInteger(song.bpm) ? String(song.bpm) : String(song.bpm),
-      duration: formatSfxSongDuration(song.durationSec),
-      tracks: song.tracks.length
-    }));
-    if (song.loop) metaHtml += ' · ' + escapeHtml(t('sfxSong.loop'));
+    metaHtml = escapeHtml(formatSfxSongMetaText(song, null));
   } else {
     metaHtml = escapeHtml(t(info.withdrawn ? 'sfxSong.withdrawn' : 'sfxSong.unavailable'));
   }
   const playLabel = escapeHtml(t('sfxSong.play'));
+  const playAria = escapeHtml(resolvePlayAriaLabel(false, title));
   const rollHtml = song ? renderSfxSongRollHtml(song) : '';
   return '<div class="sfx-song-body">' +
-    '<button type="button" class="sfx-song-play" aria-label="' + playLabel + '" title="' + playLabel + '" aria-pressed="false"' + (song ? '' : ' disabled') + '>▶</button>' +
+    '<button type="button" class="sfx-song-play" aria-label="' + playAria + '" title="' + playLabel + '" data-sfx-song-title="' + escapeHtml(title) + '" aria-pressed="false"' + (song ? '' : ' disabled') + '>▶</button>' +
     '<div class="sfx-song-info">' +
     '<div class="sfx-song-title">' + titleHtml + '</div>' +
     '<div class="sfx-song-meta">' + metaHtml + '</div>' +
@@ -308,11 +335,13 @@ function getNoiseBuffer(ctx) {
   return _noiseBuffer;
 }
 
-function setPlayButtonState(button, playing) {
+function setPlayButtonState(button, playing, titleOverride = '') {
   if (!button) return;
+  const title = titleOverride || (button.dataset && button.dataset.sfxSongTitle) || '';
   const label = t(playing ? 'sfxSong.stop' : 'sfxSong.play');
+  const ariaLabel = resolvePlayAriaLabel(playing, title);
   button.textContent = playing ? '⏹' : '▶';
-  button.setAttribute('aria-label', label);
+  button.setAttribute('aria-label', ariaLabel);
   button.setAttribute('title', label);
   button.setAttribute('aria-pressed', playing ? 'true' : 'false');
   button.classList.toggle('playing', playing);
@@ -338,13 +367,33 @@ function computeRollPlayheadX(state) {
   return roundSvg(progress * ROLL_VIEW_WIDTH);
 }
 
+function computeElapsedSec(state) {
+  const elapsed = state.ctx.currentTime - state.playStart;
+  if (!(elapsed > 0)) return 0;
+  return state.song.loop
+    ? (elapsed % state.durationSec)
+    : Math.min(elapsed, state.durationSec);
+}
+
+function updateMetaElapsed(state, elapsedSec) {
+  if (!state.metaEl || !state.song) return;
+  const nextText = formatSfxSongMetaText(state.song, elapsedSec);
+  if (nextText !== state.lastMetaText) {
+    state.lastMetaText = nextText;
+    state.metaEl.textContent = nextText;
+  }
+}
+
 function scheduleRollFrame(state) {
-  if (!state.rollEl || !state.playheadEl) return;
+  if ((!state.rollEl || !state.playheadEl) && !state.metaEl) return;
   if (typeof window === 'undefined' || typeof window.requestAnimationFrame !== 'function') return;
   const tick = () => {
     if (_currentPlayback !== state) return;
-    if (!state.rollEl.isConnected) return;
-    setRollPlayhead(state.rollEl, state.playheadEl, true, computeRollPlayheadX(state));
+    if ((state.rollEl && !state.rollEl.isConnected) || (!state.rollEl && state.metaEl && !state.metaEl.isConnected)) return;
+    if (state.rollEl && state.playheadEl) {
+      setRollPlayhead(state.rollEl, state.playheadEl, true, computeRollPlayheadX(state));
+    }
+    updateMetaElapsed(state, computeElapsedSec(state));
     state.rafId = window.requestAnimationFrame(tick);
   };
   state.rafId = window.requestAnimationFrame(tick);
@@ -364,8 +413,12 @@ export function stopSfxSongPlayback() {
     try { node.disconnect(); } catch (e) { }
   }
   state.nodes.clear();
-  setPlayButtonState(state.button, false);
+  setPlayButtonState(state.button, false, state.title);
   setRollPlayhead(state.rollEl, state.playheadEl, false, 0);
+  if (state.metaEl && state.song) {
+    state.metaEl.textContent = formatSfxSongMetaText(state.song, null);
+    state.lastMetaText = '';
+  }
   return true;
 }
 
@@ -481,6 +534,7 @@ function schedulePlayback(state) {
     stopSfxSongPlayback();
     return;
   }
+  updateMetaElapsed(state, computeElapsedSec(state));
   state.timer = setTimeout(() => schedulePlayback(state), SCHEDULER_INTERVAL_MS);
 }
 
@@ -496,13 +550,16 @@ export function toggleSfxSongPlayback(song, button) {
   resumeSharedAudioContext(ctx);
 
   const cardBody = typeof button.closest === 'function' ? button.closest('.sfx-song-body') : null;
+  const metaEl = cardBody ? cardBody.querySelector('.sfx-song-meta') : null;
   const rollEl = cardBody ? cardBody.querySelector('.sfx-song-roll') : null;
   const playheadEl = rollEl ? rollEl.querySelector('.sfx-song-roll-playhead') : null;
+  const title = (button.dataset && button.dataset.sfxSongTitle) || (song && song.title) || '';
   const startAt = ctx.currentTime + 0.05;
 
   const state = {
     song,
     button,
+    title,
     ctx,
     notes: flattenSongNotes(song),
     durationSec: Math.max(song.durationSec || 0, 0.01),
@@ -511,12 +568,15 @@ export function toggleSfxSongPlayback(song, button) {
     index: 0,
     nodes: new Set(),
     timer: null,
+    metaEl,
+    lastMetaText: '',
     rollEl,
     playheadEl,
     rafId: null
   };
   _currentPlayback = state;
-  setPlayButtonState(button, true);
+  setPlayButtonState(button, true, title);
+  updateMetaElapsed(state, 0);
   setRollPlayhead(rollEl, playheadEl, true, 0);
   scheduleRollFrame(state);
   schedulePlayback(state);

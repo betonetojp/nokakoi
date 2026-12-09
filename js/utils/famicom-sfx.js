@@ -195,36 +195,51 @@ export function isFamicomSfxEnabled(settingsManagerOverride = null) {
 // （起動時のタブ音が最初のタップで鳴る）うえ、iOS では最初のスワイプの
 // 音のようにそもそも鳴らないこともある。running になるまで保留し、
 // 間に合わなければ捨てる（保留は最新1件のみ・短時間で失効）。
+const MIN_AUDITION_HIGHLIGHT_MS = 180;
 let _pendingSfx = null;
+
+function clearPendingSfx() {
+  const prev = _pendingSfx;
+  _pendingSfx = null;
+  if (prev && typeof prev.onEnd === 'function') {
+    try { prev.onEnd(); } catch (e) { }
+  }
+}
 
 function flushPendingSfx() {
   const ctx = getSharedAudioContext({ create: false });
   const pending = _pendingSfx;
   if (!ctx || !pending || ctx.state !== 'running' || isSharedAudioContextStuck(ctx)) return;
   _pendingSfx = null;
-  if (Date.now() > pending.expiresAt) return;
-  scheduleSfxNow(ctx, pending.notes, pending.wave, pending.vol);
+  if (Date.now() > pending.expiresAt) {
+    if (typeof pending.onEnd === 'function') {
+      try { pending.onEnd(); } catch (e) { }
+    }
+    return;
+  }
+  scheduleSfxNow(ctx, pending.notes, pending.wave, pending.vol, pending.onEnd);
 }
 
 registerAutoCreatePredicate(() => isFamicomSfxEnabled());
 onSharedAudioContextStateChange(flushPendingSfx);
 
-function scheduleSfxNotes(notes, wave, vol) {
+function scheduleSfxNotes(notes, wave, vol, onEnd = null) {
   const ctx = getSharedAudioContext({ create: true });
   if (!ctx || !Array.isArray(notes) || !notes.length) return false;
 
   if ((!ctx.state || ctx.state === 'running') && !isSharedAudioContextStuck(ctx)) {
-    return scheduleSfxNow(ctx, notes, wave, vol);
+    return scheduleSfxNow(ctx, notes, wave, vol, onEnd);
   }
 
+  clearPendingSfx();
   if (!isSharedAudioContextStuck(ctx)) {
     resumeSharedAudioContext(ctx);
   }
-  _pendingSfx = { notes, wave, vol, expiresAt: Date.now() + 600 };
+  _pendingSfx = { notes, wave, vol, expiresAt: Date.now() + 600, onEnd };
   return true;
 }
 
-function scheduleSfxNow(ctx, notes, wave, vol) {
+function scheduleSfxNow(ctx, notes, wave, vol, onEnd = null) {
   let cursor = typeof ctx.currentTime === 'number' ? ctx.currentTime : 0;
   let totalDuration = 0;
   for (const [freq, duration] of notes) {
@@ -257,16 +272,22 @@ function scheduleSfxNow(ctx, notes, wave, vol) {
     ctx,
     Math.min(600, Math.max(250, Math.ceil(totalDuration * 1000) + 100))
   );
+  if (typeof onEnd === 'function') {
+    setTimeout(() => {
+      try { onEnd(); } catch (e) { }
+    }, Math.max(Math.ceil(totalDuration * 1000), MIN_AUDITION_HIGHLIGHT_MS));
+  }
   return true;
 }
 
 // 指定したパックの音を試聴する。効果音のマスター／種類別設定には従わない
 // （カード上の明示的な試聴操作のため）。
-export function playSfxPackSound(packInput, kind) {
+export function playSfxPackSound(packInput, kind, options = {}) {
   try {
     const pack = sanitizeSfxPack(packInput);
     if (!pack || !Array.isArray(pack.sounds[kind]) || !pack.sounds[kind].length) return false;
-    return scheduleSfxNotes(pack.sounds[kind], pack.wave, pack.volume);
+    const onEnd = options && typeof options.onEnd === 'function' ? options.onEnd : null;
+    return scheduleSfxNotes(pack.sounds[kind], pack.wave, pack.volume, onEnd);
   } catch (e) {
     return false;
   }
@@ -298,6 +319,6 @@ export function playFamicomSfx(kind = 'tab', options = {}) {
 }
 
 export function _resetFamicomSfxForTest() {
-  _pendingSfx = null;
+  clearPendingSfx();
   _resetSharedAudioContextForTest();
 }
