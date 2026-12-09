@@ -1,0 +1,2020 @@
+/**
+ * nokakoi-sfx-card.js
+ * Standalone, zero-dependency, zero-network Web Component & ES module for
+ * validating, rendering, and playing Nostr sfx-song / sfx-pack (kind:30078) cards.
+ *
+ * Copyright (c) 2026 betonetojp
+ * SPDX-License-Identifier: MIT
+ */
+
+const SFX_SONG_WAVES = ['square', 'triangle', 'sine', 'sawtooth', 'noise'];
+const SFX_PACK_WAVES = ['square', 'triangle', 'sine', 'sawtooth'];
+const KNOWN_SOUND_ORDER = [
+  'tab',
+  'select',
+  'selectDown',
+  'selectUp',
+  'toggle',
+  'press',
+  'publish',
+  'react',
+  'zap',
+  'notify',
+  'error'
+];
+const NOTE_OFFSETS = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+
+const ROLL_VIEW_WIDTH = 1000;
+const ROLL_VIEW_HEIGHT = 36;
+const SCHEDULE_AHEAD_SEC = 1.5;
+const SCHEDULER_INTERVAL_MS = 250;
+
+const RESUME_STUCK_MS = 400;
+const LIVENESS_PROBE_MS = 250;
+const INTERRUPTED_LIVENESS_MS = 300;
+const POST_HIDE_QUICK_CHECK_MS = 80;
+const RECREATE_COOLDOWN_MS = 1500;
+const VERTICAL_SCROLL_THRESHOLD_PX = 12;
+
+const DEFAULT_LABELS = {
+  ja: {
+    untitled: '無題の曲',
+    unnamed: '名称未設定',
+    play: '曲を再生',
+    stop: '曲を停止',
+    loop: '全体ループ',
+    unavailable: '再生できません',
+    packUnavailable: '試聴できません',
+    withdrawn: '取り下げられています',
+    apply: 'このパックを適用',
+    applied: '適用中',
+    preview: '試聴',
+    by: 'by',
+    songMeta: '{bpm} BPM · {duration} · {tracks}トラック',
+    packMeta: '{count}音 · {wave}',
+    soundLabels: {
+      tab: 'タブ切替',
+      select: '投稿の選択',
+      selectDown: '選択・下',
+      selectUp: '選択・上',
+      toggle: 'トグル',
+      press: '投稿ボタン',
+      publish: '投稿の成功',
+      react: 'リアクション送信',
+      zap: 'Zap 送信',
+      notify: '自分宛ての通知',
+      error: 'エラー'
+    }
+  },
+  en: {
+    untitled: 'Untitled Song',
+    unnamed: 'Untitled',
+    play: 'Play song',
+    stop: 'Stop song',
+    loop: 'Loop all',
+    unavailable: 'Cannot play',
+    packUnavailable: 'Cannot preview',
+    withdrawn: 'Withdrawn',
+    apply: 'Apply this pack',
+    applied: 'Applied',
+    preview: 'Preview',
+    by: 'by',
+    songMeta: '{bpm} BPM · {duration} · {tracks} tracks',
+    packMeta: '{count} sounds · {wave}',
+    soundLabels: {
+      tab: 'Tab switch',
+      select: 'Post selection',
+      selectDown: 'Selection down',
+      selectUp: 'Selection up',
+      toggle: 'Toggle',
+      press: 'Post button',
+      publish: 'Post success',
+      react: 'Reaction sent',
+      zap: 'Zap sent',
+      notify: 'Notifications for you',
+      error: 'Error'
+    }
+  }
+};
+
+function sanitizeTitle(value) {
+  if (typeof value !== 'string') return '';
+  return Array.from(value)
+    .filter((ch) => {
+      const c = ch.codePointAt(0);
+      return c > 0x1f && c !== 0x7f;
+    })
+    .join('')
+    .trim()
+    .slice(0, 64);
+}
+
+function noteNameToFreq(name) {
+  const m = /^([A-G])(#|b)?(-?\d)$/.exec(String(name).trim());
+  if (!m) return null;
+  let semi = NOTE_OFFSETS[m[1]];
+  if (m[2] === '#') semi += 1;
+  if (m[2] === 'b') semi -= 1;
+  const midi = (parseInt(m[3], 10) + 1) * 12 + semi;
+  if (midi < 0 || midi > 127) return null;
+  return Math.round(440 * Math.pow(2, (midi - 69) / 12) * 100) / 100;
+}
+
+function orderedSoundNames(pack) {
+  if (!pack || !pack.sounds) return [];
+  const names = Object.keys(pack.sounds);
+  const known = KNOWN_SOUND_ORDER.filter((name) => names.includes(name));
+  const custom = names.filter((name) => !KNOWN_SOUND_ORDER.includes(name)).sort();
+  return [...known, ...custom];
+}
+
+function findDTagValue(event) {
+  if (!event || !Array.isArray(event.tags)) return '';
+  const dTag = event.tags.find((tag) => Array.isArray(tag) && tag[0] === 'd' && typeof tag[1] === 'string');
+  return dTag ? dTag[1] : '';
+}
+
+function roundSvg(value) {
+  return Math.round(value * 10) / 10;
+}
+
+function freqToMidi(freq) {
+  return 69 + 12 * Math.log2(freq / 440);
+}
+
+function formatTemplate(template, params) {
+  let out = String(template || '');
+  if (params && typeof params === 'object') {
+    for (const [k, v] of Object.entries(params)) {
+      out = out.replaceAll('{' + k + '}', String(v));
+    }
+  }
+  return out;
+}
+
+function normalizeSafeHref(href) {
+  if (typeof href !== 'string') return '';
+  const trimmed = href.trim();
+  if (!trimmed || trimmed.startsWith('//')) return '';
+  if (/^(https?:\/\/|\.\/|\.\.\/|\/(?!\/))/i.test(trimmed)) return trimmed;
+  return '';
+}
+
+/**
+ * Validate and normalize an sfx-song payload (content object or full Nostr event).
+ */
+export function sanitizeSfxSong(input) {
+  try {
+    let obj = input;
+    if (obj && typeof obj === 'object' && typeof obj.content === 'string' && !obj.tracks) {
+      obj = JSON.parse(obj.content);
+    }
+    if (!obj || typeof obj !== 'object') return null;
+    if (obj.version !== undefined && obj.version !== 1) return null;
+    if (!Array.isArray(obj.tracks)) return null;
+
+    const bpmRaw = (typeof obj.bpm === 'number' && Number.isFinite(obj.bpm)) ? obj.bpm : 120;
+    const bpm = Math.round(Math.min(Math.max(bpmRaw, 40), 300) * 10) / 10;
+    const tracks = [];
+
+    for (const tr of obj.tracks.slice(0, 4)) {
+      if (!tr || typeof tr !== 'object' || !Array.isArray(tr.steps)) continue;
+      const wave = SFX_SONG_WAVES.includes(tr.wave) ? tr.wave : 'square';
+      const volumeRaw = (typeof tr.volume === 'number' && Number.isFinite(tr.volume)) ? tr.volume : 0.15;
+      const volume = Math.min(Math.max(volumeRaw, 0.01), 0.3);
+      const steps = [];
+      let totalBeats = 0;
+
+      for (const pair of tr.steps.slice(0, 8192)) {
+        if (!Array.isArray(pair)) continue;
+        let freq = pair[0];
+        if (typeof freq === 'string') freq = noteNameToFreq(freq);
+        const beats = pair[1];
+        if (typeof freq !== 'number' || !Number.isFinite(freq)) continue;
+        if (typeof beats !== 'number' || !Number.isFinite(beats)) continue;
+        const d = Math.min(Math.max(beats, 0.01), 32);
+        if (wave === 'noise') {
+          freq = freq > 0 ? 1 : 0;
+        } else if (freq !== 0 && (freq < 20 || freq > 8000)) {
+          continue;
+        }
+        totalBeats += d;
+        if (totalBeats > 4800) break;
+        steps.push([
+          wave === 'noise' ? freq : Math.round(freq * 100) / 100,
+          Math.round(d * 1000) / 1000
+        ]);
+      }
+
+      if (steps.length) tracks.push({ wave, volume, steps });
+    }
+
+    if (!tracks.length) return null;
+    const beats = Math.max(...tracks.map((tr) => tr.steps.reduce((sum, step) => sum + step[1], 0)));
+    return {
+      version: 1,
+      title: sanitizeTitle(obj.title),
+      bpm,
+      loop: obj.loop === true,
+      tracks,
+      beats,
+      durationSec: beats * 60 / bpm
+    };
+  } catch (_e) {
+    return null;
+  }
+}
+
+/**
+ * Validate and normalize an sfx-pack payload (content object or full Nostr event).
+ */
+export function sanitizeSfxPack(input) {
+  try {
+    let obj = input;
+    if (obj && typeof obj === 'object' && typeof obj.content === 'string' && !obj.sounds) {
+      obj = JSON.parse(obj.content);
+    }
+    if (!obj || typeof obj !== 'object') return null;
+    const wave = SFX_PACK_WAVES.includes(obj.wave) ? obj.wave : 'square';
+    let volume = (typeof obj.volume === 'number' && Number.isFinite(obj.volume)) ? obj.volume : 0.06;
+    volume = Math.min(Math.max(volume, 0.01), 0.3);
+    const title = sanitizeTitle(obj.title);
+    const sounds = {};
+    if (obj.sounds && typeof obj.sounds === 'object') {
+      for (const key of Object.keys(obj.sounds).slice(0, 32)) {
+        if (!/^[A-Za-z0-9_-]{1,32}$/.test(key)) continue;
+        const seq = obj.sounds[key];
+        if (!Array.isArray(seq)) continue;
+        const clean = [];
+        let total = 0;
+        for (const pair of seq.slice(0, 32)) {
+          if (!Array.isArray(pair)) continue;
+          let freq = pair[0];
+          if (typeof freq === 'string') freq = noteNameToFreq(freq);
+          const dur = pair[1];
+          if (typeof freq !== 'number' || !Number.isFinite(freq)) continue;
+          if (typeof dur !== 'number' || !Number.isFinite(dur)) continue;
+          if (freq !== 0 && (freq < 20 || freq > 8000)) continue;
+          const d = Math.min(Math.max(dur, 0.01), 1);
+          total += d;
+          if (total > 4) break;
+          clean.push([Math.round(freq * 100) / 100, d]);
+        }
+        if (clean.length) sounds[key] = clean;
+      }
+    }
+    if (!Object.keys(sounds).length) return null;
+    return { version: 1, title, wave, volume, sounds };
+  } catch (_e) {
+    return null;
+  }
+}
+
+/**
+ * Inspect a Nostr event for sfx-song (kind:30078, d=sfx-song/<name>).
+ */
+export function getSfxSongEventInfo(event) {
+  if (!event || Number(event.kind) !== 30078 || !Array.isArray(event.tags)) return null;
+  const identifier = findDTagValue(event);
+  if (!identifier.startsWith('sfx-song/')) return null;
+  const name = identifier.slice('sfx-song/'.length).trim();
+  if (!name) return null;
+
+  let parsed = null;
+  try {
+    parsed = JSON.parse(event.content || '');
+  } catch (_e) { }
+  const song = parsed ? sanitizeSfxSong(parsed) : null;
+  const withdrawn = !!(parsed && Array.isArray(parsed.tracks) && parsed.tracks.length === 0);
+  const title = (song && song.title) || sanitizeTitle(parsed && parsed.title) || name;
+  return { type: 'song', name, title, song, withdrawn };
+}
+
+/**
+ * Inspect a Nostr event for sfx-pack (kind:30078, d=sfx-pack/<name>).
+ */
+export function getSfxPackEventInfo(event) {
+  if (!event || Number(event.kind) !== 30078 || !Array.isArray(event.tags)) return null;
+  const identifier = findDTagValue(event);
+  if (!identifier.startsWith('sfx-pack/')) return null;
+  const name = identifier.slice('sfx-pack/'.length).trim();
+  if (!name) return null;
+
+  let parsed = null;
+  try {
+    parsed = JSON.parse(event.content || '');
+  } catch (_e) { }
+  const pack = parsed ? sanitizeSfxPack(parsed) : null;
+  const withdrawn = !!(
+    parsed &&
+    parsed.sounds &&
+    typeof parsed.sounds === 'object' &&
+    !Array.isArray(parsed.sounds) &&
+    Object.keys(parsed.sounds).length === 0
+  );
+  const title = (pack && pack.title) || sanitizeTitle(parsed && parsed.title) || name;
+  return {
+    type: 'pack',
+    name,
+    title,
+    pack,
+    withdrawn,
+    soundNames: orderedSoundNames(pack)
+  };
+}
+
+/**
+ * Return 'song', 'pack', or null for a Nostr event.
+ */
+export function isSfxEvent(event) {
+  if (getSfxSongEventInfo(event)) return 'song';
+  if (getSfxPackEventInfo(event)) return 'pack';
+  return null;
+}
+
+/**
+ * Return parsed info for either an sfx-song or sfx-pack Nostr event, or null.
+ */
+export function getSfxEventInfo(event) {
+  return getSfxSongEventInfo(event) || getSfxPackEventInfo(event);
+}
+
+/**
+ * Format duration in seconds as m:ss.
+ */
+export function formatSfxSongDuration(durationSec) {
+  const total = Math.max(0, Math.round(Number(durationSec) || 0));
+  const minutes = Math.floor(total / 60);
+  const seconds = total % 60;
+  return minutes + ':' + String(seconds).padStart(2, '0');
+}
+
+/**
+ * Render the mini piano-roll SVG for a sanitized song (pure numeric geometry only).
+ */
+export function renderSfxSongRollSvg(song) {
+  if (!song || !Array.isArray(song.tracks) || !song.tracks.length || !(song.beats > 0)) {
+    return '';
+  }
+  const totalBeats = Math.max(song.beats, 0.01);
+  let hasPitch = false;
+  let minMidi = 84;
+  let maxMidi = 48;
+  let hasNoise = false;
+
+  for (const tr of song.tracks) {
+    if (tr.wave === 'noise') {
+      if (tr.steps.some((step) => step[0] > 0)) hasNoise = true;
+      continue;
+    }
+    for (const step of tr.steps) {
+      if (step[0] > 0) {
+        const m = Math.round(freqToMidi(step[0]));
+        if (!hasPitch) {
+          minMidi = m;
+          maxMidi = m;
+          hasPitch = true;
+        } else {
+          if (m < minMidi) minMidi = m;
+          if (m > maxMidi) maxMidi = m;
+        }
+      }
+    }
+  }
+
+  if (!hasPitch) {
+    minMidi = 54;
+    maxMidi = 78;
+  } else {
+    minMidi -= 1;
+    maxMidi += 1;
+  }
+  if (maxMidi - minMidi < 12) {
+    const mid = Math.round((minMidi + maxMidi) / 2);
+    minMidi = mid - 6;
+    maxMidi = mid + 6;
+  }
+
+  let drumH = 0;
+  let pitchTop = 2.5;
+  let pitchH = 31;
+  if (hasNoise && hasPitch) {
+    drumH = 8;
+    pitchTop = 2;
+    pitchH = 23;
+  } else if (hasNoise && !hasPitch) {
+    drumH = ROLL_VIEW_HEIGHT;
+    pitchTop = 0;
+    pitchH = 0;
+  }
+
+  const gridSegs = [];
+  const barStep = totalBeats > 128 ? 16 : (totalBeats > 64 ? 8 : 4);
+  for (let bb = barStep; bb < totalBeats; bb += barStep) {
+    const gx = roundSvg((bb / totalBeats) * ROLL_VIEW_WIDTH);
+    gridSegs.push('M' + gx + ' 0V' + ROLL_VIEW_HEIGHT);
+  }
+  if (hasNoise && hasPitch) {
+    gridSegs.push('M0 27.5H' + ROLL_VIEW_WIDTH);
+  }
+  const gridPath = gridSegs.length
+    ? '<path class="sfx-roll-grid" d="' + gridSegs.join('') + '"/>'
+    : '';
+
+  const trackPaths = [];
+  const pitchSpan = Math.max(maxMidi - minMidi, 1);
+  for (let ti = song.tracks.length - 1; ti >= 0; ti--) {
+    const tr = song.tracks[ti];
+    const segs = [];
+    const seen = tr.steps.length > 512 ? new Set() : null;
+    let beat = 0;
+    for (const [freq, dur] of tr.steps) {
+      if (freq > 0) {
+        const x = (beat / totalBeats) * ROLL_VIEW_WIDTH;
+        const rawW = (dur / totalBeats) * ROLL_VIEW_WIDTH;
+        const gap = Math.min(2, rawW * 0.16);
+        const w = Math.min(Math.max(1.5, rawW - gap), Math.max(0.5, ROLL_VIEW_WIDTH - x));
+        let nh;
+        let ny;
+        if (tr.wave === 'noise') {
+          nh = hasPitch ? (dur >= 0.25 ? 4.5 : 2.5) : (dur >= 0.25 ? 12 : 6);
+          ny = hasPitch
+            ? (ROLL_VIEW_HEIGHT - drumH) + (drumH - nh) / 2
+            : (ROLL_VIEW_HEIGHT - nh) / 2;
+        } else {
+          const midi = Math.round(freqToMidi(freq));
+          const ratio = Math.min(Math.max((midi - minMidi) / pitchSpan, 0), 1);
+          nh = ti === 0 ? 3.2 : 2.4;
+          ny = pitchTop + (1 - ratio) * Math.max(pitchH - nh, 0);
+        }
+        let skip = false;
+        if (seen) {
+          const key = Math.round(x * 0.5) * 64 + Math.round(ny);
+          if (seen.has(key)) skip = true;
+          else seen.add(key);
+        }
+        if (!skip) {
+          segs.push('M' + roundSvg(x) + ' ' + roundSvg(ny) + 'h' + roundSvg(w) + 'v' + roundSvg(nh) + 'h' + roundSvg(-w) + 'Z');
+        }
+      }
+      beat += dur;
+    }
+    if (segs.length) {
+      trackPaths.push('<path class="sfx-roll-note sfx-roll-tr' + (ti % 4) + '" d="' + segs.join('') + '"/>');
+    }
+  }
+
+  return '<svg class="sfx-roll-svg" viewBox="0 0 ' + ROLL_VIEW_WIDTH + ' ' + ROLL_VIEW_HEIGHT + '" preserveAspectRatio="none">' +
+    gridPath +
+    trackPaths.join('') +
+    '<line class="sfx-roll-playhead" x1="0" y1="0" x2="0" y2="' + ROLL_VIEW_HEIGHT + '" vector-effect="non-scaling-stroke"/>' +
+    '</svg>';
+}
+
+/* ================= Shared Web Audio engine (iOS Safari / PWA resilient) ================= */
+
+let _customCtxProvider = null;
+let _audioCtx = null;
+let _watchedCtx = null;
+let _prevState = null;
+let _stuckCtx = null;
+let _lastRecreateAt = -Infinity;
+let _resumeAttemptCtx = null;
+let _resumeAttemptTimer = null;
+let _livenessTimer = null;
+let _livenessCtx = null;
+let _postHideCheckCtx = null;
+let _postHideTime = 0;
+let _postHideAt = 0;
+let _wasBlurred = false;
+let _touchStartX = 0;
+let _touchStartY = 0;
+let _touchTracking = false;
+let _touchIsVerticalScroll = false;
+let _listenersInstalled = false;
+
+let _noiseBuffer = null;
+let _noiseBufferCtx = null;
+let _currentPlayback = null;
+let _pendingPackSfx = null;
+
+function isIOS() {
+  if (typeof navigator === 'undefined') return false;
+  return /iPad|iPhone|iPod/.test(navigator.userAgent || '') ||
+    ((navigator.platform || '') === 'MacIntel' && (navigator.maxTouchPoints || 0) > 1);
+}
+
+function clearResumeAttempt() {
+  if (_resumeAttemptTimer !== null) {
+    clearTimeout(_resumeAttemptTimer);
+    _resumeAttemptTimer = null;
+  }
+  _resumeAttemptCtx = null;
+}
+
+function clearLivenessProbe() {
+  if (_livenessTimer !== null) {
+    clearTimeout(_livenessTimer);
+    _livenessTimer = null;
+  }
+  _livenessCtx = null;
+}
+
+function clearPostHideCheck() {
+  _postHideCheckCtx = null;
+  _postHideTime = 0;
+  _postHideAt = 0;
+}
+
+function playPrimerBuffer(ctx) {
+  try {
+    if (typeof ctx.createBuffer === 'function' && typeof ctx.createBufferSource === 'function') {
+      const src = ctx.createBufferSource();
+      src.buffer = ctx.createBuffer(1, 1, 22050);
+      src.onended = () => {
+        try { src.disconnect(); } catch (_e) { }
+      };
+      src.connect(ctx.destination);
+      src.start(0);
+    }
+  } catch (_e) { }
+}
+
+function suspendAudioContext(ctx) {
+  if (ctx && ctx.state === 'running' && typeof ctx.suspend === 'function') {
+    try {
+      const p = ctx.suspend();
+      if (p && typeof p.catch === 'function') p.catch(() => {});
+    } catch (_e) { }
+  }
+}
+
+function handleAudioContextReset() {
+  stopSfxSong();
+  _noiseBuffer = null;
+  _noiseBufferCtx = null;
+  _pendingPackSfx = null;
+}
+
+function probeAudioContextLiveness(ctx = _audioCtx, delayMs = LIVENESS_PROBE_MS) {
+  if (_customCtxProvider) return;
+  if (!ctx || _audioCtx !== ctx || ctx.state !== 'running' || _stuckCtx === ctx) return;
+  if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+  if (typeof ctx.currentTime !== 'number') return;
+  if (_livenessTimer !== null && _livenessCtx === ctx) return;
+
+  clearLivenessProbe();
+  const startTime = ctx.currentTime;
+  _livenessCtx = ctx;
+  _livenessTimer = setTimeout(() => {
+    _livenessTimer = null;
+    _livenessCtx = null;
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+    if (_audioCtx !== ctx || ctx.state !== 'running') return;
+    if (ctx.currentTime <= startTime) {
+      _stuckCtx = ctx;
+    } else {
+      if (_postHideCheckCtx === ctx) clearPostHideCheck();
+      if (_stuckCtx === ctx) _stuckCtx = null;
+    }
+  }, delayMs);
+}
+
+function resumeAudioContext(ctx) {
+  if (ctx && ctx.state !== 'running' && ctx.state !== 'closed' && typeof ctx.resume === 'function') {
+    try {
+      const p = ctx.resume();
+      if (p && typeof p.then === 'function') {
+        p.then(() => {
+          if (_audioCtx === ctx && ctx.state === 'running') {
+            clearResumeAttempt();
+            if (_stuckCtx === ctx) _stuckCtx = null;
+          }
+          flushPendingPackSfx();
+        }, () => {});
+      }
+      return p;
+    } catch (_e) { }
+  }
+  return undefined;
+}
+
+function watchContext(ctx) {
+  if (!ctx || _watchedCtx === ctx) return;
+  _watchedCtx = ctx;
+  _prevState = ctx.state || null;
+
+  const onStateChange = () => {
+    if (_audioCtx !== ctx) return;
+    const prev = _prevState;
+    const next = ctx.state || null;
+    _prevState = next;
+    if (next === 'running') {
+      clearResumeAttempt();
+      if (_stuckCtx === ctx) _stuckCtx = null;
+      if (prev === 'interrupted') {
+        probeAudioContextLiveness(ctx, INTERRUPTED_LIVENESS_MS);
+      }
+    }
+    flushPendingPackSfx();
+  };
+
+  if (typeof ctx.addEventListener === 'function') {
+    ctx.addEventListener('statechange', onStateChange);
+  } else if ('onstatechange' in ctx) {
+    ctx.onstatechange = onStateChange;
+  }
+}
+
+function recreateAudioContext(oldCtx) {
+  if (Date.now() - _lastRecreateAt < RECREATE_COOLDOWN_MS) {
+    return oldCtx;
+  }
+  _lastRecreateAt = Date.now();
+  try {
+    if (oldCtx && typeof oldCtx.close === 'function') {
+      const closing = oldCtx.close();
+      if (closing && typeof closing.catch === 'function') closing.catch(() => {});
+    }
+  } catch (_e) { }
+  _audioCtx = null;
+  _watchedCtx = null;
+  _prevState = null;
+  _stuckCtx = null;
+  clearResumeAttempt();
+  clearLivenessProbe();
+  clearPostHideCheck();
+  handleAudioContextReset();
+  return getAudioContext({ create: true });
+}
+
+function armPostHideCheck(ctx) {
+  if (!ctx || _audioCtx !== ctx || ctx.state !== 'running') return;
+  if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+  _postHideCheckCtx = ctx;
+  _postHideTime = typeof ctx.currentTime === 'number' ? ctx.currentTime : 0;
+  _postHideAt = Date.now();
+  probeAudioContextLiveness(ctx, LIVENESS_PROBE_MS);
+}
+
+function attemptAudioUnlock({ allowRecreate = true } = {}) {
+  if (_customCtxProvider) return;
+  let ctx = getAudioContext({ create: false });
+  if (!ctx) return;
+
+  if (_stuckCtx === ctx) {
+    if (!allowRecreate) return;
+    ctx = recreateAudioContext(ctx);
+    if (!ctx) return;
+  } else if (ctx.state === 'running') {
+    if (_postHideCheckCtx === ctx) {
+      const nowTime = typeof ctx.currentTime === 'number' ? ctx.currentTime : 0;
+      if (nowTime > _postHideTime) {
+        clearPostHideCheck();
+        clearLivenessProbe();
+        clearResumeAttempt();
+        _stuckCtx = null;
+        return;
+      }
+      if (allowRecreate && (Date.now() - _postHideAt >= POST_HIDE_QUICK_CHECK_MS)) {
+        ctx = recreateAudioContext(ctx);
+        if (!ctx) return;
+      } else {
+        playPrimerBuffer(ctx);
+        probeAudioContextLiveness(ctx, LIVENESS_PROBE_MS);
+        return;
+      }
+    } else {
+      _stuckCtx = null;
+      clearResumeAttempt();
+      return;
+    }
+  }
+
+  resumeAudioContext(ctx);
+  playPrimerBuffer(ctx);
+  if (allowRecreate && _resumeAttemptCtx !== ctx) {
+    _resumeAttemptCtx = ctx;
+    const target = ctx;
+    _resumeAttemptTimer = setTimeout(() => {
+      _resumeAttemptTimer = null;
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+        _resumeAttemptCtx = null;
+        return;
+      }
+      if (_audioCtx === target && target.state !== 'running') {
+        _stuckCtx = target;
+      } else if (target.state === 'running' && _resumeAttemptCtx === target) {
+        _resumeAttemptCtx = null;
+      }
+    }, RESUME_STUCK_MS);
+  }
+}
+
+function installAudioUnlockListeners() {
+  if (_listenersInstalled || typeof document === 'undefined' || !document.addEventListener) return;
+  _listenersInstalled = true;
+
+  document.addEventListener('pointerdown', () => {
+    attemptAudioUnlock({ allowRecreate: false });
+  }, { capture: true, passive: true });
+
+  document.addEventListener('touchstart', (e) => {
+    const touch = (e.touches && e.touches[0]) || (e.changedTouches && e.changedTouches[0]);
+    if (touch && typeof touch.clientX === 'number' && typeof touch.clientY === 'number') {
+      _touchStartX = touch.clientX;
+      _touchStartY = touch.clientY;
+      _touchTracking = true;
+      _touchIsVerticalScroll = false;
+    }
+    attemptAudioUnlock({ allowRecreate: false });
+  }, { capture: true, passive: true });
+
+  document.addEventListener('touchmove', (e) => {
+    if (!_touchTracking) return;
+    const touch = (e.touches && e.touches[0]) || (e.changedTouches && e.changedTouches[0]);
+    if (touch && typeof touch.clientX === 'number' && typeof touch.clientY === 'number') {
+      const dx = Math.abs(touch.clientX - _touchStartX);
+      const dy = Math.abs(touch.clientY - _touchStartY);
+      if (dy > VERTICAL_SCROLL_THRESHOLD_PX && dy > dx) {
+        _touchIsVerticalScroll = true;
+      }
+    }
+  }, { capture: true, passive: true });
+
+  document.addEventListener('touchcancel', () => {
+    _touchTracking = false;
+    _touchIsVerticalScroll = false;
+  }, { capture: true, passive: true });
+
+  document.addEventListener('touchend', () => {
+    const wasVerticalScroll = _touchIsVerticalScroll;
+    _touchTracking = false;
+    _touchIsVerticalScroll = false;
+    if (!wasVerticalScroll) {
+      attemptAudioUnlock({ allowRecreate: true });
+    }
+  }, { capture: true, passive: true });
+
+  document.addEventListener('click', () => {
+    attemptAudioUnlock({ allowRecreate: true });
+  }, { capture: true, passive: true });
+
+  document.addEventListener('visibilitychange', () => {
+    if (_customCtxProvider) return;
+    if (document.visibilityState === 'hidden') {
+      clearResumeAttempt();
+      clearLivenessProbe();
+      clearPostHideCheck();
+      if (_audioCtx && _audioCtx.state === 'running' && isIOS()) {
+        suspendAudioContext(_audioCtx);
+      }
+    } else if (document.visibilityState === 'visible') {
+      if (_audioCtx && _audioCtx.state !== 'closed') {
+        if (_audioCtx.state === 'running') {
+          armPostHideCheck(_audioCtx);
+        } else if (_audioCtx.state === 'suspended') {
+          resumeAudioContext(_audioCtx);
+        }
+      }
+    }
+  });
+
+  if (typeof window !== 'undefined' && window.addEventListener) {
+    window.addEventListener('pageshow', () => {
+      if (_customCtxProvider) return;
+      if (_audioCtx && _audioCtx.state !== 'closed') {
+        if (_audioCtx.state === 'running') {
+          armPostHideCheck(_audioCtx);
+        } else if (_audioCtx.state === 'suspended') {
+          resumeAudioContext(_audioCtx);
+        }
+      }
+    });
+
+    window.addEventListener('blur', () => {
+      _wasBlurred = true;
+    });
+
+    window.addEventListener('focus', () => {
+      if (_customCtxProvider) return;
+      if (_wasBlurred) {
+        _wasBlurred = false;
+        if (_audioCtx && _audioCtx.state === 'running') {
+          armPostHideCheck(_audioCtx);
+        }
+      }
+    });
+  }
+}
+
+function getAudioContext({ create = true } = {}) {
+  if (_customCtxProvider) {
+    try {
+      const ctx = _customCtxProvider({ create });
+      return ctx || null;
+    } catch (_e) {
+      return null;
+    }
+  }
+  try {
+    if (_audioCtx && _audioCtx.state !== 'closed') return _audioCtx;
+    if (!create) return null;
+    if (typeof window === 'undefined') return null;
+    const Ctor = window.AudioContext || window.webkitAudioContext;
+    if (!Ctor) return null;
+    _audioCtx = new Ctor();
+    watchContext(_audioCtx);
+    installAudioUnlockListeners();
+    return _audioCtx;
+  } catch (_e) {
+    return null;
+  }
+}
+
+/**
+ * Optionally supply an external AudioContext provider `({ create }) => AudioContext`.
+ * Pass `null` to restore built-in shared AudioContext management.
+ */
+export function setSharedAudioContextProvider(fn) {
+  _customCtxProvider = typeof fn === 'function' ? fn : null;
+}
+
+function getNoiseBuffer(ctx) {
+  if (!_noiseBuffer || _noiseBufferCtx !== ctx) {
+    const rate = ctx.sampleRate || 44100;
+    _noiseBuffer = ctx.createBuffer(1, rate * 2, rate);
+    const data = _noiseBuffer.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+    _noiseBufferCtx = ctx;
+  }
+  return _noiseBuffer;
+}
+
+function flattenSongNotes(song) {
+  const beatSec = 60 / song.bpm;
+  const notes = [];
+  for (const track of song.tracks) {
+    let beat = 0;
+    for (const [freq, beats] of track.steps) {
+      if (freq > 0) {
+        notes.push({
+          startSec: beat * beatSec,
+          durationSec: beats * beatSec,
+          freq,
+          wave: track.wave,
+          volume: Math.min(track.volume, 0.3)
+        });
+      }
+      beat += beats;
+    }
+  }
+  notes.sort((a, b) => a.startSec - b.startSec);
+  return notes;
+}
+
+function scheduleTone(state, note, when, durationSec) {
+  const ctx = state.ctx;
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.type = note.wave;
+  osc.frequency.setValueAtTime(note.freq, when);
+  gain.gain.setValueAtTime(note.volume, when);
+  gain.gain.linearRampToValueAtTime(0.0001, when + durationSec);
+  osc.connect(gain);
+  gain.connect(ctx.destination);
+  state.nodes.add(osc);
+  osc.onended = () => {
+    state.nodes.delete(osc);
+    try { osc.disconnect(); } catch (_e) { }
+    try { gain.disconnect(); } catch (_e) { }
+  };
+  osc.start(when);
+  osc.stop(when + durationSec);
+}
+
+function scheduleNoise(state, note, when, durationSec) {
+  const ctx = state.ctx;
+  const src = ctx.createBufferSource();
+  const gain = ctx.createGain();
+  const filter = ctx.createBiquadFilter();
+  const d = Math.max(durationSec, 0.03);
+  src.buffer = getNoiseBuffer(ctx);
+  src.loop = true;
+  filter.type = 'lowpass';
+  filter.frequency.value = 4000;
+  gain.gain.setValueAtTime(note.volume, when);
+  gain.gain.exponentialRampToValueAtTime(0.0001, when + d);
+  src.connect(filter);
+  filter.connect(gain);
+  gain.connect(ctx.destination);
+  state.nodes.add(src);
+  src.onended = () => {
+    state.nodes.delete(src);
+    try { src.disconnect(); } catch (_e) { }
+    try { filter.disconnect(); } catch (_e) { }
+    try { gain.disconnect(); } catch (_e) { }
+  };
+  src.start(when, Math.random() * 1.5);
+  src.stop(when + d + 0.02);
+}
+
+function computeSongProgress(state) {
+  const now = typeof state.ctx.currentTime === 'number' ? state.ctx.currentTime : 0;
+  const elapsed = now - state.playStart;
+  if (!(elapsed > 0)) return 0;
+  return state.song.loop
+    ? ((elapsed % state.durationSec) / state.durationSec)
+    : Math.min(elapsed / state.durationSec, 1);
+}
+
+function scheduleRollFrame(state) {
+  if (typeof state.onProgress !== 'function') return;
+  if (typeof window === 'undefined' || typeof window.requestAnimationFrame !== 'function') return;
+  const tick = () => {
+    if (_currentPlayback !== state) return;
+    if (typeof state.isConnected === 'function' && !state.isConnected()) {
+      stopSfxSong();
+      return;
+    }
+    try { state.onProgress(computeSongProgress(state)); } catch (_e) { }
+    state.rafId = window.requestAnimationFrame(tick);
+  };
+  state.rafId = window.requestAnimationFrame(tick);
+}
+
+function schedulePlayback(state) {
+  if (_currentPlayback !== state) return;
+  if (typeof state.isConnected === 'function' && !state.isConnected()) {
+    stopSfxSong();
+    return;
+  }
+
+  const ctx = state.ctx;
+  const now = typeof ctx.currentTime === 'number' ? ctx.currentTime : 0;
+  const horizon = now + SCHEDULE_AHEAD_SEC;
+
+  while (true) {
+    if (state.index >= state.notes.length) {
+      const cycleEnd = state.cycleStart + state.durationSec;
+      if (!state.song.loop || cycleEnd > horizon) break;
+      state.cycleStart = cycleEnd;
+      state.index = 0;
+      continue;
+    }
+
+    const note = state.notes[state.index];
+    const when = state.cycleStart + note.startSec;
+    if (when > horizon) break;
+    state.index += 1;
+
+    const startAt = Math.max(when, now + 0.01);
+    const remaining = note.durationSec - (startAt - when);
+    if (remaining <= 0) continue;
+    if (note.wave === 'noise') scheduleNoise(state, note, startAt, remaining);
+    else scheduleTone(state, note, startAt, remaining);
+  }
+
+  const endAt = state.cycleStart + state.durationSec;
+  if (!state.song.loop && now >= endAt + 0.05) {
+    stopSfxSong();
+    return;
+  }
+  state.timer = setTimeout(() => schedulePlayback(state), SCHEDULER_INTERVAL_MS);
+}
+
+/**
+ * Stop any currently playing sfx-song.
+ */
+export function stopSfxSong() {
+  const state = _currentPlayback;
+  if (!state) return false;
+  _currentPlayback = null;
+  if (state.timer) clearTimeout(state.timer);
+  if (state.rafId && typeof window !== 'undefined' && typeof window.cancelAnimationFrame === 'function') {
+    window.cancelAnimationFrame(state.rafId);
+  }
+  state.rafId = null;
+  for (const node of state.nodes) {
+    try { node.stop(); } catch (_e) { }
+    try { node.disconnect(); } catch (_e) { }
+  }
+  state.nodes.clear();
+  if (typeof state.onStop === 'function') {
+    try { state.onStop(); } catch (_e) { }
+  }
+  return true;
+}
+
+/**
+ * Play an sfx-song (sanitized song object, raw content object, or Nostr event).
+ * Stops any previously playing song first. Returns a playback handle or null.
+ */
+export function playSfxSong(songInput, options = {}) {
+  const song = sanitizeSfxSong(songInput);
+  if (!song) return null;
+  stopSfxSong();
+
+  let ctx = getAudioContext({ create: true });
+  if (!ctx) return null;
+  if (!_customCtxProvider && _stuckCtx === ctx) {
+    ctx = recreateAudioContext(ctx);
+    if (!ctx) return null;
+  }
+  if (ctx.state && ctx.state !== 'running' && ctx.state !== 'closed') {
+    resumeAudioContext(ctx);
+  }
+
+  const now = typeof ctx.currentTime === 'number' ? ctx.currentTime : 0;
+  const startAt = now + 0.05;
+  const state = {
+    song,
+    ctx,
+    notes: flattenSongNotes(song),
+    durationSec: Math.max(song.durationSec || 0, 0.01),
+    playStart: startAt,
+    cycleStart: startAt,
+    index: 0,
+    nodes: new Set(),
+    timer: null,
+    rafId: null,
+    onProgress: typeof options.onProgress === 'function' ? options.onProgress : null,
+    onStop: typeof options.onStop === 'function' ? options.onStop : null,
+    isConnected: typeof options.isConnected === 'function' ? options.isConnected : null
+  };
+
+  _currentPlayback = state;
+  if (state.onProgress) {
+    try { state.onProgress(0); } catch (_e) { }
+  }
+  scheduleRollFrame(state);
+  schedulePlayback(state);
+
+  if (_currentPlayback !== state) return null;
+  return {
+    stop() {
+      if (_currentPlayback === state) return stopSfxSong();
+      return false;
+    },
+    isPlaying() {
+      return _currentPlayback === state;
+    }
+  };
+}
+
+function schedulePackSfxNow(ctx, notes, wave, vol) {
+  let cursor = typeof ctx.currentTime === 'number' ? ctx.currentTime : 0;
+  let totalDuration = 0;
+  for (const [freq, duration] of notes) {
+    if (!(freq > 0)) {
+      cursor += duration;
+      totalDuration += duration;
+      continue;
+    }
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = wave;
+    osc.frequency.setValueAtTime(freq, cursor);
+    gain.gain.setValueAtTime(vol, cursor);
+    gain.gain.linearRampToValueAtTime(0.0001, cursor + duration);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.onended = () => {
+      try { osc.disconnect(); } catch (_e) { }
+      try { gain.disconnect(); } catch (_e) { }
+    };
+    osc.start(cursor);
+    osc.stop(cursor + duration);
+
+    cursor += duration;
+    totalDuration += duration;
+  }
+  probeAudioContextLiveness(
+    ctx,
+    Math.min(600, Math.max(250, Math.ceil(totalDuration * 1000) + 100))
+  );
+  return true;
+}
+
+function flushPendingPackSfx() {
+  const ctx = getAudioContext({ create: false });
+  const pending = _pendingPackSfx;
+  if (!ctx || !pending || ctx.state !== 'running' || (!_customCtxProvider && _stuckCtx === ctx)) return;
+  _pendingPackSfx = null;
+  if (Date.now() > pending.expiresAt) return;
+  schedulePackSfxNow(ctx, pending.notes, pending.wave, pending.vol);
+}
+
+/**
+ * Play one sound from an sfx-pack (pack object or Nostr event).
+ */
+export function playSfxPackSound(packInput, soundName) {
+  try {
+    const pack = sanitizeSfxPack(packInput);
+    if (!pack || !pack.sounds || !Array.isArray(pack.sounds[soundName]) || !pack.sounds[soundName].length) {
+      return false;
+    }
+    let ctx = getAudioContext({ create: true });
+    if (!ctx) return false;
+    if (!_customCtxProvider && _stuckCtx === ctx) {
+      ctx = recreateAudioContext(ctx);
+      if (!ctx) return false;
+    }
+    const notes = pack.sounds[soundName];
+    if ((!ctx.state || ctx.state === 'running') && (_customCtxProvider || _stuckCtx !== ctx)) {
+      return schedulePackSfxNow(ctx, notes, pack.wave, pack.volume);
+    }
+    resumeAudioContext(ctx);
+    _pendingPackSfx = { notes, wave: pack.wave, vol: pack.volume, expiresAt: Date.now() + 600 };
+    return true;
+  } catch (_e) {
+    return false;
+  }
+}
+
+/**
+ * Reset internal audio state (for unit tests).
+ */
+export function _resetForTest() {
+  stopSfxSong();
+  _noiseBuffer = null;
+  _noiseBufferCtx = null;
+  _pendingPackSfx = null;
+  _customCtxProvider = null;
+  _audioCtx = null;
+  _watchedCtx = null;
+  _prevState = null;
+  _stuckCtx = null;
+  _lastRecreateAt = -Infinity;
+  _wasBlurred = false;
+  _touchTracking = false;
+  _touchIsVerticalScroll = false;
+  clearResumeAttempt();
+  clearLivenessProbe();
+  clearPostHideCheck();
+}
+
+/* ================= Web Component (<nokakoi-sfx-card>) ================= */
+
+const CARD_STYLES = `
+:host {
+  display: block;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Noto Sans JP", sans-serif;
+  line-height: 1.45;
+  --_bg: var(--nokakoi-sfx-bg, #141620);
+  --_border: var(--nokakoi-sfx-border, #262a3a);
+  --_text: var(--nokakoi-sfx-text, #e2e8f0);
+  --_muted: var(--nokakoi-sfx-muted, #8492a6);
+  --_accent: var(--nokakoi-sfx-accent, #e287b2);
+  --_accent-fg: var(--nokakoi-sfx-accent-fg, #0b0c10);
+  --_pill-bg: var(--nokakoi-sfx-pill-bg, #1a1d29);
+  --_roll-bg: var(--nokakoi-sfx-roll-bg, rgba(255, 255, 255, 0.04));
+  --_roll-max-w: var(--nokakoi-sfx-roll-max-width, 440px);
+  --_radius: var(--nokakoi-sfx-radius, 10px);
+  --_padding: var(--nokakoi-sfx-padding, 10px 12px);
+  --_tr1: var(--nokakoi-sfx-tr1, #e287b2);
+  --_tr2: var(--nokakoi-sfx-tr2, #60a5fa);
+  --_tr3: var(--nokakoi-sfx-tr3, #7bc47f);
+  --_tr4: var(--nokakoi-sfx-tr4, #f5b963);
+  color: var(--_text);
+}
+
+@media (prefers-color-scheme: light) {
+  :host(:not([theme="dark"])) {
+    --_bg: var(--nokakoi-sfx-bg, #ffffff);
+    --_border: var(--nokakoi-sfx-border, #e2e8f0);
+    --_text: var(--nokakoi-sfx-text, #0f172a);
+    --_muted: var(--nokakoi-sfx-muted, #64748b);
+    --_accent: var(--nokakoi-sfx-accent, #c24172);
+    --_accent-fg: var(--nokakoi-sfx-accent-fg, #ffffff);
+    --_pill-bg: var(--nokakoi-sfx-pill-bg, #f8fafc);
+    --_roll-bg: var(--nokakoi-sfx-roll-bg, rgba(15, 23, 42, 0.04));
+    --_tr1: var(--nokakoi-sfx-tr1, #b45425);
+    --_tr2: var(--nokakoi-sfx-tr2, #2563eb);
+    --_tr3: var(--nokakoi-sfx-tr3, #2e7d32);
+    --_tr4: var(--nokakoi-sfx-tr4, #a16207);
+  }
+}
+
+:host([theme="light"]) {
+  --_bg: var(--nokakoi-sfx-bg, #ffffff);
+  --_border: var(--nokakoi-sfx-border, #e2e8f0);
+  --_text: var(--nokakoi-sfx-text, #0f172a);
+  --_muted: var(--nokakoi-sfx-muted, #64748b);
+  --_accent: var(--nokakoi-sfx-accent, #c24172);
+  --_accent-fg: var(--nokakoi-sfx-accent-fg, #ffffff);
+  --_pill-bg: var(--nokakoi-sfx-pill-bg, #f8fafc);
+  --_roll-bg: var(--nokakoi-sfx-roll-bg, rgba(15, 23, 42, 0.04));
+  --_tr1: var(--nokakoi-sfx-tr1, #b45425);
+  --_tr2: var(--nokakoi-sfx-tr2, #2563eb);
+  --_tr3: var(--nokakoi-sfx-tr3, #2e7d32);
+  --_tr4: var(--nokakoi-sfx-tr4, #a16207);
+}
+
+:host([theme="dark"]) {
+  --_bg: var(--nokakoi-sfx-bg, #141620);
+  --_border: var(--nokakoi-sfx-border, #262a3a);
+  --_text: var(--nokakoi-sfx-text, #e2e8f0);
+  --_muted: var(--nokakoi-sfx-muted, #8492a6);
+  --_accent: var(--nokakoi-sfx-accent, #e287b2);
+  --_accent-fg: var(--nokakoi-sfx-accent-fg, #0b0c10);
+  --_pill-bg: var(--nokakoi-sfx-pill-bg, #1a1d29);
+  --_roll-bg: var(--nokakoi-sfx-roll-bg, rgba(255, 255, 255, 0.04));
+  --_tr1: var(--nokakoi-sfx-tr1, #e287b2);
+  --_tr2: var(--nokakoi-sfx-tr2, #60a5fa);
+  --_tr3: var(--nokakoi-sfx-tr3, #7bc47f);
+  --_tr4: var(--nokakoi-sfx-tr4, #f5b963);
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+.card {
+  background: var(--_bg);
+  border: 1px solid var(--_border);
+  border-radius: var(--_radius);
+  padding: var(--_padding);
+  color: var(--_text);
+}
+
+:host([frameless]) .card {
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  padding: 0;
+}
+
+.header {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 0.78rem;
+  color: var(--_muted);
+  margin-bottom: 6px;
+}
+
+:host([hide-header]) .header {
+  display: none;
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 600;
+  color: var(--_text);
+}
+
+.author {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.author-link {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--_border);
+  text-underline-offset: 2px;
+}
+
+.author-link:hover {
+  color: var(--_accent);
+  text-decoration-color: currentColor;
+}
+
+.author-link:focus-visible,
+.play-btn:focus-visible,
+.apply-btn:focus-visible,
+.sound-btn:focus-visible {
+  outline: 2px solid var(--_accent);
+  outline-offset: 2px;
+}
+
+.song-body {
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr);
+  align-items: center;
+  column-gap: 10px;
+  row-gap: 6px;
+}
+
+.play-btn {
+  flex-shrink: 0;
+  width: 38px;
+  height: 38px;
+  border: 1px solid var(--_border);
+  border-radius: 999px;
+  background: var(--_accent);
+  color: var(--_accent-fg);
+  cursor: pointer;
+  font: inherit;
+  font-size: 1rem;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+
+.play-btn:hover:not(:disabled) {
+  opacity: 0.88;
+}
+
+.play-btn:disabled {
+  background: var(--_border);
+  color: var(--_muted);
+  cursor: default;
+  opacity: 0.65;
+}
+
+.info {
+  min-width: 0;
+}
+
+.title {
+  font-weight: 700;
+  font-size: 0.95rem;
+  color: var(--_text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.meta {
+  font-size: 0.8rem;
+  color: var(--_muted);
+  margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.roll {
+  grid-column: 1 / -1;
+  width: 100%;
+  max-width: var(--_roll-max-w);
+  height: 34px;
+  border: 1px solid var(--_border);
+  border-radius: 6px;
+  background: var(--_roll-bg);
+  overflow: hidden;
+}
+
+.roll.playing {
+  border-color: var(--_accent);
+}
+
+.sfx-roll-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.sfx-roll-grid {
+  fill: none;
+  stroke: var(--_muted);
+  stroke-width: 1;
+  opacity: 0.22;
+}
+
+.sfx-roll-note {
+  fill-opacity: 0.86;
+}
+
+.sfx-roll-tr0 { fill: var(--_tr1); }
+.sfx-roll-tr1 { fill: var(--_tr2); }
+.sfx-roll-tr2 { fill: var(--_tr3); }
+.sfx-roll-tr3 { fill: var(--_tr4); }
+
+.sfx-roll-playhead {
+  stroke: var(--_text);
+  stroke-width: 1.5;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.roll.playing .sfx-roll-playhead {
+  opacity: 0.95;
+}
+
+.pack-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.pack-head .info {
+  flex: 1;
+}
+
+.apply-btn {
+  flex-shrink: 0;
+  border: 1px solid var(--_border);
+  border-radius: 999px;
+  background: var(--_accent);
+  color: var(--_accent-fg);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.82rem;
+  line-height: 1.2;
+  padding: 6px 12px;
+}
+
+.apply-btn:hover:not(:disabled) {
+  opacity: 0.88;
+}
+
+.apply-btn:disabled {
+  background: var(--_border);
+  color: var(--_muted);
+  cursor: default;
+  opacity: 0.75;
+}
+
+.sounds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 7px;
+}
+
+.sound-btn {
+  border: 1px solid var(--_border);
+  border-radius: 999px;
+  background: var(--_pill-bg);
+  color: var(--_text);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.78rem;
+  line-height: 1.2;
+  padding: 4px 8px;
+}
+
+.sound-btn:hover {
+  border-color: var(--_accent);
+  color: var(--_accent);
+}
+`;
+
+function resolveCardInput(raw) {
+  if (raw == null || raw === '') return null;
+  let obj = raw;
+  if (typeof raw === 'string') {
+    try {
+      obj = JSON.parse(raw);
+    } catch (_e) {
+      return { type: 'unknown', name: '', title: '', withdrawn: false, invalid: true };
+    }
+  }
+  if (!obj || typeof obj !== 'object') {
+    return { type: 'unknown', name: '', title: '', withdrawn: false, invalid: true };
+  }
+  if ('kind' in obj || Array.isArray(obj.tags)) {
+    const evInfo = getSfxEventInfo(obj);
+    if (!evInfo) {
+      return { type: 'unknown', name: '', title: '', withdrawn: false, invalid: true };
+    }
+    return { ...evInfo, invalid: false };
+  }
+  if (Array.isArray(obj.tracks)) {
+    const song = sanitizeSfxSong(obj);
+    const withdrawn = obj.tracks.length === 0;
+    const title = (song && song.title) || sanitizeTitle(obj.title) || '';
+    return {
+      type: 'song',
+      name: '',
+      title,
+      song,
+      withdrawn,
+      invalid: !song && !withdrawn
+    };
+  }
+  if (obj.sounds && typeof obj.sounds === 'object' && !Array.isArray(obj.sounds)) {
+    const pack = sanitizeSfxPack(obj);
+    const withdrawn = Object.keys(obj.sounds).length === 0;
+    const title = (pack && pack.title) || sanitizeTitle(obj.title) || '';
+    return {
+      type: 'pack',
+      name: '',
+      title,
+      pack,
+      withdrawn,
+      soundNames: orderedSoundNames(pack),
+      invalid: !pack && !withdrawn
+    };
+  }
+  return { type: 'unknown', name: '', title: '', withdrawn: false, invalid: true };
+}
+
+const BaseElement = typeof HTMLElement !== 'undefined' ? HTMLElement : class {};
+
+export class NokakoiSfxCardElement extends BaseElement {
+  static get observedAttributes() {
+    return ['author', 'author-href', 'lang', 'theme', 'hide-header', 'frameless', 'show-apply', 'applied'];
+  }
+
+  constructor() {
+    super();
+    this._eventRaw = null;
+    this._eventSet = false;
+    this._resolved = null;
+    this._customLabels = null;
+    this._playbackHandle = null;
+    this._lastProgress = 0;
+    this._playButtonEl = null;
+    this._rollEl = null;
+    this._playheadEl = null;
+    this._observer = null;
+    this._domReadyHandler = null;
+    if (typeof this.attachShadow === 'function') {
+      this.attachShadow({ mode: 'open' });
+    }
+  }
+
+  get event() {
+    return this._eventRaw;
+  }
+
+  set event(value) {
+    this.stop();
+    this._disconnectObservers();
+    if (value == null || value === '') {
+      this._eventRaw = null;
+      this._eventSet = false;
+      this._resolved = null;
+      this._render();
+      return;
+    }
+    this._eventRaw = value;
+    this._eventSet = true;
+    this._resolved = resolveCardInput(value);
+    this._render();
+  }
+
+  get labels() {
+    return this._customLabels;
+  }
+
+  set labels(value) {
+    this._customLabels = value && typeof value === 'object' ? value : null;
+    this._render();
+  }
+
+  get info() {
+    if (!this._resolved || this._resolved.invalid || this._resolved.type === 'unknown') {
+      return null;
+    }
+    const { invalid: _invalid, ...rest } = this._resolved;
+    return rest;
+  }
+
+  get playing() {
+    return !!(this._playbackHandle && this._playbackHandle.isPlaying());
+  }
+
+  connectedCallback() {
+    if (!this._eventSet && !this._resolved) {
+      this._loadFromInlineScript({ allowInvalid: typeof document === 'undefined' || document.readyState !== 'loading' });
+      if (!this._resolved) {
+        this._observeInlineScript();
+      }
+    }
+    this._render();
+  }
+
+  disconnectedCallback() {
+    this._disconnectObservers();
+    this.stop();
+  }
+
+  attributeChangedCallback(_name, oldValue, newValue) {
+    if (oldValue === newValue) return;
+    if (this.shadowRoot) {
+      this._render();
+    }
+  }
+
+  play() {
+    const info = this._resolved;
+    if (!info || info.type !== 'song' || !info.song) return false;
+    if (this.playing) return true;
+
+    const eventPayload = this._eventRaw;
+    const handle = playSfxSong(info.song, {
+      isConnected: () => this.isConnected,
+      onProgress: (progress) => {
+        this._lastProgress = progress;
+        this._updatePlayhead(progress);
+      },
+      onStop: () => {
+        this._playbackHandle = null;
+        this._lastProgress = 0;
+        this._syncPlaybackUi(false, 0);
+        this._emit('nokakoi-sfx-stop', {
+          type: 'song',
+          info: this.info,
+          song: info.song,
+          event: eventPayload
+        });
+      }
+    });
+
+    if (!handle) return false;
+    this._playbackHandle = handle;
+    this._lastProgress = 0;
+    this._syncPlaybackUi(true, 0);
+    this._emit('nokakoi-sfx-play', {
+      type: 'song',
+      info: this.info,
+      song: info.song,
+      event: eventPayload
+    });
+    return true;
+  }
+
+  stop() {
+    if (this._playbackHandle && this._playbackHandle.isPlaying()) {
+      return this._playbackHandle.stop();
+    }
+    return false;
+  }
+
+  toggle() {
+    if (this.playing) {
+      this.stop();
+      return false;
+    }
+    return this.play();
+  }
+
+  playSound(name) {
+    const info = this._resolved;
+    if (!info || info.type !== 'pack' || !info.pack || !Array.isArray(info.pack.sounds[name])) {
+      return false;
+    }
+    const ok = playSfxPackSound(info.pack, name);
+    this._emit('nokakoi-sfx-audition', {
+      type: 'pack',
+      sound: name,
+      info: this.info,
+      pack: info.pack,
+      event: this._eventRaw
+    });
+    return ok;
+  }
+
+  _emit(name, detail) {
+    if (typeof CustomEvent !== 'function' || typeof this.dispatchEvent !== 'function') return;
+    this.dispatchEvent(new CustomEvent(name, {
+      bubbles: true,
+      composed: true,
+      detail
+    }));
+  }
+
+  _resolveLabels() {
+    let langRaw = this.getAttribute('lang');
+    if (!langRaw && typeof document !== 'undefined' && document.documentElement) {
+      langRaw = document.documentElement.lang || '';
+    }
+    const baseKey = String(langRaw || '').toLowerCase().startsWith('en') ? 'en' : 'ja';
+    const base = DEFAULT_LABELS[baseKey];
+    if (!this._customLabels) return base;
+    return {
+      ...base,
+      ...this._customLabels,
+      soundLabels: {
+        ...base.soundLabels,
+        ...(this._customLabels.soundLabels && typeof this._customLabels.soundLabels === 'object'
+          ? this._customLabels.soundLabels
+          : {})
+      }
+    };
+  }
+
+  _disconnectObservers() {
+    if (this._observer) {
+      this._observer.disconnect();
+      this._observer = null;
+    }
+    if (this._domReadyHandler && typeof document !== 'undefined' && document.removeEventListener) {
+      document.removeEventListener('DOMContentLoaded', this._domReadyHandler);
+      this._domReadyHandler = null;
+    }
+  }
+
+  _loadFromInlineScript({ allowInvalid = true } = {}) {
+    if (this._eventSet || typeof this.querySelector !== 'function') return false;
+    const scriptEl = this.querySelector('script[type="application/json"]');
+    if (!scriptEl) return false;
+    const text = (scriptEl.textContent || '').trim();
+    if (!text) return false;
+    try {
+      const parsed = JSON.parse(text);
+      this._eventRaw = parsed;
+      this._resolved = resolveCardInput(parsed);
+      this._disconnectObservers();
+      return true;
+    } catch (_e) {
+      if (!allowInvalid && !this.nextSibling && !scriptEl.nextSibling) {
+        return false;
+      }
+      this._eventRaw = text;
+      this._resolved = resolveCardInput(text);
+      this._disconnectObservers();
+      return true;
+    }
+  }
+
+  _observeInlineScript() {
+    if (this._observer || typeof MutationObserver === 'undefined') return;
+    this._observer = new MutationObserver(() => {
+      if (this._loadFromInlineScript({ allowInvalid: typeof document === 'undefined' || document.readyState !== 'loading' })) {
+        this._render();
+      }
+    });
+    this._observer.observe(this, { childList: true, subtree: true, characterData: true });
+    if (typeof document !== 'undefined' && document.readyState === 'loading' && document.addEventListener) {
+      this._domReadyHandler = () => {
+        if (this._loadFromInlineScript({ allowInvalid: true })) {
+          this._render();
+        }
+        this._disconnectObservers();
+      };
+      document.addEventListener('DOMContentLoaded', this._domReadyHandler, { once: true });
+    }
+  }
+
+  _updatePlayhead(progress) {
+    if (this._playheadEl && typeof this._playheadEl.setAttribute === 'function') {
+      const x = String(roundSvg(Math.min(Math.max(progress, 0), 1) * ROLL_VIEW_WIDTH));
+      this._playheadEl.setAttribute('x1', x);
+      this._playheadEl.setAttribute('x2', x);
+    }
+  }
+
+  _syncPlaybackUi(isPlaying, progress = 0) {
+    const L = this._resolveLabels();
+    if (this._playButtonEl) {
+      const label = isPlaying ? L.stop : L.play;
+      this._playButtonEl.textContent = isPlaying ? '⏹' : '▶';
+      this._playButtonEl.setAttribute('aria-label', label);
+      this._playButtonEl.setAttribute('title', label);
+      this._playButtonEl.setAttribute('aria-pressed', isPlaying ? 'true' : 'false');
+      this._playButtonEl.classList.toggle('playing', isPlaying);
+    }
+    if (this._rollEl) {
+      this._rollEl.classList.toggle('playing', isPlaying);
+    }
+    this._updatePlayhead(isPlaying ? progress : 0);
+  }
+
+  _render() {
+    const root = this.shadowRoot;
+    if (!root || typeof document === 'undefined') return;
+
+    root.textContent = '';
+    const style = document.createElement('style');
+    style.textContent = CARD_STYLES;
+    root.appendChild(style);
+
+    this._playButtonEl = null;
+    this._rollEl = null;
+    this._playheadEl = null;
+
+    const info = this._resolved;
+    if (!info) return;
+
+    const L = this._resolveLabels();
+    const card = document.createElement('div');
+    card.className = 'card';
+    card.setAttribute('part', 'card');
+
+    const header = document.createElement('div');
+    header.className = 'header';
+    header.setAttribute('part', 'header');
+
+    const badge = document.createElement('span');
+    badge.className = 'badge';
+    badge.setAttribute('part', 'badge');
+    const iconSpan = document.createElement('span');
+    iconSpan.setAttribute('aria-hidden', 'true');
+    iconSpan.textContent = info.type === 'pack' ? '🎧' : '🎵';
+    const badgeLabel = info.type === 'song'
+      ? 'sfx-song'
+      : (info.type === 'pack' ? 'sfx-pack' : 'nokakoi-sfx');
+    badge.appendChild(iconSpan);
+    badge.appendChild(document.createTextNode(' ' + badgeLabel));
+    header.appendChild(badge);
+
+    const author = (this.getAttribute('author') || '').trim();
+    if (author) {
+      const authorEl = document.createElement('span');
+      authorEl.className = 'author';
+      authorEl.setAttribute('part', 'author');
+      authorEl.appendChild(document.createTextNode(L.by + ' '));
+      const safeHref = normalizeSafeHref(this.getAttribute('author-href'));
+      if (safeHref) {
+        const link = document.createElement('a');
+        link.className = 'author-link';
+        link.setAttribute('part', 'author-link');
+        link.setAttribute('href', safeHref);
+        link.setAttribute('target', '_blank');
+        link.setAttribute('rel', 'noopener noreferrer');
+        link.textContent = author;
+        link.addEventListener('click', (e) => e.stopPropagation());
+        authorEl.appendChild(link);
+      } else {
+        authorEl.appendChild(document.createTextNode(author));
+      }
+      header.appendChild(authorEl);
+    }
+
+    card.appendChild(header);
+
+    const body = document.createElement('div');
+    body.className = 'body';
+    body.setAttribute('part', 'body');
+
+    if (info.type === 'pack') {
+      this._renderPackBody(body, info, L);
+    } else {
+      this._renderSongOrUnknownBody(body, info, L);
+    }
+
+    card.appendChild(body);
+    root.appendChild(card);
+
+    if (this.playing) {
+      this._syncPlaybackUi(true, this._lastProgress);
+    }
+  }
+
+  _renderSongOrUnknownBody(body, info, L) {
+    const song = info.type === 'song' ? info.song : null;
+    const isPlaying = this.playing && !!song;
+
+    const songBody = document.createElement('div');
+    songBody.className = 'song-body';
+
+    const playBtn = document.createElement('button');
+    playBtn.type = 'button';
+    playBtn.className = 'play-btn';
+    playBtn.setAttribute('part', 'play-button');
+    const playLabel = isPlaying ? L.stop : L.play;
+    playBtn.setAttribute('aria-label', playLabel);
+    playBtn.setAttribute('title', playLabel);
+    playBtn.setAttribute('aria-pressed', isPlaying ? 'true' : 'false');
+    if (!song) {
+      playBtn.disabled = true;
+    }
+    playBtn.textContent = isPlaying ? '⏹' : '▶';
+    playBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      this.toggle();
+    });
+    this._playButtonEl = playBtn;
+    songBody.appendChild(playBtn);
+
+    const infoBox = document.createElement('div');
+    infoBox.className = 'info';
+
+    const titleEl = document.createElement('div');
+    titleEl.className = 'title';
+    titleEl.setAttribute('part', 'title');
+    titleEl.textContent = info.title || L.untitled;
+    infoBox.appendChild(titleEl);
+
+    const metaEl = document.createElement('div');
+    metaEl.className = 'meta';
+    metaEl.setAttribute('part', 'meta');
+    if (song) {
+      let metaText = formatTemplate(L.songMeta, {
+        bpm: String(song.bpm),
+        duration: formatSfxSongDuration(song.durationSec),
+        tracks: song.tracks.length
+      });
+      if (song.loop) metaText += ' · ' + L.loop;
+      metaEl.textContent = metaText;
+    } else {
+      metaEl.textContent = info.withdrawn ? L.withdrawn : L.unavailable;
+    }
+    infoBox.appendChild(metaEl);
+    songBody.appendChild(infoBox);
+
+    if (song) {
+      const svgMarkup = renderSfxSongRollSvg(song);
+      if (svgMarkup) {
+        const rollEl = document.createElement('div');
+        rollEl.className = 'roll';
+        rollEl.setAttribute('part', 'roll');
+        rollEl.setAttribute('aria-hidden', 'true');
+        rollEl.innerHTML = svgMarkup;
+        this._rollEl = rollEl;
+        this._playheadEl = rollEl.querySelector('.sfx-roll-playhead');
+        songBody.appendChild(rollEl);
+      }
+    }
+
+    body.appendChild(songBody);
+  }
+
+  _renderPackBody(body, info, L) {
+    const pack = info.pack;
+
+    const head = document.createElement('div');
+    head.className = 'pack-head';
+
+    const infoBox = document.createElement('div');
+    infoBox.className = 'info';
+
+    const titleEl = document.createElement('div');
+    titleEl.className = 'title';
+    titleEl.setAttribute('part', 'title');
+    titleEl.textContent = info.title || L.unnamed;
+    infoBox.appendChild(titleEl);
+
+    const metaEl = document.createElement('div');
+    metaEl.className = 'meta';
+    metaEl.setAttribute('part', 'meta');
+    if (pack) {
+      metaEl.textContent = formatTemplate(L.packMeta, {
+        count: info.soundNames.length,
+        wave: pack.wave
+      });
+    } else {
+      metaEl.textContent = info.withdrawn ? L.withdrawn : L.packUnavailable;
+    }
+    infoBox.appendChild(metaEl);
+    head.appendChild(infoBox);
+
+    if (pack && this.hasAttribute('show-apply')) {
+      const applied = this.hasAttribute('applied');
+      const applyBtn = document.createElement('button');
+      applyBtn.type = 'button';
+      applyBtn.className = 'apply-btn';
+      applyBtn.setAttribute('part', 'apply-button');
+      applyBtn.disabled = applied;
+      applyBtn.textContent = applied ? L.applied : L.apply;
+      applyBtn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (applyBtn.disabled) return;
+        this._emit('nokakoi-sfx-apply', {
+          type: 'pack',
+          info: this.info,
+          pack,
+          event: this._eventRaw
+        });
+      });
+      head.appendChild(applyBtn);
+    }
+
+    body.appendChild(head);
+
+    if (pack && info.soundNames.length) {
+      const soundsEl = document.createElement('div');
+      soundsEl.className = 'sounds';
+      soundsEl.setAttribute('part', 'sounds');
+
+      for (const name of info.soundNames) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'sound-btn';
+        btn.setAttribute('part', 'sound-button');
+        btn.dataset.sound = name;
+        const soundTitle = (L.soundLabels && L.soundLabels[name]) || name;
+        const aria = L.preview + ': ' + soundTitle;
+        btn.setAttribute('aria-label', aria);
+        btn.setAttribute('title', aria);
+        btn.textContent = '▶ ' + name;
+        btn.addEventListener('click', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          this.playSound(name);
+        });
+        soundsEl.appendChild(btn);
+      }
+
+      body.appendChild(soundsEl);
+    }
+  }
+}
+
+/**
+ * Register the <nokakoi-sfx-card> custom element (idempotent).
+ */
+export function defineNokakoiSfxCard(tagName = 'nokakoi-sfx-card') {
+  if (typeof customElements === 'undefined') return null;
+  const existing = customElements.get(tagName);
+  if (!existing) {
+    customElements.define(tagName, NokakoiSfxCardElement);
+    return NokakoiSfxCardElement;
+  }
+  return existing;
+}
+
+defineNokakoiSfxCard();

@@ -8,6 +8,62 @@
 <style>
   html[lang="ja"] .en-only { display: none; }
   html[lang="en"] .ja-only { display: none; }
+  .demo-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+    gap: 12px;
+    margin: 12px 0;
+  }
+  .demo-box {
+    background: var(--panel2);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 12px;
+  }
+  .demo-label {
+    font-size: .78rem;
+    color: var(--muted);
+    margin: 0 0 8px;
+  }
+  .demo-status {
+    margin: 8px 0 0;
+    min-height: 1.3em;
+    font-size: .8rem;
+    color: var(--ok);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .demo-reset {
+    font: inherit;
+    cursor: pointer;
+    border: 1px solid var(--border);
+    background: var(--panel);
+    color: var(--text);
+    border-radius: 999px;
+    padding: 2px 10px;
+    font-size: .76rem;
+  }
+  .demo-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 10px 0 14px;
+  }
+  .demo-actions a {
+    display: inline-block;
+    text-decoration: none;
+    border: 1px solid var(--accent);
+    border-radius: 999px;
+    padding: 4px 14px;
+    font-size: .84rem;
+    font-weight: 600;
+  }
+  .demo-actions a.primary {
+    background: var(--accent);
+    color: var(--bg);
+  }
 </style>
 </head>
 <body>
@@ -20,9 +76,9 @@
 <header>
   <div class="brand"><span class="dot">の</span> nokakoi</div>
   <h1><span class="ja-only">sfx-song / sfx-pack カード実装ガイド</span><span class="en-only">sfx-song / sfx-pack Card Implementation Guide</span></h1>
-  <p class="sub ja-only">他の Nostr クライアント作者向け。投稿内の <code>nostr:naddr...</code> が曲や効果音パックを指していたら、生 JSON ではなく再生・試聴できるカードとして表示する方法をまとめた。形式そのものは<a href="../song/">曲仕様</a>と<a href="../">パック仕様</a>を参照。</p>
-  <p class="sub en-only">For authors of other Nostr clients: how to render a <code>nostr:naddr...</code> quote that points to a song or sound pack as a playable/auditionable card instead of raw JSON. See the <a href="../song/">song spec</a> and <a href="../">pack spec</a> for the formats themselves.</p>
-  <div class="jump"><a href="../song/"><span class="ja-only">▶ 曲仕様</span><span class="en-only">▶ Song spec</span></a><a href="../"><span class="ja-only">▶ パック仕様</span><span class="en-only">▶ Pack spec</span></a><a href="../gallery/"><span class="ja-only">▶ サウンドギャラリー</span><span class="en-only">▶ Sound gallery</span></a></div>
+  <p class="sub ja-only">他の Nostr クライアント作者向け。投稿内の <code>nostr:naddr...</code> が曲や効果音パックを指していたら、生 JSON ではなく再生・試聴できるカードとして表示する方法をまとめた。そのまま同梱して使える単一ファイル版コンポーネントもある。形式そのものは<a href="../song/">曲仕様</a>と<a href="../">パック仕様</a>を参照。</p>
+  <p class="sub en-only">For authors of other Nostr clients: how to render a <code>nostr:naddr...</code> quote that points to a song or sound pack as a playable/auditionable card instead of raw JSON—including a drop-in, single-file Web Component. See the <a href="../song/">song spec</a> and <a href="../">pack spec</a> for the formats themselves.</p>
+  <div class="jump"><a href="#component"><span class="ja-only">▶ カードコンポーネント</span><span class="en-only">▶ Card component</span></a><a href="../song/"><span class="ja-only">▶ 曲仕様</span><span class="en-only">▶ Song spec</span></a><a href="../"><span class="ja-only">▶ パック仕様</span><span class="en-only">▶ Pack spec</span></a><a href="../gallery/"><span class="ja-only">▶ サウンドギャラリー</span><span class="en-only">▶ Sound gallery</span></a></div>
 </header>
 
 <h2><span class="ja-only">1. 結論: 分岐は kind と d だけ</span><span class="en-only">1. TL;DR: branch on kind and d only</span></h2>
@@ -37,7 +93,92 @@
 <p class="ja-only">直接表示、イベント詳細、返信プレビューなど、イベントを表示する場所では同じ分岐を使うと一貫する。カードの隅に <code>sfx-song</code> / <code>sfx-pack</code> とそのまま書くと、利用者が仕組みの名前を覚えやすい。</p>
 <p class="en-only">Use the same branch wherever events are shown (direct display, event details, reply previews) for consistency. Labeling the card literally <code>sfx-song</code> / <code>sfx-pack</code> helps users learn the name of the mechanism.</p>
 
-<h2><span class="ja-only">2. naddr の解決</span><span class="en-only">2. Resolving the naddr</span></h2>
+<h2 id="component"><span class="ja-only">2. そのまま使えるカードコンポーネント（nokakoi-sfx-card.js）</span><span class="en-only">2. Drop-in card component (nokakoi-sfx-card.js)</span></h2>
+<p class="ja-only">自前でパーサ・ミニピアノロール SVG・Web Audio 再生を書き直さなくても、単一の ES モジュール <code>nokakoi-sfx-card.js</code>（MIT ライセンス・依存ゼロ）を自分のリポジトリへコピーしてそのまま流用できる。</p>
+<p class="en-only">Instead of rewriting the parser, mini piano-roll SVG, and Web Audio scheduler yourself, you can drop the single ES module <code>nokakoi-sfx-card.js</code> (MIT License, zero dependencies) into your own repository.</p>
+<ul>
+  <li><span class="ja-only"><strong>通信ゼロ・自己完結:</strong> <code>fetch</code> / <code>WebSocket</code> / 外部アクセスは一切行わない。クライアント側で取得済みのイベントを渡すだけで動作し、厳格な CSP とも衝突しない。</span><span class="en-only"><strong>Zero network access &amp; self-contained:</strong> makes no <code>fetch</code>, <code>WebSocket</code>, or external calls. Just pass an already-fetched event—no traffic to <code>nokakoi.com</code> and compatible with strict CSP policies.</span></li>
+  <li><span class="ja-only"><strong>同梱推奨:</strong> 他ドメインの <code>&lt;script&gt;</code> 直リンクではなく、ファイルをダウンロードしてプロジェクトに同梱して <code>import</code> することをおすすめする。</span><span class="en-only"><strong>Self-hosting recommended:</strong> download and bundle the file inside your own app rather than hotlinking across origins.</span></li>
+  <li><span class="ja-only"><strong>2通りの使い方:</strong> Web Component <code>&lt;nokakoi-sfx-card&gt;</code>（Shadow DOM でスタイル隔離・ライト/ダーク対応）としても、UI 抜きの判定・Web Audio 再生モジュールとしても使える。</span><span class="en-only"><strong>Two ways to use:</strong> use the <code>&lt;nokakoi-sfx-card&gt;</code> Web Component (Shadow DOM isolation, light/dark themes) or import only the validation and Web Audio playback functions.</span></li>
+</ul>
+<div class="demo-actions">
+  <a class="primary" href="./nokakoi-sfx-card.js" download="nokakoi-sfx-card.js"><span class="ja-only">⬇ nokakoi-sfx-card.js をダウンロード</span><span class="en-only">⬇ Download nokakoi-sfx-card.js</span></a>
+  <a href="https://github.com/betonetojp/nokakoi/blob/main/docs/sfx/cards/nokakoi-sfx-card.js"><span class="ja-only">GitHub でソースを見る</span><span class="en-only">View source on GitHub</span></a>
+</div>
+
+<h3><span class="ja-only">ライブデモ</span><span class="en-only">Live demo</span></h3>
+<p class="ja-only">このページ上で <code>&lt;nokakoi-sfx-card&gt;</code> が実際に動いている例。右上のテーマ・言語切替にも連動する。</p>
+<p class="en-only">Live <code>&lt;nokakoi-sfx-card&gt;</code> instances running right on this page, synced with the theme and language toggles above.</p>
+<div class="demo-grid">
+  <div class="demo-box">
+    <p class="demo-label"><code>sfx-song</code></p>
+    <nokakoi-sfx-card id="demoSongCard" author="nokakoi"></nokakoi-sfx-card>
+  </div>
+  <div class="demo-box">
+    <p class="demo-label"><code>sfx-pack</code> (<code>show-apply</code>)</p>
+    <nokakoi-sfx-card id="demoPackCard" author="nokakoi" show-apply></nokakoi-sfx-card>
+    <div id="demoApplyStatus" class="demo-status" aria-live="polite"></div>
+  </div>
+</div>
+
+<h3><span class="ja-only">使い方 ①: Nostr クライアント（Web Component + JS プロパティ）</span><span class="en-only">Usage 1: Nostr client (Web Component + JS property)</span></h3>
+<pre>import { isSfxEvent } from './nokakoi-sfx-card.js';
+
+if (isSfxEvent(event)) {
+  const card = document.createElement('nokakoi-sfx-card');
+  card.event = event; // kind:30078 のイベントオブジェクトをそのまま渡す
+  card.setAttribute('author', authorName);
+  card.setAttribute('author-href', authorProfileUrl); // 任意
+  // 自分のクライアントに効果音機能がある場合は show-apply を付ける
+  // card.setAttribute('show-apply', '');
+  card.addEventListener('nokakoi-sfx-apply', (e) =&gt; {
+    applyPackToMyClient(e.detail.pack);
+    card.setAttribute('applied', '');
+  });
+  container.appendChild(card);
+}</pre>
+
+<h3><span class="ja-only">使い方 ②: 静的 HTML / ブログ等への JSON 埋め込み</span><span class="en-only">Usage 2: Static HTML / JSON embed</span></h3>
+<pre>&lt;nokakoi-sfx-card author="nokakoi" theme="dark"&gt;
+  &lt;script type="application/json"&gt;
+    { "version": 1, "title": "My Song", "bpm": 132, "tracks": [...] }
+  &lt;/script&gt;
+&lt;/nokakoi-sfx-card&gt;</pre>
+
+<h3><span class="ja-only">使い方 ③: ロジックと再生だけ使う（自前 UI を組む場合）</span><span class="en-only">Usage 3: Logic &amp; playback only (custom UI)</span></h3>
+<pre>import {
+  isSfxEvent,
+  getSfxEventInfo,
+  playSfxSong,
+  stopSfxSong,
+  playSfxPackSound,
+  renderSfxSongRollSvg
+} from './nokakoi-sfx-card.js';
+
+const info = getSfxEventInfo(event);
+if (info?.type === 'song' &amp;&amp; info.song) {
+  const handle = playSfxSong(info.song, {
+    onProgress: (ratio) =&gt; { /* 0..1 */ },
+    onStop: () =&gt; { /* 停止時 */ }
+  });
+}
+if (info?.type === 'pack' &amp;&amp; info.pack) {
+  playSfxPackSound(info.pack, 'zap');
+}</pre>
+
+<h3><span class="ja-only">属性・イベント・CSS カスタムプロパティ</span><span class="en-only">Attributes, events &amp; CSS custom properties</span></h3>
+<table>
+  <tr><th><span class="ja-only">種別</span><span class="en-only">Kind</span></th><th><span class="ja-only">名前</span><span class="en-only">Name</span></th><th><span class="ja-only">説明</span><span class="en-only">Description</span></th></tr>
+  <tr><td><span class="ja-only">属性</span><span class="en-only">Attr</span></td><td><code>theme</code></td><td><span class="ja-only"><code>"dark"</code> / <code>"light"</code>（省略時は OS の <code>prefers-color-scheme</code> に追従）</span><span class="en-only"><code>"dark"</code> / <code>"light"</code> (defaults to OS <code>prefers-color-scheme</code>)</span></td></tr>
+  <tr><td><span class="ja-only">属性</span><span class="en-only">Attr</span></td><td><code>lang</code></td><td><span class="ja-only"><code>"ja"</code> / <code>"en"</code>（省略時は <code>&lt;html lang&gt;</code> を参照）。<code>card.labels</code> で文言を個別上書きも可</span><span class="en-only"><code>"ja"</code> / <code>"en"</code> (defaults to <code>&lt;html lang&gt;</code>). Individual strings can be overridden via <code>card.labels</code></span></td></tr>
+  <tr><td><span class="ja-only">属性</span><span class="en-only">Attr</span></td><td><code>author</code> / <code>author-href</code></td><td><span class="ja-only">ヘッダの作者名とリンク先（<code>https://</code>, <code>http://</code>, 相対パスのみ許可）</span><span class="en-only">Author name and link in the header (only <code>https://</code>, <code>http://</code>, and relative paths allowed)</span></td></tr>
+  <tr><td><span class="ja-only">属性</span><span class="en-only">Attr</span></td><td><code>hide-header</code> / <code>frameless</code></td><td><span class="ja-only">ヘッダ行を非表示／外枠と背景を消して親の引用枠へ馴染ませる</span><span class="en-only">Hide the header row / remove outer border &amp; background to blend into your own quote container</span></td></tr>
+  <tr><td><span class="ja-only">属性</span><span class="en-only">Attr</span></td><td><code>show-apply</code> / <code>applied</code></td><td><span class="ja-only">パックカードに「このパックを適用」ボタンを出す／適用済み状態で無効化する</span><span class="en-only">Show “Apply this pack” on pack cards / disable it as “Applied”</span></td></tr>
+  <tr><td><span class="ja-only">イベント</span><span class="en-only">Events</span></td><td><code>nokakoi-sfx-play</code> / <code>-stop</code> / <code>-audition</code> / <code>-apply</code></td><td><span class="ja-only">再生開始・停止・音試聴・適用クリック時に発火（<code>bubbles: true, composed: true</code>）</span><span class="en-only">Dispatched on play, stop, audition, and apply click (<code>bubbles: true, composed: true</code>)</span></td></tr>
+  <tr><td>CSS / Part</td><td><code>--nokakoi-sfx-*</code> / <code>::part(...)</code></td><td><span class="ja-only"><code>--nokakoi-sfx-bg</code>, <code>-border</code>, <code>-text</code>, <code>-muted</code>, <code>-accent</code>, <code>-accent-fg</code>, <code>-pill-bg</code>, <code>-roll-bg</code>, <code>-radius</code>, <code>-tr1..4</code> ほか <code>::part(card)</code> 等</span><span class="en-only"><code>--nokakoi-sfx-bg</code>, <code>-border</code>, <code>-text</code>, <code>-muted</code>, <code>-accent</code>, <code>-accent-fg</code>, <code>-pill-bg</code>, <code>-roll-bg</code>, <code>-radius</code>, <code>-tr1..4</code> and <code>::part(card)</code> etc.</span></td></tr>
+</table>
+
+<h2><span class="ja-only">3. naddr の解決</span><span class="en-only">3. Resolving the naddr</span></h2>
 <ol>
   <li><span class="ja-only">NIP-19 でデコードし、<code>kind</code>、<code>pubkey</code>、<code>identifier</code>（d の値）、任意の <code>relays</code> を得る。</span><span class="en-only">Decode with NIP-19 to get <code>kind</code>, <code>pubkey</code>, <code>identifier</code> (the d value), and optional <code>relays</code>.</span></li>
   <li><span class="ja-only"><code>kind === 30078</code> かつ identifier が <code>sfx-song/</code> または <code>sfx-pack/</code> で始まる場合だけ、カード候補にする。</span><span class="en-only">Only treat it as a card candidate when <code>kind === 30078</code> and the identifier starts with <code>sfx-song/</code> or <code>sfx-pack/</code>.</span></li>
@@ -47,7 +188,7 @@
 </ol>
 <pre>{ "kinds": [30078], "authors": ["&lt;pubkey&gt;"], "#d": ["sfx-song/test-drive"] }</pre>
 
-<h2><span class="ja-only">3. content の検証</span><span class="en-only">3. Validating content</span></h2>
+<h2><span class="ja-only">4. content の検証</span><span class="en-only">4. Validating content</span></h2>
 <p class="ja-only"><code>content</code> は JSON 文字列。表示前に必ず検証・正規化し、数値は安全な範囲へ丸める。タイトルは制御文字を取り除いて長さを制限し、HTML へ入れる場合はエスケープする。</p>
 <p class="en-only"><code>content</code> is a JSON string. Always validate and normalize before rendering, clamping numbers to safe ranges. Strip control characters from titles, cap their length, and escape them when inserting into HTML.</p>
 <table>
@@ -60,7 +201,7 @@
 <p class="ja-only">取り下げ・不正なイベントでも生 JSON は出さず、「取り下げられています」「再生できません」等の無効カードにする。タイトルがなければ d の <code>&lt;name&gt;</code> 部分を表示名にする。作者名はイベントの pubkey から通常のプロフィール解決で得る。</p>
 <p class="en-only">For withdrawn or invalid events, show a disabled card (“Withdrawn”, “Cannot play”, etc.) instead of raw JSON. If there is no title, use the <code>&lt;name&gt;</code> part of d. Resolve the author name from the event pubkey as usual.</p>
 
-<h2><span class="ja-only">4. 再生</span><span class="en-only">4. Playback</span></h2>
+<h2><span class="ja-only">5. 再生</span><span class="en-only">5. Playback</span></h2>
 <ul>
   <li><span class="ja-only">音声ファイルはない。Web Audio の OscillatorNode（noise はノイズバッファ）でその場合成する。</span><span class="en-only">There are no audio files. Synthesize on the spot with Web Audio OscillatorNodes (a noise buffer for noise).</span></li>
   <li><span class="ja-only">再生は必ず利用者のボタン操作から始める。自動再生しない。</span><span class="en-only">Playback always starts from a user pressing a button. Never autoplay.</span></li>
@@ -70,7 +211,7 @@
   <li><span class="ja-only">パックは各音名を <code>▶ tab</code> のような試聴ボタンにすると分かりやすい。クライアントに効果音の仕組みがある場合は「このパックを適用」も付けられるが、カード表示だけなら試聴までで十分。</span><span class="en-only">For packs, per-sound audition buttons like <code>▶ tab</code> work well. Clients with a sound-effect system may add “Apply this pack”, but auditioning alone is enough for a card.</span></li>
 </ul>
 
-<h2><span class="ja-only">5. 疑似コード</span><span class="en-only">5. Pseudocode</span></h2>
+<h2><span class="ja-only">6. 疑似コード</span><span class="en-only">6. Pseudocode</span></h2>
 <pre>const decoded = nip19.decode(naddr).data;
 if (decoded.kind !== 30078) return renderGenericQuote(decoded);
 
@@ -92,7 +233,7 @@ const parsed = safeJsonParse(event.content);
 if (isSong) return renderSongCard(event, sanitizeSong(parsed));
 return renderPackCard(event, sanitizePack(parsed));</pre>
 
-<h2><span class="ja-only">6. テスト用 naddr</span><span class="en-only">6. Test naddrs</span></h2>
+<h2><span class="ja-only">7. テスト用 naddr</span><span class="en-only">7. Test naddrs</span></h2>
 <p class="ja-only">以下は実在する公開作品。投稿本文へ <code>nostr:</code> 付きで貼ると、対応クライアントではカードになる。</p>
 <p class="en-only">These are real published works. Paste them with the <code>nostr:</code> prefix into a post and supporting clients will render cards.</p>
 <table>
@@ -102,11 +243,12 @@ return renderPackCard(event, sanitizePack(parsed));</pre>
   <tr><td>sfx-pack/pink-suikomi</td><td><code>nostr:naddr1qvzqqqr40cpzqgdv99tpkh0fpnwzrx2lcpc82fwd0ry22tv8wgdtdqwn6cyarcklqyxhwumn8ghj77tpvf6jumt9qq2hxenc94cxzcmt9acxjmnt94eh26ttdakkjd4y6x7</code></td></tr>
 </table>
 
-<h2><span class="ja-only">7. 参考実装</span><span class="en-only">7. Reference implementation</span></h2>
+<h2><span class="ja-only">8. 参考実装</span><span class="en-only">8. Reference implementation</span></h2>
 <ul>
-  <li><a href="https://github.com/betonetojp/nokakoi/blob/main/js/utils/sfx-song.js">js/utils/sfx-song.js</a><span class="ja-only"> — 曲の検証、カード描画、再生</span><span class="en-only"> — song validation, card rendering, playback</span></li>
-  <li><a href="https://github.com/betonetojp/nokakoi/blob/main/js/utils/sfx-pack-card.js">js/utils/sfx-pack-card.js</a><span class="ja-only"> — パックの検証、カード描画、試聴、適用</span><span class="en-only"> — pack validation, card rendering, audition, apply</span></li>
-  <li><a href="https://github.com/betonetojp/nokakoi/blob/main/js/utils/famicom-sfx.js">js/utils/famicom-sfx.js</a><span class="ja-only"> — パックの検証と効果音再生</span><span class="en-only"> — pack validation and sound-effect playback</span></li>
+  <li><a href="./nokakoi-sfx-card.js">docs/sfx/cards/nokakoi-sfx-card.js</a><span class="ja-only"> — そのまま同梱して使える依存ゼロ Web Component・再生モジュール（MIT）</span><span class="en-only"> — drop-in zero-dependency Web Component &amp; playback module (MIT)</span></li>
+  <li><a href="https://github.com/betonetojp/nokakoi/blob/main/js/utils/sfx-song.js">js/utils/sfx-song.js</a><span class="ja-only"> — nokakoi 本体の曲検証・カード描画・再生</span><span class="en-only"> — nokakoi song validation, card rendering, playback</span></li>
+  <li><a href="https://github.com/betonetojp/nokakoi/blob/main/js/utils/sfx-pack-card.js">js/utils/sfx-pack-card.js</a><span class="ja-only"> — nokakoi 本体のパック検証・カード描画・試聴・適用</span><span class="en-only"> — nokakoi pack validation, card rendering, audition, apply</span></li>
+  <li><a href="https://github.com/betonetojp/nokakoi/blob/main/js/utils/famicom-sfx.js">js/utils/famicom-sfx.js</a><span class="ja-only"> — nokakoi 本体のパック検証と効果音再生</span><span class="en-only"> — nokakoi pack validation and sound-effect playback</span></li>
 </ul>
 <p class="ja-only">最小実装は「分岐、検証、タイトルと再生／試聴ボタン」だけでも成立する。まずはそこからどうぞ。</p>
 <p class="en-only">A minimal implementation only needs the branch, validation, a title, and play/audition buttons. Start there.</p>
@@ -118,5 +260,135 @@ return renderPackCard(event, sanitizePack(parsed));</pre>
 </div>
 <button id="toTop" type="button" aria-label="top">↑</button>
 <script src="../studio.js?v=50"></script>
+<script type="module">
+  import './nokakoi-sfx-card.js';
+
+  const songCard = document.getElementById('demoSongCard');
+  const packCard = document.getElementById('demoPackCard');
+  const applyStatus = document.getElementById('demoApplyStatus');
+
+  const demoSongEvent = {
+    id: 'demo-song-event',
+    pubkey: 'demo',
+    kind: 30078,
+    tags: [['d', 'sfx-song/sunny-chip']],
+    content: JSON.stringify({
+      version: 1,
+      title: 'Sunny Chip Demo',
+      bpm: 132,
+      loop: true,
+      tracks: [
+        {
+          wave: 'square',
+          volume: 0.16,
+          steps: [
+            ['E5', 0.5], ['G5', 0.5], ['C6', 0.5], ['G5', 0.5],
+            ['A5', 0.5], ['G5', 0.5], ['E5', 0.5], ['D5', 0.5],
+            ['C5', 0.5], ['D5', 0.5], ['E5', 0.5], ['G5', 0.5],
+            ['E5', 0.5], ['D5', 0.5], ['C5', 1]
+          ]
+        },
+        {
+          wave: 'square',
+          volume: 0.08,
+          steps: [
+            ['C5', 1], ['E5', 1], ['F5', 1], ['B4', 1],
+            ['A4', 1], ['C5', 1], ['G4', 1], ['E4', 1]
+          ]
+        },
+        {
+          wave: 'triangle',
+          volume: 0.22,
+          steps: [
+            ['C3', 0.5], ['C4', 0.5], ['G3', 0.5], ['C4', 0.5],
+            ['F3', 0.5], ['F4', 0.5], ['G3', 0.5], ['G4', 0.5],
+            ['A3', 0.5], ['A4', 0.5], ['E3', 0.5], ['E4', 0.5],
+            ['G3', 0.5], ['G4', 0.5], ['C3', 1]
+          ]
+        },
+        {
+          wave: 'noise',
+          volume: 0.12,
+          steps: [
+            [1, 0.5], [0, 0.5], [1, 0.5], [0, 0.5],
+            [1, 0.25], [1, 0.25], [0, 0.5], [1, 0.5], [0, 0.5],
+            [1, 0.5], [0, 0.5], [1, 0.5], [0, 0.5],
+            [1, 0.25], [1, 0.25], [0, 0.5], [1, 0.5], [0, 0.5]
+          ]
+        }
+      ]
+    })
+  };
+
+  const demoPackEvent = {
+    id: 'demo-pack-event',
+    pubkey: 'demo',
+    kind: 30078,
+    tags: [['d', 'sfx-pack/demo-8bit']],
+    content: JSON.stringify({
+      version: 1,
+      title: 'Demo 8-bit Pack',
+      wave: 'square',
+      volume: 0.06,
+      sounds: {
+        tab: [[523.25, 0.035], [659.25, 0.045]],
+        publish: [[523.25, 0.045], [659.25, 0.045], [783.99, 0.09]],
+        zap: [[987.77, 0.07], [1318.51, 0.32]],
+        notify: [[1318.51, 0.05], [1567.98, 0.09]],
+        error: [[233.08, 0.09], [155.56, 0.16]]
+      }
+    })
+  };
+
+  let applyCount = 0;
+
+  function renderApplyStatus() {
+    if (!applyStatus) return;
+    applyStatus.textContent = '';
+    if (!packCard || !packCard.hasAttribute('applied')) return;
+    const isEn = (document.documentElement.lang || '').toLowerCase().startsWith('en');
+    const msg = document.createElement('span');
+    msg.textContent = isEn
+      ? `nokakoi-sfx-apply received (${applyCount})`
+      : `nokakoi-sfx-apply イベントを受信しました (${applyCount})`;
+    const resetBtn = document.createElement('button');
+    resetBtn.type = 'button';
+    resetBtn.className = 'demo-reset';
+    resetBtn.textContent = isEn ? 'Reset' : 'リセット';
+    resetBtn.addEventListener('click', () => {
+      packCard.removeAttribute('applied');
+      renderApplyStatus();
+    });
+    applyStatus.appendChild(msg);
+    applyStatus.appendChild(resetBtn);
+  }
+
+  function syncDemoAttrs() {
+    const lang = document.documentElement.lang === 'en' ? 'en' : 'ja';
+    const theme = document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
+    for (const card of [songCard, packCard]) {
+      if (!card) continue;
+      card.setAttribute('lang', lang);
+      card.setAttribute('theme', theme);
+    }
+    renderApplyStatus();
+  }
+
+  if (songCard) songCard.event = demoSongEvent;
+  if (packCard) {
+    packCard.event = demoPackEvent;
+    packCard.addEventListener('nokakoi-sfx-apply', () => {
+      applyCount += 1;
+      packCard.setAttribute('applied', '');
+      renderApplyStatus();
+    });
+  }
+
+  syncDemoAttrs();
+  new MutationObserver(syncDemoAttrs).observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ['lang', 'data-theme']
+  });
+</script>
 </body>
 </html>

@@ -1,0 +1,548 @@
+// @vitest-environment jsdom
+
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+
+vi.mock('./i18n.js', () => ({
+  t: (key, params) => {
+    const dict = {
+      'sfxSong.untitled': '無題の曲',
+      'sfxSong.play': '曲を再生',
+      'sfxSong.stop': '曲を停止',
+      'sfxSong.meta': '{bpm} BPM · {duration} · {tracks}トラック',
+      'sfxSong.loop': '全体ループ',
+      'sfxSong.unavailable': '再生できません',
+      'sfxSong.withdrawn': '取り下げられています',
+      'sfxPack.unnamed': '名称未設定',
+      'sfxPack.cardMeta': '{count}音 · {wave}',
+      'sfxPack.applyCard': 'このパックを適用',
+      'sfxPack.appliedCard': '適用中',
+      'sfxPack.unavailable': '試聴できません',
+      'sfxPack.withdrawn': '取り下げられています',
+      'sfx.preview': '試聴'
+    };
+    let s = dict[key] || key;
+    if (params && typeof params === 'object') {
+      for (const [k, v] of Object.entries(params)) s = s.replaceAll('{' + k + '}', String(v));
+    }
+    return s;
+  }
+}));
+
+import {
+  sanitizeSfxSong as refSanitizeSfxSong,
+  getSfxSongEventInfo as refGetSfxSongEventInfo
+} from './sfx-song.js';
+import { sanitizeSfxPack as refSanitizeSfxPack } from './famicom-sfx.js';
+import { getSfxPackEventInfo as refGetSfxPackEventInfo } from './sfx-pack-card.js';
+
+import {
+  sanitizeSfxSong,
+  sanitizeSfxPack,
+  getSfxSongEventInfo,
+  getSfxPackEventInfo,
+  isSfxEvent,
+  getSfxEventInfo,
+  formatSfxSongDuration,
+  renderSfxSongRollSvg,
+  playSfxSong,
+  stopSfxSong,
+  playSfxPackSound,
+  setSharedAudioContextProvider,
+  _resetForTest
+} from '../../docs/sfx/cards/nokakoi-sfx-card.js';
+
+function songEvent(overrides = {}) {
+  return {
+    id: 'song-event-id',
+    pubkey: 'a'.repeat(64),
+    kind: 30078,
+    tags: [['d', 'sfx-song/test-song']],
+    content: JSON.stringify({
+      version: 1,
+      title: 'テスト曲',
+      bpm: 120,
+      loop: true,
+      tracks: [
+        { wave: 'square', volume: 0.12, steps: [['C5', 1], [0, 1], [659.25, 2]] },
+        { wave: 'noise', volume: 0.1, steps: [[1, 1], [0, 3]] }
+      ]
+    }),
+    ...overrides
+  };
+}
+
+function packEvent(overrides = {}) {
+  return {
+    id: 'pack-event-id',
+    pubkey: 'b'.repeat(64),
+    kind: 30078,
+    tags: [['d', 'sfx-pack/test-pack']],
+    content: JSON.stringify({
+      version: 1,
+      title: 'テストパック',
+      wave: 'triangle',
+      volume: 0.12,
+      sounds: {
+        zap: [[1318.51, 0.06]],
+        customZ: [[440, 0.05]],
+        customA: [['A4', 0.05]],
+        tab: [[523.25, 0.04], [659.25, 0.04]]
+      }
+    }),
+    ...overrides
+  };
+}
+
+class FakeAudioParam {
+  constructor() { this.value = 0; }
+  setValueAtTime = vi.fn((value) => { this.value = value; });
+  linearRampToValueAtTime = vi.fn();
+  exponentialRampToValueAtTime = vi.fn();
+}
+
+class FakeNode {
+  constructor() {
+    this.frequency = new FakeAudioParam();
+    this.gain = new FakeAudioParam();
+    this.connect = vi.fn();
+    this.disconnect = vi.fn();
+    this.start = vi.fn();
+    this.stop = vi.fn();
+    this.onended = null;
+  }
+}
+
+class FakeAudioContext {
+  static instances = [];
+
+  constructor() {
+    this.state = 'running';
+    this.currentTime = 0;
+    this.sampleRate = 44100;
+    this.destination = {};
+    this.oscillators = [];
+    this.bufferSources = [];
+    FakeAudioContext.instances.push(this);
+  }
+
+  resume = vi.fn(() => Promise.resolve());
+  close = vi.fn(() => Promise.resolve());
+  addEventListener = vi.fn();
+  createGain = vi.fn(() => new FakeNode());
+  createBiquadFilter = vi.fn(() => new FakeNode());
+  createBuffer = vi.fn((_channels, length) => ({
+    getChannelData: () => new Float32Array(length)
+  }));
+  createOscillator = vi.fn(() => {
+    const node = new FakeNode();
+    this.oscillators.push(node);
+    return node;
+  });
+  createBufferSource = vi.fn(() => {
+    const node = new FakeNode();
+    this.bufferSources.push(node);
+    return node;
+  });
+}
+
+describe('nokakoi-sfx-card spec parity & pure helpers', () => {
+  it('matches nokakoi sanitizeSfxSong across valid, clamped, and invalid inputs', () => {
+    const cases = [
+      JSON.parse(songEvent().content),
+      songEvent(),
+      { version: 2, tracks: [{ steps: [[440, 1]] }] },
+      { version: 1, tracks: [] },
+      {
+        version: 1,
+        title: '  \x00Hello\x7fWorld  ',
+        bpm: 999,
+        loop: 'yes',
+        tracks: [
+          { wave: 'unknown', volume: 9, steps: [[440, 99], [99999, 1], ['Bb3', 0.25]] },
+          { wave: 'noise', volume: 0.001, steps: [[500, 0.5], [0, 0.5]] }
+        ]
+      },
+      null,
+      'not-an-object'
+    ];
+    for (const input of cases) {
+      expect(sanitizeSfxSong(input)).toEqual(refSanitizeSfxSong(input));
+    }
+  });
+
+  it('matches nokakoi sanitizeSfxPack across valid, clamped, and invalid inputs', () => {
+    const cases = [
+      JSON.parse(packEvent().content),
+      packEvent(),
+      { version: 1, wave: 'noise', volume: 5, sounds: { 'bad key!': [[440, 0.1]], ok_1: [['C5', 2], [99999, 0.2], [440, 0.5]] } },
+      { version: 1, sounds: {} },
+      null
+    ];
+    for (const input of cases) {
+      expect(sanitizeSfxPack(input)).toEqual(refSanitizeSfxPack(input));
+    }
+  });
+
+  it('matches nokakoi getSfxSongEventInfo and getSfxPackEventInfo', () => {
+    const songCases = [
+      songEvent(),
+      songEvent({ kind: 1 }),
+      songEvent({ tags: [['d', 'sfx-pack/test']] }),
+      songEvent({ tags: [['d', 'sfx-song/']] }),
+      songEvent({ content: JSON.stringify({ version: 1, title: '消えた曲', tracks: [] }) }),
+      songEvent({ content: '{broken' })
+    ];
+    for (const ev of songCases) {
+      const actual = getSfxSongEventInfo(ev);
+      const expected = refGetSfxSongEventInfo(ev);
+      if (expected === null) expect(actual).toBeNull();
+      else expect(actual).toEqual({ type: 'song', ...expected });
+    }
+
+    const packCases = [
+      packEvent(),
+      packEvent({ kind: 1 }),
+      packEvent({ tags: [['d', 'sfx-song/test']] }),
+      packEvent({ tags: [['d', 'sfx-pack/']] }),
+      packEvent({ content: JSON.stringify({ version: 1, title: '消えたパック', sounds: {} }) }),
+      packEvent({ content: '{broken' })
+    ];
+    for (const ev of packCases) {
+      const actual = getSfxPackEventInfo(ev);
+      const expected = refGetSfxPackEventInfo(ev);
+      if (expected === null) expect(actual).toBeNull();
+      else expect(actual).toEqual({ type: 'pack', ...expected });
+    }
+  });
+
+  it('provides isSfxEvent, getSfxEventInfo, formatSfxSongDuration, and safe renderSfxSongRollSvg', () => {
+    expect(isSfxEvent(songEvent())).toBe('song');
+    expect(isSfxEvent(packEvent())).toBe('pack');
+    expect(isSfxEvent({ kind: 1, tags: [] })).toBeNull();
+    expect(getSfxEventInfo(songEvent()).type).toBe('song');
+    expect(getSfxEventInfo(packEvent()).type).toBe('pack');
+    expect(getSfxEventInfo({ kind: 1, tags: [] })).toBeNull();
+    expect(formatSfxSongDuration(65)).toBe('1:05');
+
+    const pitchAndNoise = sanitizeSfxSong({
+      version: 1,
+      title: '<script>alert(1)</script>',
+      bpm: 120,
+      tracks: [
+        { wave: 'square', volume: 0.1, steps: [['C5', 1], ['E5', 1]] },
+        { wave: 'noise', volume: 0.1, steps: [[1, 1], [0, 1]] }
+      ]
+    });
+    const svg = renderSfxSongRollSvg(pitchAndNoise);
+    expect(svg).toContain('sfx-roll-svg');
+    expect(svg).toContain('sfx-roll-tr0');
+    expect(svg).toContain('sfx-roll-tr1');
+    expect(svg).toContain('sfx-roll-playhead');
+    expect(svg).not.toContain('NaN');
+    expect(svg).not.toContain('<script>');
+
+    const noiseOnly = sanitizeSfxSong({
+      version: 1,
+      bpm: 120,
+      tracks: [{ wave: 'noise', volume: 0.1, steps: [[1, 0.5], [0, 0.5], [1, 1]] }]
+    });
+    expect(renderSfxSongRollSvg(noiseOnly)).toContain('sfx-roll-tr0');
+    expect(renderSfxSongRollSvg(noiseOnly)).not.toContain('NaN');
+
+    const pitchOnly = sanitizeSfxSong({
+      version: 1,
+      bpm: 120,
+      tracks: [{ wave: 'triangle', volume: 0.1, steps: [['A4', 2]] }]
+    });
+    expect(renderSfxSongRollSvg(pitchOnly)).toContain('sfx-roll-tr0');
+    expect(renderSfxSongRollSvg(pitchOnly)).not.toContain('NaN');
+  });
+});
+
+describe('<nokakoi-sfx-card> Web Component', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    FakeAudioContext.instances = [];
+    window.AudioContext = FakeAudioContext;
+    document.documentElement.lang = 'ja';
+    document.body.innerHTML = '';
+    _resetForTest();
+  });
+
+  afterEach(() => {
+    stopSfxSong();
+    _resetForTest();
+    vi.useRealTimers();
+    delete window.AudioContext;
+  });
+
+  it('renders song card in Shadow DOM, toggles playback, animates playhead, and stops at end', () => {
+    const card = document.createElement('nokakoi-sfx-card');
+    const onceEv = songEvent({
+      content: JSON.stringify({
+        version: 1,
+        title: 'ワンショット曲',
+        bpm: 120,
+        loop: false,
+        tracks: [{ wave: 'square', volume: 0.12, steps: [['C5', 2]] }]
+      })
+    });
+    card.event = onceEv;
+    document.body.appendChild(card);
+
+    expect(FakeAudioContext.instances).toHaveLength(0);
+    const root = card.shadowRoot;
+    expect(root.querySelector('.title').textContent).toBe('ワンショット曲');
+    expect(root.querySelector('.meta').textContent).toBe('120 BPM · 0:01 · 1トラック');
+    expect(root.querySelector('.sfx-roll-svg')).not.toBeNull();
+
+    const onPlay = vi.fn();
+    const onStop = vi.fn();
+    card.addEventListener('nokakoi-sfx-play', onPlay);
+    card.addEventListener('nokakoi-sfx-stop', onStop);
+
+    const playBtn = root.querySelector('.play-btn');
+    playBtn.click();
+    expect(FakeAudioContext.instances).toHaveLength(1);
+    expect(card.playing).toBe(true);
+    expect(playBtn.textContent).toBe('⏹');
+    expect(playBtn.getAttribute('aria-pressed')).toBe('true');
+    expect(onPlay).toHaveBeenCalledTimes(1);
+
+    const ctx = FakeAudioContext.instances[0];
+    ctx.currentTime = 0.55;
+    vi.advanceTimersByTime(250);
+    expect(root.querySelector('.sfx-roll-playhead').getAttribute('x1')).toBe('500');
+
+    ctx.currentTime = 1.2;
+    vi.advanceTimersByTime(250);
+    expect(card.playing).toBe(false);
+    expect(playBtn.textContent).toBe('▶');
+    expect(playBtn.getAttribute('aria-pressed')).toBe('false');
+    expect(onStop).toHaveBeenCalledTimes(1);
+  });
+
+  it('animates playhead across loops and stops previous card when another starts', () => {
+    const card1 = document.createElement('nokakoi-sfx-card');
+    card1.event = songEvent();
+    const card2 = document.createElement('nokakoi-sfx-card');
+    card2.event = songEvent();
+    document.body.append(card1, card2);
+
+    const stopEvents1 = [];
+    card1.addEventListener('nokakoi-sfx-stop', (e) => stopEvents1.push(e));
+
+    card1.shadowRoot.querySelector('.play-btn').click();
+    const ctx = FakeAudioContext.instances[0];
+    ctx.currentTime = 1.0;
+    vi.advanceTimersByTime(250);
+    expect(card1.shadowRoot.querySelector('.sfx-roll-playhead').getAttribute('x1')).toBe('475');
+
+    ctx.currentTime = 2.55;
+    vi.advanceTimersByTime(250);
+    expect(card1.shadowRoot.querySelector('.sfx-roll-playhead').getAttribute('x1')).toBe('250');
+
+    card2.shadowRoot.querySelector('.play-btn').click();
+    expect(card1.playing).toBe(false);
+    expect(card1.shadowRoot.querySelector('.play-btn').textContent).toBe('▶');
+    expect(card1.shadowRoot.querySelector('.sfx-roll-playhead').getAttribute('x1')).toBe('0');
+    expect(stopEvents1).toHaveLength(1);
+    expect(card2.playing).toBe(true);
+    expect(card2.shadowRoot.querySelector('.play-btn').textContent).toBe('⏹');
+  });
+
+  it('stops playback when disconnected or event changes, but preserves playback on theme/lang updates', () => {
+    const card = document.createElement('nokakoi-sfx-card');
+    card.event = songEvent();
+    document.body.appendChild(card);
+
+    card.play();
+    expect(card.playing).toBe(true);
+
+    card.setAttribute('theme', 'light');
+    card.setAttribute('lang', 'en');
+    card.setAttribute('author', 'alice');
+    card.setAttribute('hide-header', '');
+    card.setAttribute('frameless', '');
+    expect(card.playing).toBe(true);
+    expect(card.shadowRoot.querySelector('.play-btn').textContent).toBe('⏹');
+    expect(card.shadowRoot.querySelector('.meta').textContent).toContain('Loop all');
+
+    card.event = packEvent();
+    expect(card.playing).toBe(false);
+
+    card.event = songEvent();
+    card.play();
+    expect(card.playing).toBe(true);
+    card.remove();
+    expect(card.playing).toBe(false);
+  });
+
+  it('renders withdrawn and invalid songs/packs as disabled cards without raw JSON', () => {
+    const card = document.createElement('nokakoi-sfx-card');
+    document.body.appendChild(card);
+
+    card.event = songEvent({ content: JSON.stringify({ version: 1, title: '取り下げ曲', tracks: [] }) });
+    expect(card.shadowRoot.querySelector('.title').textContent).toBe('取り下げ曲');
+    expect(card.shadowRoot.querySelector('.meta').textContent).toBe('取り下げられています');
+    expect(card.shadowRoot.querySelector('.play-btn').disabled).toBe(true);
+    expect(card.shadowRoot.querySelector('.roll')).toBeNull();
+
+    card.event = songEvent({ content: '{broken' });
+    expect(card.shadowRoot.querySelector('.meta').textContent).toBe('再生できません');
+    expect(card.shadowRoot.textContent).not.toContain('broken');
+
+    card.event = packEvent({ content: JSON.stringify({ version: 1, title: '消えたパック', sounds: {} }) });
+    expect(card.shadowRoot.querySelector('.meta').textContent).toBe('取り下げられています');
+    expect(card.shadowRoot.querySelector('.sound-btn')).toBeNull();
+
+    card.event = packEvent({ content: '{broken' });
+    expect(card.shadowRoot.querySelector('.meta').textContent).toBe('試聴できません');
+    expect(card.shadowRoot.textContent).not.toContain('broken');
+  });
+
+  it('renders pack card with ordered sounds, audition playback, and optional show-apply/applied', () => {
+    const card = document.createElement('nokakoi-sfx-card');
+    card.event = packEvent();
+    document.body.appendChild(card);
+
+    const soundNames = Array.from(card.shadowRoot.querySelectorAll('.sound-btn')).map((b) => b.dataset.sound);
+    expect(soundNames).toEqual(['tab', 'zap', 'customA', 'customZ']);
+    expect(card.shadowRoot.querySelector('.apply-btn')).toBeNull();
+
+    const auditions = [];
+    card.addEventListener('nokakoi-sfx-audition', (e) => auditions.push(e.detail));
+    card.shadowRoot.querySelector('[data-sound="tab"]').click();
+    expect(FakeAudioContext.instances).toHaveLength(1);
+    const ctx = FakeAudioContext.instances[0];
+    expect(ctx.oscillators).toHaveLength(2);
+    expect(ctx.oscillators[0].type).toBe('triangle');
+    expect(auditions[0].sound).toBe('tab');
+
+    card.setAttribute('show-apply', '');
+    const applies = [];
+    card.addEventListener('nokakoi-sfx-apply', (e) => applies.push(e.detail));
+    const applyBtn = card.shadowRoot.querySelector('.apply-btn');
+    expect(applyBtn).not.toBeNull();
+    expect(applyBtn.disabled).toBe(false);
+    applyBtn.click();
+    expect(applies).toHaveLength(1);
+    expect(applies[0].pack.title).toBe('テストパック');
+
+    card.setAttribute('applied', '');
+    const appliedBtn = card.shadowRoot.querySelector('.apply-btn');
+    expect(appliedBtn.disabled).toBe(true);
+    expect(appliedBtn.textContent).toBe('適用中');
+  });
+
+  it('parses inline <script type="application/json"> for both event JSON and raw content JSON', () => {
+    const songEl = document.createElement('nokakoi-sfx-card');
+    const sScript = document.createElement('script');
+    sScript.type = 'application/json';
+    sScript.textContent = JSON.stringify({
+      version: 1,
+      title: 'Inline Raw Song',
+      bpm: 140,
+      tracks: [{ wave: 'square', volume: 0.1, steps: [['C5', 1], ['E5', 1]] }]
+    });
+    songEl.appendChild(sScript);
+    document.body.appendChild(songEl);
+    expect(songEl.info.type).toBe('song');
+    expect(songEl.shadowRoot.querySelector('.title').textContent).toBe('Inline Raw Song');
+
+    const packEl = document.createElement('nokakoi-sfx-card');
+    const pScript = document.createElement('script');
+    pScript.type = 'application/json';
+    pScript.textContent = JSON.stringify(packEvent());
+    packEl.appendChild(pScript);
+    document.body.appendChild(packEl);
+    expect(packEl.info.type).toBe('pack');
+    expect(packEl.shadowRoot.querySelector('.title').textContent).toBe('テストパック');
+  });
+
+  it('sanitizes XSS payloads, validates author-href, stops click propagation, and supports lang/labels', () => {
+    const wrapper = document.createElement('div');
+    const wrapperClicks = vi.fn();
+    wrapper.addEventListener('click', wrapperClicks);
+
+    const card = document.createElement('nokakoi-sfx-card');
+    card.setAttribute('author', '<img src=x onerror=alert(1)>');
+    card.setAttribute('author-href', 'javascript:alert(1)');
+    card.setAttribute('show-apply', '');
+    card.event = songEvent({
+      tags: [['d', 'sfx-song/<script>bad</script>']],
+      content: JSON.stringify({
+        version: 1,
+        title: '<img src=x onerror=alert(1)>',
+        bpm: 120,
+        tracks: [{ wave: 'square', volume: 0.1, steps: [['C5', 1]] }]
+      })
+    });
+    wrapper.appendChild(card);
+    document.body.appendChild(wrapper);
+
+    expect(card.shadowRoot.querySelector('img')).toBeNull();
+    expect(card.shadowRoot.querySelector('script')).toBeNull();
+    expect(card.shadowRoot.querySelector('.title').textContent).toBe('<img src=x onerror=alert(1)>');
+    expect(card.shadowRoot.querySelector('.author-link')).toBeNull();
+
+    card.setAttribute('author-href', '//evil.example.com');
+    expect(card.shadowRoot.querySelector('.author-link')).toBeNull();
+
+    card.setAttribute('author-href', 'https://example.com/npub1');
+    const link = card.shadowRoot.querySelector('.author-link');
+    expect(link).not.toBeNull();
+    expect(link.getAttribute('href')).toBe('https://example.com/npub1');
+    expect(link.getAttribute('rel')).toBe('noopener noreferrer');
+
+    link.click();
+    card.shadowRoot.querySelector('.play-btn').click();
+    expect(wrapperClicks).not.toHaveBeenCalled();
+
+    card.event = packEvent();
+    card.shadowRoot.querySelector('.sound-btn').click();
+    card.shadowRoot.querySelector('.apply-btn').click();
+    expect(wrapperClicks).not.toHaveBeenCalled();
+
+    card.setAttribute('lang', 'en');
+    expect(card.shadowRoot.querySelector('.apply-btn').textContent).toBe('Apply this pack');
+    card.labels = { apply: 'Use Sound Pack' };
+    expect(card.shadowRoot.querySelector('.apply-btn').textContent).toBe('Use Sound Pack');
+  });
+
+  it('shares a single AudioContext across song/pack playback, resumes interrupted ctx, and supports custom provider', () => {
+    const song = sanitizeSfxSong(JSON.parse(songEvent().content));
+    const pack = sanitizeSfxPack(JSON.parse(packEvent().content));
+
+    expect(playSfxPackSound(pack, 'tab')).toBe(true);
+    expect(FakeAudioContext.instances).toHaveLength(1);
+
+    const handle = playSfxSong(song);
+    expect(handle.isPlaying()).toBe(true);
+    expect(FakeAudioContext.instances).toHaveLength(1);
+
+    const ctx = FakeAudioContext.instances[0];
+    ctx.state = 'interrupted';
+    ctx.resume.mockClear();
+    playSfxSong(song);
+    expect(ctx.resume).toHaveBeenCalledTimes(1);
+    stopSfxSong();
+
+    const customCtx = new FakeAudioContext();
+    const provider = vi.fn(() => customCtx);
+    setSharedAudioContextProvider(provider);
+    expect(playSfxPackSound(pack, 'zap')).toBe(true);
+    expect(provider).toHaveBeenCalled();
+    expect(customCtx.oscillators.length).toBeGreaterThan(0);
+  });
+
+  it('contains zero network access APIs in nokakoi-sfx-card.js', () => {
+    const source = readFileSync(resolve(process.cwd(), 'docs/sfx/cards/nokakoi-sfx-card.js'), 'utf8');
+    expect(source).not.toMatch(/\bfetch\s*\(/);
+    expect(source).not.toMatch(/\bWebSocket\b/);
+    expect(source).not.toMatch(/\bXMLHttpRequest\b/);
+    expect(source).not.toMatch(/\bsendBeacon\b/);
+  });
+});
