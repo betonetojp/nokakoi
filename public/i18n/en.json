@@ -928,7 +928,7 @@
   "urouro.closeComposer": "Close composer",
   "urouro.live": "LIVE",
   "urouro.count": "{count} here",
-  "urouro.waiting": "Waiting for someone to speak… (live only)",
+  "urouro.waiting": "Nobody here yet… Wonder if someone will drop by?",
   "urouro.loadingFollows": "Loading follow list…",
   "urouro.noFollows": "No followed accounts yet",
   "urouro.switchToGlobal": "Watch Global",

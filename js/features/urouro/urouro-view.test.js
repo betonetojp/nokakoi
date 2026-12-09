@@ -175,11 +175,10 @@ describe('urouro-view', () => {
 
     const homeBtn = container.querySelector('.urouro-source-btn[data-source="home"]');
     const globalBtn = container.querySelector('.urouro-source-btn[data-source="global"]');
-    const settingsBtn = container.querySelector('.urouro-relay-settings-btn');
+    expect(container.querySelector('.urouro-relay-settings-btn')).toBeNull();
     expect(homeBtn.disabled).toBe(true);
     expect(globalBtn.classList.contains('is-active')).toBe(true);
     expect(globalBtn.textContent).toBe('日本リレー');
-    expect(settingsBtn.hidden).toBe(false);
 
     expect(mocks.subOnce).toHaveBeenCalledTimes(1);
     const [subState, subKey, filters, onEvent] = mocks.subOnce.mock.calls[0];
@@ -207,7 +206,7 @@ describe('urouro-view', () => {
     expect(mocks.unsub).toHaveBeenCalledTimes(1);
   });
 
-  it('uses global relay settings, shows gear button only on global, opens selector on gear/right-click/long-press, and reacts to nokakoi:globalRelayUpdated', () => {
+  it('uses global relay settings without gear button, opens selector on right-click, and reacts to nokakoi:globalRelayUpdated', () => {
     const myPk = 'a'.repeat(64);
     localStorage.setItem('pubkey', myPk);
     const state = makeState({ pubkey: myPk });
@@ -221,11 +220,10 @@ describe('urouro-view', () => {
 
     const homeBtn = container.querySelector('.urouro-source-btn[data-source="home"]');
     const globalBtn = container.querySelector('.urouro-source-btn[data-source="global"]');
-    const settingsBtn = container.querySelector('.urouro-relay-settings-btn');
 
+    expect(container.querySelector('.urouro-relay-settings-btn')).toBeNull();
     expect(homeBtn.disabled).toBe(false);
     expect(homeBtn.classList.contains('is-active')).toBe(true);
-    expect(settingsBtn.hidden).toBe(true);
     expect(globalBtn.textContent).toBe('日本リレー');
     expect(mocks.subOnce).toHaveBeenCalledWith(
       state,
@@ -240,17 +238,12 @@ describe('urouro-view', () => {
 
     // Switch to global
     globalBtn.click();
-    expect(settingsBtn.hidden).toBe(false);
     expect(mocks.subOnce.mock.calls.at(-1)[4]).toEqual(['wss://relay-jp.nostr.wirednet.jp/']);
-
-    // Gear click opens showGlobalRelaySelector
-    settingsBtn.click();
-    expect(mocks.showGlobalRelaySelector).toHaveBeenCalledTimes(1);
-    expect(mocks.showGlobalRelaySelector).toHaveBeenLastCalledWith(state, sm);
 
     // Right-click on globalBtn opens showGlobalRelaySelector
     globalBtn.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
-    expect(mocks.showGlobalRelaySelector).toHaveBeenCalledTimes(2);
+    expect(mocks.showGlobalRelaySelector).toHaveBeenCalledTimes(1);
+    expect(mocks.showGlobalRelaySelector).toHaveBeenLastCalledWith(state, sm);
 
     // Global relay updated event updates label and resubscribes
     mocks.getGlobalButtonDisplayText.mockReturnValue('example.relay');
@@ -347,8 +340,11 @@ describe('urouro-view', () => {
     resumeUrouroView();
 
     const shell = container.querySelector('.urouro-shell');
+    const toolbar = container.querySelector('.urouro-toolbar');
     const composeBtn = container.querySelector('.urouro-compose-btn');
     const fsBtn = container.querySelector('.urouro-fullscreen-btn');
+    expect(composeBtn.parentElement).toBe(shell);
+    expect(toolbar.contains(composeBtn)).toBe(false);
     expect(composeBtn.hidden).toBe(false);
     expect(composeBtn.classList.contains('is-active')).toBe(false);
 

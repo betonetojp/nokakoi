@@ -31,7 +31,7 @@ const FALLBACK_TEXT = {
   'urouro.compose': '投稿',
   'urouro.live': 'LIVE',
   'urouro.count': '{count}人',
-  'urouro.waiting': 'だれかが話すのを待っています…（ライブのみ）',
+  'urouro.waiting': '誰もいない… 誰か来ないかな？',
   'urouro.loadingFollows': 'フォロー一覧を読み込み中…',
   'urouro.noFollows': 'フォロー中のアカウントがまだいません',
   'urouro.switchToGlobal': 'グローバルで見てみる',
@@ -75,7 +75,6 @@ class UrouroController {
     this.statusTextEl = null;
     this.homeBtn = null;
     this.globalBtn = null;
-    this.relaySettingsBtn = null;
     this.composeBtn = null;
     this.fullscreenBtn = null;
 
@@ -229,13 +228,6 @@ class UrouroController {
     sourceGroup.appendChild(globalBtn);
     leftGroup.appendChild(sourceGroup);
 
-    const relaySettingsBtn = document.createElement('button');
-    relaySettingsBtn.type = 'button';
-    relaySettingsBtn.className = 'urouro-relay-settings-btn';
-    relaySettingsBtn.textContent = '⚙';
-    relaySettingsBtn.hidden = true;
-    leftGroup.appendChild(relaySettingsBtn);
-
     const rightGroup = document.createElement('div');
     rightGroup.className = 'urouro-toolbar-right';
 
@@ -258,7 +250,6 @@ class UrouroController {
     fullscreenBtn.className = 'urouro-fullscreen-btn';
 
     rightGroup.appendChild(statusBadge);
-    rightGroup.appendChild(composeBtn);
     rightGroup.appendChild(fullscreenBtn);
 
     toolbar.appendChild(leftGroup);
@@ -292,6 +283,7 @@ class UrouroController {
 
     shell.appendChild(toolbar);
     shell.appendChild(stageWrap);
+    shell.appendChild(composeBtn);
     container.appendChild(shell);
 
     this.shellEl = shell;
@@ -302,7 +294,6 @@ class UrouroController {
     this.statusTextEl = statusText;
     this.homeBtn = homeBtn;
     this.globalBtn = globalBtn;
-    this.relaySettingsBtn = relaySettingsBtn;
     this.composeBtn = composeBtn;
     this.fullscreenBtn = fullscreenBtn;
 
@@ -361,10 +352,6 @@ class UrouroController {
         this._syncToolbarState();
         this._resetStageAndResubscribe();
       }
-    });
-
-    relaySettingsBtn.addEventListener('click', () => {
-      openGlobalSelector();
     });
 
     emptySwitchBtn.addEventListener('click', () => {
@@ -438,10 +425,6 @@ class UrouroController {
     if (this.globalBtn) {
       this.globalBtn.title = settingsLabel;
     }
-    if (this.relaySettingsBtn) {
-      this.relaySettingsBtn.title = settingsLabel;
-      this.relaySettingsBtn.setAttribute('aria-label', settingsLabel);
-    }
     if (this.composeBtn) {
       this.composeBtn.textContent = tr('urouro.compose');
     }
@@ -468,9 +451,6 @@ class UrouroController {
     if (this.globalBtn) {
       this.globalBtn.classList.toggle('is-active', this.source === 'global');
       this._updateGlobalButtonLabel();
-    }
-    if (this.relaySettingsBtn) {
-      this.relaySettingsBtn.hidden = this.source !== 'global';
     }
     this._syncComposeButtonState();
     if (this.fullscreenBtn) {
