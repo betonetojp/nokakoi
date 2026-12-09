@@ -21,7 +21,7 @@ import {
   isUrouroComposerOpen
 } from '../post/composer.js';
 import { t } from '../../utils/i18n.js';
-import { playFamicomSfx, sfxPitchForPubkey } from '../../utils/famicom-sfx.js';
+import { playFamicomSfx, sfxPitchForPubkey, isFamicomSfxKindEnabled } from '../../utils/famicom-sfx.js';
 import { UrouroEngine } from './urouro-engine.js';
 import { UrouroRenderer } from './urouro-avatar-dom.js';
 
@@ -98,9 +98,9 @@ class UrouroController {
     this._profileFetchInFlight = new Set();
     this._lastStatusCount = -1;
     this._lastEmptyState = null;
-    // 広場の空気音の間引き状態（種類ごとの最終再生時刻と、吹き出しの人別クールダウン）
-    this._lastSoundAt = { urouroBubble: 0, urouroArrive: 0 };
-    this._lastBubbleSoundByPubkey = new Map();
+    // 広場の空気音の間引き状態（種類ごとの最終再生時刻と、人別クールダウン）
+    this._lastSoundAt = { urouroBubble: 0, urouroArrive: 0, urouroGrow: 0, urouroReact: 0 };
+    this._lastPersonSoundAt = new Map();
 
     this._onResize = () => this._measureStage();
     this._onKeyDown = (e) => {
@@ -188,7 +188,7 @@ class UrouroController {
       this.engine = new UrouroEngine({
         width: 800,
         height: 520,
-        onSound: (kind, pk) => this._playUrouroSound(kind, pk)
+        onSound: (kind, pk, detail) => this._playUrouroSound(kind, pk, detail)
       });
     }
     if (!this.renderer || this.renderer.stageEl !== this.stageEl) {
@@ -731,34 +731,46 @@ class UrouroController {
     }
   }
 
-  // 広場の空気音（吹き出し・到着）。自分関連は publish / notify 等の既存音が
-  // 鳴るためここでは鳴らさない。タブ表示中のみ・間引き・人ごとの音程。
-  _playUrouroSound(kind, pubkey) {
+  // 広場の空気音（吹き出し・到着・太る・周回開始）。自分関連は publish / notify /
+  // react 等の既存音が鳴るためここでは鳴らさない（例外: notify を切っている人への
+  // 自分宛て周回音の代替）。タブ表示中のみ・間引き・人ごとの音程。
+  _playUrouroSound(kind, pubkey, detail = null) {
     try {
       if (!this.active) return;
       if (typeof document !== 'undefined' && document.hidden) return;
       const pk = String(pubkey || '').toLowerCase();
       if (!pk) return;
       const myPubkey = getCurrentPubkey(this.state || getAppState());
-      if (myPubkey && pk === myPubkey) return;
+      const fromPk = detail && detail.fromPubkey ? String(detail.fromPubkey).toLowerCase() : '';
+
+      if (kind === 'urouroReact') {
+        // 自分が送ったリアクションは react 音が既に鳴っている
+        if (myPubkey && fromPk === myPubkey) return;
+        // 自分宛ては notify 音が鳴る。notify を切っている人には代替で鳴らす
+        if (myPubkey && pk === myPubkey && isFamicomSfxKindEnabled('notify')) return;
+      } else if (myPubkey && pk === myPubkey) {
+        return;
+      }
 
       const now = Date.now();
-      const minIntervalMs = kind === 'urouroArrive' ? 500 : 350;
+      const minIntervalMs = kind === 'urouroArrive' ? 500 : kind === 'urouroReact' ? 300 : 350;
       if (now - (this._lastSoundAt[kind] || 0) < minIntervalMs) return;
-      if (kind === 'urouroBubble') {
-        // 同じ人の連投では吹き出し音を連打しない
-        if (now - (this._lastBubbleSoundByPubkey.get(pk) || 0) < 4000) return;
-        this._lastBubbleSoundByPubkey.set(pk, now);
-        if (this._lastBubbleSoundByPubkey.size > 200) {
-          for (const [key, at] of this._lastBubbleSoundByPubkey) {
-            if (now - at >= 4000) this._lastBubbleSoundByPubkey.delete(key);
+      if (kind === 'urouroBubble' || kind === 'urouroGrow') {
+        // 同じ人の連投では吹き出し音・太る音を連打しない
+        const key = `${kind}:${pk}`;
+        if (now - (this._lastPersonSoundAt.get(key) || 0) < 4000) return;
+        this._lastPersonSoundAt.set(key, now);
+        if (this._lastPersonSoundAt.size > 400) {
+          for (const [k, at] of this._lastPersonSoundAt) {
+            if (now - at >= 4000) this._lastPersonSoundAt.delete(k);
           }
         }
       }
       this._lastSoundAt[kind] = now;
+      const pitchPk = kind === 'urouroReact' && fromPk ? fromPk : pk;
       playFamicomSfx(kind, {
-        pitch: sfxPitchForPubkey(pk),
-        volumeScale: kind === 'urouroArrive' ? 0.8 : 0.6
+        pitch: sfxPitchForPubkey(pitchPk) * (kind === 'urouroGrow' ? 0.8 : 1),
+        volumeScale: kind === 'urouroArrive' ? 0.8 : kind === 'urouroBubble' ? 0.6 : 0.5
       });
     } catch (_e) { }
   }

@@ -519,12 +519,20 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   display: inline;
 }
 
-.urouro-inline-emoji {
+.urouro-inline-emoji,
+.urouro-inline-icon {
   width: 1.15em;
   height: 1.15em;
   vertical-align: -0.2em;
   margin: 0 1px;
   object-fit: contain;
+}
+
+.urouro-bubble-badge .urouro-inline-icon {
+  width: 1em;
+  height: 1em;
+  vertical-align: -0.12em;
+  margin: 0;
 }
 
 .urouro-bubble-tail {

@@ -850,7 +850,7 @@
   "sfxKind.zap": "Zap 送信",
   "sfxKind.notify": "自分宛ての通知",
   "sfxKind.error": "エラー",
-  "sfxKind.urouro": "うろうろ（広場の吹き出し・到着）",
+  "sfxKind.urouro": "うろうろ（広場の音）",
   "sfx.preview": "試聴",
   "sfx.galleryLink": "↗",
   "sfx.openInGallery": "nokakoi SFX ギャラリーで開く",

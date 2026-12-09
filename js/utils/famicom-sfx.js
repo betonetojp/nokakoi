@@ -24,7 +24,9 @@ const SFX_PATTERNS = {
   // うろうろ（アバター広場）の空気音。自分関連は notify / publish 等の既存音に
   // 一本化し、こちらは他人同士の出来事と広場の気配に使う
   urouroBubble: [[659.25, 0.04], [987.77, 0.06]],
-  urouroArrive: [[783.99, 0.06], [1046.5, 0.06], [1318.51, 0.1]]
+  urouroArrive: [[783.99, 0.06], [1046.5, 0.06], [1318.51, 0.1]],
+  urouroGrow: [[392, 0.05], [261.63, 0.09]],
+  urouroReact: [[1567.98, 0.04], [2093, 0.07]]
 };
 
 // 設定 UI で個別に ON/OFF できるグループ（select 系・うろうろ系は1グループ）
@@ -33,7 +35,9 @@ const SFX_KIND_GROUPS = {
   selectDown: 'select',
   selectUp: 'select',
   urouroBubble: 'urouro',
-  urouroArrive: 'urouro'
+  urouroArrive: 'urouro',
+  urouroGrow: 'urouro',
+  urouroReact: 'urouro'
 };
 
 export function sfxKindGroup(kind) {

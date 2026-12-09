@@ -2,13 +2,14 @@
 // うろうろ: 軽量 DOM + SVG 1.5頭身アバター・吹き出し・飛翔リアクション描画
 // ============================================================================
 
-import { truncateByGraphemeVisible, truncateName, getGraphemeClusterEnd } from '../../utils/utils.js';
+import { truncateByGraphemeVisible, truncateName, getGraphemeClusterEnd, createIconEl } from '../../utils/utils.js';
 import { sanitizeUrlCandidate } from '../../utils/sanitize-url.js';
 
 const MEDIA_URL_RE = /https?:\/\/[^\s<>"'`]+\.(?:png|jpe?g|gif|webp|avif|svg|mp4|webm|mov)(?:\?[^\s<>"'`]*)?/gi;
 const ANY_URL_RE = /https?:\/\/[^\s<>"'`]+/gi;
 const NOSTR_URI_RE = /nostr:(?:npub1|nprofile1|note1|nevent1|naddr1)[a-z0-9]+/gi;
-const SHORTCODE_SPLIT_RE = /(:[a-zA-Z0-9_+-]+:)/g;
+// 吹き出し内のアイコン置換用センチネル（本文に現れない私用領域文字で挟む）
+const ICON_TOKEN_RE = /(\uE000(?:camera|link)\uE000|:[a-zA-Z0-9_+-]+:)/g;
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -146,8 +147,8 @@ function hasCwTag(tags) {
 function formatBubbleText(content) {
   if (!content || typeof content !== 'string') return '';
   let text = content
-    .replace(MEDIA_URL_RE, ' 📷 ')
-    .replace(ANY_URL_RE, ' 🔗 ')
+    .replace(MEDIA_URL_RE, ' \uE000camera\uE000 ')
+    .replace(ANY_URL_RE, ' \uE000link\uE000 ')
     .replace(NOSTR_URI_RE, ' @… ')
     .replace(/[\r\n]+/g, ' ')
     .replace(/\s+/g, ' ')
@@ -177,7 +178,7 @@ function populateSpeechBubble(bubbleEl, speech) {
   bubbleEl.classList.remove('is-reply', 'is-word');
   if (speech.reason === 'reply') {
     bubbleEl.classList.add('is-reply');
-    badgeEl.textContent = '↩';
+    badgeEl.appendChild(createIconEl('reply', { className: 'urouro-inline-icon' }));
     badgeEl.hidden = false;
   } else if (speech.reason === 'word' && speech.matchedLabel) {
     bubbleEl.classList.add('is-word');
@@ -187,22 +188,23 @@ function populateSpeechBubble(bubbleEl, speech) {
 
   const cwReason = hasCwTag(speech.tags);
   if (cwReason !== null) {
-    const cwText = cwReason ? `⚠️ CW: ${truncateByGraphemeVisible(cwReason, 32)}` : '⚠️ CW';
-    textEl.textContent = cwText;
+    textEl.appendChild(createIconEl('warn', { className: 'urouro-inline-icon' }));
+    const cwText = cwReason ? ` CW: ${truncateByGraphemeVisible(cwReason, 32)}` : ' CW';
+    textEl.appendChild(document.createTextNode(cwText));
     return;
   }
 
   const formatted = formatBubbleText(speech.content);
   const emojiMap = buildEmojiTagMap(speech.tags);
 
-  if (emojiMap.size === 0) {
-    textEl.textContent = formatted;
-    return;
-  }
-
-  const parts = formatted.split(SHORTCODE_SPLIT_RE);
+  const parts = formatted.split(ICON_TOKEN_RE);
   for (const part of parts) {
     if (!part) continue;
+    if (part.startsWith('\uE000') && part.endsWith('\uE000')) {
+      const iconName = part.slice(1, -1);
+      textEl.appendChild(createIconEl(iconName, { className: 'urouro-inline-icon' }));
+      continue;
+    }
     if (part.startsWith(':') && part.endsWith(':') && part.length > 2) {
       const sc = part.slice(1, -1);
       const url = emojiMap.get(sc);

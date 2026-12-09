@@ -347,6 +347,10 @@ describe('famicom 8-bit sound effects', () => {
     expect(oscs.length).toBe(2);
     expect(playFamicomSfx('urouroArrive')).toBe(true);
     expect(oscs.length).toBe(5);
+    expect(playFamicomSfx('urouroGrow')).toBe(true);
+    expect(oscs.length).toBe(7);
+    expect(playFamicomSfx('urouroReact')).toBe(true);
+    expect(oscs.length).toBe(9);
 
     // pitch multiplies frequencies, volumeScale scales the gain
     oscs.length = 0;
@@ -355,13 +359,15 @@ describe('famicom 8-bit sound effects', () => {
     expect(oscs[0].frequency.setValueAtTime).toHaveBeenCalledWith(659.25 * 2, 0);
     expect(gains[0].gain.setValueAtTime).toHaveBeenCalledWith(0.06 * 0.5, 0);
 
-    // The urouro group toggle silences both plaza sounds
+    // The urouro group toggle silences all plaza sounds
     localStorage.setItem('appSettings', JSON.stringify({
       famicomSfx: true,
       famicomSfxKinds: { urouro: false }
     }));
     expect(playFamicomSfx('urouroBubble')).toBe(false);
     expect(playFamicomSfx('urouroArrive')).toBe(false);
+    expect(playFamicomSfx('urouroGrow')).toBe(false);
+    expect(playFamicomSfx('urouroReact')).toBe(false);
     expect(playFamicomSfx('tab')).toBe(true);
   });
 

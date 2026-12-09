@@ -384,7 +384,7 @@ describe('UrouroEngine', () => {
       height: 520,
       now: BASE_MS,
       random: makeDeterministicRandom(),
-      onSound: (kind, pk) => sounds.push([kind, pk])
+      onSound: (kind, pk, detail) => sounds.push(detail ? [kind, pk, detail] : [kind, pk])
     });
     const pkA = 'a'.repeat(64);
     const pkB = 'b'.repeat(64);
@@ -393,9 +393,9 @@ describe('UrouroEngine', () => {
     engine.handleEvent({ id: 'snd1', pubkey: pkA, kind: 1, created_at: BASE_SEC, content: 'きたよ', tags: [] }, BASE_MS);
     expect(sounds).toEqual([['urouroArrive', pkA]]);
 
-    // 既にいる人の次の投稿は吹き出し音
+    // 既にいる人の次の投稿は吹き出し音＋太る音
     engine.handleEvent({ id: 'snd2', pubkey: pkA, kind: 1, created_at: BASE_SEC, content: 'つづき', tags: [] }, BASE_MS + 1000);
-    expect(sounds).toEqual([['urouroArrive', pkA], ['urouroBubble', pkA]]);
+    expect(sounds).toEqual([['urouroArrive', pkA], ['urouroBubble', pkA], ['urouroGrow', pkA]]);
 
     // リアクションで初めて現れた人も到着音
     engine.handleEvent({
@@ -409,10 +409,11 @@ describe('UrouroEngine', () => {
     expect(sounds).toEqual([
       ['urouroArrive', pkA],
       ['urouroBubble', pkA],
+      ['urouroGrow', pkA],
       ['urouroArrive', pkB]
     ]);
 
-    // 既にいる人のリアクションでは鳴らさない
+    // 既にいる人のリアクションでは到着音を鳴らさない
     engine.handleEvent({
       id: 'snd4',
       pubkey: pkB,
@@ -421,6 +422,18 @@ describe('UrouroEngine', () => {
       content: '+',
       tags: [['e', 'snd2'], ['p', pkA]]
     }, BASE_MS + 3000);
-    expect(sounds).toHaveLength(3);
+    expect(sounds).toHaveLength(4);
+
+    // リアクションが着弾して周回を始めると周回音（送信者情報付き）
+    sounds.length = 0;
+    let now = BASE_MS + 3000;
+    for (let i = 0; i < 30; i++) {
+      now += 50;
+      engine.step(50, now);
+    }
+    const reactSounds = sounds.filter(([kind]) => kind === 'urouroReact');
+    expect(reactSounds.length).toBe(2);
+    expect(reactSounds[0][1]).toBe(pkA);
+    expect(reactSounds[0][2]).toEqual({ fromPubkey: pkB });
   });
 });

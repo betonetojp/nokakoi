@@ -507,9 +507,9 @@ export class UrouroEngine {
     return false;
   }
 
-  _emitSound(kind, pubkey) {
+  _emitSound(kind, pubkey, detail = null) {
     if (!this.onSound) return;
-    try { this.onSound(kind, pubkey); } catch (_e) { }
+    try { this.onSound(kind, pubkey, detail); } catch (_e) { }
   }
 
   _handlePost(ev, pk, now) {
@@ -610,12 +610,13 @@ export class UrouroEngine {
     this._enforceAvatarCapacity(protectedPks);
     this._enforceBubbleLimit(pk);
 
-    // 広場の空気音: 新顔の到着が優先。既にいる人の発言は吹き出し音
-    // （吹き出し上限で消えた場合は鳴らさない）
+    // 広場の空気音: 新顔の到着が優先。既にいる人の発言は吹き出し音＋太る音
+    // （吹き出し上限で消えた場合は吹き出し音を鳴らさない）
     if (isNewAvatar) {
       this._emitSound('urouroArrive', pk);
-    } else if (av.speech) {
-      this._emitSound('urouroBubble', pk);
+    } else {
+      if (av.speech) this._emitSound('urouroBubble', pk);
+      this._emitSound('urouroGrow', pk);
     }
   }
 
@@ -940,6 +941,8 @@ export class UrouroEngine {
         if (target) {
           target.hopTimer = Math.max(target.hopTimer, 380);
           this._addOrbiter(target, p.visual);
+          // 着弾して周回を始めた瞬間の音（誰から誰へかも渡す）
+          this._emitSound('urouroReact', p.toPubkey, { fromPubkey: p.fromPubkey });
         }
         this.pops.push({
           id: `pop_${this._nextEntityId++}`,
