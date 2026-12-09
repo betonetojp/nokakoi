@@ -18,6 +18,21 @@ export const SPEECH_MAX_MS = 22_000;
 export const REACTION_PROJECTILE_MIN_MS = 700;
 export const REACTION_PROJECTILE_MAX_MS = 900;
 export const POP_DURATION_MS = 550;
+/** 胴体の最小幅（投稿1回目） */
+export const BODY_MIN_WIDTH = 18;
+/** 胴体の最大幅（投稿を重ねると近づく） */
+export const BODY_MAX_WIDTH = 32;
+/** 胴体が太っていく速さ（大きいほどゆっくり） */
+const BODY_GROWTH_SCALE = 5;
+/** 退場後もこの時間内に戻ってきたら投稿数（太さ）を引き継ぐ */
+export const RETURN_GRACE_MS = 5 * 60_000;
+const MAX_DEPARTED_STATS = 500;
+/** 着弾したリアクションが頭の周りを回る時間 */
+export const ORBIT_DURATION_MS = 9_000;
+/** 1人の頭の周りを回るリアクションの最大数 */
+export const MAX_ORBITERS = 6;
+/** 周回速度（rad/s） */
+const ORBIT_SPIN_SPEED = 2.4;
 /** 画面内が少人数のときの滞在時間倍率（のんびり居座る） */
 export const CROWD_STAY_MAX_MULTIPLIER = 2.5;
 /** 画面内が混雑しているときの滞在時間倍率 */
@@ -239,6 +254,17 @@ export function getCrowdStayMultiplier(activeCount, maxAvatars) {
   return CROWD_STAY_MAX_MULTIPLIER - (CROWD_STAY_MAX_MULTIPLIER - CROWD_STAY_MIN_MULTIPLIER) * t;
 }
 
+/**
+ * 投稿数から胴体の幅を返す（少しずつ太り、上限に近づくほど緩やか）
+ * @param {number} postCount
+ * @returns {number}
+ */
+export function getBodyWidth(postCount) {
+  const n = Math.max(1, Number(postCount) || 0);
+  const t = 1 - Math.exp(-(n - 1) / BODY_GROWTH_SCALE);
+  return BODY_MIN_WIDTH + (BODY_MAX_WIDTH - BODY_MIN_WIDTH) * t;
+}
+
 function responsiveMaxAvatars(width) {
   if (width < 520) return 14;
   if (width > 1000) return 30;
@@ -267,6 +293,8 @@ export class UrouroEngine {
     this.pops = [];
     this.seenEventIds = new Set();
     this.recentEventAuthors = new Map();
+    /** 退場したアバターの投稿数（RETURN_GRACE_MS 内の再登場で引き継ぐ） */
+    this.departedStats = new Map();
     this._nextEntityId = 1;
     const initialNow = typeof options.now === 'number' ? options.now : Date.now();
     this.startedAtSec = Math.floor(initialNow / 1000);
@@ -304,6 +332,7 @@ export class UrouroEngine {
     this.pops = [];
     this.seenEventIds.clear();
     this.recentEventAuthors.clear();
+    this.departedStats.clear();
     this.startedAtSec = Math.floor(now / 1000);
   }
 
@@ -404,6 +433,12 @@ export class UrouroEngine {
 
   _createAvatar(pubkey, x, y, now, stayDurationMs = DEFAULT_STAY_MS) {
     const palette = pubkeyToPastelColor(pubkey);
+    let postCount = 0;
+    const departed = this.departedStats.get(pubkey);
+    if (departed) {
+      this.departedStats.delete(pubkey);
+      if (now - departed.leftAt <= RETURN_GRACE_MS) postCount = departed.postCount;
+    }
     const av = {
       pubkey,
       x,
@@ -430,7 +465,11 @@ export class UrouroEngine {
       approachDesiredDist: 0,
       recentTokens: new Set(),
       speech: null,
-      lastEvent: null
+      lastEvent: null,
+      postCount,
+      bodyWidth: getBodyWidth(postCount),
+      orbiters: [],
+      orbitSpin: this.random() * Math.PI * 2
     };
     this._pickWanderTarget(av);
     this.avatars.set(pubkey, av);
@@ -493,6 +532,7 @@ export class UrouroEngine {
 
     av.lastSpokenAt = now;
     av.lastActiveAt = now;
+    av.postCount = (av.postCount || 0) + 1;
     av.hopTimer = Math.max(av.hopTimer, 320);
     av.recentTokens = tokens;
     av.lastEvent = ev;
@@ -644,6 +684,48 @@ export class UrouroEngine {
     this._enforceAvatarCapacity(new Set([reactor.pubkey, targetAvatar.pubkey]));
   }
 
+  _rememberDeparted(av, now) {
+    if (!av.postCount) return;
+    setBoundedMap(this.departedStats, av.pubkey, { postCount: av.postCount, leftAt: now }, MAX_DEPARTED_STATS);
+  }
+
+  _addOrbiter(av, visual) {
+    if (!Array.isArray(av.orbiters)) av.orbiters = [];
+    while (av.orbiters.length >= MAX_ORBITERS) av.orbiters.shift();
+    av.orbiters.push({
+      id: `orb_${this._nextEntityId++}`,
+      visual,
+      ageMs: 0,
+      durationMs: ORBIT_DURATION_MS,
+      // 新入りは手前（正面）から合流
+      offset: Math.PI / 2 - (av.orbitSpin || 0)
+    });
+  }
+
+  _stepBodyAndOrbiters(av, safeDtMs, dt) {
+    const targetWidth = getBodyWidth(av.postCount);
+    if (typeof av.bodyWidth !== 'number') av.bodyWidth = targetWidth;
+    av.bodyWidth += (targetWidth - av.bodyWidth) * Math.min(1, dt * 5);
+
+    if (!Array.isArray(av.orbiters) || av.orbiters.length === 0) return;
+    av.orbitSpin = (av.orbitSpin || 0) + dt * ORBIT_SPIN_SPEED;
+    for (let i = av.orbiters.length - 1; i >= 0; i--) {
+      av.orbiters[i].ageMs += safeDtMs;
+      if (av.orbiters[i].ageMs >= av.orbiters[i].durationMs) av.orbiters.splice(i, 1);
+    }
+    // 等間隔に並ぶよう各リアクションの位相をなめらかに寄せる
+    const n = av.orbiters.length;
+    if (n === 0) return;
+    const base = av.orbiters[0].offset;
+    for (let i = 1; i < n; i++) {
+      const orb = av.orbiters[i];
+      const desired = base - (i * Math.PI * 2) / n;
+      let diff = desired - orb.offset;
+      diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+      orb.offset += diff * Math.min(1, dt * 3);
+    }
+  }
+
   /**
    * 1フレーム分の物理・ステート更新
    * @param {number} dtMs
@@ -664,6 +746,7 @@ export class UrouroEngine {
     // 1. 各アバターの状態・タイマー・目的地への操舵
     for (const av of avatarList) {
       av.enterProgress = Math.min(1, av.enterProgress + dt * 4.5);
+      this._stepBodyAndOrbiters(av, safeDtMs, dt);
       av.hopTimer = Math.max(0, av.hopTimer - safeDtMs);
 
       if (av.speech && now >= av.speech.expiresAt) {
@@ -810,6 +893,7 @@ export class UrouroEngine {
           av.y <= -LEAVE_OFFSCREEN_MARGIN + 6 ||
           av.y >= this.height + LEAVE_OFFSCREEN_MARGIN - 6
         ) {
+          this._rememberDeparted(av, now);
           this.avatars.delete(av.pubkey);
         }
       } else {
@@ -837,6 +921,7 @@ export class UrouroEngine {
       if (p.progress >= 1) {
         if (target) {
           target.hopTimer = Math.max(target.hopTimer, 380);
+          this._addOrbiter(target, p.visual);
         }
         this.pops.push({
           id: `pop_${this._nextEntityId++}`,

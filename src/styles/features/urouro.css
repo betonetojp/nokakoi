@@ -596,6 +596,28 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   background: rgba(255, 241, 247, 0.45);
 }
 
+/* 頭の周りをくるくる回るリアクション */
+.urouro-orbiter {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  will-change: transform, opacity;
+  line-height: 1;
+}
+
+.urouro-orbiter-emoji {
+  font-size: 15px;
+  line-height: 1;
+}
+
+.urouro-orbiter-img {
+  display: block;
+  width: 18px;
+  height: 18px;
+  object-fit: contain;
+}
+
 .urouro-pop-icon {
   position: absolute;
   left: 0;

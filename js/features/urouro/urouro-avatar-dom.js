@@ -96,7 +96,34 @@ function createBodySvg(palette) {
   svg.appendChild(torso);
   svg.appendChild(highlight);
 
-  return { svg, armL, armR, footL, footR };
+  const parts = { svg, armL, armR, footL, footR, torso, highlight, width: 0 };
+  applyBodyWidth(parts, 24);
+  return parts;
+}
+
+/**
+ * 胴体の幅に合わせて胴・腕・足・ハイライトを配置し直す（viewBox 中心 x=22）
+ * @param {{ armL: SVGElement, armR: SVGElement, footL: SVGElement, footR: SVGElement, torso: SVGElement, highlight: SVGElement, width: number }} parts
+ * @param {number} width
+ */
+function applyBodyWidth(parts, width) {
+  const w = Math.max(10, Math.min(34, Number(width) || 24));
+  if (Math.abs(w - parts.width) < 0.05) return;
+  parts.width = w;
+  const half = w / 2;
+  parts.torso.setAttribute('x', (22 - half).toFixed(2));
+  parts.torso.setAttribute('width', w.toFixed(2));
+  parts.torso.setAttribute('rx', Math.min(10, half).toFixed(2));
+  parts.highlight.setAttribute('rx', Math.max(3, w * 0.31).toFixed(2));
+  const armLX = 22 - half - 5;
+  const armRX = 22 + half - 1.5;
+  parts.armL.setAttribute('x', armLX.toFixed(2));
+  parts.armR.setAttribute('x', armRX.toFixed(2));
+  parts.armPivotL = armLX + 3;
+  parts.armPivotR = armRX + 3.5;
+  const footOffset = Math.max(3.5, half - 5.5);
+  parts.footL.setAttribute('cx', (22 - footOffset).toFixed(2));
+  parts.footR.setAttribute('cx', (22 + footOffset).toFixed(2));
 }
 
 function getFallbackGlyph(name, pubkey) {
@@ -401,7 +428,8 @@ export class UrouroRenderer {
       lastSpeechReason: null,
       lastDisplayName: '',
       lastPictureUrl: '',
-      currentAvatarRef: av
+      currentAvatarRef: av,
+      orbiterEls: new Map()
     };
 
     bubble.addEventListener('click', (e) => {
@@ -428,6 +456,40 @@ export class UrouroRenderer {
     this.avatarsLayer.appendChild(root);
     this.avatarEntries.set(av.pubkey, entry);
     return entry;
+  }
+
+  _syncOrbiters(entry, av, bodyOffsetY) {
+    const orbiters = Array.isArray(av.orbiters) ? av.orbiters : [];
+    const activeIds = new Set(orbiters.map(o => o.id));
+    for (const [id, el] of entry.orbiterEls.entries()) {
+      if (!activeIds.has(id)) {
+        try { el.remove(); } catch (_e) { }
+        entry.orbiterEls.delete(id);
+      }
+    }
+    const centerY = -70 + bodyOffsetY;
+    for (const orb of orbiters) {
+      let el = entry.orbiterEls.get(orb.id);
+      if (!el) {
+        el = document.createElement('span');
+        el.className = 'urouro-orbiter';
+        el.setAttribute('aria-hidden', 'true');
+        el.appendChild(renderVisualNode(orb.visual, 'urouro-orbiter-img', 'urouro-orbiter-emoji'));
+        entry.root.appendChild(el);
+        entry.orbiterEls.set(orb.id, el);
+      }
+      const angle = (av.orbitSpin || 0) + orb.offset;
+      const depth = Math.sin(angle); // 1 = 手前, -1 = 奥
+      const x = Math.cos(angle) * 30;
+      const y = centerY + depth * 8;
+      const appear = Math.min(1, orb.ageMs / 260);
+      const remain = orb.durationMs - orb.ageMs;
+      const fade = Math.min(1, Math.max(0, remain / 900));
+      const scale = (0.78 + 0.22 * (depth + 1) / 2) * (0.4 + 0.6 * appear);
+      el.style.opacity = ((0.7 + 0.3 * (depth + 1) / 2) * fade).toFixed(3);
+      el.style.zIndex = depth >= 0 ? '2' : '-1';
+      el.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-50%, -50%) scale(${scale.toFixed(3)})`;
+    }
   }
 
   /**
@@ -474,8 +536,12 @@ export class UrouroRenderer {
       const armSwing = isWalking ? stride * 12 : 0;
       entry.bodyParts.footL.setAttribute('transform', `translate(0 ${footLiftL.toFixed(2)})`);
       entry.bodyParts.footR.setAttribute('transform', `translate(0 ${footLiftR.toFixed(2)})`);
-      entry.bodyParts.armL.setAttribute('transform', `rotate(${armSwing.toFixed(1)} 8 9)`);
-      entry.bodyParts.armR.setAttribute('transform', `rotate(${(-armSwing).toFixed(1)} 36 9)`);
+      applyBodyWidth(entry.bodyParts, av.bodyWidth);
+      entry.bodyParts.armL.setAttribute('transform', `rotate(${armSwing.toFixed(1)} ${entry.bodyParts.armPivotL.toFixed(2)} 9)`);
+      entry.bodyParts.armR.setAttribute('transform', `rotate(${(-armSwing).toFixed(1)} ${entry.bodyParts.armPivotR.toFixed(2)} 9)`);
+
+      // 頭の周りを回るリアクション
+      this._syncOrbiters(entry, av, totalY);
 
       const shadowScale = Math.max(0.68, 1 - Math.abs(hopY) * 0.025);
       entry.shadow.style.transform = `translateX(-50%) scale(${shadowScale.toFixed(2)})`;

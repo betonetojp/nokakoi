@@ -2,12 +2,18 @@ import { describe, expect, it } from 'vitest';
 import {
   CROWD_STAY_MAX_MULTIPLIER,
   CROWD_STAY_MIN_MULTIPLIER,
+  BODY_MAX_WIDTH,
+  BODY_MIN_WIDTH,
   DEFAULT_STAY_MS,
+  MAX_ORBITERS,
+  ORBIT_DURATION_MS,
+  RETURN_GRACE_MS,
   POP_DURATION_MS,
   REACT_DISTANCE,
   REPLY_DISTANCE,
   UrouroEngine,
   WORD_DISTANCE,
+  getBodyWidth,
   getCrowdStayMultiplier,
   resolveReactionVisual
 } from './urouro-engine.js';
@@ -296,5 +302,78 @@ describe('UrouroEngine', () => {
     engine.step(50, BASE_MS + DEFAULT_STAY_MS * CROWD_STAY_MIN_MULTIPLIER + 100);
     const leaving = Array.from(engine.avatars.values()).filter(av => av.state === 'leaving');
     expect(leaving.length).toBeGreaterThan(0);
+  });
+
+  it('grows body width gradually with post count up to the max', () => {
+    expect(getBodyWidth(0)).toBe(BODY_MIN_WIDTH);
+    expect(getBodyWidth(1)).toBe(BODY_MIN_WIDTH);
+    expect(getBodyWidth(3)).toBeGreaterThan(getBodyWidth(2));
+    expect(getBodyWidth(100)).toBeLessThanOrEqual(BODY_MAX_WIDTH);
+    expect(getBodyWidth(100)).toBeGreaterThan(BODY_MAX_WIDTH - 0.5);
+  });
+
+  it('counts posts per avatar and keeps the count when returning within grace period', () => {
+    const engine = new UrouroEngine({ width: 600, height: 400, now: BASE_MS, random: makeDeterministicRandom() });
+    const pk = 'c'.repeat(64);
+    for (let i = 0; i < 4; i++) {
+      engine.handleEvent({ id: `cnt${i}`, pubkey: pk, kind: 1, created_at: BASE_SEC + i, content: `post ${i}`, tags: [] }, BASE_MS + i * 1000);
+    }
+    const av = engine.avatars.get(pk);
+    expect(av.postCount).toBe(4);
+    for (let i = 0; i < 40; i++) engine.step(50, BASE_MS + 5000 + i * 50);
+    expect(av.bodyWidth).toBeGreaterThan(BODY_MIN_WIDTH + 1);
+
+    // 退場させて画面外まで歩かせる
+    engine._startLeaving(av);
+    let now = BASE_MS + 10_000;
+    for (let i = 0; i < 300 && engine.avatars.has(pk); i++) {
+      now += 50;
+      engine.step(50, now);
+    }
+    expect(engine.avatars.has(pk)).toBe(false);
+
+    // 猶予内に戻ってきたら引き継ぐ
+    engine.handleEvent({ id: 'cnt_back', pubkey: pk, kind: 1, created_at: BASE_SEC + 30, content: 'ただいま', tags: [] }, now + 1000);
+    expect(engine.avatars.get(pk).postCount).toBe(5);
+
+    // 猶予を過ぎたらリセット
+    const back = engine.avatars.get(pk);
+    engine._startLeaving(back);
+    for (let i = 0; i < 300 && engine.avatars.has(pk); i++) {
+      now += 50;
+      engine.step(50, now);
+    }
+    engine.handleEvent({ id: 'cnt_late', pubkey: pk, kind: 1, created_at: BASE_SEC + 600, content: 'ひさしぶり', tags: [] }, now + RETURN_GRACE_MS + 1000);
+    expect(engine.avatars.get(pk).postCount).toBe(1);
+  });
+
+  it('landed reactions orbit around the head for a while and are capped', () => {
+    const engine = new UrouroEngine({ width: 800, height: 520, now: BASE_MS, random: makeDeterministicRandom() });
+    const authorPk = 'a'.repeat(64);
+    engine.handleEvent({ id: 'orb_target', pubkey: authorPk, kind: 1, created_at: BASE_SEC, content: 'まわして', tags: [] }, BASE_MS);
+    for (let i = 0; i < MAX_ORBITERS + 2; i++) {
+      engine.handleEvent({
+        id: `orb_react${i}`,
+        pubkey: (i + 1).toString(16).repeat(64),
+        kind: 7,
+        created_at: BASE_SEC,
+        content: '+',
+        tags: [['e', 'orb_target'], ['p', authorPk]]
+      }, BASE_MS);
+    }
+    let now = BASE_MS;
+    for (let i = 0; i < 30; i++) {
+      now += 50;
+      engine.step(50, now);
+    }
+    const target = engine.avatars.get(authorPk);
+    expect(engine.projectiles.length).toBe(0);
+    expect(target.orbiters.length).toBe(MAX_ORBITERS);
+
+    for (let t = 0; t < ORBIT_DURATION_MS + 500; t += 50) {
+      now += 50;
+      engine.step(50, now);
+    }
+    expect(target.orbiters.length).toBe(0);
   });
 });
