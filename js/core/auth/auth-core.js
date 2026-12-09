@@ -15,7 +15,6 @@ import { saveRelaysForAccount, loadRelaysForAccount, getDefaultGlobalRelayByLang
 import { updateGlobalButtonLabel } from '../../features/relay/global-relay.js';
 import { invalidateMuteWork, saveMuteListForAccount, loadMuteListForAccount, clearMuteListState } from '../../features/mute/mute.js';
 import { setupTabs, addChannelTab } from '../../ui/setup/tab-manager.js';
-import { syncComposerAuthState } from '../../features/post/composer.js';
 import {
   getSettingsManager,
   updateTabVisibility as invokeTabVisibilityUpdate
@@ -301,8 +300,11 @@ export async function login(state, settings, settingsManager, restartFeeds, setu
       composer.hidden = isReadOnly;
     }
     // うろうろタブ等、タブ状態に応じた投稿窓の表示判定を再適用する
-    // （?tab=urouro で開いた直後の自動ログインで窓が開きっぱなしになるのを防ぐ）
-    try { syncComposerAuthState(state); } catch (e) { }
+    // （?tab=urouro で開いた直後の自動ログインで窓が開きっぱなしになるのを防ぐ。
+    // composer を静的 import すると依存連鎖がテスト環境で落ちるため動的 import）
+    import('../../features/post/composer.js')
+      .then(m => { try { m.syncComposerAuthState(state); } catch (e) { } })
+      .catch(() => { });
 
     // タブの表示更新（未ログイン時制限の解除）
     invokeTabVisibilityUpdate(true);
@@ -358,7 +360,9 @@ export async function login(state, settings, settingsManager, restartFeeds, setu
             composer2.hidden = (state.signer === 'read-only');
           }
           // うろうろタブ等、タブ状態に応じた投稿窓の表示判定を再適用する
-          try { syncComposerAuthState(state); } catch (e) { }
+          import('../../features/post/composer.js')
+            .then(m => { try { m.syncComposerAuthState(state); } catch (e) { } })
+            .catch(() => { });
           try {
             updateHeaderName(state, nip19);
           } catch (e) {

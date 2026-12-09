@@ -728,7 +728,8 @@ export function resetChannelViewForAccount(state = null) {
   }
 }
 
-if (typeof window !== 'undefined' && !window.__nokakoiChannelBackBound) {
+if (typeof window !== 'undefined' && typeof document !== 'undefined'
+  && typeof document.addEventListener === 'function' && !window.__nokakoiChannelBackBound) {
   window.__nokakoiChannelBackBound = true;
   document.addEventListener('click', (e) => {
     const btn = e.target && e.target.closest && e.target.closest('#channelBackToListBtn');
