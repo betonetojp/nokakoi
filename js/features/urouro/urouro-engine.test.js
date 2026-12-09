@@ -376,4 +376,51 @@ describe('UrouroEngine', () => {
     }
     expect(target.orbiters.length).toBe(0);
   });
+
+  it('emits arrive sound for a new face and bubble sound for a known speaker', () => {
+    const sounds = [];
+    const engine = new UrouroEngine({
+      width: 800,
+      height: 520,
+      now: BASE_MS,
+      random: makeDeterministicRandom(),
+      onSound: (kind, pk) => sounds.push([kind, pk])
+    });
+    const pkA = 'a'.repeat(64);
+    const pkB = 'b'.repeat(64);
+
+    // 新顔の初投稿は到着音のみ（吹き出し音と重ねない）
+    engine.handleEvent({ id: 'snd1', pubkey: pkA, kind: 1, created_at: BASE_SEC, content: 'きたよ', tags: [] }, BASE_MS);
+    expect(sounds).toEqual([['urouroArrive', pkA]]);
+
+    // 既にいる人の次の投稿は吹き出し音
+    engine.handleEvent({ id: 'snd2', pubkey: pkA, kind: 1, created_at: BASE_SEC, content: 'つづき', tags: [] }, BASE_MS + 1000);
+    expect(sounds).toEqual([['urouroArrive', pkA], ['urouroBubble', pkA]]);
+
+    // リアクションで初めて現れた人も到着音
+    engine.handleEvent({
+      id: 'snd3',
+      pubkey: pkB,
+      kind: 7,
+      created_at: BASE_SEC,
+      content: '+',
+      tags: [['e', 'snd2'], ['p', pkA]]
+    }, BASE_MS + 2000);
+    expect(sounds).toEqual([
+      ['urouroArrive', pkA],
+      ['urouroBubble', pkA],
+      ['urouroArrive', pkB]
+    ]);
+
+    // 既にいる人のリアクションでは鳴らさない
+    engine.handleEvent({
+      id: 'snd4',
+      pubkey: pkB,
+      kind: 7,
+      created_at: BASE_SEC,
+      content: '+',
+      tags: [['e', 'snd2'], ['p', pkA]]
+    }, BASE_MS + 3000);
+    expect(sounds).toHaveLength(3);
+  });
 });

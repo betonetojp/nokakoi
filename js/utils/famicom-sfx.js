@@ -20,18 +20,38 @@ const SFX_PATTERNS = {
   press: [[783.99, 0.04]],
   zap: [[987.77, 0.07], [1318.51, 0.32]],
   notify: [[1318.51, 0.05], [1567.98, 0.09]],
-  error: [[233.08, 0.09], [155.56, 0.16]]
+  error: [[233.08, 0.09], [155.56, 0.16]],
+  // うろうろ（アバター広場）の空気音。自分関連は notify / publish 等の既存音に
+  // 一本化し、こちらは他人同士の出来事と広場の気配に使う
+  urouroBubble: [[659.25, 0.04], [987.77, 0.06]],
+  urouroArrive: [[783.99, 0.06], [1046.5, 0.06], [1318.51, 0.1]]
 };
 
-// 設定 UI で個別に ON/OFF できるグループ（select 系は1グループ）
+// 設定 UI で個別に ON/OFF できるグループ（select 系・うろうろ系は1グループ）
 const SFX_KIND_GROUPS = {
   select: 'select',
   selectDown: 'select',
-  selectUp: 'select'
+  selectUp: 'select',
+  urouroBubble: 'urouro',
+  urouroArrive: 'urouro'
 };
 
 export function sfxKindGroup(kind) {
   return SFX_KIND_GROUPS[kind] || kind;
+}
+
+// pubkey から人ごとの音程倍率を安定生成する（うろうろの吹き出し・到着音用）。
+// ペンタトニックに量子化するので、複数人が同時に鳴っても濁りにくい。
+const SFX_PITCH_SEMITONES = [-5, -3, 0, 2, 4, 7];
+export function sfxPitchForPubkey(pubkey) {
+  let hash = 2166136261;
+  const src = String(pubkey || 'nokakoi');
+  for (let i = 0; i < src.length; i++) {
+    hash ^= src.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  const semi = SFX_PITCH_SEMITONES[Math.abs(hash) % SFX_PITCH_SEMITONES.length];
+  return Math.pow(2, semi / 12);
 }
 
 const SFX_WAVES = ['square', 'triangle', 'sine', 'sawtooth'];
@@ -312,6 +332,18 @@ export function playFamicomSfx(kind = 'tab', options = {}) {
     } else {
       notes = SFX_PATTERNS[kind] || SFX_PATTERNS.tab;
     }
+    // うろうろ用: 人ごとの音程（pitch 倍率）と控えめな音量（volumeScale）
+    const pitchRaw = options && typeof options.pitch === 'number' ? options.pitch : 1;
+    const pitch = Number.isFinite(pitchRaw) ? Math.min(Math.max(pitchRaw, 0.5), 2) : 1;
+    if (pitch !== 1) {
+      notes = notes.map(([freq, dur]) => [
+        freq > 0 ? Math.min(Math.max(freq * pitch, 20), 8000) : freq,
+        dur
+      ]);
+    }
+    const scaleRaw = options && typeof options.volumeScale === 'number' ? options.volumeScale : 1;
+    const scale = Number.isFinite(scaleRaw) ? Math.min(Math.max(scaleRaw, 0), 1.5) : 1;
+    vol = Math.min(vol * scale, 0.3);
     return scheduleSfxNotes(notes, wave, vol);
   } catch (e) {
     return false;

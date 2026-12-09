@@ -21,6 +21,7 @@ import {
   isUrouroComposerOpen
 } from '../post/composer.js';
 import { t } from '../../utils/i18n.js';
+import { playFamicomSfx, sfxPitchForPubkey } from '../../utils/famicom-sfx.js';
 import { UrouroEngine } from './urouro-engine.js';
 import { UrouroRenderer } from './urouro-avatar-dom.js';
 
@@ -97,6 +98,9 @@ class UrouroController {
     this._profileFetchInFlight = new Set();
     this._lastStatusCount = -1;
     this._lastEmptyState = null;
+    // 広場の空気音の間引き状態（種類ごとの最終再生時刻と、吹き出しの人別クールダウン）
+    this._lastSoundAt = { urouroBubble: 0, urouroArrive: 0 };
+    this._lastBubbleSoundByPubkey = new Map();
 
     this._onResize = () => this._measureStage();
     this._onKeyDown = (e) => {
@@ -181,7 +185,11 @@ class UrouroController {
     }
 
     if (!this.engine) {
-      this.engine = new UrouroEngine({ width: 800, height: 520 });
+      this.engine = new UrouroEngine({
+        width: 800,
+        height: 520,
+        onSound: (kind, pk) => this._playUrouroSound(kind, pk)
+      });
     }
     if (!this.renderer || this.renderer.stageEl !== this.stageEl) {
       if (this.renderer) this.renderer.destroy();
@@ -721,6 +729,38 @@ class UrouroController {
       this._requestProfileForPubkey(ev.pubkey);
       this._syncUiAfterStep();
     }
+  }
+
+  // 広場の空気音（吹き出し・到着）。自分関連は publish / notify 等の既存音が
+  // 鳴るためここでは鳴らさない。タブ表示中のみ・間引き・人ごとの音程。
+  _playUrouroSound(kind, pubkey) {
+    try {
+      if (!this.active) return;
+      if (typeof document !== 'undefined' && document.hidden) return;
+      const pk = String(pubkey || '').toLowerCase();
+      if (!pk) return;
+      const myPubkey = getCurrentPubkey(this.state || getAppState());
+      if (myPubkey && pk === myPubkey) return;
+
+      const now = Date.now();
+      const minIntervalMs = kind === 'urouroArrive' ? 500 : 350;
+      if (now - (this._lastSoundAt[kind] || 0) < minIntervalMs) return;
+      if (kind === 'urouroBubble') {
+        // 同じ人の連投では吹き出し音を連打しない
+        if (now - (this._lastBubbleSoundByPubkey.get(pk) || 0) < 4000) return;
+        this._lastBubbleSoundByPubkey.set(pk, now);
+        if (this._lastBubbleSoundByPubkey.size > 200) {
+          for (const [key, at] of this._lastBubbleSoundByPubkey) {
+            if (now - at >= 4000) this._lastBubbleSoundByPubkey.delete(key);
+          }
+        }
+      }
+      this._lastSoundAt[kind] = now;
+      playFamicomSfx(kind, {
+        pitch: sfxPitchForPubkey(pk),
+        volumeScale: kind === 'urouroArrive' ? 0.8 : 0.6
+      });
+    } catch (_e) { }
   }
 
   _syncEmptyAndStatus(force = false) {

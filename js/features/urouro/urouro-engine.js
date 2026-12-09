@@ -281,6 +281,8 @@ export class UrouroEngine {
    */
   constructor(options = {}) {
     this.random = typeof options.random === 'function' ? options.random : Math.random;
+    // 広場の空気音（吹き出し・到着）の通知先。エンジン自体は音を鳴らさない
+    this.onSound = typeof options.onSound === 'function' ? options.onSound : null;
     this.fixedMaxAvatars = typeof options.maxAvatars === 'number' ? options.maxAvatars : null;
     this.fixedMaxBubbles = typeof options.maxBubbles === 'number' ? options.maxBubbles : null;
     this.width = Math.max(240, Number(options.width) || 800);
@@ -505,11 +507,17 @@ export class UrouroEngine {
     return false;
   }
 
+  _emitSound(kind, pubkey) {
+    if (!this.onSound) return;
+    try { this.onSound(kind, pubkey); } catch (_e) { }
+  }
+
   _handlePost(ev, pk, now) {
     setBoundedMap(this.recentEventAuthors, ev.id, pk, MAX_RECENT_AUTHORS);
     const tokens = extractMatchWords(ev);
 
     let av = this.avatars.get(pk);
+    const isNewAvatar = !av;
     if (!av) {
       const pt = this._pickSpawnPoint(pk);
       av = this._createAvatar(pk, pt.x, pt.y, now, DEFAULT_STAY_MS);
@@ -601,6 +609,14 @@ export class UrouroEngine {
 
     this._enforceAvatarCapacity(protectedPks);
     this._enforceBubbleLimit(pk);
+
+    // 広場の空気音: 新顔の到着が優先。既にいる人の発言は吹き出し音
+    // （吹き出し上限で消えた場合は鳴らさない）
+    if (isNewAvatar) {
+      this._emitSound('urouroArrive', pk);
+    } else if (av.speech) {
+      this._emitSound('urouroBubble', pk);
+    }
   }
 
   _handleReaction(ev, pk, now) {
@@ -631,6 +647,8 @@ export class UrouroEngine {
         }
       }
       reactor = this._createAvatar(pk, sx, sy, now, REACTOR_ONLY_STAY_MS);
+      // リアクションで初めて現れた人も「到着」として知らせる
+      this._emitSound('urouroArrive', pk);
     } else {
       if (reactor.state === 'leaving') {
         reactor.state = 'wander';

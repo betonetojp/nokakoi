@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { isFamicomSfxEnabled, playFamicomSfx, playSfxPackSound, sanitizeSfxPack, getAppliedSfxPack, _resetFamicomSfxForTest } from './famicom-sfx.js';
+import { isFamicomSfxEnabled, playFamicomSfx, playSfxPackSound, sanitizeSfxPack, getAppliedSfxPack, sfxPitchForPubkey, _resetFamicomSfxForTest } from './famicom-sfx.js';
 
 describe('famicom 8-bit sound effects', () => {
   let originalAudioContext;
@@ -312,6 +312,67 @@ describe('famicom 8-bit sound effects', () => {
     // Preview (force) bypasses the per-kind toggle
     expect(playFamicomSfx('zap', { force: true })).toBe(true);
     expect(oscs.length).toBe(4);
+  });
+
+  it('plays urouro plaza sounds, gated by the urouro group toggle, with pitch and volumeScale', () => {
+    const oscs = [];
+    const gains = [];
+    window.AudioContext = vi.fn(function () {
+      this.state = 'running';
+      this.currentTime = 0;
+      this.destination = {};
+      this.createOscillator = () => {
+        const o = {
+          type: 'sine',
+          frequency: { setValueAtTime: vi.fn() },
+          connect: vi.fn(),
+          start: vi.fn(),
+          stop: vi.fn()
+        };
+        oscs.push(o);
+        return o;
+      };
+      this.createGain = () => {
+        const g = {
+          gain: { setValueAtTime: vi.fn(), linearRampToValueAtTime: vi.fn() },
+          connect: vi.fn()
+        };
+        gains.push(g);
+        return g;
+      };
+    });
+
+    localStorage.setItem('appSettings', JSON.stringify({ famicomSfx: true }));
+    expect(playFamicomSfx('urouroBubble')).toBe(true);
+    expect(oscs.length).toBe(2);
+    expect(playFamicomSfx('urouroArrive')).toBe(true);
+    expect(oscs.length).toBe(5);
+
+    // pitch multiplies frequencies, volumeScale scales the gain
+    oscs.length = 0;
+    gains.length = 0;
+    expect(playFamicomSfx('urouroBubble', { pitch: 2, volumeScale: 0.5 })).toBe(true);
+    expect(oscs[0].frequency.setValueAtTime).toHaveBeenCalledWith(659.25 * 2, 0);
+    expect(gains[0].gain.setValueAtTime).toHaveBeenCalledWith(0.06 * 0.5, 0);
+
+    // The urouro group toggle silences both plaza sounds
+    localStorage.setItem('appSettings', JSON.stringify({
+      famicomSfx: true,
+      famicomSfxKinds: { urouro: false }
+    }));
+    expect(playFamicomSfx('urouroBubble')).toBe(false);
+    expect(playFamicomSfx('urouroArrive')).toBe(false);
+    expect(playFamicomSfx('tab')).toBe(true);
+  });
+
+  it('sfxPitchForPubkey is stable per pubkey and stays in a pentatonic range', () => {
+    const pk = 'a'.repeat(64);
+    expect(sfxPitchForPubkey(pk)).toBe(sfxPitchForPubkey(pk));
+    const allowed = [-5, -3, 0, 2, 4, 7].map((semi) => Math.pow(2, semi / 12));
+    for (let i = 0; i < 50; i++) {
+      const pitch = sfxPitchForPubkey(i.toString(16).repeat(64).slice(0, 64));
+      expect(allowed).toContain(pitch);
+    }
   });
 
   it('fails safely without throwing when AudioContext is unavailable', () => {
