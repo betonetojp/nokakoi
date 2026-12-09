@@ -91,7 +91,7 @@ const BUILTIN_FALLBACKS = {
   'channel.quote_label': 'チャンネル',
   'emoji.pack_quote_label': '絵文字パック',
   'sfx.preview': '試聴',
-  'sfx.galleryLink': 'ギャラリー ↗',
+  'sfx.galleryLink': '↗',
   'sfx.openInGallery': 'nokakoi SFX ギャラリーで開く',
   'sfx.openInGalleryLabel': '{title} を nokakoi SFX ギャラリーで開く',
   'sfxKind.tab': 'タブ切替',

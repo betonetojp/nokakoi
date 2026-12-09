@@ -629,7 +629,8 @@ describe('<nokakoi-sfx-card> Web Component', () => {
     expect(link.getAttribute('href')).toBe(songUrl);
     expect(link.getAttribute('target')).toBe('_blank');
     expect(link.getAttribute('rel')).toBe('noopener noreferrer');
-    expect(link.textContent).toBe('ギャラリー ↗');
+    expect(link.textContent).toBe('↗');
+    expect(link.getAttribute('title')).toBe('nokakoi SFX ギャラリーで開く');
     expect(link.getAttribute('aria-label')).toBe('テスト曲 を nokakoi SFX ギャラリーで開く');
 
     link.click();
@@ -637,7 +638,8 @@ describe('<nokakoi-sfx-card> Web Component', () => {
 
     card.setAttribute('lang', 'en');
     const enLink = card.shadowRoot.querySelector('.gallery-link');
-    expect(enLink.textContent).toBe('Gallery ↗');
+    expect(enLink.textContent).toBe('↗');
+    expect(enLink.getAttribute('title')).toBe('Open in nokakoi SFX Gallery');
     expect(enLink.getAttribute('aria-label')).toBe('Open テスト曲 in nokakoi SFX Gallery');
 
     card.setAttribute('hide-gallery-link', '');

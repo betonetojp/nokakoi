@@ -54,7 +54,7 @@ const DEFAULT_LABELS = {
     applied: '適用中',
     preview: '試聴',
     by: 'by',
-    gallery: 'ギャラリー ↗',
+    gallery: '↗',
     galleryTitle: 'nokakoi SFX ギャラリーで開く',
     galleryLabel: '{title} を nokakoi SFX ギャラリーで開く',
     songMeta: '{bpm} BPM · {duration} · {tracks}トラック',
@@ -88,7 +88,7 @@ const DEFAULT_LABELS = {
     applied: 'Applied',
     preview: 'Preview',
     by: 'by',
-    gallery: 'Gallery ↗',
+    gallery: '↗',
     galleryTitle: 'Open in nokakoi SFX Gallery',
     galleryLabel: 'Open {title} in nokakoi SFX Gallery',
     songMeta: '{bpm} BPM · {duration} · {tracks} tracks',
@@ -1478,17 +1478,20 @@ const CARD_STYLES = `
   flex-shrink: 0;
   display: inline-flex;
   align-items: center;
-  gap: 3px;
-  padding: 2px 8px;
+  justify-content: center;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 6px;
   border: 1px solid var(--_border);
   border-radius: 999px;
   background: var(--_pill-bg);
   color: var(--_muted);
-  font-size: 0.72rem;
+  font-size: 0.8rem;
   font-weight: 500;
-  line-height: 1.3;
+  line-height: 1;
   text-decoration: none;
   white-space: nowrap;
+  box-sizing: border-box;
 }
 
 .gallery-link:hover {

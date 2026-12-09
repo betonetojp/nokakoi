@@ -850,7 +850,7 @@
   "sfxKind.notify": "Notifications for you",
   "sfxKind.error": "Error",
   "sfx.preview": "Preview",
-  "sfx.galleryLink": "Gallery ↗",
+  "sfx.galleryLink": "↗",
   "sfx.openInGallery": "Open in nokakoi SFX Gallery",
   "sfx.openInGalleryLabel": "Open {title} in nokakoi SFX Gallery",
   "sfxPack.title": "Sound Pack",

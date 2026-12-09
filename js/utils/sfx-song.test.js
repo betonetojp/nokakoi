@@ -374,7 +374,7 @@ describe('sfx song playback', () => {
     expect(link).not.toBeNull();
     expect(link.getAttribute('target')).toBe('_blank');
     expect(link.getAttribute('rel')).toBe('noopener noreferrer');
-    expect(link.textContent).toBe('ギャラリー ↗');
+    expect(link.textContent).toBe('↗');
     expect(link.getAttribute('aria-label')).toBe('テスト曲 を nokakoi SFX ギャラリーで開く');
 
     const href = link.getAttribute('href');

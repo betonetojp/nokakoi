@@ -200,7 +200,7 @@ export function buildSfxGalleryUrl(event, options = {}) {
 export function renderSfxGalleryLinkHtml(event, options = {}) {
   const url = buildSfxGalleryUrl(event, options);
   if (!url) return '';
-  const labelText = resolveI18nText('sfx.galleryLink', 'ギャラリー ↗');
+  const labelText = resolveI18nText('sfx.galleryLink', '↗');
   const titleAttr = resolveI18nText('sfx.openInGallery', 'nokakoi SFX ギャラリーで開く');
   const itemTitle = options && typeof options.title === 'string' ? options.title.trim() : '';
   const ariaLabel = itemTitle
