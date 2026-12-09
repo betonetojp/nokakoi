@@ -335,6 +335,8 @@ export class UrouroEngine {
     this.seenEventIds.clear();
     this.recentEventAuthors.clear();
     this.departedStats.clear();
+    this._backfillSinceSec = null;
+    this._backfillUntilMs = 0;
     this.startedAtSec = Math.floor(now / 1000);
   }
 
@@ -490,21 +492,37 @@ export class UrouroEngine {
     if (!pk) return false;
 
     if (this.seenEventIds.has(ev.id)) return false;
-    if (typeof ev.created_at === 'number' && ev.created_at < this.startedAtSec - 5 && !ev.__localPublished) {
+    // バックフィル（切替・入場時に拾う直近の投稿）は、許可ウィンドウ内だけ過去分を受け付ける
+    const isBackfill = ev.__backfill === true
+      && typeof ev.created_at === 'number'
+      && ev.created_at >= (this._backfillSinceSec ?? Infinity)
+      && now <= (this._backfillUntilMs ?? 0);
+    if (typeof ev.created_at === 'number' && ev.created_at < this.startedAtSec - 5 && !ev.__localPublished && !isBackfill) {
       return false;
     }
 
     addBoundedSet(this.seenEventIds, ev.id, MAX_SEEN_EVENT_IDS);
 
     if (ev.kind === 1) {
-      this._handlePost(ev, pk, now);
+      this._handlePost(ev, pk, now, isBackfill);
       return true;
     }
     if (ev.kind === 7) {
+      // 過去のリアクションが飛んでくるのは不自然なのでバックフィルでは扱わない
+      if (isBackfill) return false;
       this._handleReaction(ev, pk, now);
       return true;
     }
     return false;
+  }
+
+  /**
+   * 直近 windowSec 秒の投稿をバックフィルとして受け付ける許可を出す。
+   * 許可自体は短時間で失効し、通常のライブ判定に戻る。
+   */
+  beginBackfill(now = Date.now(), windowSec = 90) {
+    this._backfillSinceSec = Math.floor(now / 1000) - windowSec;
+    this._backfillUntilMs = now + 15_000;
   }
 
   _emitSound(kind, pubkey, detail = null) {
@@ -512,9 +530,43 @@ export class UrouroEngine {
     try { this.onSound(kind, pubkey, detail); } catch (_e) { }
   }
 
-  _handlePost(ev, pk, now) {
+  _handlePost(ev, pk, now, isBackfill = false) {
     setBoundedMap(this.recentEventAuthors, ev.id, pk, MAX_RECENT_AUTHORS);
     const tokens = extractMatchWords(ev);
+
+    if (isBackfill) {
+      // 直近の投稿から「今ここにいるはずの人」を復元する。
+      // 滞在時間は投稿時刻から数え、吹き出し・音・接近行動は付けない。
+      const evMs = typeof ev.created_at === 'number' ? ev.created_at * 1000 : now;
+      let av = this.avatars.get(pk);
+      if (!av) {
+        const pt = this._pickSpawnPoint(pk);
+        av = this._createAvatar(pk, pt.x, pt.y, now, DEFAULT_STAY_MS);
+        av.lastActiveAt = evMs;
+        av.lastSpokenAt = evMs;
+        av.postCount = 1;
+        av.recentTokens = tokens;
+        av.lastEvent = ev;
+      } else {
+        av.postCount = (av.postCount || 0) + 1;
+        if (evMs >= av.lastActiveAt) {
+          if (av.state === 'leaving') {
+            av.state = 'wander';
+            av.opacity = 1;
+            this._pickWanderTarget(av);
+          }
+          av.lastActiveAt = evMs;
+          av.stayDurationMs = DEFAULT_STAY_MS;
+        }
+        if (evMs >= av.lastSpokenAt) {
+          av.lastSpokenAt = evMs;
+          av.recentTokens = tokens;
+          av.lastEvent = ev;
+        }
+      }
+      this._enforceAvatarCapacity(new Set([pk]));
+      return;
+    }
 
     let av = this.avatars.get(pk);
     const isNewAvatar = !av;

@@ -301,7 +301,8 @@ describe('urouro-view', () => {
     expect(mocks.subOnce.mock.calls[1][2][0].authors).toEqual(['b'.repeat(64), myPk]);
     expect(mocks.subOnce.mock.calls[1][4]).toEqual(['wss://yabu.me', 'wss://nos.lol']);
 
-    // Merged home stream still bypasses shouldDisplayGlobalEvent, whereas global stream respects it
+    // Merged home stream still bypasses shouldDisplayGlobalEvent, whereas global stream respects it.
+    // People already in the plaza stay across relay/source switches (no stage reset).
     mocks.subOnce.mock.calls[0][3]({
       id: 'filtered_global_ev',
       pubkey: 'c'.repeat(64),
@@ -310,7 +311,7 @@ describe('urouro-view', () => {
       content: '除外される投稿',
       tags: []
     });
-    expect(container.querySelectorAll('.urouro-avatar').length).toBe(0);
+    expect(container.querySelectorAll('.urouro-avatar').length).toBe(1);
 
     mocks.subOnce.mock.calls[1][3]({
       id: 'merged_home_ev',

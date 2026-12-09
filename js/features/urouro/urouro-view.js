@@ -101,6 +101,7 @@ class UrouroController {
     // 広場の空気音の間引き状態（種類ごとの最終再生時刻と、人別クールダウン）
     this._lastSoundAt = { urouroBubble: 0, urouroArrive: 0, urouroGrow: 0, urouroReact: 0 };
     this._lastPersonSoundAt = new Map();
+    this._lastBackfillAt = 0;
 
     this._onResize = () => this._measureStage();
     this._onKeyDown = (e) => {
@@ -148,7 +149,7 @@ class UrouroController {
       if (!this.shellEl) return;
       this._updateGlobalButtonLabel();
       if (this.active && this.source === 'global') {
-        this._resetStageAndResubscribe();
+        this._keepStageAndResubscribe();
       }
     };
     this._onSoftReloadDone = () => {
@@ -318,7 +319,7 @@ class UrouroController {
       if (this.source !== 'home') {
         this.source = 'home';
         this._syncToolbarState();
-        this._resetStageAndResubscribe();
+        this._keepStageAndResubscribe();
       }
     });
 
@@ -358,7 +359,7 @@ class UrouroController {
       if (this.source !== 'global') {
         this.source = 'global';
         this._syncToolbarState();
-        this._resetStageAndResubscribe();
+        this._keepStageAndResubscribe();
       }
     });
 
@@ -366,7 +367,7 @@ class UrouroController {
       this.userChoseSource = true;
       this.source = 'global';
       this._syncToolbarState();
-      this._resetStageAndResubscribe();
+      this._keepStageAndResubscribe();
     });
 
     composeBtn.addEventListener('click', () => {
@@ -569,14 +570,25 @@ class UrouroController {
     }
     this._syncUiAfterStep(true);
     if (this.active) {
-      this._resubscribe();
+      this._resubscribe({ backfill: true });
     }
   }
 
-  _buildSubscriptionSpec() {
+  // ホーム/グローバル切替やリレー変更では、今いる人を消さずに購読先だけ変える。
+  // 直近90秒のバックフィルで、切り替え先で最近投稿した人も合流する。
+  _keepStageAndResubscribe() {
+    this._syncUiAfterStep(true);
+    if (this.active) {
+      this._resubscribe({ backfill: true });
+    }
+  }
+
+  _buildSubscriptionSpec(backfill = false) {
     const state = this.state || getAppState();
     const sm = this.settingsManager || getSettingsManager();
-    const since = Math.floor(Date.now() / 1000);
+    // バックフィル時は直近90秒も拾い、件数に上限を付ける
+    const since = Math.floor(Date.now() / 1000) - (backfill ? 90 : 0);
+    const limitPart = backfill ? { limit: 100 } : {};
     const myPubkey = getCurrentPubkey(state);
     const follows = (state && state.feeds && state.feeds.home && Array.isArray(state.feeds.home.follows))
       ? state.feeds.home.follows
@@ -585,8 +597,8 @@ class UrouroController {
     const readRelays = getReadRelays(state.relays) || [];
     const homeFilters = authors.length > 0
       ? [
-          { kinds: [1, 7], authors: authors.slice(0, 500), since },
-          ...(myPubkey ? [{ kinds: [1, 7], '#p': [myPubkey], since }] : [])
+          { kinds: [1, 7], authors: authors.slice(0, 500), since, ...limitPart },
+          ...(myPubkey ? [{ kinds: [1, 7], '#p': [myPubkey], since, ...limitPart }] : [])
         ]
       : [];
 
@@ -615,7 +627,7 @@ class UrouroController {
       return {
         ready: readRelays.length > 0,
         reason: readRelays.length > 0 ? 'ok' : 'no-relays',
-        filters: [{ kinds: [1, 7], since }],
+        filters: [{ kinds: [1, 7], since, ...limitPart }],
         relays: readRelays
       };
     }
@@ -624,7 +636,7 @@ class UrouroController {
     return {
       ready: true,
       reason: 'ok',
-      filters: [{ kinds: [1, 7], since }],
+      filters: [{ kinds: [1, 7], since, ...limitPart }],
       relays: globalRelays,
       homeMergeFilters: shouldMergeHome ? homeFilters : [],
       homeMergeRelays: shouldMergeHome ? readRelays : []
@@ -653,7 +665,7 @@ class UrouroController {
     this._unsub = null;
   }
 
-  _resubscribe() {
+  _resubscribe(options = {}) {
     this._unsubscribe();
     if (!this.active) return;
 
@@ -664,13 +676,18 @@ class UrouroController {
     if (!state.pool) {
       if (this._poolRetryCount < 30) {
         this._poolRetryCount += 1;
-        this._poolRetryTimer = setTimeout(() => this._resubscribe(), 250);
+        this._poolRetryTimer = setTimeout(() => this._resubscribe(options), 250);
       }
       return;
     }
     this._poolRetryCount = 0;
 
-    const spec = this._buildSubscriptionSpec();
+    const backfill = !!(options && options.backfill);
+    if (backfill && this.engine) {
+      this.engine.beginBackfill(Date.now(), 90);
+      this._lastBackfillAt = Date.now();
+    }
+    const spec = this._buildSubscriptionSpec(backfill);
     this._syncEmptyAndStatus(true);
     if (!spec.ready || !spec.filters.length || !spec.relays.length) {
       return;
@@ -725,7 +742,11 @@ class UrouroController {
       try { cacheEvent(state, ev); } catch (_e) { }
     }
 
-    if (this.engine.handleEvent(ev, Date.now())) {
+    // 10秒より古い投稿はバックフィル扱い（吹き出し・音なしで人の復元だけする）
+    const nowMs = Date.now();
+    const isOld = typeof ev.created_at === 'number' && ev.created_at < Math.floor(nowMs / 1000) - 10;
+    const engineEv = isOld ? { ...ev, __backfill: true } : ev;
+    if (this.engine.handleEvent(engineEv, nowMs)) {
       this._requestProfileForPubkey(ev.pubkey);
       this._syncUiAfterStep();
     }
@@ -865,7 +886,11 @@ class UrouroController {
       if (this.engine) {
         this.engine.startedAtSec = Math.floor(Date.now() / 1000);
       }
-      this._resubscribe();
+      // 入場時は直近90秒をバックフィルして、最初から人がいる広場にする。
+      // タブを行き来するたびに拾い直さないよう、直近のバックフィルからは間隔を空ける。
+      const backfill = !this._lastBackfillAt || (Date.now() - this._lastBackfillAt > 60_000)
+        || !this.engine || this.engine.avatars.size === 0;
+      this._resubscribe({ backfill });
     }
     this._startLoop();
   }

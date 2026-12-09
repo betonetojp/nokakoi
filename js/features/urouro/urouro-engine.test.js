@@ -436,4 +436,67 @@ describe('UrouroEngine', () => {
     expect(reactSounds[0][1]).toBe(pkA);
     expect(reactSounds[0][2]).toEqual({ fromPubkey: pkB });
   });
+
+  it('backfills recent posts as present avatars without speech or sound, and ignores old reactions', () => {
+    const sounds = [];
+    const engine = new UrouroEngine({
+      width: 800,
+      height: 520,
+      now: BASE_MS,
+      random: makeDeterministicRandom(),
+      onSound: (kind, pk) => sounds.push([kind, pk])
+    });
+    const pkA = 'a'.repeat(64);
+    const pkB = 'b'.repeat(64);
+
+    // 許可前は過去投稿を受け付けない
+    const oldPost = {
+      id: 'bf0', pubkey: pkA, kind: 1, created_at: BASE_SEC - 60,
+      content: 'さっきの投稿', tags: [], __backfill: true
+    };
+    expect(engine.handleEvent(oldPost, BASE_MS)).toBe(false);
+    expect(engine.avatars.size).toBe(0);
+
+    engine.beginBackfill(BASE_MS, 90);
+
+    // 60秒前の投稿: 人は現れるが吹き出し・音はなし、滞在は投稿時刻から数える
+    expect(engine.handleEvent(oldPost, BASE_MS)).toBe(true);
+    const avA = engine.avatars.get(pkA);
+    expect(avA).toBeTruthy();
+    expect(avA.speech).toBeNull();
+    expect(avA.lastActiveAt).toBe((BASE_SEC - 60) * 1000);
+    expect(avA.postCount).toBe(1);
+    expect(sounds).toEqual([]);
+
+    // 同じ人の30秒前の投稿: 太さと最終活動が更新される
+    expect(engine.handleEvent({
+      id: 'bf1', pubkey: pkA, kind: 1, created_at: BASE_SEC - 30,
+      content: 'つづき', tags: [], __backfill: true
+    }, BASE_MS)).toBe(true);
+    expect(avA.postCount).toBe(2);
+    expect(avA.lastActiveAt).toBe((BASE_SEC - 30) * 1000);
+    expect(avA.speech).toBeNull();
+
+    // 過去のリアクションは扱わない（リアクターも現れない）
+    expect(engine.handleEvent({
+      id: 'bf2', pubkey: pkB, kind: 7, created_at: BASE_SEC - 30,
+      content: '+', tags: [['e', 'bf1'], ['p', pkA]], __backfill: true
+    }, BASE_MS)).toBe(false);
+    expect(engine.avatars.has(pkB)).toBe(false);
+
+    // ウィンドウ外（90秒より古い）は受け付けない
+    expect(engine.handleEvent({
+      id: 'bf3', pubkey: pkB, kind: 1, created_at: BASE_SEC - 120,
+      content: '古すぎ', tags: [], __backfill: true
+    }, BASE_MS)).toBe(false);
+    expect(engine.avatars.has(pkB)).toBe(false);
+
+    // ライブ投稿は従来どおり吹き出し・音つき
+    expect(engine.handleEvent({
+      id: 'bf4', pubkey: pkB, kind: 1, created_at: BASE_SEC,
+      content: 'いま来た', tags: []
+    }, BASE_MS)).toBe(true);
+    expect(engine.avatars.get(pkB).speech).toBeTruthy();
+    expect(sounds).toEqual([['urouroArrive', pkB]]);
+  });
 });
