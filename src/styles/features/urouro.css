@@ -1,0 +1,601 @@
+/* ===============================
+   うろうろ (ライブ専用アバター広場)
+   =============================== */
+
+.container:has(#feed-urouro.active) {
+  max-width: 1120px;
+}
+
+#feed-urouro {
+  margin-top: 8px;
+}
+
+.urouro-shell {
+  display: flex;
+  flex-direction: column;
+  border-radius: 22px;
+  border: 1px solid rgba(226, 232, 240, 0.95);
+  background: linear-gradient(180deg, #ffffff 0%, #fafbff 100%);
+  color: #2f3542;
+  box-shadow: 0 12px 34px rgba(100, 116, 139, 0.12);
+  overflow: hidden;
+}
+
+.urouro-shell.urouro-fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 150;
+  border-radius: 0;
+  border: none;
+  margin: 0;
+  height: 100dvh;
+  width: 100vw;
+  box-shadow: none;
+}
+
+body.urouro-fullscreen-open {
+  overflow: hidden;
+}
+
+body.urouro-fullscreen-open .scroll-to-top,
+body.urouro-fullscreen-open #composer {
+  display: none !important;
+}
+
+/* --- ツールバー --- */
+.urouro-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding: 10px 14px;
+  background: rgba(255, 255, 255, 0.92);
+  border-bottom: 1px solid rgba(226, 232, 240, 0.85);
+}
+
+.urouro-toolbar-left,
+.urouro-toolbar-right {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.urouro-source-switch {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px;
+  border-radius: 999px;
+  background: #f1f5f9;
+  border: 1px solid #e2e8f0;
+  gap: 2px;
+}
+
+.urouro-source-btn {
+  border: none;
+  background: transparent;
+  color: #64748b;
+  font-size: 0.84rem;
+  font-weight: 600;
+  padding: 5px 12px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.urouro-source-btn.is-active {
+  background: #ffffff;
+  color: #1e293b;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08);
+}
+
+.urouro-source-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.urouro-relay-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.urouro-relay-controls[hidden],
+.urouro-custom-relay[hidden],
+.urouro-custom-error[hidden],
+.urouro-empty-hint[hidden],
+.urouro-empty-switch[hidden],
+.urouro-bubble[hidden],
+.urouro-bubble-badge[hidden],
+.urouro-face-img[hidden],
+.urouro-face-fallback[hidden] {
+  display: none !important;
+}
+
+.urouro-relay-select,
+.urouro-custom-input {
+  height: 32px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid #dbe4f0;
+  background: #ffffff;
+  color: #334155;
+  font-size: 0.82rem;
+  max-width: 240px;
+}
+
+.urouro-custom-relay {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.urouro-custom-input {
+  width: 195px;
+}
+
+.urouro-custom-apply,
+.urouro-fullscreen-btn,
+.urouro-empty-switch {
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid #dbe4f0;
+  background: #ffffff;
+  color: #334155;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.16s ease, border-color 0.16s ease;
+}
+
+.urouro-custom-apply:hover,
+.urouro-fullscreen-btn:hover,
+.urouro-empty-switch:hover {
+  background: #f8fafc;
+  border-color: #cbd5e1;
+}
+
+.urouro-custom-error {
+  font-size: 0.78rem;
+  color: #dc2626;
+}
+
+.urouro-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #475569;
+}
+
+.urouro-status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #34d399;
+  box-shadow: 0 0 0 3px rgba(52, 211, 153, 0.22);
+  animation: urouro-live-pulse 2.2s ease-in-out infinite;
+}
+
+/* --- ふんわり白背景ステージ --- */
+.urouro-stage-wrap {
+  position: relative;
+  flex: 1 1 auto;
+  display: flex;
+  min-height: 0;
+}
+
+.urouro-stage {
+  position: relative;
+  width: 100%;
+  height: clamp(420px, calc(100dvh - 230px), 740px);
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+  background:
+    radial-gradient(circle at 18% 22%, rgba(255, 228, 240, 0.55) 0%, rgba(255, 228, 240, 0) 42%),
+    radial-gradient(circle at 82% 28%, rgba(224, 242, 254, 0.62) 0%, rgba(224, 242, 254, 0) 45%),
+    radial-gradient(circle at 50% 82%, rgba(237, 233, 254, 0.45) 0%, rgba(237, 233, 254, 0) 50%),
+    #fcfdff;
+}
+
+.urouro-shell.urouro-fullscreen .urouro-stage {
+  height: 100%;
+  min-height: 0;
+}
+
+.urouro-avatars-layer,
+.urouro-fx-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.urouro-avatars-layer {
+  z-index: 2;
+}
+
+.urouro-fx-layer {
+  z-index: 5;
+}
+
+/* --- 空状態ヒント --- */
+.urouro-empty-hint {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  pointer-events: none;
+}
+
+.urouro-empty-cloud {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 18px 24px;
+  border-radius: 22px;
+  background: rgba(255, 255, 255, 0.88);
+  border: 1px solid rgba(226, 232, 240, 0.9);
+  box-shadow: 0 10px 26px rgba(148, 163, 184, 0.14);
+  pointer-events: auto;
+}
+
+.urouro-empty-text {
+  margin: 0;
+  font-size: 0.92rem;
+  color: #64748b;
+  text-align: center;
+}
+
+/* --- 1.5頭身アバター --- */
+.urouro-avatar {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  pointer-events: auto;
+  will-change: transform, opacity;
+  transform-origin: center bottom;
+}
+
+.urouro-avatar:hover,
+.urouro-avatar:focus-within {
+  z-index: 900 !important;
+}
+
+.urouro-character {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  transform: translateX(-50%);
+  background: none;
+  border: none;
+  padding: 0;
+  margin: 0;
+  cursor: pointer;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  outline: none;
+}
+
+.urouro-character:focus-visible .urouro-face {
+  outline: 2px solid #7ca5d8;
+  outline-offset: 2px;
+}
+
+.urouro-shadow {
+  position: absolute;
+  left: 50%;
+  bottom: -2px;
+  width: 34px;
+  height: 9px;
+  border-radius: 50%;
+  background: rgba(110, 125, 160, 0.18);
+  filter: blur(1px);
+  pointer-events: none;
+  transform: translateX(-50%);
+}
+
+.urouro-body-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  position: relative;
+  z-index: 2;
+  transform-origin: center bottom;
+  transition: filter 0.15s ease;
+}
+
+.urouro-character:hover .urouro-body-wrap {
+  filter: brightness(1.03);
+}
+
+/* 顔はアイコンの角丸の板（ほんのり厚み） */
+.urouro-face {
+  position: relative;
+  display: block;
+  width: 44px;
+  height: 44px;
+  border-radius: 13px;
+  border: 2px solid #ffffff;
+  background: var(--urouro-plate-bg, #ffffff);
+  box-shadow:
+    0 3px 0 var(--urouro-plate-edge, #cbd5e1),
+    0 7px 14px rgba(71, 85, 105, 0.14);
+  overflow: hidden;
+  z-index: 2;
+}
+
+.urouro-face-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  pointer-events: none;
+}
+
+.urouro-face-fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: #334155;
+}
+
+/* 小さくてかわいい 1.5頭身ボディ */
+.urouro-body {
+  display: block;
+  width: 44px;
+  height: 26px;
+  margin-top: -6px;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.urouro-body-svg {
+  display: block;
+  overflow: visible;
+}
+
+.urouro-name {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  max-width: 118px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: #475569;
+  background: rgba(255, 255, 255, 0.88);
+  border: 1px solid rgba(226, 232, 240, 0.85);
+  padding: 1px 7px;
+  border-radius: 999px;
+  box-shadow: 0 2px 6px rgba(148, 163, 184, 0.14);
+  pointer-events: none;
+}
+
+/* --- ふんわり吹き出し --- */
+.urouro-bubble {
+  position: absolute;
+  left: 0;
+  bottom: 72px;
+  transform: translateX(calc(-50% + var(--urouro-bubble-shift, 0px)));
+  min-width: 54px;
+  max-width: 216px;
+  width: max-content;
+  background: rgba(255, 255, 255, 0.97);
+  color: #2f3542;
+  border: 1.5px solid rgba(203, 213, 225, 0.85);
+  border-radius: 16px;
+  padding: 7px 11px;
+  font-size: 12.5px;
+  line-height: 1.42;
+  text-align: left;
+  box-shadow: 0 8px 22px rgba(71, 85, 105, 0.12);
+  cursor: pointer;
+  animation: urouro-bubble-pop 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+
+.urouro-bubble:hover {
+  border-color: #94a3b8;
+  box-shadow: 0 10px 26px rgba(71, 85, 105, 0.17);
+}
+
+.urouro-bubble.is-reply {
+  border-color: rgba(244, 162, 184, 0.9);
+  background: linear-gradient(180deg, #fffdfd 0%, #fff7fa 100%);
+}
+
+.urouro-bubble.is-word {
+  border-color: rgba(134, 211, 184, 0.92);
+  background: linear-gradient(180deg, #ffffff 0%, #f5fdf9 100%);
+}
+
+.urouro-bubble-badge {
+  display: inline-block;
+  margin-right: 5px;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 700;
+  vertical-align: baseline;
+  background: #f1f5f9;
+  color: #475569;
+}
+
+.urouro-bubble.is-reply .urouro-bubble-badge {
+  background: #ffe4ee;
+  color: #be185d;
+}
+
+.urouro-bubble.is-word .urouro-bubble-badge {
+  background: #dcfce7;
+  color: #047857;
+}
+
+.urouro-bubble-text {
+  display: inline;
+}
+
+.urouro-inline-emoji {
+  width: 1.15em;
+  height: 1.15em;
+  vertical-align: -0.2em;
+  margin: 0 1px;
+  object-fit: contain;
+}
+
+.urouro-bubble-tail {
+  position: absolute;
+  left: 50%;
+  bottom: -5px;
+  width: 9px;
+  height: 9px;
+  margin-left: -4.5px;
+  background: #ffffff;
+  border-right: 1.5px solid rgba(203, 213, 225, 0.85);
+  border-bottom: 1.5px solid rgba(203, 213, 225, 0.85);
+  pointer-events: none;
+}
+
+.urouro-bubble.is-reply .urouro-bubble-tail {
+  background: #fff7fa;
+  border-right-color: rgba(244, 162, 184, 0.9);
+  border-bottom-color: rgba(244, 162, 184, 0.9);
+}
+
+.urouro-bubble.is-word .urouro-bubble-tail {
+  background: #f5fdf9;
+  border-right-color: rgba(134, 211, 184, 0.92);
+  border-bottom-color: rgba(134, 211, 184, 0.92);
+}
+
+/* --- 飛んでいくリアクション絵文字 --- */
+.urouro-projectile,
+.urouro-pop {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+
+.urouro-projectile-emoji,
+.urouro-projectile-img {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform: translate(-50%, -50%);
+  filter: drop-shadow(0 4px 8px rgba(71, 85, 105, 0.18));
+}
+
+.urouro-projectile-emoji {
+  font-size: 22px;
+  line-height: 1;
+}
+
+.urouro-projectile-img {
+  width: 26px;
+  height: 26px;
+  object-fit: contain;
+}
+
+.urouro-pop-ring {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 34px;
+  height: 34px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  border: 2px solid rgba(244, 114, 182, 0.55);
+  background: rgba(255, 241, 247, 0.45);
+}
+
+.urouro-pop-icon {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform: translate(-50%, -50%);
+}
+
+.urouro-pop-emoji {
+  font-size: 18px;
+  line-height: 1;
+}
+
+.urouro-pop-img {
+  width: 22px;
+  height: 22px;
+  object-fit: contain;
+}
+
+@keyframes urouro-bubble-pop {
+  0% {
+    opacity: 0;
+    margin-bottom: -6px;
+  }
+  100% {
+    opacity: 1;
+    margin-bottom: 0;
+  }
+}
+
+@keyframes urouro-live-pulse {
+  0%, 100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.65;
+    transform: scale(0.88);
+  }
+}
+
+@media (max-width: 640px) {
+  .urouro-toolbar {
+    padding: 8px 10px;
+  }
+  .urouro-stage {
+    height: clamp(360px, calc(100dvh - 210px), 620px);
+    border-radius: 0;
+  }
+  .urouro-bubble {
+    max-width: 176px;
+    font-size: 12px;
+    padding: 6px 9px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .urouro-status-dot,
+  .urouro-bubble {
+    animation: none;
+  }
+}

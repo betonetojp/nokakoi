@@ -82,8 +82,8 @@ export function setupTabSwipe() {
     const target = e.target;
     if (!target) return;
 
-    // モーダル内、カスタム絵文字サジェスト、タブバー、レンジ入力は除外
-    if (target.closest('.modal, .emoji-shortcode-suggest, .tabs, .tabs-scroller, input[type="range"]')) {
+    // モーダル内、カスタム絵文字サジェスト、タブバー、レンジ入力、うろうろ全画面・ツールバーは除外
+    if (target.closest('.modal, .emoji-shortcode-suggest, .tabs, .tabs-scroller, input[type="range"], .urouro-fullscreen, .urouro-toolbar')) {
       return;
     }
 

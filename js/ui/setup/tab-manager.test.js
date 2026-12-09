@@ -11,6 +11,9 @@ const mocks = vi.hoisted(() => ({
   syncChannelComposerState: vi.fn(() => mocks.calls.push('sync')),
   subscribeChannelFeed: vi.fn(),
   unsubscribeAllChannelFeeds: vi.fn(() => mocks.calls.push('unsubscribeChannel')),
+  initUrouroView: vi.fn(() => mocks.calls.push('urouroInit')),
+  resumeUrouroView: vi.fn(() => mocks.calls.push('urouroResume')),
+  pauseUrouroView: vi.fn(() => mocks.calls.push('urouroPause')),
 }));
 
 vi.mock('../../utils/i18n.js', () => ({ t: key => key, applyTranslations: vi.fn() }));
@@ -43,8 +46,13 @@ vi.mock('../../features/channel/channel.js', () => ({
   shortenChannelEventId: vi.fn(id => String(id).slice(0, 8)),
   fetchChannelMetadata: vi.fn().mockResolvedValue({ label: 'TestChannel' }),
 }));
+vi.mock('../../features/urouro/urouro-view.js', () => ({
+  initUrouroView: mocks.initUrouroView,
+  resumeUrouroView: mocks.resumeUrouroView,
+  pauseUrouroView: mocks.pauseUrouroView,
+}));
 
-import { setupTabs, activateTab, ensureTabVisible, addChannelTab, removeChannelTab, isChannelTabPinned, renderTabSettingsUI } from './tab-manager.js';
+import { DEFAULT_TABS, setupTabs, activateTab, ensureTabVisible, addChannelTab, removeChannelTab, isChannelTabPinned, renderTabSettingsUI } from './tab-manager.js';
 
 function settingsManagerFor(ids) {
   return {
@@ -336,3 +344,105 @@ describe('channel tab activation', () => {
   });
 });
 
+describe('urouro tab placement, option B boot selection, and lifecycle', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.calls.length = 0;
+    localStorage.clear();
+    window.history.replaceState({}, '', '/');
+    document.body.innerHTML = `
+      <div class="tabs"></div>
+      <div id="feed-urouro" class="feed"></div>
+      <div id="feed-home" class="feed"></div>
+      <div id="feed-global" class="feed"></div>
+    `;
+    window.scrollTo = vi.fn();
+  });
+
+  it('places urouro leftmost in DEFAULT_TABS with notifyDot disabled', () => {
+    expect(DEFAULT_TABS[0]).toMatchObject({
+      id: 'urouro',
+      labelKey: 'tabs.urouro',
+      fallbackLabel: 'うろうろ',
+      notifyDot: false
+    });
+  });
+
+  it('activates home (Option B) when logged in even though urouro is leftmost', () => {
+    localStorage.setItem('pubkey', 'a'.repeat(64));
+    setupTabs(settingsManagerFor(['urouro', 'home', 'global', 'channels']));
+
+    const renderedTabs = Array.from(document.querySelectorAll('.tabs .tab')).map(b => b.dataset.tab);
+    expect(renderedTabs).toEqual(['urouro', 'home', 'global', 'channels']);
+    expect(document.querySelector('.tab.active')?.dataset.tab).toBe('home');
+    expect(document.querySelector('.feed.active')?.id).toBe('feed-home');
+    expect(mocks.initUrouroView).not.toHaveBeenCalled();
+  });
+
+  it('activates global (Option B) when logged out even though urouro is leftmost', () => {
+    setupTabs(settingsManagerFor(['urouro', 'home', 'global', 'channels']));
+
+    const renderedTabs = Array.from(document.querySelectorAll('.tabs .tab')).map(b => b.dataset.tab);
+    expect(renderedTabs).toEqual(['urouro', 'home', 'global', 'channels']);
+    expect(document.querySelector('.tab.active')?.dataset.tab).toBe('global');
+    expect(document.querySelector('.feed.active')?.id).toBe('feed-global');
+    expect(mocks.initUrouroView).not.toHaveBeenCalled();
+  });
+
+  it('activates urouro when it is the only visible tab or when ?tab=urouro is set', async () => {
+    const onlyUrouroSm = {
+      settings: {},
+      get: vi.fn(key => key === 'tabs_v2' ? [
+        { id: 'urouro', visible: true, notifyDot: false },
+        { id: 'channels', visible: false, notifyDot: false }
+      ] : null),
+      set: vi.fn()
+    };
+    setupTabs(onlyUrouroSm);
+    expect(document.querySelector('.tab.active')?.dataset.tab).toBe('urouro');
+    await vi.waitFor(() => expect(mocks.resumeUrouroView).toHaveBeenCalledTimes(1));
+
+    mocks.initUrouroView.mockClear();
+    mocks.resumeUrouroView.mockClear();
+    mocks.pauseUrouroView.mockClear();
+
+    localStorage.setItem('pubkey', 'a'.repeat(64));
+    window.history.replaceState({}, '', '/?tab=urouro');
+    document.body.innerHTML = `
+      <div class="tabs"></div>
+      <div id="feed-urouro" class="feed"></div>
+      <div id="feed-home" class="feed"></div>
+      <div id="feed-global" class="feed"></div>
+    `;
+    setupTabs(settingsManagerFor(['urouro', 'home', 'global', 'channels']));
+    expect(document.querySelector('.tab.active')?.dataset.tab).toBe('urouro');
+    await vi.waitFor(() => expect(mocks.resumeUrouroView).toHaveBeenCalledTimes(1));
+  });
+
+  it('resumes urouro when selected and pauses when switching to another tab', async () => {
+    localStorage.setItem('pubkey', 'a'.repeat(64));
+    setupTabs(settingsManagerFor(['urouro', 'home', 'global', 'channels']));
+
+    document.querySelector('.tab[data-tab="urouro"]').click();
+    await vi.waitFor(() => expect(mocks.resumeUrouroView).toHaveBeenCalledTimes(1));
+    expect(mocks.calls).toContain('urouroInit');
+    expect(mocks.calls).toContain('urouroResume');
+
+    mocks.pauseUrouroView.mockClear();
+    document.querySelector('.tab[data-tab="home"]').click();
+    expect(mocks.pauseUrouroView).toHaveBeenCalledTimes(1);
+  });
+
+  it('disables notifyDot checkbox for urouro in renderTabSettingsUI', () => {
+    const container = document.createElement('div');
+    renderTabSettingsUI(settingsManagerFor(['urouro', 'home', 'channels']), container);
+
+    const rows = container.querySelectorAll('.tab-order-row');
+    expect(rows.length).toBe(3);
+    const urouroDotInput = rows[0].querySelector('.dot-label input[type="checkbox"]');
+    const homeDotInput = rows[1].querySelector('.dot-label input[type="checkbox"]');
+    expect(urouroDotInput.disabled).toBe(true);
+    expect(urouroDotInput.checked).toBe(false);
+    expect(homeDotInput.disabled).toBe(false);
+  });
+});

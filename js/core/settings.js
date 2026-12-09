@@ -91,6 +91,28 @@ export class SettingsManager {
   }
 
   /**
+   * 既存の tabs_v2 設定に urouro タブが未登録なら先頭へ補完する
+   */
+  _migrateTabsV2(tabs) {
+    if (!Array.isArray(tabs)) return tabs;
+    if (!tabs.some(t => t && t.id === 'urouro')) {
+      return [
+        {
+          id: 'urouro',
+          labelKey: 'tabs.urouro',
+          fallbackLabel: 'うろうろ',
+          canToggle: true,
+          defaultVisible: true,
+          visible: true,
+          notifyDot: false
+        },
+        ...tabs
+      ];
+    }
+    return tabs;
+  }
+
+  /**
    * localStorageから設定を読み込む
    */
   load() {
@@ -98,7 +120,11 @@ export class SettingsManager {
     try {
       const raw = localStorage.getItem('appSettings');
       const obj = raw ? JSON.parse(raw) : {};
-      return { ...defaults, ...(obj || {}) };
+      const merged = { ...defaults, ...(obj || {}) };
+      if (Array.isArray(merged.tabs_v2)) {
+        merged.tabs_v2 = this._migrateTabsV2(merged.tabs_v2);
+      }
+      return merged;
     } catch {
       return defaults;
     }
@@ -156,7 +182,11 @@ export class SettingsManager {
       const raw = localStorage.getItem(`appSettings.${pk}`);
       if (raw) {
         const obj = JSON.parse(raw);
-        this.settings = { ...defaults, ...obj };
+        const merged = { ...defaults, ...obj };
+        if (Array.isArray(merged.tabs_v2)) {
+          merged.tabs_v2 = this._migrateTabsV2(merged.tabs_v2);
+        }
+        this.settings = merged;
       } else {
         // 新規アカウント（個別保存が存在しない場合）：
         // 前のアカウントの情報が残らないよう、100%デフォルト初期値で構成

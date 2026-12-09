@@ -1,0 +1,272 @@
+import { describe, expect, it } from 'vitest';
+import {
+  DEFAULT_STAY_MS,
+  POP_DURATION_MS,
+  REACT_DISTANCE,
+  REPLY_DISTANCE,
+  UrouroEngine,
+  WORD_DISTANCE,
+  resolveReactionVisual
+} from './urouro-engine.js';
+
+function makeDeterministicRandom(values = [0.25, 0.65, 0.4, 0.8, 0.15, 0.55]) {
+  let idx = 0;
+  return () => {
+    const v = values[idx % values.length];
+    idx += 1;
+    return v;
+  };
+}
+
+describe('UrouroEngine', () => {
+  const BASE_MS = 1_700_000_000_000;
+  const BASE_SEC = Math.floor(BASE_MS / 1000);
+
+  it('rejects backlog events older than session start unless locally published, and deduplicates event IDs', () => {
+    const engine = new UrouroEngine({ width: 800, height: 520, now: BASE_MS, random: makeDeterministicRandom() });
+
+    const oldAccepted = engine.handleEvent({
+      id: 'old1',
+      pubkey: 'a'.repeat(64),
+      kind: 1,
+      created_at: BASE_SEC - 20,
+      content: '古い投稿',
+      tags: []
+    }, BASE_MS);
+    expect(oldAccepted).toBe(false);
+    expect(engine.avatars.size).toBe(0);
+
+    const localAccepted = engine.handleEvent({
+      id: 'local1',
+      pubkey: 'a'.repeat(64),
+      kind: 1,
+      created_at: BASE_SEC - 20,
+      content: '自分の投稿',
+      tags: [],
+      __localPublished: true
+    }, BASE_MS);
+    expect(localAccepted).toBe(true);
+    expect(engine.avatars.size).toBe(1);
+
+    const liveEvent = {
+      id: 'live1',
+      pubkey: 'b'.repeat(64),
+      kind: 1,
+      created_at: BASE_SEC,
+      content: 'ライブ投稿',
+      tags: []
+    };
+    expect(engine.handleEvent(liveEvent, BASE_MS)).toBe(true);
+    expect(engine.handleEvent(liveEvent, BASE_MS + 100)).toBe(false);
+    expect(engine.avatars.size).toBe(2);
+  });
+
+  it('walks closer when replying than when sharing a topic word, and extends reply target stay', () => {
+    const engine = new UrouroEngine({
+      width: 900,
+      height: 600,
+      now: BASE_MS,
+      random: makeDeterministicRandom([0.1, 0.5, 0.85, 0.5, 0.2, 0.8])
+    });
+
+    const alicePk = 'a'.repeat(64);
+    const bobPk = 'b'.repeat(64);
+    const carolPk = 'c'.repeat(64);
+
+    engine.handleEvent({
+      id: 'ev_alice',
+      pubkey: alicePk,
+      kind: 1,
+      created_at: BASE_SEC,
+      content: 'ラーメン食べたい',
+      tags: []
+    }, BASE_MS);
+
+    const alice = engine.avatars.get(alicePk);
+    alice.x = 450;
+    alice.y = 320;
+    alice.homeX = 450;
+    alice.homeY = 320;
+
+    // 滞在終了間際 (残り12秒) の状態で Bob が Alice に返信
+    const replyNow = BASE_MS + 60_000;
+    engine.handleEvent({
+      id: 'ev_bob',
+      pubkey: bobPk,
+      kind: 1,
+      created_at: BASE_SEC + 60,
+      content: 'わたしも行く！',
+      tags: [['e', 'ev_alice', '', 'reply'], ['p', alicePk]]
+    }, replyNow);
+
+    const bob = engine.avatars.get(bobPk);
+    bob.x = 120;
+    bob.y = 320;
+
+    expect(bob.state).toBe('approach_reply');
+    expect(bob.approachDesiredDist).toBe(REPLY_DISTANCE);
+    expect(bob.speech?.reason).toBe('reply');
+    expect(alice.lastActiveAt).toBeGreaterThan(BASE_MS);
+
+    // Carol は返信ではなく同じワード「ラーメン」で遠巻きに寄る
+    engine.handleEvent({
+      id: 'ev_carol',
+      pubkey: carolPk,
+      kind: 1,
+      created_at: BASE_SEC + 61,
+      content: 'ラーメン屋さん混んでるかな',
+      tags: []
+    }, replyNow + 1000);
+
+    const carol = engine.avatars.get(carolPk);
+    carol.x = 800;
+    carol.y = 320;
+
+    expect(carol.state).toBe('approach_word');
+    expect(carol.approachDesiredDist).toBe(WORD_DISTANCE);
+    expect(carol.speech?.reason).toBe('word');
+    expect(carol.speech?.matchedLabel).toBe('ラーメン');
+
+    // シミュレーションを進めて接近完了させる（Alice は待機状態にして会話位置を安定検証）
+    alice.state = 'idle';
+    alice.idleTimer = 10_000;
+    for (let i = 0; i < 80; i++) {
+      engine.step(50, replyNow + 1000 + (i + 1) * 50);
+    }
+
+    const bobDist = Math.hypot(bob.x - alice.x, bob.y - alice.y);
+    const carolDist = Math.hypot(carol.x - alice.x, carol.y - alice.y);
+    expect(bobDist).toBeLessThan(carolDist);
+    expect(bobDist).toBeLessThan(REPLY_DISTANCE + 30);
+    expect(carolDist).toBeGreaterThan(REPLY_DISTANCE + 30);
+  });
+
+  it('spawns reactor to throw Unicode and custom emoji projectiles that pop on arrival', () => {
+    const engine = new UrouroEngine({ width: 800, height: 520, now: BASE_MS, random: makeDeterministicRandom() });
+    const authorPk = 'a'.repeat(64);
+    const reactorPk = 'd'.repeat(64);
+    const outsiderPk = 'e'.repeat(64);
+
+    // 画面外対象へのリアクションは無視
+    engine.handleEvent({
+      id: 'react_missing',
+      pubkey: reactorPk,
+      kind: 7,
+      created_at: BASE_SEC,
+      content: '+',
+      tags: [['e', 'nonexistent'], ['p', outsiderPk]]
+    }, BASE_MS);
+    expect(engine.avatars.size).toBe(0);
+    expect(engine.projectiles.length).toBe(0);
+
+    // 対象投稿者が登場
+    engine.handleEvent({
+      id: 'ev_target',
+      pubkey: authorPk,
+      kind: 1,
+      created_at: BASE_SEC,
+      content: 'こんにちは',
+      tags: []
+    }, BASE_MS);
+
+    // リアクション受信
+    engine.handleEvent({
+      id: 'react_custom',
+      pubkey: reactorPk,
+      kind: 7,
+      created_at: BASE_SEC + 1,
+      content: ':nokakoi:',
+      tags: [
+        ['e', 'ev_target'],
+        ['p', authorPk],
+        ['emoji', 'nokakoi', 'https://example.com/nokakoi.png']
+      ]
+    }, BASE_MS + 1000);
+
+    expect(engine.avatars.has(reactorPk)).toBe(true);
+    const reactor = engine.avatars.get(reactorPk);
+    expect(reactor.state).toBe('approach_react');
+    expect(reactor.approachDesiredDist).toBe(REACT_DISTANCE);
+    expect(engine.projectiles.length).toBe(1);
+    expect(engine.projectiles[0].visual).toEqual({
+      type: 'custom',
+      shortcode: 'nokakoi',
+      url: 'https://example.com/nokakoi.png',
+      fallbackText: '✨'
+    });
+
+    // 着弾するステップまで進める
+    const author = engine.avatars.get(authorPk);
+    author.hopTimer = 0;
+    let t = BASE_MS + 1000;
+    for (let i = 0; i < 40 && engine.projectiles.length > 0; i++) {
+      t += 40;
+      engine.step(40, t);
+    }
+
+    expect(engine.projectiles.length).toBe(0);
+    expect(engine.pops.length).toBe(1);
+    expect(author.hopTimer).toBeGreaterThan(0);
+
+    // ポップエフェクト寿命後は消える
+    for (let i = 0; i < Math.ceil(POP_DURATION_MS / 40) + 2; i++) {
+      t += 40;
+      engine.step(40, t);
+    }
+    expect(engine.pops.length).toBe(0);
+  });
+
+  it('resolves standard reaction emojis cleanly', () => {
+    expect(resolveReactionVisual({ content: '+', tags: [] })).toEqual({ type: 'emoji', text: '❤️' });
+    expect(resolveReactionVisual({ content: '', tags: [] })).toEqual({ type: 'emoji', text: '❤️' });
+    expect(resolveReactionVisual({ content: '-', tags: [] })).toEqual({ type: 'emoji', text: '👎' });
+    expect(resolveReactionVisual({ content: '🎉', tags: [] })).toEqual({ type: 'emoji', text: '🎉' });
+  });
+
+  it('transitions idle avatars to leaving after stay duration and removes them offscreen', () => {
+    const engine = new UrouroEngine({ width: 600, height: 400, now: BASE_MS, random: makeDeterministicRandom() });
+    const pk = 'f'.repeat(64);
+
+    engine.handleEvent({
+      id: 'ev_leave',
+      pubkey: pk,
+      kind: 1,
+      created_at: BASE_SEC,
+      content: 'ちょっと散歩して帰る',
+      tags: []
+    }, BASE_MS);
+
+    const av = engine.avatars.get(pk);
+    expect(av).toBeTruthy();
+
+    // 滞在時間を超える時刻にステップ実行
+    let now = BASE_MS + DEFAULT_STAY_MS + 100;
+    engine.step(50, now);
+    expect(av.state).toBe('leaving');
+
+    // 画面外まで歩かせる
+    for (let i = 0; i < 200 && engine.avatars.has(pk); i++) {
+      now += 50;
+      engine.step(50, now);
+    }
+    expect(engine.avatars.has(pk)).toBe(false);
+  });
+
+  it('evicts oldest idle avatar toward offscreen when stage reaches maxAvatars', () => {
+    const engine = new UrouroEngine({
+      width: 800,
+      height: 520,
+      maxAvatars: 2,
+      now: BASE_MS,
+      random: makeDeterministicRandom()
+    });
+
+    engine.handleEvent({ id: 'e1', pubkey: '1'.repeat(64), kind: 1, created_at: BASE_SEC, content: 'one', tags: [] }, BASE_MS);
+    engine.handleEvent({ id: 'e2', pubkey: '2'.repeat(64), kind: 1, created_at: BASE_SEC + 1, content: 'two', tags: [] }, BASE_MS + 1000);
+    engine.handleEvent({ id: 'e3', pubkey: '3'.repeat(64), kind: 1, created_at: BASE_SEC + 2, content: 'three', tags: [] }, BASE_MS + 2000);
+
+    expect(engine.avatars.get('1'.repeat(64))?.state).toBe('leaving');
+    expect(engine.avatars.get('2'.repeat(64))?.state).not.toBe('leaving');
+    expect(engine.avatars.get('3'.repeat(64))?.state).not.toBe('leaving');
+  });
+});

@@ -61,9 +61,12 @@ export function setupPullToRefresh() {
     if (isRefreshing) return;
     if (!e.touches || e.touches.length !== 1) return;
 
-    // モーダル表示中や入力中（composer, input, textarea）は無効
+    // モーダル表示中やうろうろ全画面中や入力中（composer, input, textarea）は無効
     const activeModal = document.querySelector('.modal:not([hidden])');
     if (activeModal) return;
+    if (document.body.classList.contains('urouro-fullscreen-open') || e.target?.closest?.('.urouro-fullscreen')) {
+      return;
+    }
 
     const activeEl = document.activeElement;
     if (activeEl) {

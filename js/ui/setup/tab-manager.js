@@ -22,6 +22,7 @@ import {
 } from '../tab-bar-scroll.js';
 
 export const DEFAULT_TABS = [
+  { id: 'urouro', labelKey: 'tabs.urouro', fallbackLabel: 'うろうろ', canToggle: true, defaultVisible: true, notifyDot: false },
   { id: 'home', labelKey: 'tabs.home', canToggle: true, defaultVisible: true },
   { id: 'global', labelKey: 'tabs.global', canToggle: true, defaultVisible: true },
   { id: 'me', labelKey: 'tabs.me', canToggle: true, defaultVisible: true },
@@ -29,6 +30,37 @@ export const DEFAULT_TABS = [
   { id: 'channels', labelKey: 'tabs.channels', fallbackLabel: 'チャンネル', canToggle: true, defaultVisible: true, notifyDot: false },
   { id: 'bitchat', labelKey: 'tabs.bitchat', fallbackLabel: 'omochat', canToggle: true, defaultVisible: true }
 ];
+
+let _urouroViewMod = null;
+let _urouroActivationSeq = 0;
+
+function activateUrouroView(feedEl, settingsManager) {
+  const seq = ++_urouroActivationSeq;
+  import('../../features/urouro/urouro-view.js')
+    .then((mod) => {
+      if (!mod) return;
+      _urouroViewMod = mod;
+      if (seq !== _urouroActivationSeq) return;
+      const activeTab = typeof document !== 'undefined' ? document.querySelector('.tabs .tab.active')?.dataset?.tab : null;
+      if (activeTab && activeTab !== 'urouro') return;
+      if (feedEl && typeof mod.initUrouroView === 'function') {
+        mod.initUrouroView(feedEl, getAppState(), settingsManager);
+      }
+      if (typeof mod.resumeUrouroView === 'function') {
+        mod.resumeUrouroView();
+      }
+    })
+    .catch(() => { });
+}
+
+function deactivateUrouroView() {
+  _urouroActivationSeq += 1;
+  try {
+    if (_urouroViewMod && typeof _urouroViewMod.pauseUrouroView === 'function') {
+      _urouroViewMod.pauseUrouroView();
+    }
+  } catch (_e) { }
+}
 
 async function ensureChannelView(settingsManager) {
   const feedChan = document.getElementById('feed-channels');
@@ -66,7 +98,7 @@ export function loadTabSettings(settingsManager) {
         else raw.push(newChan);
       }
       raw.forEach(t => {
-        if (t.id === 'channels' || (t.id && t.id.startsWith('channel-'))) {
+        if (t.id === 'urouro' || t.id === 'channels' || (t.id && t.id.startsWith('channel-'))) {
           t.notifyDot = false;
         }
       });
@@ -84,7 +116,7 @@ export function loadTabSettings(settingsManager) {
 
   tabs.forEach(t => {
     if (t.visible === undefined) t.visible = t.defaultVisible;
-    if (t.notifyDot === undefined) t.notifyDot = (t.id !== 'channels' && !t.id.startsWith('channel-'));
+    if (t.notifyDot === undefined) t.notifyDot = (t.id !== 'urouro' && t.id !== 'channels' && !t.id.startsWith('channel-'));
   });
   return tabs;
 }
@@ -396,40 +428,53 @@ export function activateTab(tabOrId, settingsManager, options = {}) {
   try { targetTab.classList.remove('has-new-dot'); } catch (e) { }
   if (tabId === 'mentions') clearMentionBlinkState();
 
-  if (tabId.startsWith('channel-')) {
-    const rootId = tabId.slice('channel-'.length);
-    if (!skipFeedLifecycle && targetFeed && !isSameTab) {
-      ensureChannelFeedForTab(rootId, targetFeed, settingsManager);
-    } else {
-      const tabs = loadTabSettings(settingsManager);
-      const cfg = tabs.find(t => t.id === `channel-${rootId}` || t.rootId === rootId);
-      const channelName = cfg ? cfg.label : `# ${shortenChannelEventId(rootId)}`;
-      try {
-        setChannelTarget({ rootId, name: channelName.replace(/^#\s*/, ''), relays: cfg?.relays || [] });
-      } catch (_e) {}
-    }
-  } else if (tabId === 'channels') {
-    if (skipFeedLifecycle) {
-      try {
-        if (typeof syncChannelComposerState === 'function') syncChannelComposerState();
-      } catch (e) { }
-    } else if (!isSameTab) {
-      ensureChannelView(settingsManager).then((module) => {
-        if (module && typeof module.resumeChannelSubscriptions === 'function') {
-          module.resumeChannelSubscriptions();
-        }
-        if (module && typeof module.syncChannelComposerState === 'function') {
-          module.syncChannelComposerState();
-        }
-      }).catch(() => {});
-    }
-  } else {
+  if (tabId === 'urouro') {
     try { clearReplyTarget(); } catch (e) { }
     try { clearChannelTarget(); } catch (e) { }
     try {
       if (typeof pauseChannelSubscriptions === 'function') pauseChannelSubscriptions();
       if (typeof unsubscribeAllChannelFeeds === 'function') unsubscribeAllChannelFeeds();
     } catch (e) { }
+    if (!skipFeedLifecycle && targetFeed && !isSameTab) {
+      activateUrouroView(targetFeed, settingsManager);
+    }
+  } else {
+    deactivateUrouroView();
+    if (tabId.startsWith('channel-')) {
+      const rootId = tabId.slice('channel-'.length);
+      if (!skipFeedLifecycle && targetFeed && !isSameTab) {
+        ensureChannelFeedForTab(rootId, targetFeed, settingsManager);
+      } else {
+        const tabs = loadTabSettings(settingsManager);
+        const cfg = tabs.find(t => t.id === `channel-${rootId}` || t.rootId === rootId);
+        const channelName = cfg ? cfg.label : `# ${shortenChannelEventId(rootId)}`;
+        try {
+          setChannelTarget({ rootId, name: channelName.replace(/^#\s*/, ''), relays: cfg?.relays || [] });
+        } catch (_e) {}
+      }
+    } else if (tabId === 'channels') {
+      if (skipFeedLifecycle) {
+        try {
+          if (typeof syncChannelComposerState === 'function') syncChannelComposerState();
+        } catch (e) { }
+      } else if (!isSameTab) {
+        ensureChannelView(settingsManager).then((module) => {
+          if (module && typeof module.resumeChannelSubscriptions === 'function') {
+            module.resumeChannelSubscriptions();
+          }
+          if (module && typeof module.syncChannelComposerState === 'function') {
+            module.syncChannelComposerState();
+          }
+        }).catch(() => {});
+      }
+    } else {
+      try { clearReplyTarget(); } catch (e) { }
+      try { clearChannelTarget(); } catch (e) { }
+      try {
+        if (typeof pauseChannelSubscriptions === 'function') pauseChannelSubscriptions();
+        if (typeof unsubscribeAllChannelFeeds === 'function') unsubscribeAllChannelFeeds();
+      } catch (e) { }
+    }
   }
 
   if (closeDetails && !isSameTab) {
@@ -718,6 +763,17 @@ export function setupTabs(settingsManager, preserveActive = false, options = {})
     if (activeId) {
       target = Array.from(allBtns).find(b => b.dataset.tab === activeId);
     }
+    if (!target && !preserveActive) {
+      try {
+        if (typeof window !== 'undefined' && window.location) {
+          const requestedTab = new URLSearchParams(window.location.search || '').get('tab');
+          if (requestedTab === 'urouro') {
+            const urouroBtn = Array.from(allBtns).find(b => b.dataset.tab === 'urouro');
+            if (urouroBtn) target = urouroBtn;
+          }
+        }
+      } catch (_e) { }
+    }
     if (!target) {
       try {
         const pubkey = localStorage.getItem('pubkey');
@@ -727,7 +783,9 @@ export function setupTabs(settingsManager, preserveActive = false, options = {})
         }
       } catch (e) { }
     }
-    if (!target) target = allBtns[0];
+    if (!target) {
+      target = Array.from(allBtns).find(b => b.dataset.tab !== 'urouro') || allBtns[0];
+    }
 
     activateTab(target, settingsManager, {
       scroll: false,
@@ -840,12 +898,15 @@ export function renderTabSettingsUI(settingsManager, container) {
     dotChk.type = 'checkbox';
     const isCustomTab = tab.canRemove === true || (tab.id && tab.id.startsWith('channel-'));
     const channelsNoDot = tab.id === 'channels' || isCustomTab;
-    if (channelsNoDot) {
+    const isNoDot = tab.id === 'urouro' || channelsNoDot;
+    if (isNoDot) {
       tab.notifyDot = false;
       dotChk.checked = false;
       dotChk.disabled = true;
       dotLabel.classList.add('is-disabled');
-      dotLabel.title = t('channel.tab_notify_dot_disabled') || 'チャンネルタブでは通知ドットは使えません';
+      dotLabel.title = tab.id === 'urouro'
+        ? (t('urouro.tab_notify_dot_disabled') || 'うろうろタブでは通知ドットは使えません')
+        : (t('channel.tab_notify_dot_disabled') || 'チャンネルタブでは通知ドットは使えません');
     } else {
       dotChk.checked = tab.notifyDot !== false;
       dotChk.onchange = () => {

@@ -1301,6 +1301,11 @@ export function setupAuthedFeeds(generation = _feedGeneration) {
       state.feeds['home'].follows = follows;
       state.feeds['home'].followSet = new Set(follows);
     }
+    try {
+      if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+        window.dispatchEvent(new CustomEvent('nokakoi:followsUpdated'));
+      }
+    } catch (_e) { }
 
     try {
       for (const pk of follows) {
@@ -1838,10 +1843,10 @@ export function handleTabChange(oldTab, newTab) {
   });
 
   try { cancelInactiveTabOneshots(newTab); } catch (e) { }
-  // bitchat, channels, ピン留めチャンネル以外の非アクティブ化したタブについて、
+  // urouro, bitchat, channels, ピン留めチャンネル以外の非アクティブ化したタブについて、
   // メモリを完全クリアせず、EVENTS_FETCH_LIMIT 件にトリムして保持する。
-  // channel-* の DOM と購読は tab-manager が持つ。
-  if (oldTab && oldTab !== newTab && oldTab !== 'bitchat' && oldTab !== 'channels' && !isPinnedChannelTab(oldTab)) {
+  // channel-* / urouro の DOM と購読はそれぞれのビュー管理が持つ。
+  if (oldTab && oldTab !== newTab && oldTab !== 'urouro' && oldTab !== 'bitchat' && oldTab !== 'channels' && !isPinnedChannelTab(oldTab)) {
     // フィードデータを EVENTS_FETCH_LIMIT 件にトリムしてメモリに保持し、過去遡りカーソルや失敗状態をリセット
     trimFeedToMax(oldTab, EVENTS_FETCH_LIMIT);
     const oldFeed = state.feeds[oldTab];
@@ -1868,7 +1873,7 @@ export function handleTabChange(oldTab, newTab) {
   }
 
   // 2. 切り替え先 (newTab) の処理
-  if (newTab && newTab !== 'bitchat' && newTab !== 'channels') {
+  if (newTab && newTab !== 'urouro' && newTab !== 'bitchat' && newTab !== 'channels') {
     // どんなタブ（mentions, me, global 等）に切り替える時でも、万が一 _homeFetcher (home_live) が死んでいれば即座に自動復旧する
     if (localStorage.getItem('pubkey') && !state._homeFetcher && !state._homeFetcherPending) {
       console.log('[FeedManager] タブ切り替え時に _homeFetcher (home_live) が存在しません。ホームフィードを自動復旧します');

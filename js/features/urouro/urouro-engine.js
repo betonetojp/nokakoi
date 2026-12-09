@@ -1,0 +1,834 @@
+// ============================================================================
+// うろうろ: アバター移動・接近・退場・リアクション飛翔シミュレーション
+// ============================================================================
+
+import { pickETagWithHint } from '../../ui/renderers/render-helpers.js';
+import { getGraphemeClusterEnd, resolveReactionCustomEmoji } from '../../utils/utils.js';
+import { sanitizeUrlCandidate } from '../../utils/sanitize-url.js';
+import { extractMatchWords, findSharedWordTarget } from './urouro-words.js';
+
+export const REPLY_DISTANCE = 78;
+export const WORD_DISTANCE = 175;
+export const REACT_DISTANCE = 145;
+export const SEPARATION_DISTANCE = 58;
+export const DEFAULT_STAY_MS = 72_000;
+export const REACTOR_ONLY_STAY_MS = 32_000;
+export const SPEECH_MIN_MS = 12_000;
+export const SPEECH_MAX_MS = 22_000;
+export const REACTION_PROJECTILE_MIN_MS = 700;
+export const REACTION_PROJECTILE_MAX_MS = 900;
+export const POP_DURATION_MS = 550;
+
+const STAGE_PAD_X = 56;
+const STAGE_PAD_TOP = 144;
+const STAGE_PAD_BOTTOM = 48;
+const LEAVE_OFFSCREEN_MARGIN = 64;
+const WORD_CONTEXT_WINDOW_MS = 90_000;
+const MAX_SEEN_EVENT_IDS = 2000;
+const MAX_RECENT_AUTHORS = 1000;
+
+/**
+ * pubkey から可愛らしいパステルカラーを安定生成する
+ * @param {string} pubkey
+ * @returns {{ bodyBg: string, bodyStroke: string, bodyHighlight: string }}
+ */
+export function pubkeyToPastelColor(pubkey) {
+  let hash = 2166136261;
+  const src = String(pubkey || 'nokakoi');
+  for (let i = 0; i < src.length; i++) {
+    hash ^= src.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  const hue = Math.abs(hash) % 360;
+  return {
+    bodyBg: `hsl(${hue}, 74%, 85%)`,
+    bodyStroke: `hsl(${hue}, 52%, 64%)`,
+    bodyHighlight: `hsl(${hue}, 88%, 94%)`
+  };
+}
+
+function normalizePubkey(pk) {
+  return typeof pk === 'string' && pk ? pk.trim().toLowerCase() : '';
+}
+
+function clamp(val, min, max) {
+  if (min > max) return (min + max) / 2;
+  return Math.max(min, Math.min(max, val));
+}
+
+function getStageBounds(width, height) {
+  const safeW = Math.max(240, Number(width) || 800);
+  const safeH = Math.max(220, Number(height) || 520);
+  const padX = Math.min(STAGE_PAD_X, Math.floor(safeW * 0.14));
+  const padTop = Math.min(STAGE_PAD_TOP, Math.floor(safeH * 0.42));
+  const padBottom = Math.min(STAGE_PAD_BOTTOM, Math.floor(safeH * 0.16));
+  return {
+    width: safeW,
+    height: safeH,
+    minX: padX,
+    maxX: Math.max(padX + 1, safeW - padX),
+    minY: padTop,
+    maxY: Math.max(padTop + 1, safeH - padBottom)
+  };
+}
+
+/**
+ * 返信先ユーザーの pubkey を解決する（eタグによる返信がある場合のみ）
+ * @param {object} ev
+ * @param {Map<string, string>} recentEventAuthors
+ * @returns {string|null}
+ */
+export function resolveReplyTargetPubkey(ev, recentEventAuthors) {
+  if (!ev || !Array.isArray(ev.tags)) return null;
+  const picked = pickETagWithHint(ev);
+  if (!picked || !picked.eventId) return null;
+
+  const selfPk = normalizePubkey(ev.pubkey);
+  if (recentEventAuthors && recentEventAuthors.has(picked.eventId)) {
+    const cachedAuthor = normalizePubkey(recentEventAuthors.get(picked.eventId));
+    if (cachedAuthor && cachedAuthor !== selfPk) return cachedAuthor;
+  }
+
+  const hintPk = normalizePubkey(picked.pubkey);
+  if (hintPk && hintPk !== selfPk) return hintPk;
+
+  for (const tag of ev.tags) {
+    if (!Array.isArray(tag) || tag[0] !== 'p' || !tag[1]) continue;
+    const pk = normalizePubkey(tag[1]);
+    if (pk && pk !== selfPk) return pk;
+  }
+
+  return null;
+}
+
+/**
+ * リアクション対象イベント作成者の pubkey を解決する
+ */
+function resolveReactionTargetPubkey(ev, recentEventAuthors) {
+  if (!ev || !Array.isArray(ev.tags)) return null;
+  const picked = pickETagWithHint(ev);
+  const selfPk = normalizePubkey(ev.pubkey);
+
+  if (picked && picked.eventId) {
+    if (recentEventAuthors && recentEventAuthors.has(picked.eventId)) {
+      const cachedAuthor = normalizePubkey(recentEventAuthors.get(picked.eventId));
+      if (cachedAuthor) return cachedAuthor;
+    }
+    const hintPk = normalizePubkey(picked.pubkey);
+    if (hintPk) return hintPk;
+  }
+
+  const pTags = ev.tags
+    .filter(tag => Array.isArray(tag) && tag[0] === 'p' && tag[1])
+    .map(tag => normalizePubkey(tag[1]))
+    .filter(Boolean);
+
+  if (pTags.length === 0) return null;
+  // 最後の p タグを優先しつつ、自分以外がいればそちらを選ぶ
+  for (let i = pTags.length - 1; i >= 0; i--) {
+    if (pTags[i] !== selfPk) return pTags[i];
+  }
+  return pTags[pTags.length - 1];
+}
+
+function firstTwoGraphemes(text) {
+  if (!text) return '';
+  const firstEnd = getGraphemeClusterEnd(text) || 1;
+  const first = text.slice(0, firstEnd);
+  if (firstEnd >= text.length) return first;
+  const rest = text.slice(firstEnd);
+  const secondEnd = getGraphemeClusterEnd(rest) || 1;
+  const second = rest.slice(0, secondEnd);
+  // 絵文字1文字のみなら1グラフェム、ASCII 2文字なら2文字まで返す
+  if (/^[\u0020-\u007E]+$/.test(first) && /^[\u0020-\u007E]+$/.test(second)) {
+    return first + second;
+  }
+  return first;
+}
+
+/**
+ * kind:7 イベントから表示用絵文字またはカスタム絵文字情報を抽出する
+ * @param {object} ev
+ * @returns {{ type: 'emoji', text: string } | { type: 'custom', shortcode: string, url: string, fallbackText: string }}
+ */
+export function resolveReactionVisual(ev) {
+  const raw = ev && typeof ev.content === 'string' ? ev.content.trim() : '';
+  const shortcodeMatch = raw.match(/^:([a-zA-Z0-9_+-]+):$/);
+  if (shortcodeMatch) {
+    const shortcode = shortcodeMatch[1];
+    const tags = Array.isArray(ev?.tags) ? ev.tags : [];
+    const emojiTags = tags.filter(tag => Array.isArray(tag) && tag[0] === 'emoji' && tag[1] && tag[2]);
+    const exactTag = emojiTags.find(tag => String(tag[1]) === shortcode);
+    if (exactTag) {
+      const safeUrl = sanitizeUrlCandidate(String(exactTag[2]));
+      if (safeUrl) {
+        return {
+          type: 'custom',
+          shortcode,
+          url: safeUrl,
+          fallbackText: '✨'
+        };
+      }
+    }
+    try {
+      const resolved = resolveReactionCustomEmoji({ content: raw, emojiTags });
+      if (resolved && resolved.url) {
+        const safeUrl = sanitizeUrlCandidate(resolved.url);
+        if (safeUrl) {
+          return {
+            type: 'custom',
+            shortcode: resolved.shortcode || shortcode,
+            url: safeUrl,
+            fallbackText: '✨'
+          };
+        }
+      }
+    } catch (_e) { }
+    return { type: 'emoji', text: '✨' };
+  }
+
+  if (!raw || raw === '+') {
+    return { type: 'emoji', text: '❤️' };
+  }
+  if (raw === '-') {
+    return { type: 'emoji', text: '👎' };
+  }
+  return { type: 'emoji', text: firstTwoGraphemes(raw) || '❤️' };
+}
+
+function addBoundedSet(set, key, maxSize) {
+  if (set.has(key)) return;
+  set.add(key);
+  while (set.size > maxSize) {
+    const oldest = set.values().next().value;
+    if (oldest === undefined) break;
+    set.delete(oldest);
+  }
+}
+
+function setBoundedMap(map, key, val, maxSize) {
+  if (map.has(key)) map.delete(key);
+  map.set(key, val);
+  while (map.size > maxSize) {
+    const oldest = map.keys().next().value;
+    if (oldest === undefined) break;
+    map.delete(oldest);
+  }
+}
+
+function responsiveMaxAvatars(width) {
+  if (width < 520) return 14;
+  if (width > 1000) return 30;
+  return 22;
+}
+
+function responsiveMaxBubbles(width) {
+  return width < 520 ? 4 : 7;
+}
+
+export class UrouroEngine {
+  /**
+   * @param {{ width?: number, height?: number, maxAvatars?: number, maxBubbles?: number, random?: () => number, now?: number }} [options]
+   */
+  constructor(options = {}) {
+    this.random = typeof options.random === 'function' ? options.random : Math.random;
+    this.fixedMaxAvatars = typeof options.maxAvatars === 'number' ? options.maxAvatars : null;
+    this.fixedMaxBubbles = typeof options.maxBubbles === 'number' ? options.maxBubbles : null;
+    this.width = Math.max(240, Number(options.width) || 800);
+    this.height = Math.max(220, Number(options.height) || 520);
+    this.maxAvatars = this.fixedMaxAvatars ?? responsiveMaxAvatars(this.width);
+    this.maxBubbles = this.fixedMaxBubbles ?? responsiveMaxBubbles(this.width);
+
+    this.avatars = new Map();
+    this.projectiles = [];
+    this.pops = [];
+    this.seenEventIds = new Set();
+    this.recentEventAuthors = new Map();
+    this._nextEntityId = 1;
+    const initialNow = typeof options.now === 'number' ? options.now : Date.now();
+    this.startedAtSec = Math.floor(initialNow / 1000);
+  }
+
+  /**
+   * ステージサイズを更新し、表示中アバターを安全な領域に収める
+   */
+  setStageSize(width, height) {
+    const w = Math.max(240, Number(width) || this.width);
+    const h = Math.max(220, Number(height) || this.height);
+    this.width = w;
+    this.height = h;
+    this.maxAvatars = this.fixedMaxAvatars ?? responsiveMaxAvatars(w);
+    this.maxBubbles = this.fixedMaxBubbles ?? responsiveMaxBubbles(w);
+
+    const b = getStageBounds(w, h);
+    for (const av of this.avatars.values()) {
+      if (av.state === 'leaving') continue;
+      av.x = clamp(av.x, b.minX, b.maxX);
+      av.y = clamp(av.y, b.minY, b.maxY);
+      av.homeX = clamp(av.homeX, b.minX, b.maxX);
+      av.homeY = clamp(av.homeY, b.minY, b.maxY);
+      av.targetX = clamp(av.targetX, b.minX, b.maxX);
+      av.targetY = clamp(av.targetY, b.minY, b.maxY);
+    }
+  }
+
+  /**
+   * セッション状態をリセットし、現在時刻をライブ基準点にする
+   */
+  reset(now = Date.now()) {
+    this.avatars.clear();
+    this.projectiles = [];
+    this.pops = [];
+    this.seenEventIds.clear();
+    this.recentEventAuthors.clear();
+    this.startedAtSec = Math.floor(now / 1000);
+  }
+
+  _pickSpawnPoint(avoidPubkey = null) {
+    const b = getStageBounds(this.width, this.height);
+    let bestPt = null;
+    let bestMinDist = -1;
+
+    for (let attempt = 0; attempt < 8; attempt++) {
+      const x = b.minX + this.random() * Math.max(1, b.maxX - b.minX);
+      const y = b.minY + this.random() * Math.max(1, b.maxY - b.minY);
+      let minDist = Infinity;
+      for (const other of this.avatars.values()) {
+        if (other.pubkey === avoidPubkey || other.state === 'leaving') continue;
+        const d = Math.hypot(other.x - x, other.y - y);
+        if (d < minDist) minDist = d;
+      }
+      if (minDist === Infinity) return { x, y };
+      if (minDist > bestMinDist) {
+        bestMinDist = minDist;
+        bestPt = { x, y };
+      }
+    }
+
+    return bestPt || {
+      x: (b.minX + b.maxX) / 2,
+      y: (b.minY + b.maxY) / 2
+    };
+  }
+
+  _pickWanderTarget(av) {
+    const b = getStageBounds(this.width, this.height);
+    const angle = this.random() * Math.PI * 2;
+    const radius = 32 + this.random() * 68;
+    av.targetX = clamp(av.homeX + Math.cos(angle) * radius, b.minX, b.maxX);
+    av.targetY = clamp(av.homeY + Math.sin(angle) * radius, b.minY, b.maxY);
+  }
+
+  _startLeaving(av) {
+    av.state = 'leaving';
+    av.approachTargetPubkey = null;
+    av.approachDesiredDist = 0;
+
+    const dLeft = av.x;
+    const dRight = this.width - av.x;
+    const dTop = av.y;
+    const dBottom = this.height - av.y;
+    const minEdge = Math.min(dLeft, dRight, dTop, dBottom);
+
+    if (minEdge === dLeft) {
+      av.targetX = -LEAVE_OFFSCREEN_MARGIN;
+      av.targetY = av.y;
+    } else if (minEdge === dRight) {
+      av.targetX = this.width + LEAVE_OFFSCREEN_MARGIN;
+      av.targetY = av.y;
+    } else if (minEdge === dTop) {
+      av.targetX = av.x;
+      av.targetY = -LEAVE_OFFSCREEN_MARGIN;
+    } else {
+      av.targetX = av.x;
+      av.targetY = this.height + LEAVE_OFFSCREEN_MARGIN;
+    }
+  }
+
+  _enforceAvatarCapacity(protectedPubkeys = new Set()) {
+    const active = [];
+    for (const av of this.avatars.values()) {
+      if (av.state !== 'leaving') active.push(av);
+    }
+    if (active.length <= this.maxAvatars) return;
+
+    active.sort((a, b) => a.lastActiveAt - b.lastActiveAt);
+    let excess = active.length - this.maxAvatars;
+    for (const av of active) {
+      if (excess <= 0) break;
+      if (protectedPubkeys.has(av.pubkey)) continue;
+      this._startLeaving(av);
+      excess -= 1;
+    }
+  }
+
+  _enforceBubbleLimit(preferredPubkey) {
+    const speakers = [];
+    for (const av of this.avatars.values()) {
+      if (av.speech) speakers.push(av);
+    }
+    if (speakers.length <= this.maxBubbles) return;
+
+    speakers.sort((a, b) => a.speech.createdAt - b.speech.createdAt);
+    let excess = speakers.length - this.maxBubbles;
+    for (const av of speakers) {
+      if (excess <= 0) break;
+      if (av.pubkey === preferredPubkey) continue;
+      av.speech = null;
+      excess -= 1;
+    }
+  }
+
+  _createAvatar(pubkey, x, y, now, stayDurationMs = DEFAULT_STAY_MS) {
+    const palette = pubkeyToPastelColor(pubkey);
+    const av = {
+      pubkey,
+      x,
+      y,
+      homeX: x,
+      homeY: y,
+      targetX: x,
+      targetY: y,
+      vx: 0,
+      vy: 0,
+      facing: this.random() < 0.5 ? 1 : -1,
+      state: 'wander',
+      idleTimer: 0,
+      walkPhase: this.random() * Math.PI * 2,
+      hopTimer: 0,
+      enterProgress: 0,
+      opacity: 1,
+      palette,
+      createdAt: now,
+      lastActiveAt: now,
+      lastSpokenAt: 0,
+      stayDurationMs,
+      approachTargetPubkey: null,
+      approachDesiredDist: 0,
+      recentTokens: new Set(),
+      speech: null,
+      lastEvent: null
+    };
+    this._pickWanderTarget(av);
+    this.avatars.set(pubkey, av);
+    return av;
+  }
+
+  /**
+   * 受信イベントをライブ判定してアバター・リアクション状態へ反映する
+   * @param {object} ev
+   * @param {number} [now]
+   * @returns {boolean}
+   */
+  handleEvent(ev, now = Date.now()) {
+    if (!ev || typeof ev !== 'object' || !ev.id || !ev.pubkey) return false;
+    const pk = normalizePubkey(ev.pubkey);
+    if (!pk) return false;
+
+    if (this.seenEventIds.has(ev.id)) return false;
+    if (typeof ev.created_at === 'number' && ev.created_at < this.startedAtSec - 5 && !ev.__localPublished) {
+      return false;
+    }
+
+    addBoundedSet(this.seenEventIds, ev.id, MAX_SEEN_EVENT_IDS);
+
+    if (ev.kind === 1) {
+      this._handlePost(ev, pk, now);
+      return true;
+    }
+    if (ev.kind === 7) {
+      this._handleReaction(ev, pk, now);
+      return true;
+    }
+    return false;
+  }
+
+  _handlePost(ev, pk, now) {
+    setBoundedMap(this.recentEventAuthors, ev.id, pk, MAX_RECENT_AUTHORS);
+    const tokens = extractMatchWords(ev);
+
+    let av = this.avatars.get(pk);
+    if (!av) {
+      const pt = this._pickSpawnPoint(pk);
+      av = this._createAvatar(pk, pt.x, pt.y, now, DEFAULT_STAY_MS);
+    } else {
+      if (av.state === 'leaving') {
+        av.state = 'wander';
+        av.opacity = 1;
+        this._pickWanderTarget(av);
+      }
+      av.lastActiveAt = now;
+      av.stayDurationMs = DEFAULT_STAY_MS;
+    }
+
+    const content = typeof ev.content === 'string' ? ev.content : '';
+    const speechDuration = clamp(
+      SPEECH_MIN_MS + content.length * 80,
+      SPEECH_MIN_MS,
+      SPEECH_MAX_MS
+    );
+
+    av.lastSpokenAt = now;
+    av.lastActiveAt = now;
+    av.hopTimer = Math.max(av.hopTimer, 320);
+    av.recentTokens = tokens;
+    av.lastEvent = ev;
+    av.speech = {
+      eventId: ev.id,
+      content,
+      tags: Array.isArray(ev.tags) ? ev.tags : [],
+      tokens,
+      createdAt: now,
+      expiresAt: now + speechDuration,
+      reason: 'normal',
+      matchedLabel: '',
+      event: ev
+    };
+
+    const protectedPks = new Set([pk]);
+
+    // 1. 返信先ユーザーが画面内にいるなら近くまで歩いていく
+    const replyTargetPk = resolveReplyTargetPubkey(ev, this.recentEventAuthors);
+    const replyTarget = replyTargetPk ? this.avatars.get(replyTargetPk) : null;
+
+    if (replyTarget && replyTarget.state !== 'leaving' && replyTarget.pubkey !== pk) {
+      av.state = 'approach_reply';
+      av.approachTargetPubkey = replyTarget.pubkey;
+      av.approachDesiredDist = REPLY_DISTANCE;
+      av.speech.reason = 'reply';
+      // 返信先が少しその場に留まるように滞在時間を延長
+      replyTarget.lastActiveAt = Math.max(
+        replyTarget.lastActiveAt,
+        now - replyTarget.stayDurationMs + 25_000
+      );
+      if (replyTarget.state === 'idle') {
+        replyTarget.facing = av.x >= replyTarget.x ? 1 : -1;
+      }
+      protectedPks.add(replyTarget.pubkey);
+    } else if (tokens.size > 0) {
+      // 2. 同じワードを話しているユーザーが画面内にいるなら遠巻きに近づく
+      const candidates = [];
+      for (const cand of this.avatars.values()) {
+        if (cand.pubkey === pk || cand.state === 'leaving') continue;
+        if (!cand.recentTokens || cand.recentTokens.size === 0) continue;
+        if (now - cand.lastSpokenAt > WORD_CONTEXT_WINDOW_MS) continue;
+        candidates.push({
+          pubkey: cand.pubkey,
+          tokens: cand.recentTokens,
+          lastSpokenAt: cand.lastSpokenAt,
+          leaving: false
+        });
+      }
+      const match = findSharedWordTarget(tokens, candidates, pk);
+      if (match) {
+        av.state = 'approach_word';
+        av.approachTargetPubkey = match.pubkey;
+        av.approachDesiredDist = WORD_DISTANCE;
+        av.speech.reason = 'word';
+        av.speech.matchedLabel = match.label;
+        protectedPks.add(match.pubkey);
+      } else if (av.state === 'idle') {
+        av.state = 'wander';
+        this._pickWanderTarget(av);
+      }
+    } else if (av.state === 'idle') {
+      av.state = 'wander';
+      this._pickWanderTarget(av);
+    }
+
+    this._enforceAvatarCapacity(protectedPks);
+    this._enforceBubbleLimit(pk);
+  }
+
+  _handleReaction(ev, pk, now) {
+    const targetPk = resolveReactionTargetPubkey(ev, this.recentEventAuthors);
+    if (!targetPk) return;
+
+    const targetAvatar = this.avatars.get(targetPk);
+    if (!targetAvatar || targetAvatar.state === 'leaving') return;
+
+    let reactor = this.avatars.get(pk);
+    const b = getStageBounds(this.width, this.height);
+
+    if (!reactor) {
+      const baseAngle = this.random() * Math.PI * 2;
+      const dist = 190 + this.random() * 70;
+      let sx = b.minX;
+      let sy = b.minY;
+      let bestDist = -1;
+      for (let k = 0; k < 4; k++) {
+        const ang = baseAngle + (k * Math.PI) / 2;
+        const cx = clamp(targetAvatar.x + Math.cos(ang) * dist, b.minX, b.maxX);
+        const cy = clamp(targetAvatar.y + Math.sin(ang) * dist, b.minY, b.maxY);
+        const d = Math.hypot(cx - targetAvatar.x, cy - targetAvatar.y);
+        if (d > bestDist) {
+          bestDist = d;
+          sx = cx;
+          sy = cy;
+        }
+      }
+      reactor = this._createAvatar(pk, sx, sy, now, REACTOR_ONLY_STAY_MS);
+    } else {
+      if (reactor.state === 'leaving') {
+        reactor.state = 'wander';
+        reactor.opacity = 1;
+      }
+      reactor.lastActiveAt = now;
+      reactor.stayDurationMs = reactor.lastSpokenAt > 0
+        ? Math.max(reactor.stayDurationMs, DEFAULT_STAY_MS)
+        : Math.max(reactor.stayDurationMs, REACTOR_ONLY_STAY_MS);
+    }
+
+    reactor.hopTimer = Math.max(reactor.hopTimer, 220);
+
+    if (reactor.pubkey !== targetAvatar.pubkey) {
+      reactor.facing = targetAvatar.x >= reactor.x ? 1 : -1;
+      const dist = Math.hypot(targetAvatar.x - reactor.x, targetAvatar.y - reactor.y);
+      if (dist > REACT_DISTANCE + 20) {
+        reactor.state = 'approach_react';
+        reactor.approachTargetPubkey = targetAvatar.pubkey;
+        reactor.approachDesiredDist = REACT_DISTANCE;
+      }
+    }
+
+    targetAvatar.lastActiveAt = Math.max(
+      targetAvatar.lastActiveAt,
+      now - targetAvatar.stayDurationMs + 20_000
+    );
+
+    const visual = resolveReactionVisual(ev);
+    const durationMs =
+      REACTION_PROJECTILE_MIN_MS +
+      this.random() * (REACTION_PROJECTILE_MAX_MS - REACTION_PROJECTILE_MIN_MS);
+
+    this.projectiles.push({
+      id: `proj_${this._nextEntityId++}`,
+      fromPubkey: reactor.pubkey,
+      toPubkey: targetAvatar.pubkey,
+      startX: reactor.x,
+      startY: reactor.y - 24,
+      x: reactor.x,
+      y: reactor.y - 24,
+      lastEndX: targetAvatar.x,
+      lastEndY: targetAvatar.y - 28,
+      progress: 0,
+      durationMs,
+      arcHeight: 54 + this.random() * 28,
+      rotation: 0,
+      visual
+    });
+
+    this._enforceAvatarCapacity(new Set([reactor.pubkey, targetAvatar.pubkey]));
+  }
+
+  /**
+   * 1フレーム分の物理・ステート更新
+   * @param {number} dtMs
+   * @param {number} [now]
+   */
+  step(dtMs, now = Date.now()) {
+    const safeDtMs = Math.min(Math.max(Number(dtMs) || 0, 0), 50);
+    const dt = safeDtMs / 1000;
+    const b = getStageBounds(this.width, this.height);
+
+    const avatarList = Array.from(this.avatars.values());
+
+    // 1. 各アバターの状態・タイマー・目的地への操舵
+    for (const av of avatarList) {
+      av.enterProgress = Math.min(1, av.enterProgress + dt * 4.5);
+      av.hopTimer = Math.max(0, av.hopTimer - safeDtMs);
+
+      if (av.speech && now >= av.speech.expiresAt) {
+        av.speech = null;
+      }
+
+      if (av.state !== 'leaving' && (now - av.lastActiveAt) >= av.stayDurationMs) {
+        this._startLeaving(av);
+      }
+
+      let desiredVx = 0;
+      let desiredVy = 0;
+
+      if (
+        av.state === 'approach_reply' ||
+        av.state === 'approach_word' ||
+        av.state === 'approach_react'
+      ) {
+        const target = av.approachTargetPubkey ? this.avatars.get(av.approachTargetPubkey) : null;
+        if (!target || target.state === 'leaving') {
+          av.state = 'wander';
+          av.approachTargetPubkey = null;
+          this._pickWanderTarget(av);
+        } else {
+          let dx = av.x - target.x;
+          let dy = av.y - target.y;
+          let dist = Math.hypot(dx, dy);
+          if (dist < 1) {
+            const fallbackAngle = (av.pubkey.charCodeAt(0) || 1) * 0.7;
+            dx = Math.cos(fallbackAngle);
+            dy = Math.sin(fallbackAngle);
+            dist = 1;
+          }
+          const goalX = clamp(target.x + (dx / dist) * av.approachDesiredDist, b.minX, b.maxX);
+          const goalY = clamp(target.y + (dy / dist) * av.approachDesiredDist, b.minY, b.maxY);
+
+          const gdx = goalX - av.x;
+          const gdy = goalY - av.y;
+          const gDist = Math.hypot(gdx, gdy);
+
+          if (gDist <= 10) {
+            av.state = 'idle';
+            av.idleTimer = 1800 + this.random() * 1800;
+            av.homeX = av.x;
+            av.homeY = av.y;
+            av.approachTargetPubkey = null;
+            av.facing = target.x >= av.x ? 1 : -1;
+          } else {
+            const speed = av.state === 'approach_reply'
+              ? 78
+              : av.state === 'approach_react'
+                ? 66
+                : 54;
+            desiredVx = (gdx / gDist) * speed;
+            desiredVy = (gdy / gDist) * speed;
+          }
+        }
+      }
+
+      if (av.state === 'wander') {
+        const dx = av.targetX - av.x;
+        const dy = av.targetY - av.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist <= 8) {
+          av.state = 'idle';
+          av.idleTimer = 1400 + this.random() * 2200;
+        } else {
+          const speed = 42;
+          desiredVx = (dx / dist) * speed;
+          desiredVy = (dy / dist) * speed;
+        }
+      } else if (av.state === 'idle') {
+        av.idleTimer -= safeDtMs;
+        if (av.idleTimer <= 0) {
+          av.state = 'wander';
+          this._pickWanderTarget(av);
+        }
+      } else if (av.state === 'leaving') {
+        const dx = av.targetX - av.x;
+        const dy = av.targetY - av.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist > 1) {
+          const speed = 54;
+          desiredVx = (dx / dist) * speed;
+          desiredVy = (dy / dist) * speed;
+        }
+      }
+
+      av.vx = desiredVx;
+      av.vy = desiredVy;
+    }
+
+    // 2. 重なり防止の軽い反発（非退場アバター同士）
+    for (let i = 0; i < avatarList.length; i++) {
+      const a = avatarList[i];
+      if (a.state === 'leaving') continue;
+      for (let j = i + 1; j < avatarList.length; j++) {
+        const c = avatarList[j];
+        if (c.state === 'leaving') continue;
+        let dx = a.x - c.x;
+        let dy = a.y - c.y;
+        let dist = Math.hypot(dx, dy);
+        if (dist >= SEPARATION_DISTANCE) continue;
+        if (dist < 0.5) {
+          dx = (i % 2 === 0 ? 1 : -1) * 0.7;
+          dy = (j % 2 === 0 ? 1 : -1) * 0.7;
+          dist = Math.hypot(dx, dy);
+        }
+        const push = ((SEPARATION_DISTANCE - dist) / SEPARATION_DISTANCE) * 44;
+        const px = (dx / dist) * push;
+        const py = (dy / dist) * push;
+        a.vx += px;
+        a.vy += py;
+        c.vx -= px;
+        c.vy -= py;
+      }
+    }
+
+    // 3. 位置更新・向き・歩行位相・退場完了チェック
+    for (const av of avatarList) {
+      av.x += av.vx * dt;
+      av.y += av.vy * dt;
+
+      const speed = Math.hypot(av.vx, av.vy);
+      if (speed > 6) {
+        av.walkPhase += dt * (speed * 0.22);
+        if (Math.abs(av.vx) > 6) {
+          av.facing = av.vx >= 0 ? 1 : -1;
+        }
+      }
+
+      if (av.state === 'leaving') {
+        const edgeDist = Math.min(
+          av.x + LEAVE_OFFSCREEN_MARGIN,
+          this.width + LEAVE_OFFSCREEN_MARGIN - av.x,
+          av.y + LEAVE_OFFSCREEN_MARGIN,
+          this.height + LEAVE_OFFSCREEN_MARGIN - av.y
+        );
+        av.opacity = clamp(edgeDist / 40, 0, 1);
+
+        if (
+          av.x <= -LEAVE_OFFSCREEN_MARGIN + 6 ||
+          av.x >= this.width + LEAVE_OFFSCREEN_MARGIN - 6 ||
+          av.y <= -LEAVE_OFFSCREEN_MARGIN + 6 ||
+          av.y >= this.height + LEAVE_OFFSCREEN_MARGIN - 6
+        ) {
+          this.avatars.delete(av.pubkey);
+        }
+      } else {
+        av.x = clamp(av.x, b.minX, b.maxX);
+        av.y = clamp(av.y, b.minY, b.maxY);
+        av.opacity = av.enterProgress;
+      }
+    }
+
+    // 4. 飛んでいくリアクション絵文字の更新
+    for (let i = this.projectiles.length - 1; i >= 0; i--) {
+      const p = this.projectiles[i];
+      p.progress += safeDtMs / p.durationMs;
+      const target = this.avatars.get(p.toPubkey);
+      const endX = target ? target.x : p.lastEndX;
+      const endY = target ? (target.y - 28) : p.lastEndY;
+      p.lastEndX = endX;
+      p.lastEndY = endY;
+
+      const t = Math.min(1, Math.max(0, p.progress));
+      p.x = p.startX + (endX - p.startX) * t;
+      p.y = p.startY + (endY - p.startY) * t - Math.sin(t * Math.PI) * p.arcHeight;
+      p.rotation = Math.sin(t * Math.PI * 2) * 16;
+
+      if (p.progress >= 1) {
+        if (target) {
+          target.hopTimer = Math.max(target.hopTimer, 380);
+        }
+        this.pops.push({
+          id: `pop_${this._nextEntityId++}`,
+          x: endX,
+          y: endY,
+          ageMs: 0,
+          durationMs: POP_DURATION_MS,
+          visual: p.visual
+        });
+        this.projectiles.splice(i, 1);
+      }
+    }
+
+    // 5. 着弾ポップ演出の寿命更新
+    for (let i = this.pops.length - 1; i >= 0; i--) {
+      const pop = this.pops[i];
+      pop.ageMs += safeDtMs;
+      if (pop.ageMs >= pop.durationMs) {
+        this.pops.splice(i, 1);
+      }
+    }
+  }
+}

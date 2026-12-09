@@ -22,6 +22,14 @@ function reportActionFailure(message, statusEl) {
   try { showToast(message, { type: 'error', duration: 6000 }); } catch (_e) {}
 }
 
+function notifyPublishedEvent(ev) {
+  try {
+    if (ev && typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+      window.dispatchEvent(new CustomEvent('nokakoi:eventPublished', { detail: { event: ev } }));
+    }
+  } catch (_e) {}
+}
+
 /**
  * サインイン順序を解決（署名モードに応じて）
  */
@@ -560,6 +568,7 @@ export async function publishNote(state, content, statusEl, options) {
     if (statusEl) statusEl.textContent = t('publish.sending');
     await awaitAny(pubs);
     playFamicomSfx('publish');
+    notifyPublishedEvent(ev);
 
     if (statusEl) statusEl.textContent = t('publish.posted');
     return true;
@@ -657,6 +666,7 @@ export async function reactToEvent(state, targetEv, sym = '+') {
     const pubs = await effectiveState.pool.publish(writeRelays, ev);
     await awaitAny(pubs);
     playFamicomSfx('react');
+    notifyPublishedEvent(ev);
     return true;
   } catch (e) {
     console.warn('[Actions] リアクション送信失敗', e);
@@ -1238,6 +1248,7 @@ export async function replyToEvent(state, targetEv, text, options = {}) {
     const pubs = await effectiveState.pool.publish(writeRelays, ev);
     await awaitAny(pubs);
     playFamicomSfx('publish');
+    notifyPublishedEvent(ev);
     return true;
   } catch (e) {
     // signer 利用可否の障害解析向け追加ログ
