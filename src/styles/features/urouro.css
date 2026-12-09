@@ -155,9 +155,13 @@ body.urouro-composer-open #composer .composer-login-prompt {
 
 .urouro-compose-btn {
   position: fixed;
-  left: 50%;
+  /* transform を使わずに中央寄せ（グローバル button:hover の transform 上書きで横ずれしないように） */
+  left: 0;
+  right: 0;
+  width: fit-content;
+  margin: 0 auto;
   bottom: calc(18px + env(safe-area-inset-bottom, 0px));
-  transform: translateX(-50%);
+  transform: translateY(0);
   z-index: 19;
   height: 44px;
   min-width: 112px;
@@ -180,25 +184,27 @@ body.urouro-composer-open #composer .composer-login-prompt {
   transition: transform 0.18s ease, opacity 0.18s ease, background-color 0.16s ease, border-color 0.16s ease, box-shadow 0.18s ease;
 }
 
-.urouro-compose-btn:hover {
+.urouro-shell button.urouro-compose-btn:hover:not(:disabled) {
   background: #ffffff;
   border-color: #60a5fa;
-  transform: translate(-50%, -2px);
+  opacity: 1;
+  transform: translateY(-2px);
   box-shadow: 0 10px 28px rgba(59, 130, 246, 0.24), 0 3px 10px rgba(15, 23, 42, 0.1);
 }
 
-.urouro-compose-btn:active {
-  transform: translate(-50%, 0);
+.urouro-shell button.urouro-compose-btn:active:not(:disabled) {
+  transform: translateY(0);
 }
 
 .urouro-shell.urouro-fullscreen .urouro-compose-btn {
   z-index: 155;
 }
 
-body.urouro-composer-open .urouro-compose-btn {
+body.urouro-composer-open .urouro-shell button.urouro-compose-btn,
+body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:disabled) {
   opacity: 0;
   pointer-events: none;
-  transform: translate(-50%, 14px);
+  transform: translateY(14px);
 }
 
 .urouro-status {
@@ -330,6 +336,15 @@ body.urouro-composer-open .urouro-compose-btn {
   outline: none;
 }
 
+/* グローバル button:hover/active の transform・影を打ち消して位置を固定 */
+.urouro-shell button.urouro-character,
+.urouro-shell button.urouro-character:hover:not(:disabled),
+.urouro-shell button.urouro-character:active:not(:disabled) {
+  transform: translateX(-50%);
+  box-shadow: none;
+  opacity: 1;
+}
+
 .urouro-character:focus-visible .urouro-face {
   outline: 2px solid #7ca5d8;
   outline-offset: 2px;
@@ -457,9 +472,15 @@ body.urouro-composer-open .urouro-compose-btn {
   overflow-wrap: anywhere;
 }
 
-.urouro-bubble:hover {
+.urouro-shell button.urouro-bubble:hover:not(:disabled) {
   border-color: #94a3b8;
   box-shadow: 0 10px 26px rgba(71, 85, 105, 0.17);
+  opacity: 1;
+  transform: translateX(calc(-50% + var(--urouro-bubble-shift, 0px))) translateY(-1px);
+}
+
+.urouro-shell button.urouro-bubble:active:not(:disabled) {
+  transform: translateX(calc(-50% + var(--urouro-bubble-shift, 0px)));
 }
 
 .urouro-bubble.is-reply {

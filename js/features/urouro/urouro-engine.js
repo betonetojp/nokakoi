@@ -18,6 +18,14 @@ export const SPEECH_MAX_MS = 22_000;
 export const REACTION_PROJECTILE_MIN_MS = 700;
 export const REACTION_PROJECTILE_MAX_MS = 900;
 export const POP_DURATION_MS = 550;
+/** 画面内が少人数のときの滞在時間倍率（のんびり居座る） */
+export const CROWD_STAY_MAX_MULTIPLIER = 2.5;
+/** 画面内が混雑しているときの滞在時間倍率 */
+export const CROWD_STAY_MIN_MULTIPLIER = 1;
+/** この人数以下なら最大倍率 */
+const CROWD_STAY_FEW_COUNT = 3;
+/** maxAvatars に対してこの割合以上埋まっていれば最小倍率 */
+const CROWD_STAY_FULL_RATIO = 0.8;
 
 const STAGE_PAD_X = 56;
 const STAGE_PAD_TOP = 144;
@@ -214,6 +222,21 @@ function setBoundedMap(map, key, val, maxSize) {
     if (oldest === undefined) break;
     map.delete(oldest);
   }
+}
+
+/**
+ * 画面内の人数に応じた滞在時間倍率を返す（少ないほど長く、多いほど短く）
+ * @param {number} activeCount 退場中でないアバター数
+ * @param {number} maxAvatars ステージの最大アバター数
+ * @returns {number}
+ */
+export function getCrowdStayMultiplier(activeCount, maxAvatars) {
+  const count = Math.max(0, Number(activeCount) || 0);
+  const fullCount = Math.max(CROWD_STAY_FEW_COUNT + 1, (Number(maxAvatars) || 0) * CROWD_STAY_FULL_RATIO);
+  if (count <= CROWD_STAY_FEW_COUNT) return CROWD_STAY_MAX_MULTIPLIER;
+  if (count >= fullCount) return CROWD_STAY_MIN_MULTIPLIER;
+  const t = (count - CROWD_STAY_FEW_COUNT) / (fullCount - CROWD_STAY_FEW_COUNT);
+  return CROWD_STAY_MAX_MULTIPLIER - (CROWD_STAY_MAX_MULTIPLIER - CROWD_STAY_MIN_MULTIPLIER) * t;
 }
 
 function responsiveMaxAvatars(width) {
@@ -632,6 +655,11 @@ export class UrouroEngine {
     const b = getStageBounds(this.width, this.height);
 
     const avatarList = Array.from(this.avatars.values());
+    let activeCount = 0;
+    for (const av of avatarList) {
+      if (av.state !== 'leaving') activeCount += 1;
+    }
+    const stayMultiplier = getCrowdStayMultiplier(activeCount, this.maxAvatars);
 
     // 1. 各アバターの状態・タイマー・目的地への操舵
     for (const av of avatarList) {
@@ -642,7 +670,7 @@ export class UrouroEngine {
         av.speech = null;
       }
 
-      if (av.state !== 'leaving' && (now - av.lastActiveAt) >= av.stayDurationMs) {
+      if (av.state !== 'leaving' && (now - av.lastActiveAt) >= av.stayDurationMs * stayMultiplier) {
         this._startLeaving(av);
       }
 

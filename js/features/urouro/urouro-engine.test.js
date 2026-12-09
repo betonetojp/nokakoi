@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
+  CROWD_STAY_MAX_MULTIPLIER,
+  CROWD_STAY_MIN_MULTIPLIER,
   DEFAULT_STAY_MS,
   POP_DURATION_MS,
   REACT_DISTANCE,
   REPLY_DISTANCE,
   UrouroEngine,
   WORD_DISTANCE,
+  getCrowdStayMultiplier,
   resolveReactionVisual
 } from './urouro-engine.js';
 
@@ -239,8 +242,12 @@ describe('UrouroEngine', () => {
     const av = engine.avatars.get(pk);
     expect(av).toBeTruthy();
 
-    // 滞在時間を超える時刻にステップ実行
-    let now = BASE_MS + DEFAULT_STAY_MS + 100;
+    // 1人きりなら基本滞在時間を過ぎてもまだ居る
+    engine.step(50, BASE_MS + DEFAULT_STAY_MS + 100);
+    expect(av.state).not.toBe('leaving');
+
+    // 人数倍率込みの滞在時間を超える時刻にステップ実行
+    let now = BASE_MS + DEFAULT_STAY_MS * CROWD_STAY_MAX_MULTIPLIER + 100;
     engine.step(50, now);
     expect(av.state).toBe('leaving');
 
@@ -268,5 +275,26 @@ describe('UrouroEngine', () => {
     expect(engine.avatars.get('1'.repeat(64))?.state).toBe('leaving');
     expect(engine.avatars.get('2'.repeat(64))?.state).not.toBe('leaving');
     expect(engine.avatars.get('3'.repeat(64))?.state).not.toBe('leaving');
+  });
+
+  it('scales stay duration by on-screen crowd size', () => {
+    expect(getCrowdStayMultiplier(1, 22)).toBe(CROWD_STAY_MAX_MULTIPLIER);
+    expect(getCrowdStayMultiplier(3, 22)).toBe(CROWD_STAY_MAX_MULTIPLIER);
+    expect(getCrowdStayMultiplier(22, 22)).toBe(CROWD_STAY_MIN_MULTIPLIER);
+    const mid = getCrowdStayMultiplier(10, 22);
+    expect(mid).toBeLessThan(CROWD_STAY_MAX_MULTIPLIER);
+    expect(mid).toBeGreaterThan(CROWD_STAY_MIN_MULTIPLIER);
+    expect(getCrowdStayMultiplier(8, 22)).toBeGreaterThan(getCrowdStayMultiplier(12, 22));
+  });
+
+  it('crowded stage makes idle avatars leave sooner than a quiet one', () => {
+    const engine = new UrouroEngine({ width: 1200, height: 700, maxAvatars: 10, now: BASE_MS, random: makeDeterministicRandom() });
+    for (let i = 0; i < 10; i++) {
+      const pk = i.toString(16).repeat(64);
+      engine.handleEvent({ id: `crowd${i}`, pubkey: pk, kind: 1, created_at: BASE_SEC, content: `hi ${i}`, tags: [] }, BASE_MS);
+    }
+    engine.step(50, BASE_MS + DEFAULT_STAY_MS * CROWD_STAY_MIN_MULTIPLIER + 100);
+    const leaving = Array.from(engine.avatars.values()).filter(av => av.state === 'leaving');
+    expect(leaving.length).toBeGreaterThan(0);
   });
 });
