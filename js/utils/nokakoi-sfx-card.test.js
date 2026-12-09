@@ -50,8 +50,11 @@ import {
   stopSfxSong,
   playSfxPackSound,
   setSharedAudioContextProvider,
+  encodeSfxNaddr,
+  buildSfxGalleryUrl,
   _resetForTest
 } from '../../docs/sfx/cards/nokakoi-sfx-card.js';
+import { nip19 } from 'nostr-tools';
 
 function songEvent(overrides = {}) {
   return {
@@ -569,5 +572,103 @@ describe('<nokakoi-sfx-card> Web Component', () => {
     expect(source).not.toMatch(/\bWebSocket\b/);
     expect(source).not.toMatch(/\bXMLHttpRequest\b/);
     expect(source).not.toMatch(/\bsendBeacon\b/);
+  });
+
+  it('encodes NIP-19 naddr matching nostr-tools and manages .gallery-link visibility and overrides', () => {
+    const utf8Song = songEvent({
+      tags: [['d', 'sfx-song/星空メロディ']],
+      content: JSON.stringify({
+        version: 1,
+        title: '星空メロディ',
+        bpm: 120,
+        tracks: [{ wave: 'square', volume: 0.1, steps: [['C5', 1]] }]
+      })
+    });
+    const songNaddr = encodeSfxNaddr(utf8Song);
+    const decodedSong = nip19.decode(songNaddr);
+    expect(decodedSong.type).toBe('naddr');
+    expect(decodedSong.data).toEqual({
+      kind: 30078,
+      pubkey: 'a'.repeat(64),
+      identifier: 'sfx-song/星空メロディ',
+      relays: []
+    });
+
+    const songUrl = buildSfxGalleryUrl(songEvent());
+    expect(songUrl.startsWith('https://nokakoi.com/docs/sfx/gallery/?song=naddr1')).toBe(true);
+    const packUrl = buildSfxGalleryUrl(packEvent());
+    expect(packUrl.startsWith('https://nokakoi.com/docs/sfx/gallery/?pack=naddr1')).toBe(true);
+    expect(nip19.decode(packUrl.split('pack=')[1]).data).toEqual({
+      kind: 30078,
+      pubkey: 'b'.repeat(64),
+      identifier: 'sfx-pack/test-pack',
+      relays: []
+    });
+
+    expect(buildSfxGalleryUrl(songEvent({ pubkey: 'demo' }))).toBe('');
+    expect(buildSfxGalleryUrl(songEvent({ kind: 1 }))).toBe('');
+    expect(buildSfxGalleryUrl(songEvent({ tags: [['d', 'other/foo']] }))).toBe('');
+    expect(buildSfxGalleryUrl(songEvent({ content: JSON.stringify({ version: 1, tracks: [] }) }))).toBe('');
+    expect(buildSfxGalleryUrl(packEvent({ content: JSON.stringify({ version: 1, sounds: {} }) }))).toBe('');
+    expect(buildSfxGalleryUrl({ title: 'Raw Only', bpm: 120, tracks: [{ wave: 'square', steps: [['C5', 1]] }] })).toBe('');
+    expect(buildSfxGalleryUrl(songEvent(), 'javascript:alert(1)')).toBe('');
+    expect(buildSfxGalleryUrl(songEvent(), '//evil.example/gallery/')).toBe('');
+
+    const wrapper = document.createElement('div');
+    const wrapperClicks = vi.fn();
+    wrapper.addEventListener('click', wrapperClicks);
+
+    const card = document.createElement('nokakoi-sfx-card');
+    card.event = songEvent();
+    wrapper.appendChild(card);
+    document.body.appendChild(wrapper);
+
+    const link = card.shadowRoot.querySelector('.gallery-link');
+    expect(link).not.toBeNull();
+    expect(link.getAttribute('part')).toBe('gallery-link');
+    expect(link.getAttribute('href')).toBe(songUrl);
+    expect(link.getAttribute('target')).toBe('_blank');
+    expect(link.getAttribute('rel')).toBe('noopener noreferrer');
+    expect(link.textContent).toBe('ギャラリー ↗');
+    expect(link.getAttribute('aria-label')).toBe('テスト曲 を nokakoi SFX ギャラリーで開く');
+
+    link.click();
+    expect(wrapperClicks).not.toHaveBeenCalled();
+
+    card.setAttribute('lang', 'en');
+    const enLink = card.shadowRoot.querySelector('.gallery-link');
+    expect(enLink.textContent).toBe('Gallery ↗');
+    expect(enLink.getAttribute('aria-label')).toBe('Open テスト曲 in nokakoi SFX Gallery');
+
+    card.setAttribute('hide-gallery-link', '');
+    expect(card.shadowRoot.querySelector('.gallery-link')).toBeNull();
+
+    card.removeAttribute('hide-gallery-link');
+    card.setAttribute('gallery-href', '../gallery/');
+    expect(card.shadowRoot.querySelector('.gallery-link').getAttribute('href')).toBe('../gallery/');
+
+    card.setAttribute('gallery-href', '');
+    expect(card.shadowRoot.querySelector('.gallery-link')).toBeNull();
+
+    card.setAttribute('gallery-href', 'javascript:alert(1)');
+    expect(card.shadowRoot.querySelector('.gallery-link')).toBeNull();
+
+    card.setAttribute('gallery-href', '//evil.example');
+    expect(card.shadowRoot.querySelector('.gallery-link')).toBeNull();
+
+    card.removeAttribute('gallery-href');
+    card.event = JSON.stringify({
+      version: 1,
+      title: 'Content Only',
+      bpm: 120,
+      tracks: [{ wave: 'square', volume: 0.1, steps: [['C5', 1]] }]
+    });
+    expect(card.shadowRoot.querySelector('.gallery-link')).toBeNull();
+
+    card.event = songEvent({ pubkey: 'demo' });
+    expect(card.shadowRoot.querySelector('.gallery-link')).toBeNull();
+
+    card.event = songEvent({ content: JSON.stringify({ version: 1, title: '取り下げ曲', tracks: [] }) });
+    expect(card.shadowRoot.querySelector('.gallery-link')).toBeNull();
   });
 });

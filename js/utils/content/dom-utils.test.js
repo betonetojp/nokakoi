@@ -15,6 +15,7 @@ vi.mock('../i18n.js', () => ({
 
 import { resetAppContextForTests } from '../../core/app-context.js';
 import { updateNostrNpubLinks, renderChannelQuote, renderEmojiPackQuote, renderArticleQuote, resolveAndRenderQuote, fitCustomEmoji } from './dom-utils.js';
+import { nip19 } from 'nostr-tools';
 
 describe('updateNostrNpubLinks', () => {
   beforeEach(() => {
@@ -284,6 +285,7 @@ describe('resolveAndRenderQuote kind routing', () => {
     expect(card.querySelector('.sfx-song-play')).not.toBeNull();
     expect(card.querySelector('.sfx-song-play').disabled).toBe(false);
     expect(card.querySelector('.sfx-song-roll')).not.toBeNull();
+    expect(card.querySelector('.sfx-gallery-link')).toBeNull();
   });
 
   it('renders kind:30078 sfx-pack as an auditionable pack card instead of raw JSON', async () => {
@@ -325,6 +327,104 @@ describe('resolveAndRenderQuote kind routing', () => {
     expect(card.textContent).not.toContain('"sounds"');
     expect(card.querySelectorAll('.sfx-pack-sound')).toHaveLength(2);
     expect(card.querySelector('.sfx-pack-apply')).not.toBeNull();
+    expect(card.querySelector('.sfx-gallery-link')).toBeNull();
+  });
+
+  it('renders gallery links in quote headers for 64-hex pubkey events and does not open modal when clicked', async () => {
+    const pubkeyA = 'a'.repeat(64);
+    const pubkeyB = 'b'.repeat(64);
+    const container = document.createElement('div');
+    const songQuote = document.createElement('span');
+    songQuote.className = 'nostr-quote';
+    songQuote.dataset.eventId = 'song-hex-1';
+    container.appendChild(songQuote);
+
+    const packQuote = document.createElement('span');
+    packQuote.className = 'nostr-quote';
+    packQuote.dataset.eventId = 'pack-hex-1';
+    container.appendChild(packQuote);
+
+    const withdrawnQuote = document.createElement('span');
+    withdrawnQuote.className = 'nostr-quote';
+    withdrawnQuote.dataset.eventId = 'song-withdrawn-1';
+    container.appendChild(withdrawnQuote);
+
+    const showEventModalSpy = vi.fn();
+    const state = {
+      eventCache: new Map([
+        ['song-hex-1', {
+          id: 'song-hex-1',
+          pubkey: pubkeyA,
+          kind: 30078,
+          content: JSON.stringify({
+            version: 1,
+            title: 'タイムライン曲',
+            bpm: 120,
+            tracks: [{ wave: 'square', volume: 0.1, steps: [[523.25, 1]] }]
+          }),
+          tags: [['d', 'sfx-song/timeline-song']]
+        }],
+        ['pack-hex-1', {
+          id: 'pack-hex-1',
+          pubkey: pubkeyB,
+          kind: 30078,
+          content: JSON.stringify({
+            version: 1,
+            title: 'タイムラインパック',
+            wave: 'square',
+            volume: 0.1,
+            sounds: { tab: [[523.25, 0.04]] }
+          }),
+          tags: [['d', 'sfx-pack/timeline-pack']]
+        }],
+        ['song-withdrawn-1', {
+          id: 'song-withdrawn-1',
+          pubkey: pubkeyA,
+          kind: 30078,
+          content: JSON.stringify({ version: 1, title: '取り下げ曲', tracks: [] }),
+          tags: [['d', 'sfx-song/withdrawn-song']]
+        }]
+      ]),
+      profiles: new Map([[pubkeyA, { display_name: 'ComposerA' }], [pubkeyB, { display_name: 'ComposerB' }]])
+    };
+
+    expect(await resolveAndRenderQuote(songQuote, container, showEventModalSpy, state, {}, null, null, null, {}, {}, 0, 2)).toBe(true);
+    expect(await resolveAndRenderQuote(packQuote, container, showEventModalSpy, state, {}, null, null, null, {}, {}, 0, 2)).toBe(true);
+    expect(await resolveAndRenderQuote(withdrawnQuote, container, showEventModalSpy, state, {}, null, null, null, {}, {}, 0, 2)).toBe(true);
+
+    const songCard = container.querySelector('.sfx-song-quote');
+    const songLink = songCard.querySelector('.event-quote-header .sfx-gallery-link');
+    expect(songLink).not.toBeNull();
+    expect(songCard.querySelector('.sfx-song-body .sfx-gallery-link')).toBeNull();
+    expect(songLink.getAttribute('href').startsWith('https://nokakoi.com/docs/sfx/gallery/?song=naddr1')).toBe(true);
+    expect(nip19.decode(songLink.getAttribute('href').split('song=')[1]).data).toEqual({
+      kind: 30078,
+      pubkey: pubkeyA,
+      identifier: 'sfx-song/timeline-song',
+      relays: []
+    });
+
+    songLink.click();
+    expect(showEventModalSpy).not.toHaveBeenCalled();
+
+    const packCards = container.querySelectorAll('.sfx-pack-quote');
+    const packCard = packCards[0];
+    const packLink = packCard.querySelector('.event-quote-header .sfx-gallery-link');
+    expect(packLink).not.toBeNull();
+    expect(packCard.querySelector('.sfx-pack-card-body .sfx-gallery-link')).toBeNull();
+    expect(packLink.getAttribute('href').startsWith('https://nokakoi.com/docs/sfx/gallery/?pack=naddr1')).toBe(true);
+    expect(nip19.decode(packLink.getAttribute('href').split('pack=')[1]).data).toEqual({
+      kind: 30078,
+      pubkey: pubkeyB,
+      identifier: 'sfx-pack/timeline-pack',
+      relays: []
+    });
+
+    packLink.click();
+    expect(showEventModalSpy).not.toHaveBeenCalled();
+
+    const quotes = container.querySelectorAll('.sfx-song-quote');
+    expect(quotes[1].querySelector('.sfx-gallery-link')).toBeNull();
   });
 
   it('renders quoted kind:7 profile reaction and opens profile modal on click', async () => {

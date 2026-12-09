@@ -10,6 +10,7 @@ import {
   _resetSfxPackCardForTest
 } from './sfx-pack-card.js';
 import { _resetFamicomSfxForTest } from './famicom-sfx.js';
+import { nip19 } from 'nostr-tools';
 
 function packEvent(overrides = {}) {
   return {
@@ -170,5 +171,42 @@ describe('sfx-pack card', () => {
     const html = renderSfxPackBodyHtml(event, { settingsManager: sm });
     expect(html).toContain('適用中');
     expect(html).toContain('disabled');
+  });
+
+  it('renders optional gallery link for valid 64-hex pack events and omits it otherwise', () => {
+    const event = packEvent();
+    const withoutOptionHtml = renderSfxPackBodyHtml(event);
+    expect(withoutOptionHtml).not.toContain('sfx-gallery-link');
+    expect(withoutOptionHtml).not.toContain('sfx-pack-card-actions');
+
+    const root = document.createElement('div');
+    root.innerHTML = renderSfxPackBodyHtml(event, { includeTitleIcon: true, includeGalleryLink: true });
+    const actions = root.querySelector('.sfx-pack-card-actions');
+    expect(actions).not.toBeNull();
+    expect(actions.querySelector('.sfx-pack-apply')).not.toBeNull();
+
+    const link = actions.querySelector('.sfx-gallery-link');
+    expect(link).not.toBeNull();
+    expect(link.getAttribute('target')).toBe('_blank');
+    expect(link.getAttribute('rel')).toBe('noopener noreferrer');
+    const href = link.getAttribute('href');
+    expect(href.startsWith('https://nokakoi.com/docs/sfx/gallery/?pack=naddr1')).toBe(true);
+    const decoded = nip19.decode(href.split('pack=')[1]);
+    expect(decoded.type).toBe('naddr');
+    expect(decoded.data).toEqual({
+      kind: 30078,
+      pubkey: 'a'.repeat(64),
+      identifier: 'sfx-pack/test-pack',
+      relays: []
+    });
+
+    const dummyPubkeyHtml = renderSfxPackBodyHtml(packEvent({ pubkey: 'pk1' }), { includeGalleryLink: true });
+    expect(dummyPubkeyHtml).not.toContain('sfx-gallery-link');
+
+    const withdrawnHtml = renderSfxPackBodyHtml(
+      packEvent({ content: JSON.stringify({ version: 1, title: '消えたパック', sounds: {} }) }),
+      { includeGalleryLink: true }
+    );
+    expect(withdrawnHtml).not.toContain('sfx-gallery-link');
   });
 });

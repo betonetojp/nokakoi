@@ -36,6 +36,7 @@ const INTERRUPTED_LIVENESS_MS = 300;
 const POST_HIDE_QUICK_CHECK_MS = 80;
 const RECREATE_COOLDOWN_MS = 1500;
 const VERTICAL_SCROLL_THRESHOLD_PX = 12;
+const DEFAULT_GALLERY_BASE_URL = 'https://nokakoi.com/docs/sfx/gallery/';
 
 const DEFAULT_LABELS = {
   ja: {
@@ -53,6 +54,9 @@ const DEFAULT_LABELS = {
     applied: '適用中',
     preview: '試聴',
     by: 'by',
+    gallery: 'ギャラリー ↗',
+    galleryTitle: 'nokakoi SFX ギャラリーで開く',
+    galleryLabel: '{title} を nokakoi SFX ギャラリーで開く',
     songMeta: '{bpm} BPM · {duration} · {tracks}トラック',
     packMeta: '{count}音 · {wave}',
     soundLabels: {
@@ -84,6 +88,9 @@ const DEFAULT_LABELS = {
     applied: 'Applied',
     preview: 'Preview',
     by: 'by',
+    gallery: 'Gallery ↗',
+    galleryTitle: 'Open in nokakoi SFX Gallery',
+    galleryLabel: 'Open {title} in nokakoi SFX Gallery',
     songMeta: '{bpm} BPM · {duration} · {tracks} tracks',
     packMeta: '{count} sounds · {wave}',
     soundLabels: {
@@ -360,6 +367,143 @@ function formatSfxSongElapsed(elapsedSec, totalDurationSec) {
   const minutes = Math.floor(sec / 60);
   const seconds = sec % 60;
   return minutes + ':' + String(seconds).padStart(2, '0');
+}
+
+const BECH32_CHARSET = 'qpzry9x8gf2tvdw0s3jn54khce6mua7l';
+const BECH32_GENERATOR = [0x3b6a57b2, 0x26508e6d, 0x1ea119fa, 0x3d4233dd, 0x2a1462b3];
+
+function bech32Polymod(values) {
+  let chk = 1;
+  for (let p = 0; p < values.length; p++) {
+    const top = chk >>> 25;
+    chk = ((chk & 0x1ffffff) << 5) ^ values[p];
+    for (let i = 0; i < 5; i++) {
+      if ((top >>> i) & 1) chk ^= BECH32_GENERATOR[i];
+    }
+  }
+  return chk >>> 0;
+}
+
+function bech32HrpExpand(hrp) {
+  const ret = [];
+  for (let p = 0; p < hrp.length; p++) {
+    ret.push(hrp.charCodeAt(p) >>> 5);
+  }
+  ret.push(0);
+  for (let p = 0; p < hrp.length; p++) {
+    ret.push(hrp.charCodeAt(p) & 31);
+  }
+  return ret;
+}
+
+function bech32CreateChecksum(hrp, data) {
+  const values = bech32HrpExpand(hrp).concat(data).concat([0, 0, 0, 0, 0, 0]);
+  const mod = bech32Polymod(values) ^ 1;
+  const ret = [];
+  for (let p = 0; p < 6; p++) {
+    ret.push((mod >>> (5 * (5 - p))) & 31);
+  }
+  return ret;
+}
+
+function convertBits(data, fromBits, toBits, pad = true) {
+  let acc = 0;
+  let bits = 0;
+  const ret = [];
+  const maxv = (1 << toBits) - 1;
+  for (let p = 0; p < data.length; p++) {
+    const value = data[p];
+    if (value < 0 || (value >> fromBits) !== 0) return null;
+    acc = (acc << fromBits) | value;
+    bits += fromBits;
+    while (bits >= toBits) {
+      bits -= toBits;
+      ret.push((acc >> bits) & maxv);
+    }
+  }
+  if (pad) {
+    if (bits > 0) ret.push((acc << (toBits - bits)) & maxv);
+  } else if (bits >= fromBits || ((acc << (toBits - bits)) & maxv)) {
+    return null;
+  }
+  return ret;
+}
+
+function bech32Encode(hrp, data) {
+  const combined = data.concat(bech32CreateChecksum(hrp, data));
+  let out = hrp + '1';
+  for (let p = 0; p < combined.length; p++) {
+    out += BECH32_CHARSET[combined[p]];
+  }
+  return out;
+}
+
+function hexToBytes(hex) {
+  if (typeof hex !== 'string' || !/^[0-9a-f]{64}$/i.test(hex)) return null;
+  const out = new Uint8Array(32);
+  for (let i = 0; i < 32; i++) {
+    out[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+  }
+  return out;
+}
+
+function encodeUtf8Bytes(text) {
+  if (typeof TextEncoder !== 'undefined') {
+    return new TextEncoder().encode(text);
+  }
+  const encoded = unescape(encodeURIComponent(text));
+  const out = new Uint8Array(encoded.length);
+  for (let i = 0; i < encoded.length; i++) {
+    out[i] = encoded.charCodeAt(i);
+  }
+  return out;
+}
+
+/**
+ * Encode a NIP-19 naddr (relays: []) for a kind:30078 sfx-song or sfx-pack event.
+ */
+export function encodeSfxNaddr(event) {
+  if (!event || Number(event.kind) !== 30078 || !Array.isArray(event.tags)) return '';
+  const pubkeyBytes = hexToBytes(event.pubkey);
+  if (!pubkeyBytes) return '';
+  const identifier = findDTagValue(event);
+  if (!identifier.startsWith('sfx-song/') && !identifier.startsWith('sfx-pack/')) return '';
+  const name = identifier.startsWith('sfx-song/')
+    ? identifier.slice('sfx-song/'.length).trim()
+    : identifier.slice('sfx-pack/'.length).trim();
+  if (!name) return '';
+  const idBytes = encodeUtf8Bytes(identifier);
+  if (idBytes.length > 255) return '';
+
+  const kind = 30078;
+  const tlv = [];
+  tlv.push(0, idBytes.length);
+  for (let i = 0; i < idBytes.length; i++) tlv.push(idBytes[i]);
+  tlv.push(2, 32);
+  for (let i = 0; i < 32; i++) tlv.push(pubkeyBytes[i]);
+  tlv.push(3, 4, (kind >>> 24) & 0xff, (kind >>> 16) & 0xff, (kind >>> 8) & 0xff, kind & 0xff);
+
+  const words = convertBits(tlv, 8, 5, true);
+  if (!words) return '';
+  return bech32Encode('naddr', words);
+}
+
+/**
+ * Build a single-item nokakoi SFX Gallery URL for a valid playable sfx-song or sfx-pack event.
+ */
+export function buildSfxGalleryUrl(event, baseUrl = DEFAULT_GALLERY_BASE_URL) {
+  const safeBase = normalizeSafeHref(baseUrl);
+  if (!safeBase) return '';
+  const info = getSfxEventInfo(event);
+  if (!info || info.withdrawn || (!info.song && !info.pack)) return '';
+  const naddr = encodeSfxNaddr(event);
+  if (!naddr) return '';
+  const paramName = info.type === 'pack' ? 'pack' : 'song';
+  const hashIdx = safeBase.indexOf('#');
+  const beforeHash = hashIdx >= 0 ? safeBase.slice(0, hashIdx) : safeBase;
+  const hash = hashIdx >= 0 ? safeBase.slice(hashIdx) : '';
+  const sep = beforeHash.includes('?') ? '&' : '?';
+  return beforeHash + sep + paramName + '=' + encodeURIComponent(naddr) + hash;
 }
 
 /**
@@ -1292,7 +1436,7 @@ const CARD_STYLES = `
 
 .header {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   flex-wrap: wrap;
   gap: 6px;
   font-size: 0.78rem;
@@ -1329,7 +1473,31 @@ const CARD_STYLES = `
   text-decoration-color: currentColor;
 }
 
+.gallery-link {
+  margin-left: auto;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 8px;
+  border: 1px solid var(--_border);
+  border-radius: 999px;
+  background: var(--_pill-bg);
+  color: var(--_muted);
+  font-size: 0.72rem;
+  font-weight: 500;
+  line-height: 1.3;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.gallery-link:hover {
+  border-color: var(--_accent);
+  color: var(--_accent);
+}
+
 .author-link:focus-visible,
+.gallery-link:focus-visible,
 .play-btn:focus-visible,
 .apply-btn:focus-visible,
 .sound-btn:focus-visible {
@@ -1568,7 +1736,7 @@ const BaseElement = typeof HTMLElement !== 'undefined' ? HTMLElement : class {};
 
 export class NokakoiSfxCardElement extends BaseElement {
   static get observedAttributes() {
-    return ['author', 'author-href', 'lang', 'theme', 'hide-header', 'frameless', 'show-apply', 'applied'];
+    return ['author', 'author-href', 'gallery-href', 'hide-gallery-link', 'lang', 'theme', 'hide-header', 'frameless', 'show-apply', 'applied'];
   }
 
   constructor() {
@@ -1801,6 +1969,38 @@ export class NokakoiSfxCardElement extends BaseElement {
     return isPlaying ? L.stop : L.play;
   }
 
+  _getEventObject() {
+    let raw = this._eventRaw;
+    if (typeof raw === 'string') {
+      try {
+        raw = JSON.parse(raw);
+      } catch (_e) {
+        return null;
+      }
+    }
+    return raw && typeof raw === 'object' ? raw : null;
+  }
+
+  _resolveGalleryHref(info) {
+    if (!info || info.invalid || info.type === 'unknown' || info.withdrawn) return '';
+    if (this.hasAttribute('hide-gallery-link')) return '';
+    if (this.hasAttribute('gallery-href')) {
+      return normalizeSafeHref(this.getAttribute('gallery-href'));
+    }
+    return buildSfxGalleryUrl(this._getEventObject());
+  }
+
+  _resolveGalleryAriaLabel(L, info) {
+    const title = info && info.title;
+    if (title) {
+      if (typeof L.galleryLabel === 'string' && L.galleryLabel.includes('{title}')) {
+        return formatTemplate(L.galleryLabel, { title });
+      }
+      return L.galleryLabel || L.galleryTitle || L.gallery;
+    }
+    return L.galleryTitle || L.gallery;
+  }
+
   _updateSongMeta(song, elapsedSec = null) {
     if (!this._metaEl || !song) return;
     const L = this._resolveLabels();
@@ -1962,6 +2162,21 @@ export class NokakoiSfxCardElement extends BaseElement {
         authorEl.appendChild(document.createTextNode(author));
       }
       header.appendChild(authorEl);
+    }
+
+    const galleryHref = this._resolveGalleryHref(info);
+    if (galleryHref) {
+      const galleryLink = document.createElement('a');
+      galleryLink.className = 'gallery-link';
+      galleryLink.setAttribute('part', 'gallery-link');
+      galleryLink.setAttribute('href', galleryHref);
+      galleryLink.setAttribute('target', '_blank');
+      galleryLink.setAttribute('rel', 'noopener noreferrer');
+      galleryLink.setAttribute('aria-label', this._resolveGalleryAriaLabel(L, info));
+      galleryLink.setAttribute('title', L.galleryTitle || L.gallery);
+      galleryLink.textContent = L.gallery;
+      galleryLink.addEventListener('click', (e) => e.stopPropagation());
+      header.appendChild(galleryLink);
     }
 
     card.appendChild(header);

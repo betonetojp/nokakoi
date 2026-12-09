@@ -112,11 +112,11 @@
 <div class="demo-grid">
   <div class="demo-box">
     <p class="demo-label"><code>sfx-song</code></p>
-    <nokakoi-sfx-card id="demoSongCard" author="nokakoi"></nokakoi-sfx-card>
+    <nokakoi-sfx-card id="demoSongCard" author="nokakoi" gallery-href="../gallery/"></nokakoi-sfx-card>
   </div>
   <div class="demo-box">
     <p class="demo-label"><code>sfx-pack</code> (<code>show-apply</code>)</p>
-    <nokakoi-sfx-card id="demoPackCard" author="nokakoi" show-apply></nokakoi-sfx-card>
+    <nokakoi-sfx-card id="demoPackCard" author="nokakoi" gallery-href="../gallery/" show-apply></nokakoi-sfx-card>
     <div id="demoApplyStatus" class="demo-status" aria-live="polite"></div>
   </div>
 </div>
@@ -174,8 +174,9 @@ if (info?.type === 'pack' &amp;&amp; info.pack) {
   <tr><td><span class="ja-only">属性</span><span class="en-only">Attr</span></td><td><code>author</code> / <code>author-href</code></td><td><span class="ja-only">ヘッダの作者名とリンク先（<code>https://</code>, <code>http://</code>, 相対パスのみ許可）</span><span class="en-only">Author name and link in the header (only <code>https://</code>, <code>http://</code>, and relative paths allowed)</span></td></tr>
   <tr><td><span class="ja-only">属性</span><span class="en-only">Attr</span></td><td><code>hide-header</code> / <code>frameless</code></td><td><span class="ja-only">ヘッダ行を非表示／外枠と背景を消して親の引用枠へ馴染ませる</span><span class="en-only">Hide the header row / remove outer border &amp; background to blend into your own quote container</span></td></tr>
   <tr><td><span class="ja-only">属性</span><span class="en-only">Attr</span></td><td><code>show-apply</code> / <code>applied</code></td><td><span class="ja-only">パックカードに「このパックを適用」ボタンを出す／適用済み状態で無効化する</span><span class="en-only">Show “Apply this pack” on pack cards / disable it as “Applied”</span></td></tr>
+  <tr><td><span class="ja-only">属性</span><span class="en-only">Attr</span></td><td><code>gallery-href</code> / <code>hide-gallery-link</code></td><td><span class="ja-only">右上の単曲ギャラリーリンク URL を上書き（標準は正規の naddr イベント時に自動生成）／リンクを非表示（<code>gallery-href=""</code> でも非表示）</span><span class="en-only">Override the top-right single-item gallery URL (auto-built for valid naddr events) / hide the link (empty <code>gallery-href=""</code> also hides it)</span></td></tr>
   <tr><td><span class="ja-only">イベント</span><span class="en-only">Events</span></td><td><code>nokakoi-sfx-play</code> / <code>-stop</code> / <code>-audition</code> / <code>-apply</code></td><td><span class="ja-only">再生開始・停止・音試聴・適用クリック時に発火（<code>bubbles: true, composed: true</code>）</span><span class="en-only">Dispatched on play, stop, audition, and apply click (<code>bubbles: true, composed: true</code>)</span></td></tr>
-  <tr><td>CSS / Part</td><td><code>--nokakoi-sfx-*</code> / <code>::part(...)</code></td><td><span class="ja-only"><code>--nokakoi-sfx-bg</code>, <code>-border</code>, <code>-text</code>, <code>-muted</code>, <code>-accent</code>, <code>-accent-fg</code>, <code>-pill-bg</code>, <code>-roll-bg</code>, <code>-radius</code>, <code>-tr1..4</code> ほか <code>::part(card)</code> 等</span><span class="en-only"><code>--nokakoi-sfx-bg</code>, <code>-border</code>, <code>-text</code>, <code>-muted</code>, <code>-accent</code>, <code>-accent-fg</code>, <code>-pill-bg</code>, <code>-roll-bg</code>, <code>-radius</code>, <code>-tr1..4</code> and <code>::part(card)</code> etc.</span></td></tr>
+  <tr><td>CSS / Part</td><td><code>--nokakoi-sfx-*</code> / <code>::part(...)</code></td><td><span class="ja-only"><code>--nokakoi-sfx-bg</code>, <code>-border</code>, <code>-text</code>, <code>-muted</code>, <code>-accent</code>, <code>-accent-fg</code>, <code>-pill-bg</code>, <code>-roll-bg</code>, <code>-radius</code>, <code>-tr1..4</code> ほか <code>::part(card)</code>, <code>::part(gallery-link)</code> 等</span><span class="en-only"><code>--nokakoi-sfx-bg</code>, <code>-border</code>, <code>-text</code>, <code>-muted</code>, <code>-accent</code>, <code>-accent-fg</code>, <code>-pill-bg</code>, <code>-roll-bg</code>, <code>-radius</code>, <code>-tr1..4</code> and <code>::part(card)</code>, <code>::part(gallery-link)</code>, etc.</span></td></tr>
 </table>
 
 <h2><span class="ja-only">3. naddr の解決</span><span class="en-only">3. Resolving the naddr</span></h2>

@@ -1,5 +1,6 @@
 import { escapeHtml, replaceBadgeEmoji } from './utils.js';
 import { t } from './i18n.js';
+import { renderSfxGalleryLinkHtml } from './sfx-gallery-link.js';
 import {
   getSharedAudioContext,
   resumeSharedAudioContext,
@@ -305,12 +306,17 @@ export function renderSfxSongBodyHtml(event, options = {}) {
   const playLabel = escapeHtml(t('sfxSong.play'));
   const playAria = escapeHtml(resolvePlayAriaLabel(false, title));
   const rollHtml = song ? renderSfxSongRollHtml(song) : '';
-  return '<div class="sfx-song-body">' +
+  const galleryLinkHtml = (options && options.includeGalleryLink && song && !info.withdrawn)
+    ? renderSfxGalleryLinkHtml(event, { info, title })
+    : '';
+  const bodyClass = galleryLinkHtml ? 'sfx-song-body has-gallery-link' : 'sfx-song-body';
+  return '<div class="' + bodyClass + '">' +
     '<button type="button" class="sfx-song-play" aria-label="' + playAria + '" title="' + playLabel + '" data-sfx-song-title="' + escapeHtml(title) + '" aria-pressed="false"' + (song ? '' : ' disabled') + '>▶</button>' +
     '<div class="sfx-song-info">' +
     '<div class="sfx-song-title">' + titleHtml + '</div>' +
     '<div class="sfx-song-meta">' + metaHtml + '</div>' +
     '</div>' +
+    galleryLinkHtml +
     rollHtml +
     '</div>';
 }

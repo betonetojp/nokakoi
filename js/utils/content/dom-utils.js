@@ -12,6 +12,7 @@ import { evaluateMuteState, updateEventMuteDom, wrapWithEmbeddedCwHtml, bindEmbe
 import { renderArticleMarkdownPreviewSync } from '../markdown.js';
 import { getSfxSongEventInfo, renderSfxSongBodyHtml, bindSfxSongCard } from '../sfx-song.js';
 import { getSfxPackEventInfo, renderSfxPackBodyHtml, bindSfxPackCard } from '../sfx-pack-card.js';
+import { renderSfxGalleryLinkHtml } from '../sfx-gallery-link.js';
 
 export const NOSTR_QUOTE_RECURSION_MAX_DEPTH = 2;
 
@@ -471,7 +472,7 @@ export async function resolveAndRenderQuote(quoteEl, container, showEventModal, 
           };
         }
         quoteDiv.onclick = function (e) {
-          if (e.target.closest('.sfx-song-play') || e.target.closest('.sfx-pack-sound') || e.target.closest('.sfx-pack-apply') || e.target.closest('.event-quote-label') || e.target.closest('.cw-fold-bar')) return;
+          if (e.target.closest('.sfx-song-play') || e.target.closest('.sfx-pack-sound') || e.target.closest('.sfx-pack-apply') || e.target.closest('.sfx-gallery-link') || e.target.closest('.event-quote-label') || e.target.closest('.cw-fold-bar')) return;
           e.stopPropagation();
           if (typeof showEventModal === 'function') {
             showEventModal(event, state, nip19, reactToEvent, replyToEvent, repostEvent, settings, settingsManager);
@@ -964,6 +965,10 @@ export async function renderSfxSongQuote(state, event, nip19, settings) {
     author = npubShort(event.pubkey, nip19);
   }
 
+  const songInfo = getSfxSongEventInfo(event);
+  const galleryLinkHtml = (songInfo && songInfo.song && !songInfo.withdrawn)
+    ? renderSfxGalleryLinkHtml(event, { info: songInfo, title: songInfo.title })
+    : '';
   const baseLabel = 'sfx-song';
   const labelText = author ? `${baseLabel} <small class="muted">by ${replaceBadgeEmoji(escapeHtml(author))}</small>` : baseLabel;
   const innerHtml = wrapWithEmbeddedCwHtml(event, renderSfxSongBodyHtml(event), settings);
@@ -972,6 +977,7 @@ export async function renderSfxSongQuote(state, event, nip19, settings) {
     '<div class="event-quote-header">' +
     '<span class="reply-marker" aria-hidden="true">🎵</span>' +
     '<span class="event-quote-label" data-pubkey="' + escapeHtml(event.pubkey || '') + '">' + labelText + '</span>' +
+    galleryLinkHtml +
     '</div>' +
     innerHtml +
     '</div>';
@@ -987,6 +993,10 @@ export async function renderSfxPackQuote(state, event, nip19, settings, settings
     author = npubShort(event.pubkey, nip19);
   }
 
+  const packInfo = getSfxPackEventInfo(event);
+  const galleryLinkHtml = (packInfo && packInfo.pack && !packInfo.withdrawn)
+    ? renderSfxGalleryLinkHtml(event, { info: packInfo, title: packInfo.title })
+    : '';
   const baseLabel = 'sfx-pack';
   const labelText = author ? `${baseLabel} <small class="muted">by ${replaceBadgeEmoji(escapeHtml(author))}</small>` : baseLabel;
   const innerHtml = wrapWithEmbeddedCwHtml(
@@ -999,6 +1009,7 @@ export async function renderSfxPackQuote(state, event, nip19, settings, settings
     '<div class="event-quote-header">' +
     '<span class="reply-marker" aria-hidden="true">🎧</span>' +
     '<span class="event-quote-label" data-pubkey="' + escapeHtml(event.pubkey || '') + '">' + labelText + '</span>' +
+    galleryLinkHtml +
     '</div>' +
     innerHtml +
     '</div>';

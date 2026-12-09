@@ -298,14 +298,14 @@ export function showEventModal(event, state, nip19, reactToEvent, replyToEvent, 
         afterContentMounted();
       });
     } else if (getSfxSongEventInfo(event)) {
-      const bodyHtml = wrapWithEmbeddedCwHtml(event, renderSfxSongBodyHtml(event, { includeTitleIcon: true }), settings);
+      const bodyHtml = wrapWithEmbeddedCwHtml(event, renderSfxSongBodyHtml(event, { includeTitleIcon: true, includeGalleryLink: true }), settings);
       contentEl.innerHTML = bodyHtml;
       bindSfxSongCard(contentEl, event);
       afterContentMounted();
     } else if (getSfxPackEventInfo(event)) {
       const bodyHtml = wrapWithEmbeddedCwHtml(
         event,
-        renderSfxPackBodyHtml(event, { includeTitleIcon: true, settingsManager }),
+        renderSfxPackBodyHtml(event, { includeTitleIcon: true, includeGalleryLink: true, settingsManager }),
         settings
       );
       contentEl.innerHTML = bodyHtml;

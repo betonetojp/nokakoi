@@ -398,12 +398,12 @@ function renderEventContent(state, ev, nip19, settings, settingsManager, reactTo
     return;
   }
   if (getSfxSongEventInfo(ev)) {
-    contentEl.innerHTML = renderSfxSongBodyHtml(ev, { includeTitleIcon: true });
+    contentEl.innerHTML = renderSfxSongBodyHtml(ev, { includeTitleIcon: true, includeGalleryLink: true });
     bindSfxSongCard(contentEl, ev);
     return;
   }
   if (getSfxPackEventInfo(ev)) {
-    contentEl.innerHTML = renderSfxPackBodyHtml(ev, { includeTitleIcon: true, settingsManager });
+    contentEl.innerHTML = renderSfxPackBodyHtml(ev, { includeTitleIcon: true, includeGalleryLink: true, settingsManager });
     bindSfxPackCard(contentEl, ev, settingsManager);
     return;
   }

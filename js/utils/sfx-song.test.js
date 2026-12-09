@@ -32,6 +32,8 @@ import {
   stopSfxSongPlayback,
   _resetSfxSongForTest
 } from './sfx-song.js';
+import { encodeSfxNaddr, buildSfxGalleryUrl } from './sfx-gallery-link.js';
+import { nip19 } from 'nostr-tools';
 
 function songEvent(overrides = {}) {
   return {
@@ -357,5 +359,45 @@ describe('sfx song playback', () => {
       _resetFamicomSfxForTest();
       localStorage.clear();
     }
+  });
+
+  it('renders optional gallery link for valid 64-hex song events and omits it otherwise', () => {
+    const validEvent = songEvent({ pubkey: 'a'.repeat(64) });
+    const withoutOptionHtml = renderSfxSongBodyHtml(validEvent);
+    expect(withoutOptionHtml).not.toContain('sfx-gallery-link');
+    expect(withoutOptionHtml).not.toContain('has-gallery-link');
+
+    const root = document.createElement('div');
+    root.innerHTML = renderSfxSongBodyHtml(validEvent, { includeTitleIcon: true, includeGalleryLink: true });
+    expect(root.querySelector('.sfx-song-body').classList.contains('has-gallery-link')).toBe(true);
+    const link = root.querySelector('.sfx-gallery-link');
+    expect(link).not.toBeNull();
+    expect(link.getAttribute('target')).toBe('_blank');
+    expect(link.getAttribute('rel')).toBe('noopener noreferrer');
+    expect(link.textContent).toBe('ギャラリー ↗');
+    expect(link.getAttribute('aria-label')).toBe('テスト曲 を nokakoi SFX ギャラリーで開く');
+
+    const href = link.getAttribute('href');
+    expect(href).toBe(buildSfxGalleryUrl(validEvent));
+    expect(href.startsWith('https://nokakoi.com/docs/sfx/gallery/?song=naddr1')).toBe(true);
+    const decoded = nip19.decode(encodeSfxNaddr(validEvent));
+    expect(decoded.type).toBe('naddr');
+    expect(decoded.data).toEqual({
+      kind: 30078,
+      pubkey: 'a'.repeat(64),
+      identifier: 'sfx-song/test-song',
+      relays: []
+    });
+
+    const dummyPubkeyHtml = renderSfxSongBodyHtml(songEvent({ pubkey: 'author-pk' }), { includeGalleryLink: true });
+    expect(dummyPubkeyHtml).not.toContain('sfx-gallery-link');
+    expect(dummyPubkeyHtml).not.toContain('has-gallery-link');
+
+    const withdrawnHtml = renderSfxSongBodyHtml(
+      songEvent({ pubkey: 'a'.repeat(64), content: JSON.stringify({ version: 1, title: '取り下げ曲', tracks: [] }) }),
+      { includeGalleryLink: true }
+    );
+    expect(withdrawnHtml).not.toContain('sfx-gallery-link');
+    expect(buildSfxGalleryUrl(validEvent, { baseUrl: 'javascript:alert(1)' })).toBe('');
   });
 });

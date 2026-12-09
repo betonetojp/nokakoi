@@ -2,6 +2,7 @@ import { escapeHtml, replaceBadgeEmoji } from './utils.js';
 import { t } from './i18n.js';
 import { getSettingsManager } from '../core/app-context.js';
 import { playFamicomSfx, playSfxPackSound, sanitizeSfxPack } from './famicom-sfx.js';
+import { renderSfxGalleryLinkHtml } from './sfx-gallery-link.js';
 
 export const SFX_PACK_UPDATED_EVENT = 'nokakoi:sfx-pack-updated';
 
@@ -158,6 +159,12 @@ export function renderSfxPackBodyHtml(event, options = {}) {
       escapeHtml(t(applied ? 'sfxPack.appliedCard' : 'sfxPack.applyCard')) +
       '</button>'
     : '';
+  const galleryLinkHtml = (options && options.includeGalleryLink && info.pack && !info.withdrawn)
+    ? renderSfxGalleryLinkHtml(event, { info, title })
+    : '';
+  const actionsHtml = galleryLinkHtml
+    ? '<div class="sfx-pack-card-actions">' + galleryLinkHtml + applyHtml + '</div>'
+    : applyHtml;
   const soundsHtml = info.pack
     ? '<div class="sfx-pack-sounds" role="group" aria-label="' + escapeHtml(t('sfx.preview') + ': ' + title) + '">' + info.soundNames.map((name) => {
         const label = escapeHtml(t('sfx.preview') + ': ' + soundLabel(name));
@@ -171,7 +178,7 @@ export function renderSfxPackBodyHtml(event, options = {}) {
     '<div class="sfx-pack-card-info">' +
     '<div class="sfx-pack-card-title">' + titleHtml + '</div>' +
     '<div class="sfx-pack-card-meta">' + metaHtml + '</div>' +
-    '</div>' + applyHtml +
+    '</div>' + actionsHtml +
     '</div>' + soundsHtml +
     '</div>';
 }

@@ -289,6 +289,32 @@ body.famicom-mode.theme-light .sfx-pack-sound.playing {
   color: var(--fc-white) !important;
 }
 
+body.famicom-mode .sfx-gallery-link {
+  border-radius: 0 !important;
+  background-color: #1a1a1a !important;
+  border: 1px solid var(--fc-gray) !important;
+  color: var(--fc-white) !important;
+  transition: none !important;
+}
+
+body.famicom-mode .sfx-gallery-link:hover {
+  background-color: #333333 !important;
+  border-color: var(--fc-gold) !important;
+  color: var(--fc-gold) !important;
+}
+
+body.famicom-mode.theme-light .sfx-gallery-link {
+  background-color: var(--fc-cream-panel) !important;
+  border-color: var(--fc-dark-red) !important;
+  color: var(--fc-dark-red) !important;
+}
+
+body.famicom-mode.theme-light .sfx-gallery-link:hover {
+  background-color: #fff0f3 !important;
+  border-color: var(--fc-red) !important;
+  color: var(--fc-red) !important;
+}
+
 body.famicom-mode .color-theme-swatch.is-active {
   border-color: var(--fc-gold) !important;
   color: var(--fc-gold) !important;
