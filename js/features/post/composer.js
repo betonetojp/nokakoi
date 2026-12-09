@@ -62,6 +62,117 @@ function isUserLoggedIn(state) {
   }
 }
 
+let __urouroComposerOpen = false;
+
+function getCloseComposerButton() {
+  return (typeof document !== 'undefined' && typeof document.getElementById === 'function')
+    ? document.getElementById('closeComposerBtn')
+    : $('#closeComposerBtn');
+}
+
+function isUrouroTabActive() {
+  try {
+    const activeTabBtn = (typeof document !== 'undefined' && typeof document.querySelector === 'function')
+      ? document.querySelector('.tabs .tab.active')
+      : null;
+    return !!(activeTabBtn && activeTabBtn.dataset && activeTabBtn.dataset.tab === 'urouro');
+  } catch (_e) {
+    return false;
+  }
+}
+
+export function isUrouroComposerOpen() {
+  return __urouroComposerOpen;
+}
+
+function emitUrouroComposerState() {
+  const isOpen = !!(__urouroComposerOpen && isUrouroTabActive());
+  try {
+    if (typeof document !== 'undefined' && document.body && document.body.classList) {
+      document.body.classList.toggle('urouro-composer-open', isOpen);
+    }
+  } catch (_e) {}
+  try {
+    if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
+      window.dispatchEvent(new CustomEvent('urouro:composerStateChanged', {
+        detail: { open: __urouroComposerOpen }
+      }));
+    }
+  } catch (_e) {}
+}
+
+export function openComposerForUrouro(state = null, options = {}) {
+  const { focus = true } = options || {};
+  if (state) __composerLastState = state;
+  __urouroComposerOpen = true;
+  const composer = syncComposerAuthState(state || __composerLastState);
+  if (!composer || composer.hidden) {
+    __urouroComposerOpen = false;
+  }
+  emitUrouroComposerState();
+  if (__urouroComposerOpen && composer && !composer.hidden && isUrouroTabActive()) {
+    revealComposer();
+  }
+  if (__urouroComposerOpen && focus) {
+    const formBody = (typeof document !== 'undefined' && typeof document.getElementById === 'function')
+      ? document.getElementById('composerFormBody')
+      : $('#composerFormBody');
+    const noteInput = (typeof document !== 'undefined' && typeof document.getElementById === 'function')
+      ? document.getElementById('noteInput')
+      : $('#noteInput');
+    if (noteInput && (!formBody || !formBody.hidden) && typeof noteInput.focus === 'function') {
+      try {
+        noteInput.focus();
+      } catch (_e) {}
+    }
+  }
+  return composer;
+}
+
+export function closeComposerForUrouro(options = {}) {
+  const { clearReply = false } = options || {};
+  __urouroComposerOpen = false;
+  if (clearReply) {
+    try { clearReplyTarget(); } catch (_e) {}
+  }
+  const composer = (typeof document !== 'undefined' && typeof document.getElementById === 'function')
+    ? document.getElementById('composer')
+    : $('#composer');
+  const closeBtn = getCloseComposerButton();
+  if (isUrouroTabActive() && composer) {
+    composer.hidden = true;
+    if (typeof composer.setAttribute === 'function') {
+      composer.setAttribute('hidden', '');
+    }
+  }
+  if (closeBtn) {
+    closeBtn.hidden = true;
+  }
+  emitUrouroComposerState();
+}
+
+export function syncComposerForTabChange(tabId, state = null) {
+  if (state) __composerLastState = state;
+  __urouroComposerOpen = false;
+  const closeBtn = getCloseComposerButton();
+  if (closeBtn) {
+    closeBtn.hidden = true;
+  }
+  const result = syncComposerAuthState(state || __composerLastState);
+  if (tabId !== 'urouro') {
+    try {
+      if (typeof document !== 'undefined' && document.body && document.body.classList) {
+        document.body.classList.remove('urouro-composer-open');
+      }
+    } catch (_e) {}
+    if (result && !result.hidden) {
+      revealComposer();
+    }
+  }
+  emitUrouroComposerState();
+  return result;
+}
+
 export function syncComposerAuthState(state) {
   if (state) __composerLastState = state;
   const composer = (typeof document !== 'undefined' && document.getElementById) ? document.getElementById('composer') : $('#composer');
@@ -79,6 +190,21 @@ export function syncComposerAuthState(state) {
     if (composer.classList && typeof composer.classList.add === 'function') {
       composer.classList.add('composer--login-prompt');
     }
+    const closeBtn = getCloseComposerButton();
+    if (isUrouroTabActive() && !isUrouroComposerOpen()) {
+      composer.hidden = true;
+      if (typeof composer.setAttribute === 'function') {
+        composer.setAttribute('hidden', '');
+      }
+      if (closeBtn) closeBtn.hidden = true;
+      try {
+        if (typeof document !== 'undefined' && document.body && document.body.classList) {
+          document.body.classList.remove('urouro-composer-open');
+        }
+      } catch (_e) {}
+      return null;
+    }
+    if (closeBtn) closeBtn.hidden = !(isUrouroTabActive() && isUrouroComposerOpen());
     composer.hidden = false;
     if (typeof composer.removeAttribute === 'function') {
       composer.removeAttribute('hidden');
@@ -101,6 +227,22 @@ export function syncComposerAuthState(state) {
   try {
     const activeTabBtn = (typeof document !== 'undefined' && document.querySelector) ? document.querySelector('.tabs .tab.active') : null;
     const tabName = activeTabBtn && activeTabBtn.dataset ? activeTabBtn.dataset.tab : '';
+    const closeBtn = getCloseComposerButton();
+    if (closeBtn) {
+      closeBtn.hidden = !(tabName === 'urouro' && isUrouroComposerOpen());
+    }
+    if (tabName === 'urouro' && !isUrouroComposerOpen()) {
+      composer.hidden = true;
+      if (typeof composer.setAttribute === 'function') {
+        composer.setAttribute('hidden', '');
+      }
+      try {
+        if (typeof document !== 'undefined' && document.body && document.body.classList) {
+          document.body.classList.remove('urouro-composer-open');
+        }
+      } catch (_e) {}
+      return null;
+    }
     if (tabName === 'channels' && !isChannelChatOpen()) {
       composer.hidden = true;
       return null;
@@ -222,6 +364,9 @@ export function setReplyTarget(state, event, nip19) {
   }
 
   // 投稿欄が隠れていれば表示
+  if (isUrouroTabActive()) {
+    openComposerForUrouro(state, { focus: false });
+  }
   revealComposer();
 }
 
@@ -287,6 +432,9 @@ export function setQuoteTarget(state, event, nip19) {
 
   replyContextContent.innerHTML = '<span class="reply-author"' + quoteAuthorAttr + '>' + replaceBadgeEmoji(escapeHtml(authorName)) + '</span>: ' + escapeHtml(contentShort);
 
+  if (isUrouroTabActive()) {
+    openComposerForUrouro(null, { focus: false });
+  }
   noteInput.focus();
 }
 
@@ -1073,6 +1221,9 @@ export function setupComposerUI(state, { getOmochatRelays, consumeShareText }) {
     if (success) {
       resetComposerCw();
       scheduleClearSuccessPublishResult();
+      if (isUrouroTabActive()) {
+        closeComposerForUrouro();
+      }
     }
   }
 
@@ -1111,6 +1262,13 @@ export function setupComposerUI(state, { getOmochatRelays, consumeShareText }) {
     });
   }
   syncCwUi();
+
+  const closeComposerBtn = getCloseComposerButton();
+  if (closeComposerBtn) {
+    closeComposerBtn.onclick = () => {
+      closeComposerForUrouro({ clearReply: true });
+    };
+  }
 
   const publishBtn = $('#publishBtn');
   if (publishBtn) {

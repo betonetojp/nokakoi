@@ -38,8 +38,34 @@ body.urouro-fullscreen-open {
 }
 
 body.urouro-fullscreen-open .scroll-to-top,
-body.urouro-fullscreen-open #composer {
+body.urouro-fullscreen-open:not(.urouro-composer-open) #composer {
   display: none !important;
+}
+
+body.urouro-composer-open #composer {
+  z-index: 160;
+}
+
+body.urouro-composer-open #composer .composer-header-row,
+body.urouro-composer-open #composer .reply-context,
+body.urouro-composer-open #composer .composer-login-prompt {
+  padding-right: 36px;
+}
+
+.composer-close-btn {
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  z-index: 2;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.85rem;
+  line-height: 1;
 }
 
 /* --- ツールバー --- */
@@ -95,16 +121,9 @@ body.urouro-fullscreen-open #composer {
   cursor: not-allowed;
 }
 
-.urouro-relay-controls {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.urouro-relay-controls[hidden],
-.urouro-custom-relay[hidden],
-.urouro-custom-error[hidden],
+.urouro-relay-settings-btn[hidden],
+.urouro-compose-btn[hidden],
+.composer-close-btn[hidden],
 .urouro-empty-hint[hidden],
 .urouro-empty-switch[hidden],
 .urouro-bubble[hidden],
@@ -114,30 +133,30 @@ body.urouro-fullscreen-open #composer {
   display: none !important;
 }
 
-.urouro-relay-select,
-.urouro-custom-input {
+.urouro-relay-settings-btn {
+  width: 32px;
   height: 32px;
-  padding: 4px 10px;
+  padding: 0;
   border-radius: 999px;
   border: 1px solid #dbe4f0;
   background: #ffffff;
-  color: #334155;
-  font-size: 0.82rem;
-  max-width: 240px;
-}
-
-.urouro-custom-relay {
-  display: flex;
+  color: #475569;
+  font-size: 0.92rem;
+  line-height: 1;
+  display: inline-flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
 }
 
-.urouro-custom-input {
-  width: 195px;
+.urouro-relay-settings-btn:hover {
+  background: #f8fafc;
+  border-color: #cbd5e1;
+  color: #1e293b;
 }
 
-.urouro-custom-apply,
+.urouro-compose-btn,
 .urouro-fullscreen-btn,
 .urouro-empty-switch {
   height: 32px;
@@ -149,19 +168,20 @@ body.urouro-fullscreen-open #composer {
   font-size: 0.82rem;
   font-weight: 600;
   cursor: pointer;
-  transition: background-color 0.16s ease, border-color 0.16s ease;
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
 }
 
-.urouro-custom-apply:hover,
+.urouro-compose-btn:hover,
 .urouro-fullscreen-btn:hover,
 .urouro-empty-switch:hover {
   background: #f8fafc;
   border-color: #cbd5e1;
 }
 
-.urouro-custom-error {
-  font-size: 0.78rem;
-  color: #dc2626;
+.urouro-compose-btn.is-active {
+  background: #eff6ff;
+  border-color: #93c5fd;
+  color: #1d4ed8;
 }
 
 .urouro-status {

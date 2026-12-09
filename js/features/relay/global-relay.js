@@ -405,74 +405,100 @@ export function showGlobalRelaySelector(state, settingsManager, onSelect) {
 }
 
 /**
- * グローバルボタンのラベルをリレー/ホーム設定で更新
+ * グローバルボタン用の表示ラベルを解決する
  */
-export function updateGlobalButtonLabel(settingsManager, targetPubkey) {
-  const btn = document.querySelector('.tab[data-tab="global"]');
-  if (!btn || !settingsManager) return;
-
-  const pubkey = targetPubkey || localStorage.getItem('pubkey');
+export function resolveGlobalButtonLabel(settingsManager, targetPubkey) {
+  if (!settingsManager) return { type: 'i18n', key: 'tabs.global' };
+  const pubkey = targetPubkey || (typeof localStorage !== 'undefined' ? localStorage.getItem('pubkey') : null);
   const accountRelays = loadRelaysForAccount(pubkey);
 
   const mergeHome = settingsManager.get('globalMergeHome') === true;
   const relay = settingsManager.get('globalRelay');
 
+  try {
+    if (mergeHome) {
+      if (Array.isArray(relay) && relay.length === 0) {
+        return { type: 'i18n', key: 'tabs.home' };
+      }
+      if (!relay) {
+        return { type: 'text', text: formatHomePlusLabel(countReadRelays(accountRelays)) };
+      }
+      if (Array.isArray(relay)) {
+        return { type: 'text', text: formatHomePlusLabel(relay.length) };
+      }
+      if (typeof relay === 'string') {
+        return { type: 'text', text: formatHomePlusLabel(1) };
+      }
+    }
+
+    // ホームマージ OFF: リレーラベル
+    if (!relay || (Array.isArray(relay) && relay.length === 0)) {
+      return { type: 'text', text: formatRelayCountLabel(countReadRelays(accountRelays)) };
+    }
+
+    if (Array.isArray(relay)) {
+      if (relay.length === 1) {
+        return { type: 'text', text: t('globalRelay.count_1', { n: '1' }) };
+      }
+      return { type: 'text', text: t('globalRelay.count', { n: String(relay.length) }) };
+    }
+
+    if (typeof relay === 'string') {
+      try {
+        const url = new URL(relay);
+        return { type: 'text', text: url.hostname };
+      } catch {
+        return { type: 'text', text: relay || t('tabs.global') };
+      }
+    }
+  } catch (e) { }
+  return { type: 'i18n', key: 'tabs.global' };
+}
+
+/**
+ * グローバルタブと同じ表示文字列を返す
+ */
+export function getGlobalButtonDisplayText(settingsManager, targetPubkey) {
+  const resolved = resolveGlobalButtonLabel(settingsManager, targetPubkey);
+  if (resolved && resolved.type === 'text') return resolved.text;
+  const key = (resolved && resolved.key) || 'tabs.global';
+  return t(key);
+}
+
+/**
+ * グローバルボタンのラベルをリレー/ホーム設定で更新
+ */
+export function updateGlobalButtonLabel(settingsManager, targetPubkey) {
+  const btn = document.querySelector('.tab[data-tab="global"]');
+
   const setPlainLabel = (text) => {
+    if (!btn) return;
     btn.textContent = text;
     try { btn.removeAttribute('data-i18n'); } catch (e) { }
     try { if (btn.dataset) delete btn.dataset.i18nLang; } catch (e) { }
   };
 
   const setI18nLabel = (key) => {
+    if (!btn) return;
     try { btn.setAttribute('data-i18n', key); } catch (e) { }
     try { if (btn.dataset) delete btn.dataset.i18nLang; } catch (e) { }
     try { applyTranslations(btn); } catch (e) { }
   };
 
+  if (btn && settingsManager) {
+    const resolved = resolveGlobalButtonLabel(settingsManager, targetPubkey);
+    if (resolved.type === 'i18n') {
+      setI18nLabel(resolved.key);
+    } else {
+      setPlainLabel(resolved.text);
+    }
+  }
+
   try {
-    if (mergeHome) {
-      if (Array.isArray(relay) && relay.length === 0) {
-        setI18nLabel('tabs.home');
-        return;
-      }
-      if (!relay) {
-        setPlainLabel(formatHomePlusLabel(countReadRelays(accountRelays)));
-        return;
-      }
-      if (Array.isArray(relay)) {
-        setPlainLabel(formatHomePlusLabel(relay.length));
-        return;
-      }
-      if (typeof relay === 'string') {
-        setPlainLabel(formatHomePlusLabel(1));
-        return;
-      }
+    if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+      window.dispatchEvent(new CustomEvent('nokakoi:globalRelayUpdated'));
     }
-
-    // ホームマージ OFF: リレーラベル
-    if (!relay || (Array.isArray(relay) && relay.length === 0)) {
-      setPlainLabel(formatRelayCountLabel(countReadRelays(accountRelays)));
-      return;
-    }
-
-    if (Array.isArray(relay)) {
-      if (relay.length === 1) {
-        setPlainLabel(t('globalRelay.count_1', { n: '1' }));
-        return;
-      }
-      setPlainLabel(t('globalRelay.count', { n: String(relay.length) }));
-      return;
-    }
-
-    if (typeof relay === 'string') {
-      try {
-        const url = new URL(relay);
-        setPlainLabel(url.hostname);
-      } catch {
-        setPlainLabel(relay || t('tabs.global'));
-      }
-    }
-  } catch (e) { }
+  } catch (_e) { }
 }
 
 /**

@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   calls: [],
   clearReplyTarget: vi.fn(),
+  syncComposerForTabChange: vi.fn(),
   initChannelView: vi.fn(),
   pauseChannelSubscriptions: vi.fn(() => mocks.calls.push('pause')),
   resumeChannelSubscriptions: vi.fn(() => mocks.calls.push('resume')),
@@ -21,7 +22,8 @@ vi.mock('../modals/modals.js', () => ({ showOmochatSettingsModal: vi.fn() }));
 vi.mock('../../features/post/composer.js', () => ({
   clearReplyTarget: mocks.clearReplyTarget,
   setChannelTarget: vi.fn(),
-  clearChannelTarget: vi.fn()
+  clearChannelTarget: vi.fn(),
+  syncComposerForTabChange: mocks.syncComposerForTabChange
 }));
 vi.mock('../../features/relay/global-relay.js', () => ({ updateGlobalButtonLabel: vi.fn() }));
 vi.mock('./mention-blink.js', () => ({ setMentionBlink: vi.fn() }));
@@ -427,10 +429,13 @@ describe('urouro tab placement, option B boot selection, and lifecycle', () => {
     await vi.waitFor(() => expect(mocks.resumeUrouroView).toHaveBeenCalledTimes(1));
     expect(mocks.calls).toContain('urouroInit');
     expect(mocks.calls).toContain('urouroResume');
+    expect(mocks.syncComposerForTabChange).toHaveBeenCalledWith('urouro', expect.any(Object));
 
     mocks.pauseUrouroView.mockClear();
+    mocks.syncComposerForTabChange.mockClear();
     document.querySelector('.tab[data-tab="home"]').click();
     expect(mocks.pauseUrouroView).toHaveBeenCalledTimes(1);
+    expect(mocks.syncComposerForTabChange).toHaveBeenCalledWith('home', expect.any(Object));
   });
 
   it('disables notifyDot checkbox for urouro in renderTabSettingsUI', () => {

@@ -204,4 +204,23 @@ describe('composer scroll controller', () => {
     cleanupComposerScrollLifecycle();
     expect(mutationDisconnect).toHaveBeenCalledOnce();
   });
+
+  it('ignores scroll hide/show and softReloadRequest reveal when the urouro tab is active', () => {
+    document.querySelector = vi.fn((selector) => (
+      selector === '.tabs .tab.active' ? { dataset: { tab: 'urouro' } } : null
+    ));
+    cleanup = setupComposerScrollBehavior();
+
+    dispatch('wheel');
+    scrollTo(260);
+    expect(composer.style.transform).not.toBe('translateY(100%)');
+
+    composer.style.transform = 'translateY(100%)';
+    dispatch('wheel');
+    scrollTo(120);
+    expect(composer.style.transform).toBe('translateY(100%)');
+
+    windowListeners.get('softReloadRequest')();
+    expect(composer.style.transform).toBe('translateY(100%)');
+  });
 });

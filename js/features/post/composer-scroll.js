@@ -21,6 +21,16 @@ function getComposerEl() {
   return document.getElementById('composer');
 }
 
+function isUrouroTabActive() {
+  try {
+    return typeof document !== 'undefined' &&
+      typeof document.querySelector === 'function' &&
+      document.querySelector('.tabs .tab.active')?.dataset?.tab === 'urouro';
+  } catch (_e) {
+    return false;
+  }
+}
+
 function isComposerTransformHidden(composer) {
   if (!composer) return false;
   return (composer.style.transform || '') === 'translateY(100%)';
@@ -209,7 +219,7 @@ function createScrollController(composer) {
     if (graceTimer) clearTimeout(graceTimer);
     lastScrollY = window.scrollY;
     directionScrollY = window.scrollY;
-    if (!(composer.dataset && composer.dataset._settingsHidden)) {
+    if (!isUrouroTabActive() && !(composer.dataset && composer.dataset._settingsHidden)) {
       setComposerScrollHidden(false);
     }
     graceTimer = setTimeout(() => {
@@ -369,6 +379,12 @@ function createScrollController(composer) {
 
         if (scrollTimeout) {
           clearTimeout(scrollTimeout);
+        }
+
+        if (isUrouroTabActive()) {
+          lastScrollY = currentScrollY;
+          ticking = false;
+          return;
         }
 
         const hasUserScrollIntent = hasRecentExternalScrollIntent();

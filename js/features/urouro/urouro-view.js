@@ -2,51 +2,39 @@
 // うろうろ: ライブ専用アバター広場ビュー & ライフサイクル管理
 // ============================================================================
 
-import {
-  subOnce,
-  getReadRelays,
-  normalizeRelayUrl,
-  defaultJaRelayUrl,
-  defaultIntlRelayUrl,
-  defaultRelays
-} from '../../core/relay.js';
+import { subOnce, getReadRelays } from '../../core/relay.js';
 import { getAppState, getSettingsManager } from '../../core/app-context.js';
 import { getNip19 } from '../../core/nostr-compat.js';
 import { cacheEvent } from '../../core/state.js';
+import { isReadOnlyAccount } from '../../core/account-manager.js';
 import { loadProfile, nameFromMeta, npubShort } from '../profile/profile.js';
 import { evaluateMuteState } from '../../ui/renderers/render-helpers.js';
 import { shouldDisplayGlobalEvent } from '../timeline/lang-filter.js';
 import { resolveGlobalRelays } from '../timeline/feed-manager.js';
+import { getGlobalButtonDisplayText, showGlobalRelaySelector } from '../relay/global-relay.js';
 import { showEventModal } from '../../ui/modals/event-modal.js';
 import { reactToEvent, repostEvent } from '../post/actions.js';
-import { setReplyTarget } from '../post/composer.js';
+import {
+  setReplyTarget,
+  openComposerForUrouro,
+  closeComposerForUrouro,
+  isUrouroComposerOpen
+} from '../post/composer.js';
 import { t } from '../../utils/i18n.js';
 import { UrouroEngine } from './urouro-engine.js';
 import { UrouroRenderer } from './urouro-avatar-dom.js';
 
-const PRESET_RELAYS = [
-  defaultJaRelayUrl,
-  'wss://yabu.me',
-  defaultIntlRelayUrl
-];
-
-const MODE_GLOBAL = '__global__';
-const MODE_CUSTOM = '__custom__';
-
 const FALLBACK_TEXT = {
   'urouro.source.home': 'ホーム',
-  'urouro.source.relay': 'リレー',
-  'urouro.relay.global': 'グローバル設定',
-  'urouro.relay.custom': 'カスタムリレー…',
-  'urouro.relay.customPlaceholder': 'wss://relay.example.com',
-  'urouro.relay.connect': '接続',
-  'urouro.relay.invalidUrl': 'wss:// または ws:// で始まるリレーURLを入力してください',
+  'urouro.source.global': 'グローバル',
+  'urouro.globalRelaySettings': 'グローバルリレー設定',
+  'urouro.compose': '投稿',
   'urouro.live': 'LIVE',
   'urouro.count': '{count}人',
   'urouro.waiting': 'だれかが話すのを待っています…（ライブのみ）',
   'urouro.loadingFollows': 'フォロー一覧を読み込み中…',
   'urouro.noFollows': 'フォロー中のアカウントがまだいません',
-  'urouro.switchToRelay': 'リレーで見てみる',
+  'urouro.switchToGlobal': 'グローバルで見てみる',
   'urouro.fullscreen': '全画面',
   'urouro.exitFullscreen': 'もどる',
   'urouro.loginRequiredForHome': 'ホーム表示にはログインが必要です'
@@ -73,64 +61,6 @@ function getCurrentPubkey(state) {
   }
 }
 
-function normalizeWsUrl(raw) {
-  if (!raw || typeof raw !== 'string') return '';
-  const trimmed = raw.trim();
-  if (!/^wss?:\/\//i.test(trimmed)) return '';
-  try {
-    const u = new URL(trimmed);
-    if (u.protocol !== 'wss:' && u.protocol !== 'ws:') return '';
-    return normalizeRelayUrl(u.toString()) || u.toString();
-  } catch (_e) {
-    return '';
-  }
-}
-
-function parseQueryRelayParam() {
-  try {
-    if (typeof window === 'undefined' || !window.location) return '';
-    const params = new URLSearchParams(window.location.search || '');
-    const relay = params.get('relay');
-    return relay ? normalizeWsUrl(relay) : '';
-  } catch (_e) {
-    return '';
-  }
-}
-
-function collectRelayOptions(state) {
-  const seen = new Set();
-  const list = [];
-
-  const pushRelay = (url) => {
-    const norm = normalizeRelayUrl(url) || String(url || '').trim();
-    if (!norm || !/^wss?:\/\//i.test(norm)) return;
-    const key = norm.replace(/\/+$/, '').toLowerCase();
-    if (seen.has(key)) return;
-    seen.add(key);
-    list.push(norm);
-  };
-
-  const stateRelays = state && Array.isArray(state.relays) ? state.relays : [];
-  for (const r of stateRelays) {
-    const obj = typeof r === 'string' ? { url: r, read: true } : r;
-    if (obj && obj.read !== false && obj.url) {
-      pushRelay(obj.url);
-    }
-  }
-
-  for (const r of PRESET_RELAYS) {
-    if (r) pushRelay(r);
-  }
-
-  if (Array.isArray(defaultRelays)) {
-    for (const r of defaultRelays) {
-      if (r && r.url) pushRelay(r.url);
-    }
-  }
-
-  return list;
-}
-
 class UrouroController {
   constructor() {
     this.container = null;
@@ -144,13 +74,9 @@ class UrouroController {
     this.emptySwitchBtn = null;
     this.statusTextEl = null;
     this.homeBtn = null;
-    this.relayBtn = null;
-    this.relayControlsEl = null;
-    this.relaySelect = null;
-    this.customWrapEl = null;
-    this.customInput = null;
-    this.customApplyBtn = null;
-    this.customErrorEl = null;
+    this.globalBtn = null;
+    this.relaySettingsBtn = null;
+    this.composeBtn = null;
     this.fullscreenBtn = null;
 
     this.engine = null;
@@ -158,12 +84,11 @@ class UrouroController {
 
     this.active = false;
     this.isFullscreen = false;
-    this.source = 'relay';
+    this.source = 'global';
     this.userChoseSource = false;
-    this.selectedRelayOption = MODE_GLOBAL;
-    this.customRelayUrl = '';
 
     this._unsub = null;
+    this._unsubs = [];
     this._poolRetryTimer = null;
     this._poolRetryCount = 0;
     this._rafId = null;
@@ -176,7 +101,17 @@ class UrouroController {
 
     this._onResize = () => this._measureStage();
     this._onKeyDown = (e) => {
-      if (e.key === 'Escape' && this.isFullscreen) {
+      if (e.key !== 'Escape') return;
+      try {
+        if (typeof document !== 'undefined' && typeof document.querySelector === 'function') {
+          if (document.querySelector('.modal:not([hidden])')) return;
+        }
+      } catch (_e) { }
+      if (this.active && isUrouroComposerOpen()) {
+        closeComposerForUrouro();
+        return;
+      }
+      if (this.isFullscreen) {
         this.setFullscreen(false);
       }
     };
@@ -206,6 +141,26 @@ class UrouroController {
         this._syncUiAfterStep();
       }
     };
+    this._onGlobalRelayUpdated = () => {
+      if (!this.shellEl) return;
+      this._updateGlobalButtonLabel();
+      if (this.active && this.source === 'global') {
+        this._resetStageAndResubscribe();
+      }
+    };
+    this._onSoftReloadDone = () => {
+      this.state = getAppState() || this.state;
+      this.settingsManager = getSettingsManager() || this.settingsManager;
+      if (!this.shellEl) return;
+      this._syncToolbarState();
+      if (this.active) {
+        this._resetStageAndResubscribe();
+      }
+    };
+    this._onComposerStateChanged = () => {
+      if (!this.shellEl) return;
+      this._syncComposeButtonState();
+    };
     this._onI18nUpdated = () => {
       this._refreshTranslations();
     };
@@ -217,22 +172,9 @@ class UrouroController {
     this.state = state || getAppState();
     this.settingsManager = settingsManager || getSettingsManager();
 
-    const queryRelay = parseQueryRelayParam();
     const loggedIn = !!getCurrentPubkey(this.state);
-
-    if (queryRelay) {
-      this.source = 'relay';
-      this.userChoseSource = true;
-      const options = collectRelayOptions(this.state);
-      const matched = options.find(u => u.replace(/\/+$/, '').toLowerCase() === queryRelay.replace(/\/+$/, '').toLowerCase());
-      if (matched) {
-        this.selectedRelayOption = matched;
-      } else {
-        this.selectedRelayOption = MODE_CUSTOM;
-        this.customRelayUrl = queryRelay;
-      }
-    } else if (!this.userChoseSource) {
-      this.source = loggedIn ? 'home' : 'relay';
+    if (!this.userChoseSource) {
+      this.source = loggedIn ? 'home' : 'global';
     }
 
     if (!this.shellEl || !container.contains(this.shellEl)) {
@@ -252,7 +194,6 @@ class UrouroController {
     }
 
     this._bindGlobalListeners();
-    this._populateRelaySelect();
     this._syncToolbarState();
     this._refreshTranslations();
     this._measureStage();
@@ -279,45 +220,21 @@ class UrouroController {
     homeBtn.className = 'urouro-source-btn';
     homeBtn.dataset.source = 'home';
 
-    const relayBtn = document.createElement('button');
-    relayBtn.type = 'button';
-    relayBtn.className = 'urouro-source-btn';
-    relayBtn.dataset.source = 'relay';
+    const globalBtn = document.createElement('button');
+    globalBtn.type = 'button';
+    globalBtn.className = 'urouro-source-btn';
+    globalBtn.dataset.source = 'global';
 
     sourceGroup.appendChild(homeBtn);
-    sourceGroup.appendChild(relayBtn);
+    sourceGroup.appendChild(globalBtn);
     leftGroup.appendChild(sourceGroup);
 
-    const relayControls = document.createElement('div');
-    relayControls.className = 'urouro-relay-controls';
-
-    const relaySelect = document.createElement('select');
-    relaySelect.className = 'urouro-relay-select';
-    relayControls.appendChild(relaySelect);
-
-    const customWrap = document.createElement('div');
-    customWrap.className = 'urouro-custom-relay';
-    customWrap.hidden = true;
-
-    const customInput = document.createElement('input');
-    customInput.type = 'text';
-    customInput.className = 'urouro-custom-input';
-    customInput.autocomplete = 'off';
-    customInput.spellcheck = false;
-
-    const customApplyBtn = document.createElement('button');
-    customApplyBtn.type = 'button';
-    customApplyBtn.className = 'urouro-custom-apply';
-
-    const customError = document.createElement('span');
-    customError.className = 'urouro-custom-error';
-    customError.hidden = true;
-
-    customWrap.appendChild(customInput);
-    customWrap.appendChild(customApplyBtn);
-    customWrap.appendChild(customError);
-    relayControls.appendChild(customWrap);
-    leftGroup.appendChild(relayControls);
+    const relaySettingsBtn = document.createElement('button');
+    relaySettingsBtn.type = 'button';
+    relaySettingsBtn.className = 'urouro-relay-settings-btn';
+    relaySettingsBtn.textContent = '⚙';
+    relaySettingsBtn.hidden = true;
+    leftGroup.appendChild(relaySettingsBtn);
 
     const rightGroup = document.createElement('div');
     rightGroup.className = 'urouro-toolbar-right';
@@ -332,11 +249,16 @@ class UrouroController {
     statusBadge.appendChild(statusDot);
     statusBadge.appendChild(statusText);
 
+    const composeBtn = document.createElement('button');
+    composeBtn.type = 'button';
+    composeBtn.className = 'urouro-compose-btn';
+
     const fullscreenBtn = document.createElement('button');
     fullscreenBtn.type = 'button';
     fullscreenBtn.className = 'urouro-fullscreen-btn';
 
     rightGroup.appendChild(statusBadge);
+    rightGroup.appendChild(composeBtn);
     rightGroup.appendChild(fullscreenBtn);
 
     toolbar.appendChild(leftGroup);
@@ -379,14 +301,17 @@ class UrouroController {
     this.emptySwitchBtn = emptySwitchBtn;
     this.statusTextEl = statusText;
     this.homeBtn = homeBtn;
-    this.relayBtn = relayBtn;
-    this.relayControlsEl = relayControls;
-    this.relaySelect = relaySelect;
-    this.customWrapEl = customWrap;
-    this.customInput = customInput;
-    this.customApplyBtn = customApplyBtn;
-    this.customErrorEl = customError;
+    this.globalBtn = globalBtn;
+    this.relaySettingsBtn = relaySettingsBtn;
+    this.composeBtn = composeBtn;
     this.fullscreenBtn = fullscreenBtn;
+
+    const openGlobalSelector = () => {
+      showGlobalRelaySelector(
+        this.state || getAppState(),
+        this.settingsManager || getSettingsManager()
+      );
+    };
 
     homeBtn.addEventListener('click', () => {
       if (!getCurrentPubkey(this.state)) return;
@@ -398,51 +323,62 @@ class UrouroController {
       }
     });
 
-    relayBtn.addEventListener('click', () => {
+    let longPressTimer = null;
+    let longPressTriggered = false;
+    const cancelLongPress = () => {
+      if (longPressTimer) {
+        clearTimeout(longPressTimer);
+        longPressTimer = null;
+      }
+    };
+    globalBtn.addEventListener('pointerdown', (e) => {
+      if (e.button && e.button !== 0) return;
+      longPressTriggered = false;
+      cancelLongPress();
+      longPressTimer = setTimeout(() => {
+        longPressTimer = null;
+        longPressTriggered = true;
+        openGlobalSelector();
+      }, 600);
+    });
+    globalBtn.addEventListener('pointerup', cancelLongPress);
+    globalBtn.addEventListener('pointerleave', cancelLongPress);
+    globalBtn.addEventListener('pointercancel', cancelLongPress);
+    globalBtn.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      cancelLongPress();
+      openGlobalSelector();
+    });
+    globalBtn.addEventListener('click', (e) => {
+      if (longPressTriggered) {
+        longPressTriggered = false;
+        e.preventDefault();
+        return;
+      }
       this.userChoseSource = true;
-      if (this.source !== 'relay') {
-        this.source = 'relay';
+      if (this.source !== 'global') {
+        this.source = 'global';
         this._syncToolbarState();
         this._resetStageAndResubscribe();
       }
     });
 
+    relaySettingsBtn.addEventListener('click', () => {
+      openGlobalSelector();
+    });
+
     emptySwitchBtn.addEventListener('click', () => {
       this.userChoseSource = true;
-      this.source = 'relay';
+      this.source = 'global';
       this._syncToolbarState();
       this._resetStageAndResubscribe();
     });
 
-    relaySelect.addEventListener('change', () => {
-      this.selectedRelayOption = relaySelect.value;
-      this.customErrorEl.hidden = true;
-      this._syncToolbarState();
-      if (this.selectedRelayOption !== MODE_CUSTOM) {
-        this._resetStageAndResubscribe();
-      } else if (this.customInput) {
-        this.customInput.focus();
-      }
-    });
-
-    const applyCustom = () => {
-      const normalized = normalizeWsUrl(this.customInput.value);
-      if (!normalized) {
-        this.customErrorEl.textContent = tr('urouro.relay.invalidUrl');
-        this.customErrorEl.hidden = false;
-        return;
-      }
-      this.customErrorEl.hidden = true;
-      this.customRelayUrl = normalized;
-      this.customInput.value = normalized;
-      this._resetStageAndResubscribe();
-    };
-
-    customApplyBtn.addEventListener('click', applyCustom);
-    customInput.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') {
-        e.preventDefault();
-        applyCustom();
+    composeBtn.addEventListener('click', () => {
+      if (isUrouroComposerOpen()) {
+        closeComposerForUrouro();
+      } else {
+        openComposerForUrouro(this.state || getAppState(), { focus: true });
       }
     });
 
@@ -466,62 +402,60 @@ class UrouroController {
     window.addEventListener('keydown', this._onKeyDown);
     window.addEventListener('nokakoi:followsUpdated', this._onFollowsUpdated);
     window.addEventListener('nokakoi:eventPublished', this._onEventPublished);
+    window.addEventListener('nokakoi:globalRelayUpdated', this._onGlobalRelayUpdated);
+    window.addEventListener('softReloadDone', this._onSoftReloadDone);
+    window.addEventListener('urouro:composerStateChanged', this._onComposerStateChanged);
     window.addEventListener('i18n:updated', this._onI18nUpdated);
     if (typeof document !== 'undefined') {
       document.addEventListener('visibilitychange', this._onVisibilityChange);
     }
   }
 
-  _populateRelaySelect() {
-    if (!this.relaySelect) return;
-    const prevValue = this.selectedRelayOption;
-    const relays = collectRelayOptions(this.state);
+  _updateGlobalButtonLabel() {
+    if (!this.globalBtn) return;
+    const sm = this.settingsManager || getSettingsManager();
+    const pk = getCurrentPubkey(this.state);
+    const label = getGlobalButtonDisplayText(sm, pk);
+    this.globalBtn.textContent = label || tr('urouro.source.global');
+  }
 
-    this.relaySelect.innerHTML = '';
-
-    const globalOpt = document.createElement('option');
-    globalOpt.value = MODE_GLOBAL;
-    globalOpt.textContent = tr('urouro.relay.global');
-    this.relaySelect.appendChild(globalOpt);
-
-    for (const url of relays) {
-      const opt = document.createElement('option');
-      opt.value = url;
-      opt.textContent = url.replace(/^wss?:\/\//i, '').replace(/\/+$/, '');
-      this.relaySelect.appendChild(opt);
-    }
-
-    const customOpt = document.createElement('option');
-    customOpt.value = MODE_CUSTOM;
-    customOpt.textContent = tr('urouro.relay.custom');
-    this.relaySelect.appendChild(customOpt);
-
-    const hasPrev = Array.from(this.relaySelect.options).some(o => o.value === prevValue);
-    this.selectedRelayOption = hasPrev ? prevValue : MODE_GLOBAL;
-    this.relaySelect.value = this.selectedRelayOption;
-
-    if (this.customInput && this.customRelayUrl && !this.customInput.value) {
-      this.customInput.value = this.customRelayUrl;
-    }
+  _syncComposeButtonState() {
+    if (!this.composeBtn) return;
+    let readOnly = false;
+    try {
+      readOnly = !!isReadOnlyAccount(this.state || getAppState());
+    } catch (_e) { }
+    this.composeBtn.hidden = readOnly;
+    const composerOpen = !!isUrouroComposerOpen();
+    this.composeBtn.classList.toggle('is-active', composerOpen);
+    this.composeBtn.setAttribute('aria-pressed', composerOpen ? 'true' : 'false');
   }
 
   _refreshTranslations() {
     if (this.homeBtn) this.homeBtn.textContent = tr('urouro.source.home');
-    if (this.relayBtn) this.relayBtn.textContent = tr('urouro.source.relay');
-    if (this.customInput) this.customInput.placeholder = tr('urouro.relay.customPlaceholder');
-    if (this.customApplyBtn) this.customApplyBtn.textContent = tr('urouro.relay.connect');
-    if (this.emptySwitchBtn) this.emptySwitchBtn.textContent = tr('urouro.switchToRelay');
+    this._updateGlobalButtonLabel();
+    const settingsLabel = tr('urouro.globalRelaySettings');
+    if (this.globalBtn) {
+      this.globalBtn.title = settingsLabel;
+    }
+    if (this.relaySettingsBtn) {
+      this.relaySettingsBtn.title = settingsLabel;
+      this.relaySettingsBtn.setAttribute('aria-label', settingsLabel);
+    }
+    if (this.composeBtn) {
+      this.composeBtn.textContent = tr('urouro.compose');
+    }
+    if (this.emptySwitchBtn) this.emptySwitchBtn.textContent = tr('urouro.switchToGlobal');
     if (this.fullscreenBtn) {
       this.fullscreenBtn.textContent = this.isFullscreen ? tr('urouro.exitFullscreen') : tr('urouro.fullscreen');
     }
-    this._populateRelaySelect();
     this._syncEmptyAndStatus(true);
   }
 
   _syncToolbarState() {
     const loggedIn = !!getCurrentPubkey(this.state);
     if (!loggedIn && this.source === 'home') {
-      this.source = 'relay';
+      this.source = 'global';
     } else if (loggedIn && !this.userChoseSource && this.source !== 'home') {
       this.source = 'home';
     }
@@ -531,15 +465,14 @@ class UrouroController {
       this.homeBtn.classList.toggle('is-active', this.source === 'home');
       this.homeBtn.title = loggedIn ? '' : tr('urouro.loginRequiredForHome');
     }
-    if (this.relayBtn) {
-      this.relayBtn.classList.toggle('is-active', this.source === 'relay');
+    if (this.globalBtn) {
+      this.globalBtn.classList.toggle('is-active', this.source === 'global');
+      this._updateGlobalButtonLabel();
     }
-    if (this.relayControlsEl) {
-      this.relayControlsEl.hidden = this.source !== 'relay';
+    if (this.relaySettingsBtn) {
+      this.relaySettingsBtn.hidden = this.source !== 'global';
     }
-    if (this.customWrapEl) {
-      this.customWrapEl.hidden = this.source !== 'relay' || this.selectedRelayOption !== MODE_CUSTOM;
-    }
+    this._syncComposeButtonState();
     if (this.fullscreenBtn) {
       this.fullscreenBtn.textContent = this.isFullscreen ? tr('urouro.exitFullscreen') : tr('urouro.fullscreen');
       this.fullscreenBtn.setAttribute('aria-pressed', this.isFullscreen ? 'true' : 'false');
@@ -621,7 +554,6 @@ class UrouroController {
         (targetEv) => {
           const modal = document.getElementById('eventModal');
           if (modal) modal.hidden = true;
-          if (this.isFullscreen) this.setFullscreen(false);
           setReplyTarget(state, targetEv, nip19);
         },
         (targetEv) => repostEvent(state, targetEv),
@@ -658,42 +590,56 @@ class UrouroController {
     const sm = this.settingsManager || getSettingsManager();
     const since = Math.floor(Date.now() / 1000);
     const myPubkey = getCurrentPubkey(state);
+    const follows = (state && state.feeds && state.feeds.home && Array.isArray(state.feeds.home.follows))
+      ? state.feeds.home.follows
+      : [];
+    const authors = Array.from(new Set([...follows, ...(myPubkey ? [myPubkey] : [])].filter(Boolean)));
+    const readRelays = getReadRelays(state.relays) || [];
+    const homeFilters = authors.length > 0
+      ? [
+          { kinds: [1, 7], authors: authors.slice(0, 500), since },
+          ...(myPubkey ? [{ kinds: [1, 7], '#p': [myPubkey], since }] : [])
+        ]
+      : [];
 
     if (this.source === 'home') {
-      const follows = (state && state.feeds && state.feeds.home && Array.isArray(state.feeds.home.follows))
-        ? state.feeds.home.follows
-        : [];
-      const authors = Array.from(new Set([...follows, ...(myPubkey ? [myPubkey] : [])].filter(Boolean)));
-      if (!authors.length) {
+      if (!homeFilters.length) {
         return { ready: false, reason: myPubkey ? 'waiting-follows' : 'no-follows', filters: [], relays: [] };
       }
-      const filters = [{ kinds: [1, 7], authors: authors.slice(0, 500), since }];
-      if (myPubkey) {
-        filters.push({ kinds: [1, 7], '#p': [myPubkey], since });
-      }
-      const relays = getReadRelays(state.relays) || [];
-      return { ready: relays.length > 0, reason: relays.length > 0 ? 'ok' : 'no-relays', filters, relays };
+      return { ready: readRelays.length > 0, reason: readRelays.length > 0 ? 'ok' : 'no-relays', filters: homeFilters, relays: readRelays };
     }
 
-    let targetRelays;
-    if (this.selectedRelayOption === MODE_GLOBAL) {
-      const resolved = sm ? resolveGlobalRelays(sm, state.relays) : [];
-      targetRelays = resolved && resolved.length ? resolved : (getReadRelays(state.relays) || []);
-    } else if (this.selectedRelayOption === MODE_CUSTOM) {
-      const normalized = normalizeWsUrl(this.customRelayUrl || (this.customInput ? this.customInput.value : ''));
-      if (!normalized) {
-        return { ready: false, reason: 'awaiting-custom-relay', filters: [], relays: [] };
+    const globalRelays = sm ? (resolveGlobalRelays(sm, state.relays) || []) : [];
+    const globalMergeHome = sm
+      ? (typeof sm.get === 'function' ? sm.get('globalMergeHome') === true : !!(sm.settings && sm.settings.globalMergeHome))
+      : false;
+
+    if (globalRelays.length === 0) {
+      if (globalMergeHome && homeFilters.length > 0) {
+        return {
+          ready: readRelays.length > 0,
+          reason: readRelays.length > 0 ? 'ok' : 'no-relays',
+          filters: homeFilters,
+          relays: readRelays,
+          fromHomeMerge: true
+        };
       }
-      targetRelays = [normalized];
-    } else {
-      targetRelays = [this.selectedRelayOption];
+      return {
+        ready: readRelays.length > 0,
+        reason: readRelays.length > 0 ? 'ok' : 'no-relays',
+        filters: [{ kinds: [1, 7], since }],
+        relays: readRelays
+      };
     }
 
+    const shouldMergeHome = !!(globalMergeHome && homeFilters.length > 0 && readRelays.length > 0);
     return {
-      ready: targetRelays.length > 0,
-      reason: targetRelays.length > 0 ? 'ok' : 'no-relays',
+      ready: true,
+      reason: 'ok',
       filters: [{ kinds: [1, 7], since }],
-      relays: targetRelays
+      relays: globalRelays,
+      homeMergeFilters: shouldMergeHome ? homeFilters : [],
+      homeMergeRelays: shouldMergeHome ? readRelays : []
     };
   }
 
@@ -706,9 +652,16 @@ class UrouroController {
 
   _unsubscribe() {
     this._clearPoolRetry();
-    if (typeof this._unsub === 'function') {
-      try { this._unsub(); } catch (_e) { }
+    const list = Array.isArray(this._unsubs) ? [...this._unsubs] : [];
+    if (typeof this._unsub === 'function' && !list.includes(this._unsub)) {
+      list.push(this._unsub);
     }
+    for (const unsub of list) {
+      if (typeof unsub === 'function') {
+        try { unsub(); } catch (_e) { }
+      }
+    }
+    this._unsubs = [];
     this._unsub = null;
   }
 
@@ -735,16 +688,34 @@ class UrouroController {
       return;
     }
 
-    this._unsub = subOnce(
+    const unsubs = [];
+    const primaryUnsub = subOnce(
       state,
       'urouro_live',
       spec.filters,
-      (ev) => this._handleIncomingEvent(ev),
+      (ev) => this._handleIncomingEvent(ev, { fromHomeMerge: !!spec.fromHomeMerge }),
       spec.relays
     );
+    if (typeof primaryUnsub === 'function') {
+      unsubs.push(primaryUnsub);
+    }
+    if (Array.isArray(spec.homeMergeRelays) && spec.homeMergeRelays.length > 0 && Array.isArray(spec.homeMergeFilters) && spec.homeMergeFilters.length > 0) {
+      const homeMergeUnsub = subOnce(
+        state,
+        'urouro_live_home',
+        spec.homeMergeFilters,
+        (ev) => this._handleIncomingEvent(ev, { fromHomeMerge: true }),
+        spec.homeMergeRelays
+      );
+      if (typeof homeMergeUnsub === 'function') {
+        unsubs.push(homeMergeUnsub);
+      }
+    }
+    this._unsubs = unsubs;
+    this._unsub = unsubs[0] || null;
   }
 
-  _handleIncomingEvent(ev) {
+  _handleIncomingEvent(ev, options = {}) {
     if (!this.active || !ev || !this.engine) return;
     const state = this.state || getAppState();
     const sm = this.settingsManager || getSettingsManager();
@@ -755,7 +726,8 @@ class UrouroController {
       if (mute && mute.isMuted && mute.muteApply) return;
     } catch (_e) { }
 
-    if (this.source === 'relay' && ev.kind === 1) {
+    const fromHomeMerge = !!(options && options.fromHomeMerge);
+    if (this.source === 'global' && !fromHomeMerge && ev.kind === 1) {
       try {
         if (!shouldDisplayGlobalEvent(ev, state, sm)) return;
       } catch (_e) { }
@@ -852,10 +824,9 @@ class UrouroController {
   resume() {
     this.state = getAppState() || this.state;
     this.settingsManager = getSettingsManager() || this.settingsManager;
-    const wasActiveWithSub = this.active && typeof this._unsub === 'function';
+    const wasActiveWithSub = this.active && (typeof this._unsub === 'function' || this._unsubs.length > 0);
     this.active = true;
 
-    this._populateRelaySelect();
     this._syncToolbarState();
     this._measureStage();
     if (!wasActiveWithSub) {
@@ -868,7 +839,10 @@ class UrouroController {
   }
 
   pause() {
-    if (!this.active && !this._unsub) return;
+    if (isUrouroComposerOpen()) {
+      closeComposerForUrouro();
+    }
+    if (!this.active && !this._unsub && this._unsubs.length === 0) return;
     this.active = false;
     this._unsubscribe();
     this._stopLoop();
@@ -906,6 +880,9 @@ export function _resetUrouroControllerForTest() {
     window.removeEventListener('keydown', controller._onKeyDown);
     window.removeEventListener('nokakoi:followsUpdated', controller._onFollowsUpdated);
     window.removeEventListener('nokakoi:eventPublished', controller._onEventPublished);
+    window.removeEventListener('nokakoi:globalRelayUpdated', controller._onGlobalRelayUpdated);
+    window.removeEventListener('softReloadDone', controller._onSoftReloadDone);
+    window.removeEventListener('urouro:composerStateChanged', controller._onComposerStateChanged);
     window.removeEventListener('i18n:updated', controller._onI18nUpdated);
     if (typeof document !== 'undefined') {
       document.removeEventListener('visibilitychange', controller._onVisibilityChange);

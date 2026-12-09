@@ -1,7 +1,7 @@
 import { t, applyTranslations } from '../../utils/i18n.js';
 import { createIconEl } from '../../utils/utils.js';
 import { showOmochatSettingsModal, showConfirmModal } from '../modals/modals.js';
-import { clearReplyTarget, setChannelTarget, clearChannelTarget } from '../../features/post/composer.js';
+import { clearReplyTarget, setChannelTarget, clearChannelTarget, syncComposerForTabChange } from '../../features/post/composer.js';
 import { shortenChannelEventId, fetchChannelMetadata } from '../../features/channel/channel.js';
 import { subscribeChannelFeed, unsubscribeAllChannelFeeds } from '../../features/channel/channel-feed.js';
 import { setMentionBlink } from './mention-blink.js';
@@ -374,6 +374,7 @@ export function activateTab(tabOrId, settingsManager, options = {}) {
   if (!targetTab || !tabsContainer || !tabsContainer.contains(targetTab)) return false;
 
   const currentActiveBtn = tabsContainer.querySelector('.tab.active');
+  const prevTabId = currentActiveBtn && currentActiveBtn.dataset ? currentActiveBtn.dataset.tab : '';
   const isSameTab = currentActiveBtn === targetTab;
 
   const tabId = targetTab.dataset.tab;
@@ -438,8 +439,14 @@ export function activateTab(tabOrId, settingsManager, options = {}) {
     if (!skipFeedLifecycle && targetFeed && !isSameTab) {
       activateUrouroView(targetFeed, settingsManager);
     }
+    if (prevTabId !== 'urouro') {
+      try { syncComposerForTabChange('urouro', getAppState()); } catch (e) { }
+    }
   } else {
     deactivateUrouroView();
+    if (prevTabId === 'urouro' && tabId !== 'urouro') {
+      try { syncComposerForTabChange(tabId, getAppState()); } catch (e) { }
+    }
     if (tabId.startsWith('channel-')) {
       const rootId = tabId.slice('channel-'.length);
       if (!skipFeedLifecycle && targetFeed && !isSameTab) {

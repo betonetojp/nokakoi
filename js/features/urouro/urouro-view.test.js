@@ -5,28 +5,32 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   subOnce: vi.fn(),
   unsub: vi.fn(),
+  unsubHome: vi.fn(),
   loadProfile: vi.fn().mockResolvedValue(null),
   evaluateMuteState: vi.fn(() => ({ isMuted: false, muteApply: false })),
   shouldDisplayGlobalEvent: vi.fn(() => true),
   resolveGlobalRelays: vi.fn(() => ['wss://relay-jp.nostr.wirednet.jp/']),
+  getGlobalButtonDisplayText: vi.fn(() => '日本リレー'),
+  showGlobalRelaySelector: vi.fn(),
+  isReadOnlyAccount: vi.fn(() => false),
   showEventModal: vi.fn(),
-  cacheEvent: vi.fn()
+  cacheEvent: vi.fn(),
+  setReplyTarget: vi.fn(),
+  composerOpen: false,
+  openComposerForUrouro: vi.fn(() => {
+    mocks.composerOpen = true;
+    window.dispatchEvent(new CustomEvent('urouro:composerStateChanged', { detail: { open: true } }));
+  }),
+  closeComposerForUrouro: vi.fn(() => {
+    mocks.composerOpen = false;
+    window.dispatchEvent(new CustomEvent('urouro:composerStateChanged', { detail: { open: false } }));
+  }),
+  isUrouroComposerOpen: vi.fn(() => mocks.composerOpen)
 }));
 
 vi.mock('../../core/relay.js', () => ({
   subOnce: mocks.subOnce,
-  getReadRelays: vi.fn((relays) => (relays || []).filter(r => r && r.read !== false).map(r => typeof r === 'string' ? r : r.url)),
-  normalizeRelayUrl: vi.fn((u) => {
-    const s = String(u || '').trim();
-    return s.endsWith('/') ? s : `${s}/`;
-  }),
-  defaultJaRelayUrl: 'wss://relay-jp.nostr.wirednet.jp',
-  defaultIntlRelayUrl: 'wss://nos.lol',
-  defaultRelays: [
-    { url: 'wss://nos.lol', read: true, write: true },
-    { url: 'wss://relay-jp.nostr.wirednet.jp', read: true, write: true },
-    { url: 'wss://yabu.me', read: true, write: true }
-  ]
+  getReadRelays: vi.fn((relays) => (relays || []).filter(r => r && r.read !== false).map(r => typeof r === 'string' ? r : r.url))
 }));
 
 vi.mock('../../core/app-context.js', () => ({
@@ -40,6 +44,10 @@ vi.mock('../../core/nostr-compat.js', () => ({
 
 vi.mock('../../core/state.js', () => ({
   cacheEvent: mocks.cacheEvent
+}));
+
+vi.mock('../../core/account-manager.js', () => ({
+  isReadOnlyAccount: mocks.isReadOnlyAccount
 }));
 
 vi.mock('../profile/profile.js', () => ({
@@ -64,6 +72,11 @@ vi.mock('../timeline/feed-manager.js', () => ({
   resolveGlobalRelays: mocks.resolveGlobalRelays
 }));
 
+vi.mock('../relay/global-relay.js', () => ({
+  getGlobalButtonDisplayText: mocks.getGlobalButtonDisplayText,
+  showGlobalRelaySelector: mocks.showGlobalRelaySelector
+}));
+
 vi.mock('../../ui/modals/event-modal.js', () => ({
   showEventModal: mocks.showEventModal
 }));
@@ -74,7 +87,10 @@ vi.mock('../post/actions.js', () => ({
 }));
 
 vi.mock('../post/composer.js', () => ({
-  setReplyTarget: vi.fn()
+  setReplyTarget: mocks.setReplyTarget,
+  openComposerForUrouro: mocks.openComposerForUrouro,
+  closeComposerForUrouro: mocks.closeComposerForUrouro,
+  isUrouroComposerOpen: mocks.isUrouroComposerOpen
 }));
 
 vi.mock('../../utils/i18n.js', () => ({
@@ -109,31 +125,40 @@ function makeState(overrides = {}) {
   };
 }
 
-function makeSettingsManager() {
+function makeSettingsManager(overrides = {}) {
+  const settings = { ...overrides };
   return {
-    settings: {},
-    get: vi.fn(() => null)
+    settings,
+    get: vi.fn((key) => (key in settings ? settings[key] : null))
   };
 }
 
 describe('urouro-view', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.composerOpen = false;
+    mocks.isReadOnlyAccount.mockReturnValue(false);
+    mocks.shouldDisplayGlobalEvent.mockReturnValue(true);
+    mocks.getGlobalButtonDisplayText.mockReturnValue('日本リレー');
+    mocks.resolveGlobalRelays.mockReturnValue(['wss://relay-jp.nostr.wirednet.jp/']);
     localStorage.clear();
     document.body.innerHTML = '<div id="feed-urouro" class="feed active"></div>';
     window.requestAnimationFrame = vi.fn(() => 1);
     window.cancelAnimationFrame = vi.fn();
 
-    mocks.subOnce.mockImplementation(() => mocks.unsub);
+    mocks.subOnce.mockImplementation((_state, key) => (
+      key === 'urouro_live_home' ? mocks.unsubHome : mocks.unsub
+    ));
   });
 
   afterEach(() => {
     _resetUrouroControllerForTest();
     document.body.className = '';
     window.history.replaceState({}, '', '/');
+    vi.useRealTimers();
   });
 
-  it('defaults to relay mode when logged out with home button disabled, and unsubscribes on pause', () => {
+  it('defaults to global mode when logged out with no single-relay select, and unsubscribes on pause', () => {
     const state = makeState({ pubkey: null });
     const sm = makeSettingsManager();
     getAppState.mockReturnValue(state);
@@ -144,10 +169,17 @@ describe('urouro-view', () => {
     resumeUrouroView();
 
     expect(isUrouroActive()).toBe(true);
+    expect(container.querySelector('.urouro-relay-select')).toBeNull();
+    expect(container.querySelector('.urouro-custom-input')).toBeNull();
+    expect(container.querySelector('select')).toBeNull();
+
     const homeBtn = container.querySelector('.urouro-source-btn[data-source="home"]');
-    const relayBtn = container.querySelector('.urouro-source-btn[data-source="relay"]');
+    const globalBtn = container.querySelector('.urouro-source-btn[data-source="global"]');
+    const settingsBtn = container.querySelector('.urouro-relay-settings-btn');
     expect(homeBtn.disabled).toBe(true);
-    expect(relayBtn.classList.contains('is-active')).toBe(true);
+    expect(globalBtn.classList.contains('is-active')).toBe(true);
+    expect(globalBtn.textContent).toBe('日本リレー');
+    expect(settingsBtn.hidden).toBe(false);
 
     expect(mocks.subOnce).toHaveBeenCalledTimes(1);
     const [subState, subKey, filters, onEvent] = mocks.subOnce.mock.calls[0];
@@ -156,7 +188,6 @@ describe('urouro-view', () => {
     expect(filters[0].kinds).toEqual([1, 7]);
     expect(typeof filters[0].since).toBe('number');
 
-    // ライブ投稿が届くとアバターがステージに表示される
     const nowSec = Math.floor(Date.now() / 1000);
     onEvent({
       id: 'ev1',
@@ -176,7 +207,7 @@ describe('urouro-view', () => {
     expect(mocks.unsub).toHaveBeenCalledTimes(1);
   });
 
-  it('defaults to home mode when logged in and supports switching to single or custom relay', () => {
+  it('uses global relay settings, shows gear button only on global, opens selector on gear/right-click/long-press, and reacts to nokakoi:globalRelayUpdated', () => {
     const myPk = 'a'.repeat(64);
     localStorage.setItem('pubkey', myPk);
     const state = makeState({ pubkey: myPk });
@@ -189,8 +220,13 @@ describe('urouro-view', () => {
     resumeUrouroView();
 
     const homeBtn = container.querySelector('.urouro-source-btn[data-source="home"]');
+    const globalBtn = container.querySelector('.urouro-source-btn[data-source="global"]');
+    const settingsBtn = container.querySelector('.urouro-relay-settings-btn');
+
     expect(homeBtn.disabled).toBe(false);
     expect(homeBtn.classList.contains('is-active')).toBe(true);
+    expect(settingsBtn.hidden).toBe(true);
+    expect(globalBtn.textContent).toBe('日本リレー');
     expect(mocks.subOnce).toHaveBeenCalledWith(
       state,
       'urouro_live',
@@ -202,34 +238,106 @@ describe('urouro-view', () => {
       ['wss://yabu.me', 'wss://nos.lol']
     );
 
-    // リレーモードへ切り替え + 単一リレー選択
-    container.querySelector('.urouro-source-btn[data-source="relay"]').click();
-    const select = container.querySelector('.urouro-relay-select');
-    select.value = 'wss://yabu.me/';
-    select.dispatchEvent(new Event('change'));
+    // Switch to global
+    globalBtn.click();
+    expect(settingsBtn.hidden).toBe(false);
+    expect(mocks.subOnce.mock.calls.at(-1)[4]).toEqual(['wss://relay-jp.nostr.wirednet.jp/']);
 
-    const lastCall = mocks.subOnce.mock.calls.at(-1);
-    expect(lastCall[4]).toEqual(['wss://yabu.me/']);
+    // Gear click opens showGlobalRelaySelector
+    settingsBtn.click();
+    expect(mocks.showGlobalRelaySelector).toHaveBeenCalledTimes(1);
+    expect(mocks.showGlobalRelaySelector).toHaveBeenLastCalledWith(state, sm);
 
-    // カスタムリレーバリデーションと接続
-    select.value = '__custom__';
-    select.dispatchEvent(new Event('change'));
-    const customInput = container.querySelector('.urouro-custom-input');
-    const applyBtn = container.querySelector('.urouro-custom-apply');
-    const errorEl = container.querySelector('.urouro-custom-error');
+    // Right-click on globalBtn opens showGlobalRelaySelector
+    globalBtn.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    expect(mocks.showGlobalRelaySelector).toHaveBeenCalledTimes(2);
 
-    customInput.value = 'http://invalid.example.com';
-    applyBtn.click();
-    expect(errorEl.hidden).toBe(false);
+    // Global relay updated event updates label and resubscribes
+    mocks.getGlobalButtonDisplayText.mockReturnValue('example.relay');
+    mocks.resolveGlobalRelays.mockReturnValue(['wss://example.relay/']);
+    window.dispatchEvent(new CustomEvent('nokakoi:globalRelayUpdated'));
 
-    customInput.value = 'wss://custom.relay.example';
-    applyBtn.click();
-    expect(errorEl.hidden).toBe(true);
-    expect(mocks.subOnce.mock.calls.at(-1)[4]).toEqual(['wss://custom.relay.example/']);
+    expect(globalBtn.textContent).toBe('example.relay');
+    expect(mocks.subOnce.mock.calls.at(-1)[4]).toEqual(['wss://example.relay/']);
   });
 
-  it('toggles fullscreen and exits on Escape or pause', () => {
-    const state = makeState({ pubkey: null });
+  it('supports globalMergeHome with home-only relays and alongside selected global relays', () => {
+    const myPk = 'a'.repeat(64);
+    localStorage.setItem('pubkey', myPk);
+    const state = makeState({ pubkey: myPk });
+    const sm = makeSettingsManager({ globalMergeHome: true });
+    getAppState.mockReturnValue(state);
+    getSettingsManager.mockReturnValue(sm);
+    mocks.resolveGlobalRelays.mockReturnValue([]);
+    mocks.shouldDisplayGlobalEvent.mockReturnValue(false);
+
+    const container = document.getElementById('feed-urouro');
+    initUrouroView(container, state, sm);
+    resumeUrouroView();
+
+    // Switch to global when globalRelays is [] and globalMergeHome is true
+    mocks.subOnce.mockClear();
+    container.querySelector('.urouro-source-btn[data-source="global"]').click();
+
+    expect(mocks.subOnce).toHaveBeenCalledTimes(1);
+    expect(mocks.subOnce.mock.calls[0][1]).toBe('urouro_live');
+    expect(mocks.subOnce.mock.calls[0][2][0].authors).toEqual(['b'.repeat(64), myPk]);
+    expect(mocks.subOnce.mock.calls[0][4]).toEqual(['wss://yabu.me', 'wss://nos.lol']);
+
+    // Home-merged event bypasses shouldDisplayGlobalEvent
+    const nowSec = Math.floor(Date.now() / 1000);
+    mocks.subOnce.mock.calls[0][3]({
+      id: 'home_only_ev',
+      pubkey: 'b'.repeat(64),
+      kind: 1,
+      created_at: nowSec,
+      content: 'ホーム統合投稿',
+      tags: []
+    });
+    expect(container.querySelector('.urouro-bubble-text')?.textContent).toBe('ホーム統合投稿');
+
+    // When globalRelays is also present alongside globalMergeHome, subscribes both urouro_live and urouro_live_home
+    mocks.subOnce.mockClear();
+    mocks.resolveGlobalRelays.mockReturnValue(['wss://relay-jp.nostr.wirednet.jp/']);
+    window.dispatchEvent(new CustomEvent('nokakoi:globalRelayUpdated'));
+
+    expect(mocks.subOnce).toHaveBeenCalledTimes(2);
+    expect(mocks.subOnce.mock.calls[0][1]).toBe('urouro_live');
+    expect(mocks.subOnce.mock.calls[0][4]).toEqual(['wss://relay-jp.nostr.wirednet.jp/']);
+    expect(mocks.subOnce.mock.calls[1][1]).toBe('urouro_live_home');
+    expect(mocks.subOnce.mock.calls[1][2][0].authors).toEqual(['b'.repeat(64), myPk]);
+    expect(mocks.subOnce.mock.calls[1][4]).toEqual(['wss://yabu.me', 'wss://nos.lol']);
+
+    // Merged home stream still bypasses shouldDisplayGlobalEvent, whereas global stream respects it
+    mocks.subOnce.mock.calls[0][3]({
+      id: 'filtered_global_ev',
+      pubkey: 'c'.repeat(64),
+      kind: 1,
+      created_at: nowSec,
+      content: '除外される投稿',
+      tags: []
+    });
+    expect(container.querySelectorAll('.urouro-avatar').length).toBe(0);
+
+    mocks.subOnce.mock.calls[1][3]({
+      id: 'merged_home_ev',
+      pubkey: 'b'.repeat(64),
+      kind: 1,
+      created_at: nowSec,
+      content: '合流ホーム投稿',
+      tags: []
+    });
+    expect(container.querySelectorAll('.urouro-avatar').length).toBe(1);
+    expect(container.querySelector('.urouro-bubble-text')?.textContent).toBe('合流ホーム投稿');
+
+    pauseUrouroView();
+    expect(mocks.unsubHome).toHaveBeenCalledTimes(1);
+  });
+
+  it('toggles compose button, hides it for read-only accounts, and handles Escape priority over modals/composer/fullscreen', () => {
+    const myPk = 'a'.repeat(64);
+    localStorage.setItem('pubkey', myPk);
+    const state = makeState({ pubkey: myPk });
     const sm = makeSettingsManager();
     getAppState.mockReturnValue(state);
     getSettingsManager.mockReturnValue(sm);
@@ -239,19 +347,52 @@ describe('urouro-view', () => {
     resumeUrouroView();
 
     const shell = container.querySelector('.urouro-shell');
+    const composeBtn = container.querySelector('.urouro-compose-btn');
     const fsBtn = container.querySelector('.urouro-fullscreen-btn');
+    expect(composeBtn.hidden).toBe(false);
+    expect(composeBtn.classList.contains('is-active')).toBe(false);
+
+    // Click compose button opens & toggles off
+    composeBtn.click();
+    expect(mocks.openComposerForUrouro).toHaveBeenCalledWith(state, { focus: true });
+    expect(composeBtn.classList.contains('is-active')).toBe(true);
+    expect(composeBtn.getAttribute('aria-pressed')).toBe('true');
+
+    composeBtn.click();
+    expect(mocks.closeComposerForUrouro).toHaveBeenCalledTimes(1);
+    expect(composeBtn.classList.contains('is-active')).toBe(false);
+
+    // Fullscreen + open composer + open modal: Escape skips while modal open, closes composer first, then exits fullscreen
     fsBtn.click();
+    composeBtn.click();
     expect(shell.classList.contains('urouro-fullscreen')).toBe(true);
-    expect(document.body.classList.contains('urouro-fullscreen-open')).toBe(true);
+    expect(mocks.composerOpen).toBe(true);
+
+    const modal = document.createElement('div');
+    modal.className = 'modal';
+    document.body.appendChild(modal);
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(mocks.composerOpen).toBe(true);
+    expect(shell.classList.contains('urouro-fullscreen')).toBe(true);
+
+    modal.hidden = true;
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(mocks.composerOpen).toBe(false);
+    expect(shell.classList.contains('urouro-fullscreen')).toBe(true);
 
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     expect(shell.classList.contains('urouro-fullscreen')).toBe(false);
-    expect(document.body.classList.contains('urouro-fullscreen-open')).toBe(false);
 
-    fsBtn.click();
-    expect(shell.classList.contains('urouro-fullscreen')).toBe(true);
+    // Pause closes open composer
+    composeBtn.click();
+    expect(mocks.composerOpen).toBe(true);
     pauseUrouroView();
-    expect(shell.classList.contains('urouro-fullscreen')).toBe(false);
+    expect(mocks.composerOpen).toBe(false);
+
+    // Read-only account hides compose button
+    mocks.isReadOnlyAccount.mockReturnValue(true);
+    resumeUrouroView();
+    expect(composeBtn.hidden).toBe(true);
   });
 
   it('renders locally published events immediately via nokakoi:eventPublished', () => {
