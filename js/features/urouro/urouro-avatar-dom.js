@@ -586,6 +586,11 @@ export class UrouroRenderer {
     const bodyWrap = document.createElement('span');
     bodyWrap.className = 'urouro-body-wrap';
 
+    const halo = document.createElement('span');
+    halo.className = 'urouro-touch-halo';
+    halo.setAttribute('aria-hidden', 'true');
+    bodyWrap.appendChild(halo);
+
     const face = document.createElement('span');
     face.className = 'urouro-face';
     face.style.setProperty('--urouro-plate-edge', av.palette.bodyStroke);
@@ -654,6 +659,7 @@ export class UrouroRenderer {
       bubble,
       charBtn,
       bodyWrap,
+      halo,
       faceImg,
       fallbackEl,
       nameEl,
@@ -955,6 +961,12 @@ export class UrouroRenderer {
       this._spawnEatSymbol(av, entry, nowMs);
 
       entry.bodyWrap.style.transform = `translate3d(0, ${totalY.toFixed(1)}px, 0) rotate(${(walkTilt + actionTilt).toFixed(2)}deg)`;
+      // アクション後30秒の縁取り（最後の10秒でふわっと消える）
+      if (entry.halo) {
+        const remain = (av.touchedUntil || 0) - nowMs;
+        entry.halo.style.opacity = remain > 0
+          ? String(Math.min(1, remain / 10_000).toFixed(3)) : '0';
+      }
       this._syncEquipment(entry, av);
       this._syncCompanion(entry, av);
 

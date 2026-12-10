@@ -1588,3 +1588,18 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   font-size: 0.75rem;
   opacity: 0.7;
 }
+
+/* アクション後30秒の「触ってる気配」縁取り */
+.urouro-touch-halo {
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  width: 74px;
+  height: 74px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  border: 2px solid color-mix(in srgb, var(--accent) 65%, white);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--accent) 45%, transparent);
+  opacity: 0;
+  pointer-events: none;
+}

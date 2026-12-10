@@ -666,6 +666,8 @@ export class UrouroEngine {
     }
     av.lastActiveAt = now;
     av.stayDurationMs = DEFAULT_STAY_MS;
+    // 「今触ってるかも」の気配。30秒だけ縁取りが残る
+    av.touchedUntil = now + 30_000;
     av.action = { type: action, startedAt: now, until: now + def.durationMs };
     av.pendingDanceAt = 0;
     // 運動したら痩せる。無言で動き続けるとデフォルトより細くなる
