@@ -16,6 +16,7 @@ import {
   waitForZapReceipt,
   applyZapReceiptToZappedState
 } from '../../features/zap/zap.js';
+import { recordLocalActivity } from '../../features/urouro/urouro-equipment.js';
 
 let _invoiceAbort = null;
 
@@ -238,6 +239,7 @@ export function showZapModal(recipientName, recipientAddress, onConfirm) {
         try {
           const state = (typeof window !== 'undefined') ? window.__nostrState : null;
           applyZapReceiptToZappedState(state, waited.receipt);
+          recordLocalActivity(result.senderPubkey || localStorage.getItem('pubkey'));
         } catch (e) {
           console.warn('[ZapModal] レシートの反映に失敗', e);
         }

@@ -627,6 +627,13 @@ export class UrouroRenderer {
     bodyWrap.appendChild(equipHead);
     bodyWrap.appendChild(equipHand);
 
+    // お供は体の揺れとは別に、少し遅れて付いてくる
+    const companionEl = document.createElement('span');
+    companionEl.className = 'urouro-companion';
+    companionEl.setAttribute('aria-hidden', 'true');
+    companionEl.hidden = true;
+    root.appendChild(companionEl);
+
     const nameEl = document.createElement('span');
     nameEl.className = 'urouro-name';
 
@@ -655,6 +662,9 @@ export class UrouroRenderer {
       currentAvatarRef: av,
       orbiterEls: new Map(),
       equipEls: { head: equipHead, hand: equipHand },
+      companionEl,
+      companionOffset: { x: 0, y: 0 },
+      lastCompanionId: '',
       lastEquipKey: ''
     };
 
@@ -723,7 +733,7 @@ export class UrouroRenderer {
     const equipped = av.equipment || {};
     const weather = this.stageEl.dataset.weather || 'clear';
     const umbrellaOpen = equipped.hand === 'umbrella' && (weather === 'rain' || weather === 'snow');
-    const key = `${equipped.head || ''}|${equipped.hand || ''}|${av.facing}|${umbrellaOpen ? 'open' : ''}`;
+    const key = `${equipped.head || ''}|${equipped.hand || ''}|${equipped.companion || ''}|${av.facing}|${umbrellaOpen ? 'open' : ''}`;
     if (entry.lastEquipKey === key) return;
     entry.lastEquipKey = key;
 
@@ -752,6 +762,36 @@ export class UrouroRenderer {
         el.style.transform = `translate(calc(-50% + ${sideX}px), calc(50% + ${r.dy || 0}px)) rotate(${(r.rotate || 0) * av.facing}deg) scaleX(${av.facing})`;
       }
     }
+  }
+
+  /** お供の追従（進行方向の逆側に、少し遅れて付いてくる） */
+  _syncCompanion(entry, av) {
+    const equipped = av.equipment || {};
+    const item = getUrouroItem(equipped.companion);
+    const el = entry.companionEl;
+    if (!item || item.slot !== 'companion') {
+      el.hidden = true;
+      entry.lastCompanionId = '';
+      return;
+    }
+    if (entry.lastCompanionId !== item.id) {
+      entry.lastCompanionId = item.id;
+      el.textContent = item.emoji;
+      el.style.fontSize = `${(item.render && item.render.size) || 26}px`;
+      entry.companionOffset = { x: -av.facing * 36, y: 0 };
+    }
+    el.hidden = false;
+    const flying = item.id === 'bird' || item.id === 'owl';
+    const targetX = -av.facing * 36;
+    const targetY = flying ? -34 : 0;
+    const off = entry.companionOffset;
+    off.x += (targetX - off.x) * 0.07;
+    off.y += (targetY - off.y) * 0.07;
+    const speed = Math.hypot(av.vx, av.vy);
+    const bob = flying
+      ? Math.sin(Date.now() / 280) * 3
+      : (speed > 6 ? -Math.abs(Math.sin(av.walkPhase * 1.4)) * 3.5 : 0);
+    el.style.transform = `translate3d(${off.x.toFixed(1)}px, ${(off.y + bob).toFixed(1)}px, 0) translate(-50%, -100%) scaleX(${av.facing})`;
   }
 
   /** 拾った瞬間のきらめき＋アイテム名 */
@@ -844,6 +884,7 @@ export class UrouroRenderer {
 
       entry.bodyWrap.style.transform = `translate3d(0, ${totalY.toFixed(1)}px, 0) rotate(${(walkTilt + actionTilt).toFixed(2)}deg)`;
       this._syncEquipment(entry, av);
+      this._syncCompanion(entry, av);
 
       // 手足のてくてくアニメーション
       const stride = isWalking ? Math.sin(av.walkPhase) : 0;

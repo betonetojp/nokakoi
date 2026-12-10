@@ -9,6 +9,7 @@ import { getNip19, getVerifyEvent, getNip57, getSimplePool } from '../../core/no
 import { getProfileLightningAddress } from '../profile/profile.js';
 import { t } from '../../utils/i18n.js';
 import { playFamicomSfx } from '../../utils/famicom-sfx.js';
+import { recordLocalActivity } from '../urouro/urouro-equipment.js';
 
 // 簡易 bech32 デコーダー
 const ALPHABET = 'qpzry9x8gf2tvdw0s3jn54khce6mua7l';
@@ -606,6 +607,7 @@ export async function sendZap(state, settingsManager, targetEvent, amountSats, c
     }
     result.paid = true;
     result.preimage = preimage;
+    recordLocalActivity(userPubkey);
     return result;
   }
 

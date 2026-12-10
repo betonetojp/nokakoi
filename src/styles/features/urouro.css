@@ -671,6 +671,19 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   50% { transform: translate(-50%, 48%) rotate(3deg); }
 }
 
+/* お供（遅れて付いてくる） */
+.urouro-companion {
+  position: absolute;
+  left: 0;
+  top: 0;
+  line-height: 1;
+  pointer-events: none;
+  z-index: 2;
+  filter:
+    drop-shadow(0 0 2px rgba(255, 255, 255, 0.95))
+    drop-shadow(0 2px 3px rgba(71, 85, 105, 0.3));
+}
+
 /* ランタンは夜だけ光る */
 .urouro-stage[data-sky='night'] .urouro-equip.is-lantern {
   filter:

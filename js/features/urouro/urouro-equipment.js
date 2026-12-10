@@ -10,7 +10,7 @@
 
 export const UROURO_EQUIPMENT_KIND = 30078;
 export const UROURO_EQUIPMENT_D_TAG = 'urouro/profile';
-export const UROURO_EQUIPMENT_SLOTS = ['head', 'hand'];
+export const UROURO_EQUIPMENT_SLOTS = ['head', 'hand', 'companion'];
 
 // rarity: common / rare / super。条件で重みが変わる（pickDropItem 参照）。
 // render: 装備時の位置微調整（dx, dy は px、size は font-size、rotate は deg）
@@ -28,7 +28,13 @@ export const UROURO_ITEMS = [
   { id: 'umbrella', slot: 'hand', emoji: '☂️', rarity: 'common', render: { dx: 0, dy: -4, size: 30, rotate: -24 } },
   { id: 'lantern', slot: 'hand', emoji: '🏮', rarity: 'rare', render: { dx: 0, dy: -2, size: 30, rotate: 0 } },
   { id: 'microphone', slot: 'hand', emoji: '🎤', rarity: 'rare', render: { dx: 0, dy: 0, size: 26, rotate: -10 } },
-  { id: 'teddy', slot: 'hand', emoji: '🧸', rarity: 'rare', render: { dx: 0, dy: 0, size: 28, rotate: 0 } }
+  { id: 'teddy', slot: 'hand', emoji: '🧸', rarity: 'rare', render: { dx: 0, dy: 0, size: 28, rotate: 0 } },
+  // --- お供（1匹だけ連れて歩ける） ---
+  { id: 'cat', slot: 'companion', emoji: '🐈', rarity: 'super', render: { size: 27 } },
+  { id: 'dog', slot: 'companion', emoji: '🐕', rarity: 'super', render: { size: 27 } },
+  { id: 'bird', slot: 'companion', emoji: '🐦', rarity: 'super', render: { size: 23 } },
+  { id: 'owl', slot: 'companion', emoji: '🦉', rarity: 'super', render: { size: 25 } },
+  { id: 'snail', slot: 'companion', emoji: '🐌', rarity: 'super', render: { size: 25 } }
 ];
 
 const ITEM_BY_ID = new Map(UROURO_ITEMS.map(item => [item.id, item]));
@@ -161,8 +167,20 @@ export function dropWeight(item, context = {}) {
     case 'microphone':
       if (dancing) weight *= 4;
       break;
+    case 'owl':
+      if (sky === 'night') weight *= 4;
+      else weight *= 0.4;
+      break;
+    case 'snail':
+      if (falling && season === 'rain') weight *= 4;
+      else weight *= 0.5;
+      break;
     default:
       break;
+  }
+
+  if (item.slot === 'companion') {
+    weight *= context.activityBoost ? 3 : 0.12;
   }
 
   // 既に持っているもの・装備中のものは少し出にくくして、新しい出会いを優先する
@@ -186,4 +204,36 @@ export function pickDropItem(context = {}, random = Math.random) {
     if (roll <= 0) return UROURO_ITEMS[i];
   }
   return UROURO_ITEMS[UROURO_ITEMS.length - 1];
+}
+
+const ACTIVITY_KEY_PREFIX = 'urouro-activity:';
+const ACTIVITY_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+export function recordLocalActivity(pubkey) {
+  if (!pubkey) return;
+  try {
+    localStorage.setItem(
+      `${ACTIVITY_KEY_PREFIX}${String(pubkey).toLowerCase()}`,
+      String(Date.now())
+    );
+  } catch (_e) { }
+}
+
+export function hasLocalActivity(pubkey, now = Date.now()) {
+  if (!pubkey) return false;
+  try {
+    const at = Number(localStorage.getItem(
+      `${ACTIVITY_KEY_PREFIX}${String(pubkey).toLowerCase()}`
+    )) || 0;
+    return at > 0 && now - at < ACTIVITY_TTL_MS;
+  } catch (_e) {
+    return false;
+  }
+}
+
+export function clearLocalActivity(pubkey) {
+  if (!pubkey) return;
+  try {
+    localStorage.removeItem(`${ACTIVITY_KEY_PREFIX}${String(pubkey).toLowerCase()}`);
+  } catch (_e) { }
 }

@@ -33,7 +33,9 @@ import {
   sanitizeOwned,
   parseEquipmentState,
   buildEquipmentContent,
-  mergeEquipmentState
+  mergeEquipmentState,
+  hasLocalActivity,
+  clearLocalActivity
 } from './urouro-equipment.js';
 import { publishReplaceableEvent } from '../../core/replaceable-event.js';
 
@@ -70,7 +72,12 @@ const FALLBACK_TEXT = {
   'urouro.item.umbrella': '傘',
   'urouro.item.lantern': 'ランタン',
   'urouro.item.microphone': 'マイク',
-  'urouro.item.teddy': 'ちいさいくま'
+  'urouro.item.teddy': 'ちいさいくま',
+  'urouro.item.cat': 'ねこ',
+  'urouro.item.dog': 'いぬ',
+  'urouro.item.bird': 'ことり',
+  'urouro.item.owl': 'ふくろう',
+  'urouro.item.snail': 'かたつむり'
 };
 
 const UROURO_ACTION_BUTTONS = [
@@ -299,7 +306,10 @@ class UrouroController {
       this.renderer.setSky(sky);
     }
     if (this.engine) {
-      this.engine.setDropContext(sky);
+      this.engine.setDropContext({
+        ...sky,
+        activityBoost: hasLocalActivity(this._equipmentPubkey)
+      });
     }
   }
 
@@ -742,6 +752,10 @@ class UrouroController {
     this._saveOwnEquipment();
     this._applyOwnEquipment();
     this._scheduleEquipmentPublish();
+    if (item.slot === 'companion') {
+      clearLocalActivity(this._equipmentPubkey);
+      this._updateSky();
+    }
     // 自分の拾い音（空気音の自分スキップとは別枠）
     try {
       if (this.active && !(typeof document !== 'undefined' && document.hidden)) {

@@ -17,7 +17,7 @@ describe('urouro-equipment', () => {
     const ids = UROURO_ITEMS.map(item => item.id);
     expect(new Set(ids).size).toBe(ids.length);
     for (const item of UROURO_ITEMS) {
-      expect(['head', 'hand']).toContain(item.slot);
+      expect(['head', 'hand', 'companion']).toContain(item.slot);
       expect(item.emoji.length).toBeGreaterThan(0);
     }
   });
@@ -88,6 +88,16 @@ describe('urouro-equipment', () => {
     // 装備中・所持済みは出にくい
     expect(dropWeight(lantern, { sky: 'night', equippedIds: new Set(['lantern']) }))
       .toBeLessThan(dropWeight(lantern, { sky: 'night' }));
+  });
+
+  it('keeps companions rare unless boosted', () => {
+    const cat = getUrouroItem('cat');
+    const cap = getUrouroItem('cap');
+    expect(dropWeight(cat, { sky: 'day' })).toBeLessThan(dropWeight(cap, { sky: 'day' }) / 10);
+    expect(dropWeight(cat, { sky: 'day', activityBoost: true }))
+      .toBeGreaterThan(dropWeight(cat, { sky: 'day' }) * 10);
+    expect(sanitizeEquipped({ companion: 'cat', head: 'dog' }))
+      .toEqual({ companion: 'cat' });
   });
 
   it('picks a catalog item', () => {

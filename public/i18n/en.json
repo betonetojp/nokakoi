@@ -956,5 +956,10 @@
   "urouro.item.umbrella": "Umbrella",
   "urouro.item.lantern": "Lantern",
   "urouro.item.microphone": "Microphone",
-  "urouro.item.teddy": "Little teddy"
+  "urouro.item.teddy": "Little teddy",
+  "urouro.item.cat": "Cat",
+  "urouro.item.dog": "Dog",
+  "urouro.item.bird": "Little bird",
+  "urouro.item.owl": "Owl",
+  "urouro.item.snail": "Snail"
 }

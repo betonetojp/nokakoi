@@ -956,5 +956,10 @@
   "urouro.item.umbrella": "傘",
   "urouro.item.lantern": "ランタン",
   "urouro.item.microphone": "マイク",
-  "urouro.item.teddy": "ちいさいくま"
+  "urouro.item.teddy": "ちいさいくま",
+  "urouro.item.cat": "ねこ",
+  "urouro.item.dog": "いぬ",
+  "urouro.item.bird": "ことり",
+  "urouro.item.owl": "ふくろう",
+  "urouro.item.snail": "かたつむり"
 }
