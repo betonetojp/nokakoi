@@ -661,8 +661,9 @@ class UrouroController {
     // 広場の枠の下端がウィンドウ下端に届くよう高さを合わせる（全画面時はCSS任せ）
     if (!this.isFullscreen && !isUrouroComposerOpen() && typeof window !== 'undefined' && window.innerHeight > 0) {
       const rect = this.stageEl.getBoundingClientRect();
-      const docTop = rect.top + (window.scrollY || 0);
-      const target = Math.max(420, Math.round(window.innerHeight - docTop - 10));
+      // タブ切替でタブバーが上端に来るようスクロールするので、文書座標ではなく
+      // 現在の表示位置（rect.top）基準で下端をウィンドウ下端に合わせる
+      const target = Math.max(420, Math.min(window.innerHeight - 100, Math.round(window.innerHeight - rect.top - 10)));
       if (Math.abs(target - rect.height) > 1) {
         this.stageEl.style.height = `${target}px`;
       }
