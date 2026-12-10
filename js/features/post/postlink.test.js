@@ -259,6 +259,8 @@ describe('postlink context aggregation', () => {
           values: {
             accentColor: '#123456',
             baseColor: '#654321',
+            footerSettingShortcuts: '[]',
+            failClosedContentWarning: 'true',
           },
         },
       },
@@ -269,7 +271,7 @@ describe('postlink context aggregation', () => {
       type: 'storage.result',
       requestId: 'req-set-1',
       payload: expect.objectContaining({
-        applied: ['accentColor', 'baseColor'],
+        applied: ['accentColor', 'baseColor', 'footerSettingShortcuts', 'failClosedContentWarning'],
       }),
     }));
 
@@ -283,7 +285,7 @@ describe('postlink context aggregation', () => {
         type: 'storage.get',
         requestId: 'req-get-1',
         payload: {
-          keys: ['accentColor', 'baseColor'],
+          keys: ['accentColor', 'baseColor', 'footerSettingShortcuts', 'failClosedContentWarning'],
         },
       },
     });
@@ -296,6 +298,8 @@ describe('postlink context aggregation', () => {
         values: {
           accentColor: '#123456',
           baseColor: '#654321',
+          footerSettingShortcuts: '[]',
+          failClosedContentWarning: 'true',
         },
       }),
     }));

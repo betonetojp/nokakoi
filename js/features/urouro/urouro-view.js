@@ -573,7 +573,9 @@ class UrouroController {
     if (typeof ResizeObserver !== 'undefined') {
       try {
         if (this._resizeObserver) this._resizeObserver.disconnect();
-        this._resizeObserver = new ResizeObserver(() => this._measureStage());
+        // コールバック内で高さを変えると ResizeObserver loop 警告が出るので、
+        // 測定は次フレームへ遅らせる
+        this._resizeObserver = new ResizeObserver(() => this._scheduleMeasureStage());
         this._resizeObserver.observe(stage);
         if (typeof document !== 'undefined' && document.body) this._resizeObserver.observe(document.body);
       } catch (_e) { }
@@ -1025,6 +1027,18 @@ class UrouroController {
     }
 
     this._syncEmptyAndStatus(true);
+  }
+
+  _scheduleMeasureStage() {
+    if (this._measureRafId != null) return;
+    if (typeof requestAnimationFrame !== 'function') {
+      this._measureStage();
+      return;
+    }
+    this._measureRafId = requestAnimationFrame(() => {
+      this._measureRafId = null;
+      this._measureStage();
+    });
   }
 
   _measureStage() {

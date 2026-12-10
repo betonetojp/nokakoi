@@ -4,6 +4,11 @@ function setInfo(message) {
 }
 
 window.addEventListener('error', (event) => {
+  // ResizeObserver のループ警告は無害なブラウザ通知なので記録しない
+  if (event && typeof event.message === 'string'
+    && event.message.startsWith('ResizeObserver loop')) {
+    return;
+  }
   let errorMessage = 'error';
   if (event && event.message) {
     errorMessage += `: ${event.message}`;

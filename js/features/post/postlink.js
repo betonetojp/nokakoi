@@ -101,6 +101,8 @@ const EMBED_ALLOWED_STORAGE_KEYS = new Set([
   'sharedMediaProcessed',
   'accentColor',
   'baseColor',
+  'footerSettingShortcuts',
+  'failClosedContentWarning',
 ]);
 
 // 信頼できる静的ホワイトリスト（自身のオリジン）
