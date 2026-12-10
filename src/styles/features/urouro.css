@@ -912,8 +912,9 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   width: 34px;
   height: 9px;
   border-radius: 50%;
-  background: rgba(110, 125, 160, 0.18);
-  filter: blur(1px);
+  /* メッシュ影: ぼかしフィルタより軽く、ファミコンっぽさも出る */
+  background-image: radial-gradient(circle, rgba(90, 105, 140, 0.4) 1px, transparent 1.4px);
+  background-size: 4px 3px;
   pointer-events: none;
   transform: translateX(-50%);
 }
