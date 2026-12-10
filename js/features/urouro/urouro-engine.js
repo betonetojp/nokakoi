@@ -22,6 +22,8 @@ export const POP_DURATION_MS = 550;
 export const BODY_MIN_WIDTH = 18;
 /** 胴体の最大幅（投稿を重ねると近づく） */
 export const BODY_MAX_WIDTH = 32;
+/** 走って痩せたときの胴体の最小幅（デフォルトより細い） */
+export const BODY_SLIM_MIN_WIDTH = 9;
 /** 胴体が太っていく速さ（大きいほどゆっくり） */
 const BODY_GROWTH_SCALE = 5;
 /** 退場後もこの時間内に戻ってきたら投稿数（太さ）を引き継ぐ */
@@ -271,7 +273,11 @@ export function getCrowdStayMultiplier(activeCount, maxAvatars) {
  * @returns {number}
  */
 export function getBodyWidth(postCount) {
-  const n = Math.max(1, Number(postCount) || 0);
+  const n = Number(postCount) || 0;
+  if (n < 1) {
+    // 走って痩せるとデフォルトより細くなる（下限あり）
+    return Math.max(BODY_SLIM_MIN_WIDTH, BODY_MIN_WIDTH - (1 - n) * 1.6);
+  }
   const t = 1 - Math.exp(-(n - 1) / BODY_GROWTH_SCALE);
   return BODY_MIN_WIDTH + (BODY_MAX_WIDTH - BODY_MIN_WIDTH) * t;
 }
@@ -566,9 +572,13 @@ export class UrouroEngine {
     av.stayDurationMs = DEFAULT_STAY_MS;
     av.action = { type: action, startedAt: now, until: now + def.durationMs };
     av.pendingDanceAt = 0;
-    if (action === 'run' && av.state === 'idle') {
-      av.state = 'wander';
-      this._pickWanderTarget(av);
+    if (action === 'run') {
+      // 走ったら痩せる。無言で走り続けるとデフォルトより細くなる
+      av.postCount = Math.max(-6, (av.postCount || 0) - 1);
+      if (av.state === 'idle') {
+        av.state = 'wander';
+        this._pickWanderTarget(av);
+      }
     }
     if (action === 'dance' && options.spread !== false) {
       for (const other of this.avatars.values()) {

@@ -305,8 +305,11 @@ describe('UrouroEngine', () => {
   });
 
   it('grows body width gradually with post count up to the max', () => {
-    expect(getBodyWidth(0)).toBe(BODY_MIN_WIDTH);
     expect(getBodyWidth(1)).toBe(BODY_MIN_WIDTH);
+    // 走って痩せるとデフォルトより細くなる（下限あり）
+    expect(getBodyWidth(0)).toBeLessThan(BODY_MIN_WIDTH);
+    expect(getBodyWidth(-3)).toBeLessThan(getBodyWidth(0));
+    expect(getBodyWidth(-100)).toBeGreaterThanOrEqual(9);
     expect(getBodyWidth(3)).toBeGreaterThan(getBodyWidth(2));
     expect(getBodyWidth(100)).toBeLessThanOrEqual(BODY_MAX_WIDTH);
     expect(getBodyWidth(100)).toBeGreaterThan(BODY_MAX_WIDTH - 0.5);
@@ -557,5 +560,15 @@ describe('UrouroEngine', () => {
     expect(avC.action.type).toBe('jump');
     engine.step(BASE_MS + 2900);
     expect(avC.action).toBeNull();
+
+    // 走ると痩せる。無言で走り続けるとデフォルトより細くなる
+    const before = avC.postCount;
+    engine.handleAction(pkC, 'run', BASE_MS + 3000);
+    expect(avC.postCount).toBe(before - 1);
+    for (let i = 0; i < 8; i++) {
+      engine.handleAction(pkC, 'run', BASE_MS + 4000 + i * 1000);
+    }
+    expect(avC.postCount).toBe(-6);
+    expect(getBodyWidth(avC.postCount)).toBeLessThan(BODY_MIN_WIDTH);
   });
 });
