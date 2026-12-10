@@ -226,9 +226,14 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   display: none;
 }
 
-.urouro-action-btn,
+.urouro-action-btn {
+  height: 44px;
+}
 .urouro-action-item {
   height: 40px;
+}
+.urouro-action-btn,
+.urouro-action-item {
   padding: 0 18px;
   border-radius: 999px;
   border: 1px solid rgba(249, 183, 205, 0.95);
