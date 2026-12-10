@@ -330,6 +330,7 @@ export class UrouroEngine {
     this.onPickup = typeof options.onPickup === 'function' ? options.onPickup : null;
     // 自分の近くに来た人の通知先（実績帳のすれ違いカウント用）
     this.onBump = typeof options.onBump === 'function' ? options.onBump : null;
+    this.onDanceSpread = typeof options.onDanceSpread === 'function' ? options.onDanceSpread : null;
     this._nearSelf = new Set();
     this.fixedMaxAvatars = typeof options.maxAvatars === 'number' ? options.maxAvatars : null;
     this.fixedMaxBubbles = typeof options.maxBubbles === 'number' ? options.maxBubbles : null;
@@ -690,6 +691,7 @@ export class UrouroEngine {
       }
     }
     if (action === 'dance' && options.spread !== false) {
+      let spreadCount = 0;
       for (const other of this.avatars.values()) {
         if (other.pubkey === pk || other.state === 'leaving') continue;
         if (other.action && other.action.type === 'dance' && other.action.until > now) continue;
@@ -701,6 +703,10 @@ export class UrouroEngine {
           hash = ((hash * 31) + other.pubkey.charCodeAt(i)) >>> 0;
         }
         other.pendingDanceAt = now + 300 + (hash % 700);
+        spreadCount += 1;
+      }
+      if (this.onDanceSpread && spreadCount > 0) {
+        try { this.onDanceSpread(pk, spreadCount); } catch (_e) { }
       }
     }
     this._enforceAvatarCapacity(new Set([pk]));

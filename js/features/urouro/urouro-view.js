@@ -120,7 +120,12 @@ const FALLBACK_TEXT = {
   'urouro.ach.bonfire.desc': '焚き火を置く',
   'urouro.ach.bump-10': '常連さん',
   'urouro.ach.bump-10.desc': '同じ人と10回すれ違う',
-  'urouro.ach.drop-boost': 'お供ドロップ率アップを達成した',
+  'urouro.ach.drop-boost': 'お供ドロップ率アップ',
+  'urouro.ach.drop-boost.desc': '条件は秘密',
+  'urouro.ach.rain-shelter': '雨宿り',
+  'urouro.ach.rain-shelter.desc': '条件は秘密',
+  'urouro.ach.dance-circle': 'ダンスの輪',
+  'urouro.ach.dance-circle.desc': '条件は秘密',
   'urouro.ach.uro-100': 'ウーロ長者',
   'urouro.ach.crown': '王冠を手に入れた'
 };
@@ -133,7 +138,9 @@ const UROURO_ACHIEVEMENTS = [
   { id: 'firework' },
   { id: 'bonfire' },
   { id: 'bump-10' },
-  { id: 'drop-boost', hidden: true },
+  { id: 'drop-boost' },
+  { id: 'rain-shelter' },
+  { id: 'dance-circle' },
   { id: 'uro-100', hidden: true },
   { id: 'crown', hidden: true }
 ];
@@ -352,7 +359,8 @@ class UrouroController {
         height: 520,
         onSound: (kind, pk, detail) => this._playUrouroSound(kind, pk, detail),
         onPickup: (itemId, drop) => this._onPickup(itemId, drop),
-        onBump: (pk) => this._onBump(pk)
+        onBump: (pk) => this._onBump(pk),
+        onDanceSpread: (pk, count) => this._onDanceSpread(pk, count)
       });
     }
     if (!this.renderer || this.renderer.stageEl !== this.stageEl) {
@@ -394,7 +402,13 @@ class UrouroController {
       );
     }
     if (this._equipmentPubkey) {
-      this._ensureAchievements();
+      const ach = this._ensureAchievements();
+      // 雨・雪の日に傘をさして広場にいる
+      if (ach && sky.falling && (sky.season === 'rain' || sky.season === 'snow')
+        && this._equipment.equipped.hand === 'umbrella') {
+        ach.counters.rainShelter = 1;
+        this._saveAchievements();
+      }
       this._checkAchievements();
     }
   }
@@ -1047,6 +1061,15 @@ class UrouroController {
     this._checkAchievements();
   }
 
+  _onDanceSpread(pk, count) {
+    if (!this._equipmentPubkey || pk !== this._equipmentPubkey || count < 3) return;
+    const ach = this._ensureAchievements();
+    if (!ach) return;
+    ach.counters.danceCircle = 1;
+    this._saveAchievements();
+    this._checkAchievements();
+  }
+
   _achievementMet(id) {
     const ach = this._achievements;
     const owned = this._equipment.owned || [];
@@ -1062,6 +1085,8 @@ class UrouroController {
       case 'bump-10': return Object.values(ach.bumps).some(n => n >= 10);
       case 'drop-boost': return !!this._equipmentPubkey && hasLocalActivity(this._equipmentPubkey);
       case 'uro-100': return uroBalance(this._equipment.uro) >= 100;
+      case 'rain-shelter': return (ach.counters.rainShelter || 0) > 0;
+      case 'dance-circle': return (ach.counters.danceCircle || 0) > 0;
       case 'crown': return owned.includes('crown');
       default: return false;
     }
