@@ -1764,10 +1764,18 @@ class UrouroController {
         this._rafId = null;
         return;
       }
-      const dt = this._lastFrameTs ? Math.min(50, Math.max(0, ts - this._lastFrameTs)) : 16;
+      // 電池対策: 30fps に落とす（広場の動きはこれで十分滑らか）
+      if (this._lastFrameTs && ts - this._lastFrameTs < 33) {
+        this._rafId = requestAnimationFrame(tick);
+        return;
+      }
+      const dt = this._lastFrameTs ? Math.min(66, Math.max(0, ts - this._lastFrameTs)) : 33;
       this._lastFrameTs = ts;
       this._ensureOwnEquipment();
-      this._requestEquipmentForAvatars();
+      if (!this._lastEquipmentCheckAt || ts - this._lastEquipmentCheckAt >= 1000) {
+        this._lastEquipmentCheckAt = ts;
+        this._requestEquipmentForAvatars();
+      }
       if (this.engine) {
         this.engine.step(dt, Date.now());
         this._syncUiAfterStep();
