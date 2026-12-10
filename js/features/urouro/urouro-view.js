@@ -190,7 +190,16 @@ class UrouroController {
 
     const loggedIn = !!getCurrentPubkey(this.state);
     if (!this.userChoseSource) {
-      this.source = loggedIn ? 'home' : 'global';
+      // ホーム/リレーの選択状態を記憶する
+      let saved = '';
+      try { saved = localStorage.getItem('urouro-source') || ''; } catch (_e) { }
+      if (saved === 'home' || saved === 'global') {
+        this._savedSource = saved;
+        this.userChoseSource = true;
+        this.source = (saved === 'home' && !loggedIn) ? 'global' : saved;
+      } else {
+        this.source = loggedIn ? 'home' : 'global';
+      }
     }
 
     if (!this.shellEl || !container.contains(this.shellEl)) {
@@ -376,6 +385,7 @@ class UrouroController {
     homeBtn.addEventListener('click', () => {
       if (!getCurrentPubkey(this.state)) return;
       this.userChoseSource = true;
+      this._saveSource('home');
       if (this.source !== 'home') {
         this.source = 'home';
         this._syncToolbarState();
@@ -416,6 +426,7 @@ class UrouroController {
         return;
       }
       this.userChoseSource = true;
+      this._saveSource('global');
       if (this.source !== 'global') {
         this.source = 'global';
         this._syncToolbarState();
@@ -425,6 +436,7 @@ class UrouroController {
 
     emptySwitchBtn.addEventListener('click', () => {
       this.userChoseSource = true;
+      this._saveSource('global');
       this.source = 'global';
       this._syncToolbarState();
       this._keepStageAndResubscribe();
@@ -473,6 +485,11 @@ class UrouroController {
     const pk = getCurrentPubkey(this.state);
     const label = getGlobalButtonDisplayText(sm, pk);
     this.globalBtn.textContent = label || tr('urouro.source.global');
+  }
+
+  _saveSource(source) {
+    this._savedSource = source;
+    try { localStorage.setItem('urouro-source', source); } catch (_e) { }
   }
 
   _openActionMenu() {
@@ -583,6 +600,8 @@ class UrouroController {
     const loggedIn = !!getCurrentPubkey(this.state);
     if (!loggedIn && this.source === 'home') {
       this.source = 'global';
+    } else if (loggedIn && this._savedSource && this.source !== this._savedSource) {
+      this.source = this._savedSource;
     } else if (loggedIn && !this.userChoseSource && this.source !== 'home') {
       this.source = 'home';
     }

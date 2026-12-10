@@ -460,6 +460,31 @@ describe('urouro-view', () => {
     expect(container.querySelector('.urouro-bubble-text')?.textContent).toBe('いま投稿したよ！');
   });
 
+  it('remembers home/global source selection across sessions', () => {
+    const myPk = 'a'.repeat(64);
+    localStorage.setItem('pubkey', myPk);
+    localStorage.setItem('urouro-source', 'global');
+    const state = makeState({ pubkey: myPk });
+    const sm = makeSettingsManager();
+    getAppState.mockReturnValue(state);
+    getSettingsManager.mockReturnValue(sm);
+
+    const container = document.getElementById('feed-urouro');
+    initUrouroView(container, state, sm);
+    resumeUrouroView();
+
+    // ログイン中でも記憶したグローバルが優先される
+    expect(container.querySelector('.urouro-source-btn[data-source="global"]').classList.contains('is-active')).toBe(true);
+    expect(container.querySelector('.urouro-source-btn[data-source="home"]').classList.contains('is-active')).toBe(false);
+
+    // ホームへ切り替えると記憶が更新される
+    container.querySelector('.urouro-source-btn[data-source="home"]').click();
+    expect(localStorage.getItem('urouro-source')).toBe('home');
+    expect(container.querySelector('.urouro-source-btn[data-source="home"]').classList.contains('is-active')).toBe(true);
+
+    pauseUrouroView();
+  });
+
   it('computeSky: sky by hour, season by month, intermittent falling', () => {
     expect(computeSky(new Date(2026, 5, 15, 6, 0)).sky).toBe('dawn');
     expect(computeSky(new Date(2026, 5, 15, 12, 0)).sky).toBe('day');

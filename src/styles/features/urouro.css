@@ -288,6 +288,25 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
+/* アクションの漫符（🎵🎶✨💨👋） */
+.urouro-action-symbol {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  font-size: 17px;
+  line-height: 1;
+  pointer-events: none;
+  animation: urouro-action-symbol-rise 1.15s ease-out forwards;
+}
+
+@keyframes urouro-action-symbol-rise {
+  0% { opacity: 0; transform: translate(-50%, -30%) scale(0.6) rotate(-8deg); }
+  18% { opacity: 1; transform: translate(-50%, -60%) scale(1.12) rotate(4deg); }
+  100% {
+    opacity: 0;
+    transform: translate(calc(-50% + var(--urouro-symbol-drift, 0px)), -190%) scale(0.95) rotate(10deg);
+  }
+}
+
 .urouro-status {
   display: inline-flex;
   align-items: center;
@@ -944,6 +963,9 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
     transition: none;
   }
   .urouro-sky-layer {
+    display: none;
+  }
+  .urouro-action-symbol {
     display: none;
   }
   .urouro-footprint {

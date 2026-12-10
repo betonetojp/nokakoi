@@ -342,6 +342,54 @@ export class UrouroRenderer {
     this.skyLayer.classList.toggle('is-falling', !!falling);
   }
 
+  /** アクションの漫符（🎵🎶✨💨👋）を頭の上あたりにふわっと出す */
+  _spawnActionSymbol(av, entry, act, nowMs) {
+    if (!act) {
+      entry.lastActionStartedAt = 0;
+      return;
+    }
+    const SYMBOLS = {
+      jump: ['✨'],
+      wave: ['👋', '✨'],
+      run: ['💨'],
+      dance: ['🎵', '🎶', '✨']
+    };
+    const INTERVALS = { jump: 0, wave: 520, run: 300, dance: 430 };
+    const symbols = SYMBOLS[act.type];
+    if (!symbols) return;
+    if (entry.lastActionStartedAt !== act.startedAt) {
+      entry.lastActionStartedAt = act.startedAt;
+      entry.lastSymbolAt = 0;
+      entry.symbolIndex = 0;
+    }
+    const interval = INTERVALS[act.type];
+    if (interval === 0 && entry.lastSymbolAt) return;
+    if (nowMs - (entry.lastSymbolAt || 0) < interval) return;
+    entry.lastSymbolAt = nowMs;
+    const symbol = symbols[(entry.symbolIndex || 0) % symbols.length];
+    entry.symbolIndex = (entry.symbolIndex || 0) + 1;
+
+    if (!this.symbolEls) this.symbolEls = [];
+    const el = document.createElement('div');
+    el.className = 'urouro-action-symbol';
+    el.textContent = symbol;
+    const offsetX = (Math.random() * 36 - 18).toFixed(0);
+    el.style.left = `${(av.x + Number(offsetX)).toFixed(0)}px`;
+    el.style.top = `${(av.y - 84).toFixed(0)}px`;
+    el.style.setProperty('--urouro-symbol-drift', `${(Math.random() * 24 - 12).toFixed(0)}px`);
+    el.addEventListener('animationend', () => {
+      try { el.remove(); } catch (_e) { }
+      const idx = this.symbolEls.indexOf(el);
+      if (idx >= 0) this.symbolEls.splice(idx, 1);
+    });
+    this.fxLayer.appendChild(el);
+    this.symbolEls.push(el);
+    while (this.symbolEls.length > 60) {
+      const old = this.symbolEls.shift();
+      try { old.remove(); } catch (_e) { }
+    }
+  }
+
   _spawnFootprint(av, entry) {
     const speed = Math.hypot(av.vx, av.vy);
     if (speed <= 6) return;
@@ -663,6 +711,7 @@ export class UrouroRenderer {
         }
       }
       const totalY = walkBob + hopY + actionY;
+      this._spawnActionSymbol(av, entry, act, nowMs);
 
       entry.bodyWrap.style.transform = `translate3d(0, ${totalY.toFixed(1)}px, 0) rotate(${(walkTilt + actionTilt).toFixed(2)}deg)`;
 
