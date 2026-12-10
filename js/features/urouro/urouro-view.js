@@ -1272,7 +1272,18 @@ class UrouroController {
         ev,
         state,
         nip19,
-        (targetEv, sym) => reactToEvent(state, targetEv, sym),
+        async (targetEv, sym) => {
+          const ok = await reactToEvent(state, targetEv, sym);
+          if (ok) {
+            // うろうろから開いたときだけ、リアクションが飛んでいく動きを
+            // 見られるようモーダルを閉じる（失敗時は開いたまま）
+            const modal = document.getElementById('eventModal');
+            const closeBtn = modal ? modal.querySelector('#eventModalClose') : null;
+            if (closeBtn) closeBtn.click();
+            else if (modal) modal.hidden = true;
+          }
+          return ok;
+        },
         (targetEv) => {
           const modal = document.getElementById('eventModal');
           if (modal) modal.hidden = true;
