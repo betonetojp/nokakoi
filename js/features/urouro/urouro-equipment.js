@@ -9,7 +9,10 @@
 // ============================================================================
 
 export const UROURO_EQUIPMENT_KIND = 30078;
-export const UROURO_EQUIPMENT_D_TAG = 'urouro/profile';
+// kind:30078 は他アプリと共用なので、d タグはアプリ名で名前空間を切る。
+// 旧名は読み取りだけ対応し、公開は新名のみ（移行は自然に進む）。
+export const UROURO_EQUIPMENT_D_TAG = 'nokakoi/urouro/profile';
+export const UROURO_EQUIPMENT_LEGACY_D_TAG = 'urouro/profile';
 export const UROURO_EQUIPMENT_SLOTS = ['head', 'hand', 'companion'];
 
 // 季節イベント: 期間中だけ限定アイテムがドロップする。逃すと次は1年後。
@@ -52,17 +55,18 @@ export const UROURO_ITEMS = [
   { id: 'microphone', slot: 'hand', emoji: '🎤', rarity: 'rare', render: { dx: 0, dy: 0, size: 26, rotate: -10 } },
   { id: 'teddy', slot: 'hand', emoji: '🧸', rarity: 'rare', render: { dx: 0, dy: 0, size: 28, rotate: 0 } },
   // --- お供（1匹だけ連れて歩ける） ---
-  { id: 'cat', slot: 'companion', emoji: '🐈', rarity: 'super', render: { size: 27 } },
-  { id: 'dog', slot: 'companion', emoji: '🐕', rarity: 'super', render: { size: 27 } },
-  { id: 'bird', slot: 'companion', emoji: '🐦', rarity: 'super', render: { size: 23 } },
-  { id: 'owl', slot: 'companion', emoji: '🦉', rarity: 'super', render: { size: 25 } },
-  { id: 'snail', slot: 'companion', emoji: '🐌', rarity: 'super', render: { size: 25 } },
+  { id: 'cat', slot: 'companion', emoji: '🐈', rarity: 'super', render: { size: 27, face: 'left' } },
+  { id: 'dog', slot: 'companion', emoji: '🐕', rarity: 'super', render: { size: 27, face: 'left' } },
+  { id: 'bird', slot: 'companion', emoji: '🐦', rarity: 'super', render: { size: 23, face: 'left' } },
+  { id: 'owl', slot: 'companion', emoji: '🦉', rarity: 'super', render: { size: 25, face: 'front' } },
+  // かたつむりは Windows/Android が左向き、Apple 系だけ右向き（実機確認済み）
+  { id: 'snail', slot: 'companion', emoji: '🐌', rarity: 'super', render: { size: 25, face: 'left', faceApple: 'right' } },
   // --- クリスマス限定（12/20〜12/25） ---
   { id: 'reindeer-hat', slot: 'head', emoji: '🦌', rarity: 'rare', event: 'christmas', render: { dx: 0, dy: -2, size: 28, rotate: 0 } },
   { id: 'christmas-tree', slot: 'hand', emoji: '🎄', rarity: 'common', event: 'christmas', render: { dx: 0, dy: -8, size: 30, rotate: 0 } },
   { id: 'present', slot: 'hand', emoji: '🎁', rarity: 'common', event: 'christmas', render: { dx: 0, dy: 0, size: 28, rotate: 0 } },
   { id: 'bell', slot: 'hand', emoji: '🔔', rarity: 'rare', event: 'christmas', render: { dx: 0, dy: 0, size: 26, rotate: 10 } },
-  { id: 'snowman', slot: 'companion', emoji: '⛄', rarity: 'super', event: 'christmas', render: { size: 27 } }
+  { id: 'snowman', slot: 'companion', emoji: '⛄', rarity: 'super', event: 'christmas', render: { size: 27, face: 'front' } }
 ];
 
 const ITEM_BY_ID = new Map(UROURO_ITEMS.map(item => [item.id, item]));
@@ -150,10 +154,16 @@ export const URO_COIN_IMAGE_SRC =
   'b/8fmyD8vb7/f/bfzl7/v88ri/8BZYb7qwtMYRIAAAAASUVORK5CYII=';
 export const URO_FIREWORK_PRICE = 5;
 
-/** ウーロ残高のカウンタを検証する */
+/** ウーロ残高のカウンタを検証する（異常値・Infinity の伝播を防ぐ上限付き） */
+export const URO_COUNTER_MAX = 1_000_000_000;
 export function sanitizeUro(input) {
-  const earned = Math.max(0, Math.floor(Number(input && input.earned) || 0));
-  const spent = Math.max(0, Math.floor(Number(input && input.spent) || 0));
+  const clamp = (value) => {
+    const n = Number(value);
+    if (!Number.isFinite(n) || n <= 0) return 0;
+    return Math.min(URO_COUNTER_MAX, Math.floor(n));
+  };
+  const earned = clamp(input && input.earned);
+  const spent = clamp(input && input.spent);
   return { earned, spent: Math.min(spent, earned) };
 }
 

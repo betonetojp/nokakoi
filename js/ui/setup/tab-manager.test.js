@@ -54,7 +54,7 @@ vi.mock('../../features/urouro/urouro-view.js', () => ({
   pauseUrouroView: mocks.pauseUrouroView,
 }));
 
-import { DEFAULT_TABS, setupTabs, activateTab, ensureTabVisible, addChannelTab, removeChannelTab, isChannelTabPinned, renderTabSettingsUI } from './tab-manager.js';
+import { DEFAULT_TABS, setupTabs, activateTab, ensureTabVisible, addChannelTab, removeChannelTab, isChannelTabPinned, renderTabSettingsUI, isGuestVisibleTab } from './tab-manager.js';
 
 function settingsManagerFor(ids) {
   return {
@@ -478,5 +478,15 @@ describe('urouro tab placement, first-tab boot selection, and lifecycle', () => 
     expect(urouroDotInput.disabled).toBe(true);
     expect(urouroDotInput.checked).toBe(false);
     expect(homeDotInput.disabled).toBe(false);
+  });
+
+  it('classifies guest-visible tabs for logged-out startup', () => {
+    expect(isGuestVisibleTab('urouro')).toBe(true);
+    expect(isGuestVisibleTab('global')).toBe(true);
+    expect(isGuestVisibleTab('channels')).toBe(true);
+    expect(isGuestVisibleTab('channel-abc')).toBe(true);
+    expect(isGuestVisibleTab('home')).toBe(false);
+    expect(isGuestVisibleTab('me')).toBe(false);
+    expect(isGuestVisibleTab('mentions')).toBe(false);
   });
 });

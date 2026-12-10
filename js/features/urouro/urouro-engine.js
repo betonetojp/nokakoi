@@ -378,7 +378,11 @@ export class UrouroEngine {
     const pk = normalizePubkey(pubkey);
     if (!pk) return;
     const clean = sanitizeEquipped(equipped);
+    this.equipmentByPubkey.delete(pk);
     this.equipmentByPubkey.set(pk, clean);
+    while (this.equipmentByPubkey.size > 300) {
+      this.equipmentByPubkey.delete(this.equipmentByPubkey.keys().next().value);
+    }
     const av = this.avatars.get(pk);
     if (av) av.equipment = clean;
   }

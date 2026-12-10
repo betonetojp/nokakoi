@@ -23,6 +23,10 @@ describe('urouro-equipment', () => {
     for (const item of UROURO_ITEMS) {
       expect(['head', 'hand', 'companion']).toContain(item.slot);
       expect(item.emoji.length).toBeGreaterThan(0);
+      if (item.slot === 'companion') {
+        // 既定向きが未指定だと逆向きに付いてくるので必須
+        expect(['left', 'right', 'front']).toContain(item.render.face);
+      }
     }
   });
 
@@ -84,6 +88,12 @@ describe('urouro-equipment', () => {
     const merged = mergeEquipmentState(local, remote, 1000, 2000);
     expect(merged.uro).toEqual({ earned: 12, spent: 5 });
     expect(merged.differsFromRemote).toBe(true);
+  });
+
+  it('caps uro counters so Infinity never propagates', () => {
+    expect(sanitizeUro({ earned: Infinity, spent: 0 })).toEqual({ earned: 0, spent: 0 });
+    expect(sanitizeUro({ earned: 1e30, spent: 5 }).earned).toBe(1_000_000_000);
+    expect(uroBalance({ earned: Infinity, spent: 0 })).toBe(0);
   });
 
   it('values duplicate items by rarity', () => {

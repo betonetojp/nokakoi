@@ -411,7 +411,13 @@ export async function initApp() {
       if (!isLoggedIn) {
         const currentActive = document.querySelector('.tabs .tab.active');
         const currentTabName = currentActive && currentActive.dataset ? currentActive.dataset.tab : null;
-        const targetTabName = (currentTabName === 'urouro' || currentTabName === 'channels' || (currentTabName && currentTabName.startsWith('channel-'))) ? currentTabName : 'global';
+        const isGuestVisible = (name) => name === 'urouro' || name === 'global' || name === 'channels' || (name && name.startsWith('channel-'));
+        // 現在のタブが見えるものなら維持、そうでなければ見えるタブの一番上へ
+        const firstGuestTab = Array.from(document.querySelectorAll('.tabs .tab'))
+          .find(t => t.dataset && isGuestVisible(t.dataset.tab));
+        const targetTabName = isGuestVisible(currentTabName)
+          ? currentTabName
+          : (firstGuestTab ? firstGuestTab.dataset.tab : 'global');
         const tabs = document.querySelectorAll('.tabs .tab');
         tabs.forEach(t => t.classList.toggle('active', t.dataset && t.dataset.tab === targetTabName));
         const feeds = document.querySelectorAll('.feed');

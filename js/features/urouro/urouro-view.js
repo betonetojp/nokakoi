@@ -28,6 +28,7 @@ import {
   UROURO_ITEMS,
   UROURO_EQUIPMENT_KIND,
   UROURO_EQUIPMENT_D_TAG,
+  UROURO_EQUIPMENT_LEGACY_D_TAG,
   getUrouroItem,
   sanitizeEquipped,
   sanitizeOwned,
@@ -172,13 +173,15 @@ class UrouroController {
     this._equipmentFetchInFlight = new Set();
     this._lastEquipmentFetchAt = 0;
     this._equipmentPublishTimer = null;
+    this._equipmentBatchTimer = null;
+    this._equipmentPublishDirty = false;
     this._ownEquipmentSyncPromise = null;
 
     this._onResize = () => this._measureStage();
     this._onKeyDown = (e) => {
       // C/Nキー: 投稿ボタンのトグル（グローバルのC/Nより先に捕まえる）
       if ((e.key === 'c' || e.key === 'C' || e.key === 'n' || e.key === 'N')
-        && this.active && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        && this.active && !e.isComposing && !e.ctrlKey && !e.metaKey && !e.altKey) {
         const tag = document.activeElement ? document.activeElement.tagName : '';
         const typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT'
           || (document.activeElement && document.activeElement.isContentEditable);
@@ -220,6 +223,7 @@ class UrouroController {
     this._onVisibilityChange = () => {
       if (!this.active) return;
       if (typeof document !== 'undefined' && document.hidden) {
+        this._flushEquipmentPublish();
         this._stopLoop();
       } else {
         this._lastFrameTs = 0;
@@ -894,7 +898,8 @@ class UrouroController {
     this._equipment.updatedAt = Date.now();
     this._saveOwnEquipment();
     this._applyOwnEquipment();
-    this._scheduleEquipmentPublish();
+    // 拾っただけの変更は署名を急がない（まとめ公開）
+    this._scheduleEquipmentPublish({ batch: true });
   }
 
   _playPickupSound() {
@@ -1002,14 +1007,47 @@ class UrouroController {
     this._syncUiAfterStep();
   }
 
-  _scheduleEquipmentPublish() {
+  /**
+   * 装備データの公開予約。
+   * 付け替え・花火・新しい装備の拾得みたいな「見せたい変更」はすぐ公開する。
+   * コインや重複変換みたいな拾っただけの変更は batch でまとめ、
+   * タブ離脱・画面非表示・5分経過のどれかで公開する（署名の頻発を防ぐ）。
+   */
+  _scheduleEquipmentPublish(options = {}) {
     if (!this._equipmentPubkey || this._isReadOnly()) return;
+    this._equipmentPublishDirty = true;
+    if (options.batch) {
+      if (!this._equipmentPublishTimer && !this._equipmentBatchTimer) {
+        this._equipmentBatchTimer = setTimeout(() => {
+          this._equipmentBatchTimer = null;
+          this._flushEquipmentPublish();
+        }, 5 * 60_000);
+      }
+      return;
+    }
+    if (this._equipmentBatchTimer) {
+      clearTimeout(this._equipmentBatchTimer);
+      this._equipmentBatchTimer = null;
+    }
     if (this._equipmentPublishTimer) clearTimeout(this._equipmentPublishTimer);
     const pk = this._equipmentPubkey;
     this._equipmentPublishTimer = setTimeout(() => {
       this._equipmentPublishTimer = null;
-      this._publishEquipment(pk);
+      this._flushEquipmentPublish(pk);
     }, 1500);
+  }
+
+  _flushEquipmentPublish(pk = this._equipmentPubkey) {
+    if (this._equipmentPublishTimer) {
+      clearTimeout(this._equipmentPublishTimer);
+      this._equipmentPublishTimer = null;
+    }
+    if (this._equipmentBatchTimer) {
+      clearTimeout(this._equipmentBatchTimer);
+      this._equipmentBatchTimer = null;
+    }
+    if (!this._equipmentPublishDirty || !pk) return;
+    this._publishEquipment(pk);
   }
 
   /**
@@ -1018,11 +1056,11 @@ class UrouroController {
    */
   _syncOwnEquipment(options = {}) {
     const pk = this._equipmentPubkey;
-    if (!pk) return Promise.resolve();
+    if (!pk) return Promise.resolve({ responded: false });
     if (this._ownEquipmentSyncPromise) return this._ownEquipmentSyncPromise;
     const schedulePublish = options.schedulePublish !== false;
     this._ownEquipmentSyncPromise = this._fetchEquipment([pk], { schedulePublish })
-      .catch(() => { })
+      .catch(() => ({ responded: false }))
       .finally(() => { this._ownEquipmentSyncPromise = null; });
     return this._ownEquipmentSyncPromise;
   }
@@ -1032,9 +1070,13 @@ class UrouroController {
     if (!state || !state.pool || this._isReadOnly()) return;
     // デバウンス中にアカウントが切り替わっていたら送らない
     if (getCurrentPubkey(state) !== pk) return;
-    // 公開前に他端末分を取り込んで統合する（古い状態で上書きしない）
-    await this._syncOwnEquipment({ schedulePublish: false });
+    // 公開前に他端末分を取り込んで統合する（古い状態で上書きしない）。
+    // リレーから一度も返事が無かったら、他端末分を消すおそれがあるので見送る
+    // （dirty のまま残し、次の機会に公開する）。
+    const sync = await this._syncOwnEquipment({ schedulePublish: false });
+    if (!sync || !sync.responded) return;
     if (getCurrentPubkey(state) !== pk) return;
+    this._equipmentPublishDirty = false;
     try {
       await publishReplaceableEvent(state, {
         kind: UROURO_EQUIPMENT_KIND,
@@ -1043,14 +1085,16 @@ class UrouroController {
         content: buildEquipmentContent(this._equipment.equipped, this._equipment.owned, this._equipment.uro),
         pubkey: pk
       });
-    } catch (_e) { }
+    } catch (_e) {
+      this._equipmentPublishDirty = true;
+    }
   }
 
   /** 広場にいる人の装備をまとめて取得する（常時購読はしない・10分キャッシュ） */
   _requestEquipmentForAvatars() {
     if (!this.engine) return;
     const now = Date.now();
-    if (now - this._lastEquipmentFetchAt < 3000) return;
+    if (now - this._lastEquipmentFetchAt < 8000) return;
     const targets = [];
     for (const pk of this.engine.avatars.keys()) {
       if (this._equipmentFetchInFlight.has(pk)) continue;
@@ -1067,14 +1111,16 @@ class UrouroController {
   _fetchEquipment(pubkeys, options = {}) {
     const state = this.state || getAppState();
     if (!state || !state.pool || typeof state.pool.subscribeMany !== 'function') {
-      return Promise.resolve();
+      return Promise.resolve({ responded: false });
     }
-    const readRelays = getReadRelays(state.relays) || [];
-    if (readRelays.length === 0) return Promise.resolve();
+    // 問い合わせ先は読み取りリレーの先頭3つまで（全リレーに投げない）
+    const readRelays = (getReadRelays(state.relays) || []).slice(0, 3);
+    if (readRelays.length === 0) return Promise.resolve({ responded: false });
     for (const pk of pubkeys) this._equipmentFetchInFlight.add(pk);
 
     const latestByPubkey = new Map();
     let settled = 0;
+    let responded = false;
     let finished = false;
     const subs = [];
     let resolveDone;
@@ -1092,7 +1138,14 @@ class UrouroController {
         const ev = latestByPubkey.get(pk);
         const remote = ev ? parseEquipmentState(ev.content) : null;
         const equipped = remote ? remote.equipped : {};
-        this._equipmentCache.set(pk, { equipped, fetchedAt: now });
+        if (responded) {
+          // 無反応だった取得はキャッシュしない（空装備を10分固定しない）
+          this._equipmentCache.delete(pk);
+          this._equipmentCache.set(pk, { equipped, fetchedAt: now });
+          while (this._equipmentCache.size > 300) {
+            this._equipmentCache.delete(this._equipmentCache.keys().next().value);
+          }
+        }
         if (pk === this._equipmentPubkey) {
           if (remote) {
             // 他端末分と統合: 所持は和集合、装備は新しい方
@@ -1110,9 +1163,9 @@ class UrouroController {
             };
             this._saveOwnEquipment();
             this._applyOwnEquipment();
-            // ローカル分がリモートに無いなら統合結果を公開し直す
+            // ローカル分がリモートに無いなら統合結果を公開し直す（急がない）
             if (merged.differsFromRemote && options.schedulePublish !== false) {
-              this._scheduleEquipmentPublish();
+              this._scheduleEquipmentPublish({ batch: true });
             }
           }
         } else if (this.engine) {
@@ -1120,19 +1173,21 @@ class UrouroController {
         }
       }
       this._syncUiAfterStep();
-      resolveDone();
+      resolveDone({ responded });
     };
     const timer = setTimeout(finish, 4000);
     const filter = {
       kinds: [UROURO_EQUIPMENT_KIND],
       authors: pubkeys,
-      '#d': [UROURO_EQUIPMENT_D_TAG],
-      limit: pubkeys.length * 2
+      // 旧 d タグも読む（公開は新名のみ。新しい方が勝つ）
+      '#d': [UROURO_EQUIPMENT_D_TAG, UROURO_EQUIPMENT_LEGACY_D_TAG],
+      limit: pubkeys.length * 4
     };
     for (const relay of readRelays) {
       try {
         const sub = state.pool.subscribeMany([relay], [filter], {
           onevent: (ev) => {
+            responded = true;
             if (!ev || !ev.pubkey) return;
             const pk = String(ev.pubkey).toLowerCase();
             if (!pubkeys.includes(pk)) return;
@@ -1142,6 +1197,7 @@ class UrouroController {
             }
           },
           oneose: () => {
+            responded = true;
             settled += 1;
             if (settled >= readRelays.length) finish();
           }
@@ -1711,6 +1767,7 @@ class UrouroController {
       closeComposerForUrouro();
     }
     if (!this.active && !this._unsub && this._unsubs.length === 0) return;
+    this._flushEquipmentPublish();
     this.active = false;
     this._closeActionMenu();
     this._toggleItemBox(false);

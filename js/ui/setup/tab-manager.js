@@ -31,6 +31,12 @@ export const DEFAULT_TABS = [
   { id: 'bitchat', labelKey: 'tabs.bitchat', fallbackLabel: 'omochat', canToggle: true, defaultVisible: true }
 ];
 
+/** 未ログインでも見えるタブか（bootstrap の updateTabVisibility と同じ判定） */
+export function isGuestVisibleTab(tabId) {
+  return tabId === 'urouro' || tabId === 'global' || tabId === 'channels'
+    || (typeof tabId === 'string' && tabId.startsWith('channel-'));
+}
+
 let _urouroViewMod = null;
 let _urouroActivationSeq = 0;
 
@@ -797,8 +803,18 @@ export function setupTabs(settingsManager, preserveActive = false, options = {})
       } catch (_e) { }
     }
     if (!target) {
-      // 起動タブはタブ設定の一番上（うろうろも特別扱いしない）
-      target = allBtns[0];
+      // 起動タブはタブ設定の一番上（うろうろも特別扱いしない）。
+      // 未ログイン時は、未ログインでも見えるタブのうち一番上を開く
+      // （ホームが一番上の設定でも、非表示のホームを開こうとしない）。
+      let loggedIn = false;
+      try {
+        const currentState = getAppState();
+        loggedIn = !!((currentState && currentState.pubkey)
+          || (typeof localStorage !== 'undefined' && localStorage.getItem('pubkey')));
+      } catch (_e) { }
+      target = loggedIn
+        ? allBtns[0]
+        : (Array.from(allBtns).find(b => isGuestVisibleTab(b.dataset.tab)) || allBtns[0]);
     }
 
     activateTab(target, settingsManager, {

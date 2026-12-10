@@ -14,6 +14,10 @@ const ICON_TOKEN_RE = /(\uE000(?:camera|link)\uE000|:[a-zA-Z0-9_+-]+:)/g;
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
+// 絵文字の向きが機種で違うもの用（かたつむりは Apple 系だけ右向き）
+const IS_APPLE = typeof navigator !== 'undefined'
+  && /iPhone|iPad|iPod|Macintosh/i.test(navigator.userAgent || '');
+
 function createSvgEl(tag, attrs = {}) {
   const el = document.createElementNS(SVG_NS, tag);
   for (const [k, v] of Object.entries(attrs)) {
@@ -791,7 +795,12 @@ export class UrouroRenderer {
     const bob = flying
       ? Math.sin(Date.now() / 280) * 3
       : (speed > 6 ? -Math.abs(Math.sin(av.walkPhase * 1.4)) * 3.5 : 0);
-    el.style.transform = `translate3d(${off.x.toFixed(1)}px, ${(off.y + bob).toFixed(1)}px, 0) translate(-50%, -100%) scaleX(${av.facing})`;
+    // 絵文字の既定向き（render.face）に合わせて、進行方向（飼い主のほう）を向くよう反転する。
+    // ねこ・いぬ・ことりは左向き、かたつむりは右向き、ふくろう・雪だるまは正面。
+    const render = item.render || {};
+    const nativeFace = (IS_APPLE && render.faceApple) || render.face || 'left';
+    const flip = nativeFace === 'right' ? av.facing : -av.facing;
+    el.style.transform = `translate3d(${off.x.toFixed(1)}px, ${(off.y + bob).toFixed(1)}px, 0) translate(-50%, -100%) scaleX(${flip})`;
   }
 
   /** 花火を3発、少しずらして打ち上げる */
