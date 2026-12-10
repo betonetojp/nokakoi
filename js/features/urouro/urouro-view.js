@@ -141,8 +141,13 @@ class UrouroController {
           if (document.querySelector('.modal:not([hidden])')) return;
         }
       } catch (_e) { }
-      if (this.active && isUrouroComposerOpen()) {
+      // 投稿窓が開いていたらEscで閉じる（フォーカス中でも。IME変換中は変換キャンセル優先）
+      if (this.active && isUrouroComposerOpen() && !e.isComposing) {
+        e.preventDefault();
+        e.stopPropagation();
         closeComposerForUrouro();
+        const ni = document.getElementById('noteInput');
+        if (ni && document.activeElement === ni) ni.blur();
         return;
       }
       if (this.isFullscreen) {
