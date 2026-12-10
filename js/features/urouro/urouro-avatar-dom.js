@@ -789,17 +789,41 @@ export class UrouroRenderer {
     const targetX = -av.facing * 36;
     const targetY = flying ? -34 : 0;
     const off = entry.companionOffset;
-    off.x += (targetX - off.x) * 0.07;
-    off.y += (targetY - off.y) * 0.07;
     const speed = Math.hypot(av.vx, av.vy);
+    const now = Date.now();
+    // 生き物っぽい間: たまに立ち止まってからダッシュで追いつく／止まってる時に反対を向く
+    let mood = entry.companionMood;
+    if (!mood) {
+      mood = entry.companionMood = { kind: 'follow', until: 0, nextAt: now + 6000 + Math.random() * 8000 };
+    }
+    if (mood.kind === 'follow' && now >= mood.nextAt) {
+      if (speed > 6 && Math.random() < 0.6) {
+        mood.kind = 'pause';
+        mood.until = now + 900 + Math.random() * 1600;
+      } else if (speed <= 6) {
+        mood.kind = 'look';
+        mood.until = now + 1400 + Math.random() * 1800;
+      } else {
+        mood.nextAt = now + 3000 + Math.random() * 4000;
+      }
+    } else if ((mood.kind === 'pause' || mood.kind === 'look') && now >= mood.until) {
+      mood.kind = mood.kind === 'pause' ? 'dash' : 'follow';
+      mood.nextAt = now + 7000 + Math.random() * 9000;
+    } else if (mood.kind === 'dash' && Math.hypot(targetX - off.x, targetY - off.y) < 8) {
+      mood.kind = 'follow';
+    }
+    const lerp = mood.kind === 'pause' ? 0 : mood.kind === 'dash' ? 0.22 : 0.07;
+    off.x += (targetX - off.x) * lerp;
+    off.y += (targetY - off.y) * lerp;
     const bob = flying
-      ? Math.sin(Date.now() / 280) * 3
-      : (speed > 6 ? -Math.abs(Math.sin(av.walkPhase * 1.4)) * 3.5 : 0);
+      ? Math.sin(now / 280) * 3
+      : ((speed > 6 || mood.kind === 'dash') ? -Math.abs(Math.sin(av.walkPhase * 1.4)) * 3.5 : 0);
     // 絵文字の既定向き（render.face）に合わせて、進行方向（飼い主のほう）を向くよう反転する。
     // ねこ・いぬ・ことりは左向き、かたつむりは右向き、ふくろう・雪だるまは正面。
     const render = item.render || {};
     const nativeFace = (IS_APPLE && render.faceApple) || render.face || 'left';
-    const flip = nativeFace === 'right' ? av.facing : -av.facing;
+    let flip = nativeFace === 'right' ? av.facing : -av.facing;
+    if (mood.kind === 'look') flip = -flip;
     el.style.transform = `translate3d(${off.x.toFixed(1)}px, ${(off.y + bob).toFixed(1)}px, 0) translate(-50%, -100%) scaleX(${flip})`;
   }
 
