@@ -59,20 +59,66 @@ export function sanitizeOwned(input) {
   return owned;
 }
 
-/** kind:30078 の content を装備状態として読む。読めなければ null */
-export function parseEquipmentContent(content) {
+/** kind:30078 の content を装備＋所持状態として読む。読めなければ null */
+export function parseEquipmentState(content) {
   if (typeof content !== 'string' || !content) return null;
   try {
     const parsed = JSON.parse(content);
     if (!parsed || typeof parsed !== 'object') return null;
-    return sanitizeEquipped(parsed.equipped);
+    const equipped = sanitizeEquipped(parsed.equipped);
+    const owned = sanitizeOwned(parsed.owned);
+    // 装備中のものは所持にも含める（v:1 の旧形式は owned が無い）
+    for (const id of Object.values(equipped)) {
+      if (!owned.includes(id)) owned.push(id);
+    }
+    return { equipped, owned };
   } catch (_e) {
     return null;
   }
 }
 
-export function buildEquipmentContent(equipped) {
-  return JSON.stringify({ v: 1, equipped: sanitizeEquipped(equipped) });
+/** kind:30078 の content を装備状態として読む。読めなければ null */
+export function parseEquipmentContent(content) {
+  const state = parseEquipmentState(content);
+  return state ? state.equipped : null;
+}
+
+export function buildEquipmentContent(equipped, owned = []) {
+  const cleanEquipped = sanitizeEquipped(equipped);
+  const cleanOwned = sanitizeOwned(owned);
+  for (const id of Object.values(cleanEquipped)) {
+    if (!cleanOwned.includes(id)) cleanOwned.push(id);
+  }
+  return JSON.stringify({ v: 2, equipped: cleanEquipped, owned: cleanOwned });
+}
+
+/**
+ * 自分の装備状態を端末ローカルとリモート（他端末の公開分）で統合する。
+ * 所持は和集合（どちらで拾っても消えない）、装備は新しい方を採用する。
+ * localAt / remoteAt は ms。differsFromRemote は統合結果を公開し直すべきか。
+ */
+export function mergeEquipmentState(local, remote, localAt = 0, remoteAt = 0) {
+  const localEquipped = sanitizeEquipped(local && local.equipped);
+  const remoteEquipped = sanitizeEquipped(remote && remote.equipped);
+  const equipped = remoteAt > localAt ? remoteEquipped : localEquipped;
+  const owned = sanitizeOwned([
+    ...sanitizeOwned(local && local.owned),
+    ...sanitizeOwned(remote && remote.owned),
+    ...Object.values(equipped)
+  ]);
+  const remoteOwned = sanitizeOwned([
+    ...sanitizeOwned(remote && remote.owned),
+    ...Object.values(remoteEquipped)
+  ]);
+  const differsFromRemote = owned.length !== remoteOwned.length
+    || owned.some(id => !remoteOwned.includes(id))
+    || JSON.stringify(equipped) !== JSON.stringify(remoteEquipped);
+  return {
+    equipped,
+    owned,
+    updatedAt: Math.max(localAt || 0, remoteAt || 0),
+    differsFromRemote
+  };
 }
 
 const RARITY_WEIGHT = { common: 10, rare: 4, super: 1 };

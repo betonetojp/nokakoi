@@ -4,7 +4,9 @@ import {
   buildEquipmentContent,
   dropWeight,
   getUrouroItem,
+  mergeEquipmentState,
   parseEquipmentContent,
+  parseEquipmentState,
   pickDropItem,
   sanitizeEquipped,
   sanitizeOwned
@@ -39,6 +41,31 @@ describe('urouro-equipment', () => {
     expect(parseEquipmentContent('not json')).toBeNull();
     expect(parseEquipmentContent('')).toBeNull();
     expect(parseEquipmentContent('{"equipped":{"head":"balloon"}}')).toEqual({});
+  });
+
+  it('round-trips owned items and reads v1 content', () => {
+    const content = buildEquipmentContent({ head: 'cap' }, ['cap', 'flag']);
+    expect(parseEquipmentState(content))
+      .toEqual({ equipped: { head: 'cap' }, owned: ['cap', 'flag'] });
+    // v:1（ownedなし）は装備中を所持として読む
+    expect(parseEquipmentState('{"v":1,"equipped":{"hand":"umbrella"}}'))
+      .toEqual({ equipped: { hand: 'umbrella' }, owned: ['umbrella'] });
+  });
+
+  it('merges own equipment across devices without losing items', () => {
+    const local = { equipped: { head: 'cap' }, owned: ['cap', 'flag'] };
+    const remote = { equipped: { hand: 'umbrella' }, owned: ['umbrella', 'teddy'] };
+    // リモートが新しい: 装備はリモート、所持は和集合
+    const merged = mergeEquipmentState(local, remote, 1000, 2000);
+    expect(merged.equipped).toEqual({ hand: 'umbrella' });
+    expect(new Set(merged.owned)).toEqual(new Set(['cap', 'flag', 'umbrella', 'teddy']));
+    expect(merged.differsFromRemote).toBe(true);
+    // ローカルが新しい: 装備はローカル
+    expect(mergeEquipmentState(local, remote, 3000, 2000).equipped)
+      .toEqual({ head: 'cap' });
+    // 同一なら公開し直し不要
+    expect(mergeEquipmentState(remote, remote, 1000, 2000).differsFromRemote)
+      .toBe(false);
   });
 
   it('weights drops by conditions', () => {

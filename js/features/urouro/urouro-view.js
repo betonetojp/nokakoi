@@ -31,8 +31,9 @@ import {
   getUrouroItem,
   sanitizeEquipped,
   sanitizeOwned,
-  parseEquipmentContent,
-  buildEquipmentContent
+  parseEquipmentState,
+  buildEquipmentContent,
+  mergeEquipmentState
 } from './urouro-equipment.js';
 import { publishReplaceableEvent } from '../../core/replaceable-event.js';
 
@@ -141,12 +142,13 @@ class UrouroController {
     this._lastPersonSoundAt = new Map();
     this._lastBackfillAt = 0;
     // 装備ドロップ: 自分の所持・装備（ローカル保存）と、他人の装備キャッシュ
-    this._equipment = { equipped: {}, owned: [] };
+    this._equipment = { equipped: {}, owned: [], updatedAt: 0 };
     this._equipmentPubkey = '';
     this._equipmentCache = new Map();
     this._equipmentFetchInFlight = new Set();
     this._lastEquipmentFetchAt = 0;
     this._equipmentPublishTimer = null;
+    this._ownEquipmentSyncPromise = null;
 
     this._onResize = () => this._measureStage();
     this._onKeyDown = (e) => {
@@ -686,7 +688,7 @@ class UrouroController {
     const pk = getCurrentPubkey(this.state || getAppState());
     if (pk !== this._equipmentPubkey) {
       this._equipmentPubkey = pk;
-      this._equipment = { equipped: {}, owned: [] };
+      this._equipment = { equipped: {}, owned: [], updatedAt: 0 };
       if (pk) {
         try {
           const raw = localStorage.getItem(`urouro-equipment:${pk}`);
@@ -694,12 +696,14 @@ class UrouroController {
             const parsed = JSON.parse(raw);
             this._equipment = {
               equipped: sanitizeEquipped(parsed && parsed.equipped),
-              owned: sanitizeOwned(parsed && parsed.owned)
+              owned: sanitizeOwned(parsed && parsed.owned),
+              updatedAt: Number(parsed && parsed.updatedAt) || 0
             };
           }
         } catch (_e) { }
       }
       this._applyOwnEquipment();
+      if (pk) this._syncOwnEquipment();
     }
     if (this.engine) {
       // 読み取り専用・未ログインではドロップは見えるが拾えない
@@ -734,6 +738,7 @@ class UrouroController {
     if (!this._equipment.owned.includes(item.id)) {
       this._equipment.owned = [...this._equipment.owned, item.id];
     }
+    this._equipment.updatedAt = Date.now();
     this._saveOwnEquipment();
     this._applyOwnEquipment();
     this._scheduleEquipmentPublish();
@@ -809,6 +814,7 @@ class UrouroController {
     } else {
       this._equipment.equipped = { ...this._equipment.equipped, [item.slot]: item.id };
     }
+    this._equipment.updatedAt = Date.now();
     this._saveOwnEquipment();
     this._applyOwnEquipment();
     this._scheduleEquipmentPublish();
@@ -826,17 +832,35 @@ class UrouroController {
     }, 1500);
   }
 
+  /**
+   * 他端末で公開された自分の装備・所持を取り込んで統合する。
+   * 所持は和集合なので、どの端末で拾ってもアイテムは消えない。
+   */
+  _syncOwnEquipment(options = {}) {
+    const pk = this._equipmentPubkey;
+    if (!pk) return Promise.resolve();
+    if (this._ownEquipmentSyncPromise) return this._ownEquipmentSyncPromise;
+    const schedulePublish = options.schedulePublish !== false;
+    this._ownEquipmentSyncPromise = this._fetchEquipment([pk], { schedulePublish })
+      .catch(() => { })
+      .finally(() => { this._ownEquipmentSyncPromise = null; });
+    return this._ownEquipmentSyncPromise;
+  }
+
   async _publishEquipment(pk) {
     const state = this.state || getAppState();
     if (!state || !state.pool || this._isReadOnly()) return;
     // デバウンス中にアカウントが切り替わっていたら送らない
+    if (getCurrentPubkey(state) !== pk) return;
+    // 公開前に他端末分を取り込んで統合する（古い状態で上書きしない）
+    await this._syncOwnEquipment({ schedulePublish: false });
     if (getCurrentPubkey(state) !== pk) return;
     try {
       await publishReplaceableEvent(state, {
         kind: UROURO_EQUIPMENT_KIND,
         created_at: Math.floor(Date.now() / 1000),
         tags: [['d', UROURO_EQUIPMENT_D_TAG], ['t', 'nokakoi-urouro']],
-        content: buildEquipmentContent(this._equipment.equipped),
+        content: buildEquipmentContent(this._equipment.equipped, this._equipment.owned),
         pubkey: pk
       });
     } catch (_e) { }
@@ -860,17 +884,21 @@ class UrouroController {
     this._fetchEquipment(targets);
   }
 
-  _fetchEquipment(pubkeys) {
+  _fetchEquipment(pubkeys, options = {}) {
     const state = this.state || getAppState();
-    if (!state || !state.pool || typeof state.pool.subscribeMany !== 'function') return;
+    if (!state || !state.pool || typeof state.pool.subscribeMany !== 'function') {
+      return Promise.resolve();
+    }
     const readRelays = getReadRelays(state.relays) || [];
-    if (readRelays.length === 0) return;
+    if (readRelays.length === 0) return Promise.resolve();
     for (const pk of pubkeys) this._equipmentFetchInFlight.add(pk);
 
     const latestByPubkey = new Map();
     let settled = 0;
     let finished = false;
     const subs = [];
+    let resolveDone;
+    const done = new Promise((resolve) => { resolveDone = resolve; });
     const finish = () => {
       if (finished) return;
       finished = true;
@@ -882,24 +910,36 @@ class UrouroController {
       for (const pk of pubkeys) {
         this._equipmentFetchInFlight.delete(pk);
         const ev = latestByPubkey.get(pk);
-        const equipped = ev ? (parseEquipmentContent(ev.content) || {}) : {};
+        const remote = ev ? parseEquipmentState(ev.content) : null;
+        const equipped = remote ? remote.equipped : {};
         this._equipmentCache.set(pk, { equipped, fetchedAt: now });
         if (pk === this._equipmentPubkey) {
-          // ローカルに何もなければ他端末の装備を引き継ぐ
-          if (Object.keys(this._equipment.equipped).length === 0
-            && Object.keys(equipped).length > 0) {
-            this._equipment.equipped = equipped;
-            for (const id of Object.values(equipped)) {
-              if (!this._equipment.owned.includes(id)) this._equipment.owned.push(id);
-            }
+          if (remote) {
+            // 他端末分と統合: 所持は和集合、装備は新しい方
+            const merged = mergeEquipmentState(
+              this._equipment,
+              remote,
+              this._equipment.updatedAt || 0,
+              (ev.created_at || 0) * 1000
+            );
+            this._equipment = {
+              equipped: merged.equipped,
+              owned: merged.owned,
+              updatedAt: merged.updatedAt
+            };
             this._saveOwnEquipment();
             this._applyOwnEquipment();
+            // ローカル分がリモートに無いなら統合結果を公開し直す
+            if (merged.differsFromRemote && options.schedulePublish !== false) {
+              this._scheduleEquipmentPublish();
+            }
           }
         } else if (this.engine) {
           this.engine.setAvatarEquipment(pk, equipped);
         }
       }
       this._syncUiAfterStep();
+      resolveDone();
     };
     const timer = setTimeout(finish, 4000);
     const filter = {
@@ -931,6 +971,7 @@ class UrouroController {
       }
     }
     if (settled >= readRelays.length) finish();
+    return done;
   }
 
   _syncComposeButtonState() {
