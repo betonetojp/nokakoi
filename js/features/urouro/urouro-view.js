@@ -223,11 +223,19 @@ class UrouroController {
     this._onVisibilityChange = () => {
       if (!this.active) return;
       if (typeof document !== 'undefined' && document.hidden) {
+        this._hiddenAt = Date.now();
         this._flushEquipmentPublish();
         this._stopLoop();
       } else {
         this._lastFrameTs = 0;
         this._startLoop();
+        // 離れている間の投稿は購読で拾えないので、しばらく離れていたら
+        // 再購読＋直近90秒バックフィルで広場を復元する（他タブの復帰再購読と同趣旨）
+        const hiddenFor = this._hiddenAt ? Date.now() - this._hiddenAt : 0;
+        this._hiddenAt = 0;
+        if (hiddenFor >= 10_000) {
+          this._resubscribe({ backfill: true });
+        }
       }
     };
     this._onFollowsUpdated = () => {
