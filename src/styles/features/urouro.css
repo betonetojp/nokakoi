@@ -1291,7 +1291,7 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 8px;
   margin-top: 12px;
   padding-top: 10px;
   border-top: 1px solid rgba(226, 232, 240, 0.95);
@@ -1301,6 +1301,8 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  flex: none;
+  white-space: nowrap;
   font-size: 0.95rem;
   font-weight: 700;
   color: #92400e;
@@ -1312,14 +1314,27 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
 }
 
 .urouro-shop-firework {
-  padding: 7px 12px;
+  flex: 1;
+  min-width: 0;
+  padding: 7px 10px;
   border-radius: 999px;
   border: 1.5px solid rgba(251, 191, 36, 0.95);
   background: rgba(255, 251, 235, 0.95);
   color: #92400e;
-  font-size: 0.85rem;
+  font-size: 0.82rem;
   font-weight: 700;
+  white-space: nowrap;
   cursor: pointer;
+}
+
+@media (max-width: 380px) {
+  .urouro-item-box-shop {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .urouro-uro-balance {
+    justify-content: center;
+  }
 }
 
 .urouro-shop-firework:hover:not(:disabled) {
