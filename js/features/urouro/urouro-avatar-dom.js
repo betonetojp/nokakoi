@@ -308,6 +308,7 @@ export class UrouroRenderer {
 
     this.avatarEntries = new Map();
     this.dropEls = new Map();
+    this.bonfireEls = new Map();
     this.projectileEls = new Map();
     this.popEls = new Map();
     this.footprintEls = [];
@@ -1049,6 +1050,39 @@ export class UrouroRenderer {
       const popScale = 0.8 + pRatio * 0.55;
       el.style.opacity = popOpacity.toFixed(3);
       el.style.transform = `translate3d(${pop.x.toFixed(1)}px, ${(pop.y + liftY).toFixed(1)}px, 0) scale(${popScale.toFixed(2)})`;
+    }
+
+    // 4.5 焚き火の同期（炎＋光の輪。消える前は小さくなる）
+    const bonfires = Array.isArray(engine.bonfires) ? engine.bonfires : [];
+    const activeFireOwners = new Set(bonfires.map(f => f.owner));
+    for (const [owner, el] of this.bonfireEls.entries()) {
+      if (!activeFireOwners.has(owner)) {
+        try { el.remove(); } catch (_e) { }
+        this.bonfireEls.delete(owner);
+      }
+    }
+    for (const fire of bonfires) {
+      let el = this.bonfireEls.get(fire.owner);
+      if (!el) {
+        el = document.createElement('div');
+        el.className = 'urouro-bonfire';
+        const glow = document.createElement('span');
+        glow.className = 'urouro-bonfire-glow';
+        const flame = document.createElement('span');
+        flame.className = 'urouro-bonfire-flame';
+        flame.textContent = '🔥';
+        const logs = document.createElement('span');
+        logs.className = 'urouro-bonfire-logs';
+        logs.textContent = '🪵';
+        el.appendChild(glow);
+        el.appendChild(flame);
+        el.appendChild(logs);
+        this.dropsLayer.appendChild(el);
+        this.bonfireEls.set(fire.owner, el);
+      }
+      const remainMs = fire.until - Date.now();
+      const shrink = remainMs < 12_000 ? Math.max(0.35, remainMs / 12_000) : 1;
+      el.style.transform = `translate3d(${fire.x.toFixed(1)}px, ${fire.y.toFixed(1)}px, 0) scale(${shrink.toFixed(2)})`;
     }
 
     // 5. 装備ドロップの同期（地面できらめく。消える前は点滅）

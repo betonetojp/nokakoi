@@ -1448,3 +1448,101 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
 @keyframes urouro-firework-life {
   0%, 100% { opacity: 1; }
 }
+
+/* --- 焚き火 --- */
+.urouro-bonfire {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  z-index: 1;
+}
+.urouro-bonfire-glow {
+  position: absolute;
+  left: -95px;
+  top: -58px;
+  width: 190px;
+  height: 116px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(251, 191, 36, 0.34) 0%, rgba(249, 115, 22, 0.16) 45%, rgba(249, 115, 22, 0) 72%);
+  animation: urouro-bonfire-glow 2.6s ease-in-out infinite;
+}
+.urouro-stage[data-sky='night'] .urouro-bonfire-glow {
+  background: radial-gradient(ellipse at center, rgba(251, 191, 36, 0.5) 0%, rgba(249, 115, 22, 0.26) 45%, rgba(249, 115, 22, 0) 74%);
+}
+@keyframes urouro-bonfire-glow {
+  0%, 100% { opacity: 0.82; transform: scale(1); }
+  50% { opacity: 1; transform: scale(1.06); }
+}
+.urouro-bonfire-flame {
+  position: absolute;
+  left: 0;
+  bottom: 2px;
+  transform: translateX(-50%);
+  font-size: 40px;
+  line-height: 1;
+  filter: drop-shadow(0 0 10px rgba(249, 115, 22, 0.75));
+  animation: urouro-bonfire-flicker 0.9s ease-in-out infinite;
+  transform-origin: 50% 100%;
+}
+@keyframes urouro-bonfire-flicker {
+  0%, 100% { transform: translateX(-50%) scale(1) rotate(-2deg); }
+  50% { transform: translateX(-50%) scale(1.08, 1.14) rotate(2deg); }
+}
+.urouro-bonfire-logs {
+  position: absolute;
+  left: 0;
+  bottom: -8px;
+  transform: translateX(-50%) rotate(90deg);
+  font-size: 26px;
+  line-height: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .urouro-bonfire-glow, .urouro-bonfire-flame { animation: none; }
+}
+
+/* --- アイテム／図鑑タブ --- */
+.urouro-item-box-tabs {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.urouro-item-box-tab {
+  padding: 3px 12px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(203, 213, 225, 0.9);
+  background: #f8fafc;
+  color: #64748b;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.urouro-item-box-tab.is-active {
+  border-color: rgba(251, 191, 36, 0.95);
+  background: rgba(255, 251, 235, 0.95);
+  color: #92400e;
+}
+.urouro-item-box-item.is-unowned {
+  cursor: default;
+  background: #f8fafc;
+}
+.urouro-item-box-item.is-unowned .urouro-item-box-emoji {
+  filter: brightness(0);
+  opacity: 0.28;
+}
+.urouro-item-box-item.is-unowned .urouro-item-box-name {
+  color: #94a3b8;
+}
+.urouro-item-box-rarity {
+  position: absolute;
+  top: 4px;
+  left: 6px;
+  font-size: 9.5px;
+  line-height: 1.6;
+  letter-spacing: 1px;
+  color: #94a3b8;
+}
+.urouro-item-box-rarity.is-rare { color: #38bdf8; }
+.urouro-item-box-rarity.is-super { color: #f59e0b; }

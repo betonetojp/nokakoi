@@ -970,5 +970,11 @@
   "urouro.uroUnit": "ウーロ",
   "urouro.uroGain": "+{amount}ウーロ",
   "urouro.shop.firework": "花火を打ち上げる",
+  "urouro.shop.bonfire": "焚き火を囲む",
+  "urouro.zukan": "図鑑",
+  "urouro.zukanUnknown": "？？？",
+  "urouro.rarity.common": "★",
+  "urouro.rarity.rare": "★★",
+  "urouro.rarity.super": "★★★",
   "urouro.shop.fireworkPrice": "{price}ウーロ"
 }

@@ -60,7 +60,8 @@ export const UROURO_ACTIONS = {
   wave: { durationMs: 1_600, cooldownMs: 3_000 },
   run: { durationMs: 5_000, cooldownMs: 10_000 },
   dance: { durationMs: 8_000, cooldownMs: 15_000 },
-  firework: { durationMs: 2_600, cooldownMs: 3_000 }
+  firework: { durationMs: 2_600, cooldownMs: 3_000 },
+  bonfire: { durationMs: 2_600, cooldownMs: 3_000 }
 };
 /** ダンスが伝播する半径 */
 const DANCE_SPREAD_RADIUS = 160;
@@ -346,6 +347,8 @@ export class UrouroEngine {
     this.startedAtSec = Math.floor(initialNow / 1000);
     // 装備ドロップ（端末ローカル）。自分のアバターが近づいたときだけ拾える
     this.drops = [];
+    // 焚き火（消費アイテム）。置かれるとみんなが周りに集まってくる。夜ほど強い
+    this.bonfires = [];
     this.selfPubkey = '';
     this.equipmentByPubkey = new Map();
     this._dropContext = { sky: 'day', season: 'rain', falling: false };
@@ -425,6 +428,7 @@ export class UrouroEngine {
     this.recentEventAuthors.clear();
     this.departedStats.clear();
     this.drops = [];
+    this.bonfires = [];
     this._nextDropAt = now + 20_000;
     this._backfillSinceSec = null;
     this._backfillUntilMs = 0;
@@ -458,8 +462,21 @@ export class UrouroEngine {
     };
   }
 
-  _pickWanderTarget(av) {
+  _pickWanderTarget(av, now = Date.now()) {
     const b = getStageBounds(this.width, this.height);
+    // 焚き火があると、行き先がその周りの輪に寄る（夜ほど集まる）
+    const fire = this.bonfires.find(f => f.until > now);
+    if (fire) {
+      const sky = this._dropContext.sky;
+      const pull = sky === 'night' ? 0.85 : sky === 'evening' ? 0.7 : 0.5;
+      if (this.random() < pull) {
+        const angle = this.random() * Math.PI * 2;
+        const radius = 62 + this.random() * 55;
+        av.targetX = clamp(fire.x + Math.cos(angle) * radius, b.minX, b.maxX);
+        av.targetY = clamp(fire.y + Math.sin(angle) * radius * 0.55, b.minY, b.maxY);
+        return;
+      }
+    }
     const angle = this.random() * Math.PI * 2;
     const radius = 32 + this.random() * 68;
     av.targetX = clamp(av.homeX + Math.cos(angle) * radius, b.minX, b.maxX);
@@ -656,6 +673,17 @@ export class UrouroEngine {
       if (av.state === 'idle') {
         av.state = 'wander';
         this._pickWanderTarget(av);
+      }
+    }
+    if (action === 'bonfire') {
+      this.bonfires = this.bonfires.filter(f => f.owner !== pk && f.until > now);
+      this.bonfires.push({ x: av.x, y: av.y, owner: pk, until: now + 180_000 });
+      if (this.bonfires.length > 3) this.bonfires.shift();
+      // 座ってた人もそろそろ焚き火のほうへ動き出す
+      for (const other of this.avatars.values()) {
+        if (other.state === 'idle') {
+          other.idleTimer = Math.min(other.idleTimer || 0, 300 + this.random() * 1_500);
+        }
       }
     }
     if (action === 'dance' && options.spread !== false) {
@@ -1206,6 +1234,11 @@ export class UrouroEngine {
 
     // 6. 装備ドロップの出現・寿命・拾い判定
     this._stepDrops(now, activeCount);
+
+    // 7. 焚き火の寿命
+    if (this.bonfires.length) {
+      this.bonfires = this.bonfires.filter(f => f.until > now);
+    }
   }
 
   _spawnDrop(now, activeCount) {

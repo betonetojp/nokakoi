@@ -970,5 +970,11 @@
   "urouro.uroUnit": "Uro",
   "urouro.uroGain": "+{amount} Uro",
   "urouro.shop.firework": "Launch fireworks",
+  "urouro.shop.bonfire": "Light a bonfire",
+  "urouro.zukan": "Collection",
+  "urouro.zukanUnknown": "？？？",
+  "urouro.rarity.common": "★",
+  "urouro.rarity.rare": "★★",
+  "urouro.rarity.super": "★★★",
   "urouro.shop.fireworkPrice": "{price} Uro"
 }

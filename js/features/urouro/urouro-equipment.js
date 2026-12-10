@@ -153,6 +153,7 @@ export const URO_COIN_IMAGE_SRC =
   'uv+92d3rja9+P9T3zo9m+pa5dIPEULpEoH+Iz/RiiZIPP/PVb2MJymbd3cnR9E9GlnT3Pu0/P0wvzrTcnSf/l9v32DhcmYzyZnmi' +
   'b/8fmyD8vb7/f/bfzl7/v88ri/8BZYb7qwtMYRIAAAAASUVORK5CYII=';
 export const URO_FIREWORK_PRICE = 5;
+export const URO_BONFIRE_PRICE = 10;
 
 /** ウーロ残高のカウンタを検証する（異常値・Infinity の伝播を防ぐ上限付き） */
 export const URO_COUNTER_MAX = 1_000_000_000;

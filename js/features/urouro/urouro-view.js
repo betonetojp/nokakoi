@@ -40,6 +40,7 @@ import {
   URO_COIN_DROP_ID,
   URO_COIN_IMAGE_SRC,
   URO_FIREWORK_PRICE,
+  URO_BONFIRE_PRICE,
   sanitizeUro,
   uroBalance,
   duplicateUroValue,
@@ -95,7 +96,13 @@ const FALLBACK_TEXT = {
   'urouro.uroUnit': 'ウーロ',
   'urouro.uroGain': '+{amount}ウーロ',
   'urouro.shop.firework': '花火を打ち上げる',
-  'urouro.shop.fireworkPrice': '{price}ウーロ'
+  'urouro.shop.bonfire': '焚き火を囲む',
+  'urouro.shop.fireworkPrice': '{price}ウーロ',
+  'urouro.zukan': '図鑑',
+  'urouro.zukanUnknown': '？？？',
+  'urouro.rarity.common': '★',
+  'urouro.rarity.rare': '★★',
+  'urouro.rarity.super': '★★★'
 };
 
 const UROURO_ACTION_BUTTONS = [
@@ -492,6 +499,8 @@ class UrouroController {
     itemBox.hidden = true;
     const itemBoxHeader = document.createElement('div');
     itemBoxHeader.className = 'urouro-item-box-header';
+    const itemBoxTabs = document.createElement('div');
+    itemBoxTabs.className = 'urouro-item-box-tabs';
     const itemBoxTitle = document.createElement('span');
     itemBoxTitle.className = 'urouro-item-box-title';
     const itemBoxClose = document.createElement('button');
@@ -499,6 +508,7 @@ class UrouroController {
     itemBoxClose.className = 'urouro-item-box-close';
     itemBoxClose.textContent = '×';
     itemBoxClose.addEventListener('click', () => this._toggleItemBox(false));
+    itemBoxHeader.appendChild(itemBoxTabs);
     itemBoxHeader.appendChild(itemBoxTitle);
     itemBoxHeader.appendChild(itemBoxClose);
     const itemBoxGrid = document.createElement('div');
@@ -512,8 +522,13 @@ class UrouroController {
     const fireworkBtn = document.createElement('button');
     fireworkBtn.type = 'button';
     fireworkBtn.className = 'urouro-shop-firework';
-    fireworkBtn.addEventListener('click', () => this._buyFirework());
+    fireworkBtn.addEventListener('click', () => this._buyShopItem(URO_FIREWORK_PRICE, 'firework'));
+    const bonfireBtn = document.createElement('button');
+    bonfireBtn.type = 'button';
+    bonfireBtn.className = 'urouro-shop-firework';
+    bonfireBtn.addEventListener('click', () => this._buyShopItem(URO_BONFIRE_PRICE, 'bonfire'));
     itemBoxShop.appendChild(fireworkBtn);
+    itemBoxShop.appendChild(bonfireBtn);
     // 残高はアイテムとは分けて最下行に固定
     const itemBoxBalanceRow = document.createElement('div');
     itemBoxBalanceRow.className = 'urouro-item-box-balance';
@@ -554,6 +569,8 @@ class UrouroController {
     this.uroBalanceEl = uroBalanceEl;
     this.plazaBalanceEl = plazaBalanceEl;
     this.fireworkBtn = fireworkBtn;
+    this.bonfireBtn = bonfireBtn;
+    this.itemBoxTabs = itemBoxTabs;
 
     const openGlobalSelector = () => {
       showGlobalRelaySelector(
@@ -919,18 +936,18 @@ class UrouroController {
     } catch (_e) { }
   }
 
-  /** ウーロで花火を買って打ち上げる（周りにも見える） */
-  _buyFirework() {
+  /** ウーロで消費アイテムを買って使う（周りにも見える） */
+  _buyShopItem(price, action) {
     if (!this._equipmentPubkey || this._isReadOnly()) return;
     const uro = sanitizeUro(this._equipment.uro);
-    if (uro.earned - uro.spent < URO_FIREWORK_PRICE) return;
-    this._equipment.uro = { earned: uro.earned, spent: uro.spent + URO_FIREWORK_PRICE };
+    if (uro.earned - uro.spent < price) return;
+    this._equipment.uro = { earned: uro.earned, spent: uro.spent + price };
     this._equipment.updatedAt = Date.now();
     this._saveOwnEquipment();
     this._applyOwnEquipment();
     this._scheduleEquipmentPublish();
     this._toggleItemBox(false);
-    this._performAction('firework');
+    this._performAction(action);
   }
 
 
@@ -944,48 +961,77 @@ class UrouroController {
     }
   }
 
-  /** 集めた装備を並べる。タップで装備、装備中をタップで外す */
+  /** 集めた装備を並べる。タップで装備、装備中をタップで外す。図鑑では未所持がシルエット */
   _renderItemBox() {
     if (!this.itemBoxGrid) return;
     const owned = new Set(this._equipment.owned);
-    const items = UROURO_ITEMS.filter(item => owned.has(item.id));
+    const zukan = this._itemBoxMode === 'zukan';
+    const items = zukan ? UROURO_ITEMS : UROURO_ITEMS.filter(item => owned.has(item.id));
+    if (this.itemBoxTabs) {
+      this.itemBoxTabs.replaceChildren();
+      for (const mode of ['items', 'zukan']) {
+        const tab = document.createElement('button');
+        tab.type = 'button';
+        tab.className = `urouro-item-box-tab${(mode === 'zukan') === zukan ? ' is-active' : ''}`;
+        tab.textContent = mode === 'zukan' ? tr('urouro.zukan') : tr('urouro.itemBox');
+        tab.addEventListener('click', () => {
+          this._itemBoxMode = mode;
+          this._renderItemBox();
+        });
+        this.itemBoxTabs.appendChild(tab);
+      }
+    }
     if (this.itemBoxTitle) {
-      this.itemBoxTitle.textContent = `${tr('urouro.itemBox')}（${items.length}）`;
+      this.itemBoxTitle.textContent = zukan
+        ? `${owned.size} / ${UROURO_ITEMS.length}`
+        : `（${items.length}）`;
     }
     if (this.itemBoxEmpty) {
-      this.itemBoxEmpty.hidden = items.length > 0;
+      this.itemBoxEmpty.hidden = zukan || items.length > 0;
       this.itemBoxEmpty.textContent = tr('urouro.itemBoxEmpty');
     }
     const balance = uroBalance(this._equipment.uro);
     this._updateUroBalanceUi(balance);
-    if (this.fireworkBtn) {
-      // 価格を上の段に置く2段表示（スマホ幅ではみ出さないように）
-      this.fireworkBtn.replaceChildren();
+    // 価格を上の段に置く2段表示（スマホ幅ではみ出さないように）
+    for (const [btn, price, label] of [
+      [this.fireworkBtn, URO_FIREWORK_PRICE, `🎆 ${tr('urouro.shop.firework')}`],
+      [this.bonfireBtn, URO_BONFIRE_PRICE, `🔥 ${tr('urouro.shop.bonfire')}`]
+    ]) {
+      if (!btn) continue;
+      btn.replaceChildren();
       const priceEl = document.createElement('span');
       priceEl.className = 'urouro-shop-price';
-      priceEl.textContent = tr('urouro.shop.fireworkPrice', { price: URO_FIREWORK_PRICE });
+      priceEl.textContent = tr('urouro.shop.fireworkPrice', { price });
       const nameEl = document.createElement('span');
       nameEl.className = 'urouro-shop-name';
-      nameEl.textContent = `🎆 ${tr('urouro.shop.firework')}`;
-      this.fireworkBtn.appendChild(priceEl);
-      this.fireworkBtn.appendChild(nameEl);
-      this.fireworkBtn.disabled = balance < URO_FIREWORK_PRICE || this._isReadOnly();
+      nameEl.textContent = label;
+      btn.appendChild(priceEl);
+      btn.appendChild(nameEl);
+      btn.disabled = balance < price || this._isReadOnly();
     }
     this.itemBoxGrid.replaceChildren();
     for (const item of items) {
+      const isOwned = owned.has(item.id);
       const isEquipped = this._equipment.equipped[item.slot] === item.id;
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = `urouro-item-box-item${isEquipped ? ' is-equipped' : ''}`;
+      btn.className = `urouro-item-box-item${isEquipped ? ' is-equipped' : ''}${isOwned ? '' : ' is-unowned'}`;
+      btn.disabled = !isOwned;
       btn.setAttribute('aria-pressed', isEquipped ? 'true' : 'false');
       const emoji = document.createElement('span');
       emoji.className = 'urouro-item-box-emoji';
       emoji.textContent = item.emoji;
       const name = document.createElement('span');
       name.className = 'urouro-item-box-name';
-      name.textContent = tr(`urouro.item.${item.id}`);
+      name.textContent = isOwned ? tr(`urouro.item.${item.id}`) : tr('urouro.zukanUnknown');
       btn.appendChild(emoji);
       btn.appendChild(name);
+      if (zukan) {
+        const rarity = document.createElement('span');
+        rarity.className = `urouro-item-box-rarity is-${item.rarity}`;
+        rarity.textContent = tr(`urouro.rarity.${item.rarity}`);
+        btn.appendChild(rarity);
+      }
       if (isEquipped) {
         const badge = document.createElement('span');
         badge.className = 'urouro-item-box-badge';

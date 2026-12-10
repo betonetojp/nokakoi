@@ -609,6 +609,30 @@ describe('UrouroEngine', () => {
     expect(avC.postCount).toBeCloseTo(1.3);
   });
 
+  it('bonfire gathers wander targets around it and expires', () => {
+    const engine = new UrouroEngine({ width: 900, height: 600, now: BASE_MS, random: () => 0.1 });
+    const pkA = 'a'.repeat(64);
+    const pkB = 'b'.repeat(64);
+    engine.setDropContext({ sky: 'night' });
+    engine.handleAction(pkA, 'wave', BASE_MS);
+    engine.handleAction(pkB, 'wave', BASE_MS);
+    const avA = engine.avatars.get(pkA);
+    avA.x = 450; avA.y = 300;
+    engine.handleAction(pkA, 'bonfire', BASE_MS);
+    expect(engine.bonfires.length).toBe(1);
+    expect(engine.bonfires[0].until).toBe(BASE_MS + 180_000);
+    // 夜は引きが強いので、行き先が焚き火の周りの輪に入る
+    const avB = engine.avatars.get(pkB);
+    engine._pickWanderTarget(avB, BASE_MS);
+    expect(Math.hypot(avB.targetX - 450, (avB.targetY - 300) / 0.55)).toBeLessThan(130);
+    // 同じ人が置き直すと1つに置き換わる
+    engine.handleAction(pkA, 'bonfire', BASE_MS + 1000);
+    expect(engine.bonfires.length).toBe(1);
+    // 寿命で消える
+    engine.step(16, BASE_MS + 1000 + 180_001);
+    expect(engine.bonfires.length).toBe(0);
+  });
+
   it('spawns equipment drops locally and only self can pick them up by approaching', () => {
     const pickups = [];
     const engine = new UrouroEngine({
