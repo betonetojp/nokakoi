@@ -326,6 +326,12 @@ class UrouroController {
         coinChance: coinBoost ? 0.9 : 0.18
       });
     }
+    if (this.plazaBalanceEl) {
+      this.plazaBalanceEl.classList.toggle(
+        'is-boosted',
+        !!this._equipmentPubkey && hasLocalActivity(this._equipmentPubkey)
+      );
+    }
   }
 
   _buildDom(container) {
@@ -802,6 +808,11 @@ class UrouroController {
     if (this.plazaBalanceEl) {
       const show = !!this._equipmentPubkey;
       this.plazaBalanceEl.hidden = !show;
+      // ドロップ率アップ中はコインがたまに輝く（ヒント演出）
+      this.plazaBalanceEl.classList.toggle(
+        'is-boosted',
+        show && hasLocalActivity(this._equipmentPubkey)
+      );
       if (show) {
         this.plazaBalanceEl.replaceChildren();
         const amount = document.createElement('span');

@@ -1338,6 +1338,33 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   filter: drop-shadow(0 1px 2px rgba(71, 85, 105, 0.35));
 }
 
+/* ドロップ率アップ中のヒント演出: コインがたまにきらっと輝く */
+.urouro-plaza-balance.is-boosted .urouro-uro-coin {
+  animation: urouro-coin-shine 4.5s ease-in-out infinite;
+}
+
+@keyframes urouro-coin-shine {
+  0%, 82%, 100% {
+    filter: drop-shadow(0 1px 2px rgba(71, 85, 105, 0.35)) brightness(1);
+    transform: scale(1);
+  }
+  88% {
+    filter: drop-shadow(0 0 7px rgba(251, 191, 36, 0.95)) brightness(1.35);
+    transform: scale(1.14);
+  }
+  94% {
+    filter: drop-shadow(0 0 3px rgba(251, 191, 36, 0.6)) brightness(1.12);
+    transform: scale(1.05);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .urouro-plaza-balance.is-boosted .urouro-uro-coin {
+    animation: none;
+    filter: drop-shadow(0 0 5px rgba(251, 191, 36, 0.8)) brightness(1.15);
+  }
+}
+
 .urouro-uro-balance {
   display: inline-flex;
   align-items: center;
