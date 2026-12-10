@@ -941,5 +941,21 @@
   "urouro.action.jump": "ジャンプ",
   "urouro.action.wave": "手を振る",
   "urouro.action.run": "走り回る",
-  "urouro.action.dance": "ダンス"
+  "urouro.action.dance": "ダンス",
+  "urouro.unequip": "装備を外す",
+  "urouro.itemBox": "アイテム",
+  "urouro.itemBoxEmpty": "まだ何も拾ってないよ。広場に落ちてるものを拾ってみて",
+  "urouro.equipped": "装備中",
+  "urouro.item.straw-hat": "麦わら帽子",
+  "urouro.item.cap": "キャップ",
+  "urouro.item.sakura": "桜の髪飾り",
+  "urouro.item.star-hairpin": "星の髪飾り",
+  "urouro.item.top-hat": "シルクハット",
+  "urouro.item.crown": "王冠",
+  "urouro.item.balloon": "風船",
+  "urouro.item.flag": "旗",
+  "urouro.item.umbrella": "傘",
+  "urouro.item.lantern": "ランタン",
+  "urouro.item.microphone": "マイク",
+  "urouro.item.teddy": "ちいさいくま"
 }

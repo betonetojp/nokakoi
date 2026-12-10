@@ -941,5 +941,21 @@
   "urouro.action.jump": "Jump",
   "urouro.action.wave": "Wave",
   "urouro.action.run": "Run around",
-  "urouro.action.dance": "Dance"
+  "urouro.action.dance": "Dance",
+  "urouro.unequip": "Remove equipment",
+  "urouro.itemBox": "Items",
+  "urouro.itemBoxEmpty": "Nothing collected yet. Pick up what drops in the plaza",
+  "urouro.equipped": "Equipped",
+  "urouro.item.straw-hat": "Straw hat",
+  "urouro.item.cap": "Cap",
+  "urouro.item.sakura": "Sakura hairpin",
+  "urouro.item.star-hairpin": "Star hairpin",
+  "urouro.item.top-hat": "Top hat",
+  "urouro.item.crown": "Crown",
+  "urouro.item.balloon": "Balloon",
+  "urouro.item.flag": "Flag",
+  "urouro.item.umbrella": "Umbrella",
+  "urouro.item.lantern": "Lantern",
+  "urouro.item.microphone": "Microphone",
+  "urouro.item.teddy": "Little teddy"
 }

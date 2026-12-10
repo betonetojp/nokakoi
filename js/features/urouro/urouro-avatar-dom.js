@@ -4,6 +4,7 @@
 
 import { truncateByGraphemeVisible, truncateName, getGraphemeClusterEnd, createIconEl } from '../../utils/utils.js';
 import { sanitizeUrlCandidate } from '../../utils/sanitize-url.js';
+import { getUrouroItem } from './urouro-equipment.js';
 
 const MEDIA_URL_RE = /https?:\/\/[^\s<>"'`]+\.(?:png|jpe?g|gif|webp|avif|svg|mp4|webm|mov)(?:\?[^\s<>"'`]*)?/gi;
 const ANY_URL_RE = /https?:\/\/[^\s<>"'`]+/gi;
@@ -282,6 +283,9 @@ export class UrouroRenderer {
     this.footprintsLayer = document.createElement('div');
     this.footprintsLayer.className = 'urouro-footprints-layer';
 
+    this.dropsLayer = document.createElement('div');
+    this.dropsLayer.className = 'urouro-drops-layer';
+
     this.avatarsLayer = document.createElement('div');
     this.avatarsLayer.className = 'urouro-avatars-layer';
 
@@ -293,11 +297,13 @@ export class UrouroRenderer {
     this.fxLayer.className = 'urouro-fx-layer';
 
     this.stageEl.appendChild(this.footprintsLayer);
+    this.stageEl.appendChild(this.dropsLayer);
     this.stageEl.appendChild(this.avatarsLayer);
     this.stageEl.appendChild(this.skyLayer);
     this.stageEl.appendChild(this.fxLayer);
 
     this.avatarEntries = new Map();
+    this.dropEls = new Map();
     this.projectileEls = new Map();
     this.popEls = new Map();
     this.footprintEls = [];
@@ -457,6 +463,7 @@ export class UrouroRenderer {
   destroy() {
     this.clear();
     try { this.footprintsLayer.remove(); } catch (_e) { }
+    try { this.dropsLayer.remove(); } catch (_e) { }
     try { this.avatarsLayer.remove(); } catch (_e) { }
     try { this.skyLayer.remove(); } catch (_e) { }
     try { this.fxLayer.remove(); } catch (_e) { }
@@ -467,6 +474,11 @@ export class UrouroRenderer {
       try { entry.root.remove(); } catch (_e) { }
     }
     this.avatarEntries.clear();
+
+    for (const el of this.dropEls.values()) {
+      try { el.remove(); } catch (_e) { }
+    }
+    this.dropEls.clear();
 
     for (const el of this.projectileEls.values()) {
       try { el.remove(); } catch (_e) { }
@@ -603,6 +615,18 @@ export class UrouroRenderer {
     bodyWrap.appendChild(face);
     bodyWrap.appendChild(bodyBox);
 
+    // 装備オーバーレイ（絵文字）。体の揺れに付いてくるよう bodyWrap の中
+    const equipHead = document.createElement('span');
+    equipHead.className = 'urouro-equip is-head';
+    equipHead.setAttribute('aria-hidden', 'true');
+    equipHead.hidden = true;
+    const equipHand = document.createElement('span');
+    equipHand.className = 'urouro-equip is-hand';
+    equipHand.setAttribute('aria-hidden', 'true');
+    equipHand.hidden = true;
+    bodyWrap.appendChild(equipHead);
+    bodyWrap.appendChild(equipHand);
+
     const nameEl = document.createElement('span');
     nameEl.className = 'urouro-name';
 
@@ -629,7 +653,9 @@ export class UrouroRenderer {
       lastPictureUrl: '',
       lastProfileCheckAt: Date.now(),
       currentAvatarRef: av,
-      orbiterEls: new Map()
+      orbiterEls: new Map(),
+      equipEls: { head: equipHead, hand: equipHand },
+      lastEquipKey: ''
     };
 
     bubble.addEventListener('click', (e) => {
@@ -690,6 +716,59 @@ export class UrouroRenderer {
       el.style.zIndex = depth >= 0 ? '2' : '-1';
       el.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-50%, -50%) scale(${scale.toFixed(3)})`;
     }
+  }
+
+  /** 装備オーバーレイの同期（絵文字・位置はカタログの render 指定） */
+  _syncEquipment(entry, av) {
+    const equipped = av.equipment || {};
+    const weather = this.stageEl.dataset.weather || 'clear';
+    const umbrellaOpen = equipped.hand === 'umbrella' && (weather === 'rain' || weather === 'snow');
+    const key = `${equipped.head || ''}|${equipped.hand || ''}|${av.facing}|${umbrellaOpen ? 'open' : ''}`;
+    if (entry.lastEquipKey === key) return;
+    entry.lastEquipKey = key;
+
+    for (const slot of ['head', 'hand']) {
+      const el = entry.equipEls[slot];
+      const item = getUrouroItem(equipped[slot]);
+      if (!item || item.slot !== slot) {
+        el.hidden = true;
+        el.textContent = '';
+        continue;
+      }
+      const r = item.render || {};
+      el.hidden = false;
+      el.textContent = item.emoji;
+      el.className = `urouro-equip is-${slot} is-${item.id}`;
+      el.style.fontSize = `${r.size || 28}px`;
+      if (slot === 'head') {
+        el.style.transform = `translate(calc(-50% + ${r.dx || 0}px), calc(50% + ${r.dy || 0}px)) rotate(${r.rotate || 0}deg)`;
+      } else if (umbrellaOpen) {
+        // 雨・雪のときだけ頭上で開く
+        el.classList.add('is-open');
+        el.style.fontSize = '52px';
+        el.style.transform = 'translate(-50%, 50%)';
+      } else {
+        const sideX = av.facing * 30 + (r.dx || 0) * av.facing;
+        el.style.transform = `translate(calc(-50% + ${sideX}px), calc(50% + ${r.dy || 0}px)) rotate(${(r.rotate || 0) * av.facing}deg) scaleX(${av.facing})`;
+      }
+    }
+  }
+
+  /** 拾った瞬間のきらめき＋アイテム名 */
+  showPickup(x, y, emoji, label) {
+    if (!this.symbolEls) this.symbolEls = [];
+    const el = document.createElement('div');
+    el.className = 'urouro-pickup-label';
+    el.textContent = `${emoji} ${label}`;
+    el.style.left = `${x.toFixed(0)}px`;
+    el.style.top = `${(y - 92).toFixed(0)}px`;
+    el.addEventListener('animationend', () => {
+      try { el.remove(); } catch (_e) { }
+      const idx = this.symbolEls.indexOf(el);
+      if (idx >= 0) this.symbolEls.splice(idx, 1);
+    });
+    this.fxLayer.appendChild(el);
+    this.symbolEls.push(el);
   }
 
   /**
@@ -764,6 +843,7 @@ export class UrouroRenderer {
       this._spawnEatSymbol(av, entry, nowMs);
 
       entry.bodyWrap.style.transform = `translate3d(0, ${totalY.toFixed(1)}px, 0) rotate(${(walkTilt + actionTilt).toFixed(2)}deg)`;
+      this._syncEquipment(entry, av);
 
       // 手足のてくてくアニメーション
       const stride = isWalking ? Math.sin(av.walkPhase) : 0;
@@ -857,6 +937,41 @@ export class UrouroRenderer {
       const popScale = 0.8 + pRatio * 0.55;
       el.style.opacity = popOpacity.toFixed(3);
       el.style.transform = `translate3d(${pop.x.toFixed(1)}px, ${(pop.y + liftY).toFixed(1)}px, 0) scale(${popScale.toFixed(2)})`;
+    }
+
+    // 5. 装備ドロップの同期（地面できらめく。消える前は点滅）
+    const drops = Array.isArray(engine.drops) ? engine.drops : [];
+    const activeDropIds = new Set(drops.map(d => d.id));
+    for (const [id, el] of this.dropEls.entries()) {
+      if (!activeDropIds.has(id)) {
+        try { el.remove(); } catch (_e) { }
+        this.dropEls.delete(id);
+      }
+    }
+    const nowMs = Date.now();
+    for (const drop of drops) {
+      const item = getUrouroItem(drop.itemId);
+      if (!item) continue;
+      let el = this.dropEls.get(drop.id);
+      if (!el) {
+        el = document.createElement('div');
+        el.className = `urouro-drop is-${item.rarity}`;
+        const ring = document.createElement('span');
+        ring.className = 'urouro-drop-ring';
+        const icon = document.createElement('span');
+        icon.className = 'urouro-drop-emoji';
+        icon.textContent = item.emoji;
+        const sparkle = document.createElement('span');
+        sparkle.className = 'urouro-drop-sparkle';
+        sparkle.textContent = '✨';
+        el.appendChild(ring);
+        el.appendChild(icon);
+        el.appendChild(sparkle);
+        this.dropsLayer.appendChild(el);
+        this.dropEls.set(drop.id, el);
+      }
+      el.classList.toggle('is-expiring', drop.expiresAt - nowMs < 8_000);
+      el.style.transform = `translate3d(${drop.x.toFixed(1)}px, ${drop.y.toFixed(1)}px, 0)`;
     }
   }
 }

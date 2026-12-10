@@ -6,6 +6,7 @@ import { pickETagWithHint } from '../../ui/renderers/render-helpers.js';
 import { getGraphemeClusterEnd, resolveReactionCustomEmoji } from '../../utils/utils.js';
 import { sanitizeUrlCandidate } from '../../utils/sanitize-url.js';
 import { extractMatchWords, findSharedWordTarget } from './urouro-words.js';
+import { pickDropItem, sanitizeEquipped } from './urouro-equipment.js';
 
 export const REPLY_DISTANCE = 78;
 export const WORD_DISTANCE = 175;
@@ -62,6 +63,10 @@ export const UROURO_ACTIONS = {
 };
 /** ダンスが伝播する半径 */
 const DANCE_SPREAD_RADIUS = 160;
+/** 装備ドロップ: 同時最大数・寿命・拾える半径 */
+export const DROP_MAX = 2;
+export const DROP_LIFETIME_MS = 60_000;
+export const DROP_PICKUP_RADIUS = 42;
 
 /**
  * pubkey から可愛らしいパステルカラーを安定生成する
@@ -319,6 +324,8 @@ export class UrouroEngine {
     this.random = typeof options.random === 'function' ? options.random : Math.random;
     // 広場の空気音（吹き出し・到着）の通知先。エンジン自体は音を鳴らさない
     this.onSound = typeof options.onSound === 'function' ? options.onSound : null;
+    // 装備ドロップを拾ったときの通知先（装備・保存・公開はビュー側）
+    this.onPickup = typeof options.onPickup === 'function' ? options.onPickup : null;
     this.fixedMaxAvatars = typeof options.maxAvatars === 'number' ? options.maxAvatars : null;
     this.fixedMaxBubbles = typeof options.maxBubbles === 'number' ? options.maxBubbles : null;
     this.width = Math.max(240, Number(options.width) || 800);
@@ -336,6 +343,43 @@ export class UrouroEngine {
     this._nextEntityId = 1;
     const initialNow = typeof options.now === 'number' ? options.now : Date.now();
     this.startedAtSec = Math.floor(initialNow / 1000);
+    // 装備ドロップ（端末ローカル）。自分のアバターが近づいたときだけ拾える
+    this.drops = [];
+    this.selfPubkey = '';
+    this.equipmentByPubkey = new Map();
+    this._dropContext = { sky: 'day', season: 'rain', falling: false };
+    this._ownedItemIds = new Set();
+    this._equippedItemIds = new Set();
+    // 最初の1個は少し早めに落として「拾えるものがある」と気づけるように
+    this._nextDropAt = initialNow + 20_000;
+  }
+
+  /** 拾える人（ログイン中・署名できる自分）を設定する。空なら誰も拾えない */
+  setSelfPubkey(pubkey) {
+    this.selfPubkey = normalizePubkey(pubkey) || '';
+  }
+
+  /** 空・季節・天気をドロップ抽選へ渡す */
+  setDropContext(context) {
+    if (context && typeof context === 'object') {
+      this._dropContext = { ...this._dropContext, ...context };
+    }
+  }
+
+  /** 所持・装備中アイテム（抽選で少し出にくくするため） */
+  setOwnedItems(ownedIds, equipped) {
+    this._ownedItemIds = new Set(Array.isArray(ownedIds) ? ownedIds : []);
+    this._equippedItemIds = new Set(Object.values(sanitizeEquipped(equipped)));
+  }
+
+  /** アバターの装備見た目を設定する（出現前でも保持し、退場後も覚えている） */
+  setAvatarEquipment(pubkey, equipped) {
+    const pk = normalizePubkey(pubkey);
+    if (!pk) return;
+    const clean = sanitizeEquipped(equipped);
+    this.equipmentByPubkey.set(pk, clean);
+    const av = this.avatars.get(pk);
+    if (av) av.equipment = clean;
   }
 
   /**
@@ -359,6 +403,10 @@ export class UrouroEngine {
       av.targetX = clamp(av.targetX, b.minX, b.maxX);
       av.targetY = clamp(av.targetY, b.minY, b.maxY);
     }
+    for (const drop of this.drops) {
+      drop.x = clamp(drop.x, b.minX, b.maxX);
+      drop.y = clamp(drop.y, b.minY, Math.max(b.minY, h - 90));
+    }
   }
 
   /**
@@ -371,6 +419,8 @@ export class UrouroEngine {
     this.seenEventIds.clear();
     this.recentEventAuthors.clear();
     this.departedStats.clear();
+    this.drops = [];
+    this._nextDropAt = now + 20_000;
     this._backfillSinceSec = null;
     this._backfillUntilMs = 0;
     this.startedAtSec = Math.floor(now / 1000);
@@ -510,6 +560,7 @@ export class UrouroEngine {
       bodyWidth: getBodyWidth(postCount),
       orbiters: [],
       orbitSpin: this.random() * Math.PI * 2,
+      equipment: this.equipmentByPubkey.get(pubkey) || {},
       action: null,
       pendingDanceAt: 0
     };
@@ -1145,6 +1196,88 @@ export class UrouroEngine {
       pop.ageMs += safeDtMs;
       if (pop.ageMs >= pop.durationMs) {
         this.pops.splice(i, 1);
+      }
+    }
+
+    // 6. 装備ドロップの出現・寿命・拾い判定
+    this._stepDrops(now, activeCount);
+  }
+
+  _spawnDrop(now, activeCount) {
+    const b = getStageBounds(this.width, this.height);
+    const maxY = Math.max(b.minY, this.height - 90);
+    const self = this.selfPubkey ? this.avatars.get(this.selfPubkey) : null;
+    let x = (b.minX + b.maxX) / 2;
+    let y = (b.minY + maxY) / 2;
+    // 自分の足元に即落ちて即拾いにならないよう、少し離れた場所を選ぶ（じらす）
+    for (let attempt = 0; attempt < 8; attempt++) {
+      x = b.minX + this.random() * Math.max(1, b.maxX - b.minX);
+      y = b.minY + this.random() * Math.max(1, maxY - b.minY);
+      if (!self || Math.hypot(self.x - x, self.y - y) >= 90) break;
+    }
+    let dancing = false;
+    for (const av of this.avatars.values()) {
+      if (av.action && av.action.type === 'dance' && av.action.until > now) {
+        dancing = true;
+        break;
+      }
+    }
+    const item = pickDropItem({
+      ...this._dropContext,
+      crowd: activeCount,
+      dancing,
+      ownedIds: this._ownedItemIds,
+      equippedIds: this._equippedItemIds
+    }, this.random);
+    this.drops.push({
+      id: `drop_${this._nextEntityId++}`,
+      itemId: item.id,
+      x,
+      y,
+      spawnedAt: now,
+      expiresAt: now + DROP_LIFETIME_MS
+    });
+  }
+
+  _stepDrops(now, activeCount) {
+    // 寿命切れを片付ける
+    for (let i = this.drops.length - 1; i >= 0; i--) {
+      if (now >= this.drops[i].expiresAt) this.drops.splice(i, 1);
+    }
+
+    if (now >= this._nextDropAt) {
+      if (activeCount > 0 && this.drops.length < DROP_MAX) {
+        this._spawnDrop(now, activeCount);
+        // 人が多いほど少し頻繁に落ちる
+        const base = activeCount >= 8 ? 30_000 : 45_000;
+        const span = activeCount >= 8 ? 30_000 : 45_000;
+        this._nextDropAt = now + base + this.random() * span;
+      } else {
+        // 誰もいない／上限いっぱいの間は少し待って再判定
+        this._nextDropAt = now + 10_000;
+      }
+    }
+
+    // 拾えるのは自分だけ。近づく（走る・会話で寄る・徘徊で偶然）のが本筋で、
+    // タップで歩いていく誘導はしない
+    if (!this.selfPubkey || this.drops.length === 0) return;
+    const self = this.avatars.get(this.selfPubkey);
+    if (!self || self.state === 'leaving') return;
+    for (let i = this.drops.length - 1; i >= 0; i--) {
+      const drop = this.drops[i];
+      const dist = Math.hypot(self.x - drop.x, (self.y - 24) - drop.y);
+      if (dist > DROP_PICKUP_RADIUS) continue;
+      this.drops.splice(i, 1);
+      this.pops.push({
+        id: `pop_${this._nextEntityId++}`,
+        x: drop.x,
+        y: drop.y - 10,
+        ageMs: 0,
+        durationMs: POP_DURATION_MS,
+        visual: { type: 'emoji', text: '✨' }
+      });
+      if (this.onPickup) {
+        try { this.onPickup(drop.itemId, drop); } catch (_e) { }
       }
     }
   }

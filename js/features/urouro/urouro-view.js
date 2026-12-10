@@ -24,6 +24,17 @@ import { t } from '../../utils/i18n.js';
 import { playFamicomSfx, sfxPitchForPubkey, isFamicomSfxKindEnabled } from '../../utils/famicom-sfx.js';
 import { UrouroEngine, UROURO_ACTION_KIND, UROURO_ACTIONS } from './urouro-engine.js';
 import { UrouroRenderer, computeSky } from './urouro-avatar-dom.js';
+import {
+  UROURO_ITEMS,
+  UROURO_EQUIPMENT_KIND,
+  UROURO_EQUIPMENT_D_TAG,
+  getUrouroItem,
+  sanitizeEquipped,
+  sanitizeOwned,
+  parseEquipmentContent,
+  buildEquipmentContent
+} from './urouro-equipment.js';
+import { publishReplaceableEvent } from '../../core/replaceable-event.js';
 
 const FALLBACK_TEXT = {
   'urouro.source.home': 'ホーム',
@@ -43,7 +54,23 @@ const FALLBACK_TEXT = {
   'urouro.action.jump': 'ジャンプ',
   'urouro.action.wave': '手を振る',
   'urouro.action.run': '走り回る',
-  'urouro.action.dance': 'ダンス'
+  'urouro.action.dance': 'ダンス',
+  'urouro.unequip': '装備を外す',
+  'urouro.itemBox': 'アイテム',
+  'urouro.itemBoxEmpty': 'まだ何も拾ってないよ。広場に落ちてるものを拾ってみて',
+  'urouro.equipped': '装備中',
+  'urouro.item.straw-hat': '麦わら帽子',
+  'urouro.item.cap': 'キャップ',
+  'urouro.item.sakura': '桜の髪飾り',
+  'urouro.item.star-hairpin': '星の髪飾り',
+  'urouro.item.top-hat': 'シルクハット',
+  'urouro.item.crown': '王冠',
+  'urouro.item.balloon': '風船',
+  'urouro.item.flag': '旗',
+  'urouro.item.umbrella': '傘',
+  'urouro.item.lantern': 'ランタン',
+  'urouro.item.microphone': 'マイク',
+  'urouro.item.teddy': 'ちいさいくま'
 };
 
 const UROURO_ACTION_BUTTONS = [
@@ -114,6 +141,13 @@ class UrouroController {
     this._lastSoundAt = { urouroBubble: 0, urouroArrive: 0, urouroGrow: 0, urouroReact: 0 };
     this._lastPersonSoundAt = new Map();
     this._lastBackfillAt = 0;
+    // 装備ドロップ: 自分の所持・装備（ローカル保存）と、他人の装備キャッシュ
+    this._equipment = { equipped: {}, owned: [] };
+    this._equipmentPubkey = '';
+    this._equipmentCache = new Map();
+    this._equipmentFetchInFlight = new Set();
+    this._lastEquipmentFetchAt = 0;
+    this._equipmentPublishTimer = null;
 
     this._onResize = () => this._measureStage();
     this._onKeyDown = (e) => {
@@ -148,6 +182,10 @@ class UrouroController {
         closeComposerForUrouro();
         const ni = document.getElementById('noteInput');
         if (ni && document.activeElement === ni) ni.blur();
+        return;
+      }
+      if (this.active && this.itemBoxEl && !this.itemBoxEl.hidden) {
+        this._toggleItemBox(false);
         return;
       }
       if (this.isFullscreen) {
@@ -233,7 +271,8 @@ class UrouroController {
       this.engine = new UrouroEngine({
         width: 800,
         height: 520,
-        onSound: (kind, pk, detail) => this._playUrouroSound(kind, pk, detail)
+        onSound: (kind, pk, detail) => this._playUrouroSound(kind, pk, detail),
+        onPickup: (itemId) => this._onPickup(itemId)
       });
     }
     if (!this.renderer || this.renderer.stageEl !== this.stageEl) {
@@ -250,11 +289,16 @@ class UrouroController {
     this._refreshTranslations();
     this._measureStage();
     this._updateSky();
+    this._ensureOwnEquipment();
   }
 
   _updateSky() {
+    const sky = computeSky(new Date());
     if (this.renderer) {
-      this.renderer.setSky(computeSky(new Date()));
+      this.renderer.setSky(sky);
+    }
+    if (this.engine) {
+      this.engine.setDropContext(sky);
     }
   }
 
@@ -326,6 +370,25 @@ class UrouroController {
       actionButtons.set(action, btn);
       actionMenu.appendChild(btn);
     }
+    // アイテムボックス（集めた装備から選んで付け替える）
+    const itemBoxBtn = document.createElement('button');
+    itemBoxBtn.type = 'button';
+    itemBoxBtn.className = 'urouro-action-item urouro-itembox-item';
+    itemBoxBtn.textContent = tr('urouro.itemBox');
+    itemBoxBtn.addEventListener('click', () => {
+      this._toggleItemBox();
+    });
+    actionMenu.appendChild(itemBoxBtn);
+    // 装備を全部外す
+    const unequipBtn = document.createElement('button');
+    unequipBtn.type = 'button';
+    unequipBtn.className = 'urouro-action-item urouro-unequip-item';
+    unequipBtn.textContent = tr('urouro.unequip');
+    unequipBtn.hidden = true;
+    unequipBtn.addEventListener('click', () => {
+      this._unequipAll();
+    });
+    actionMenu.appendChild(unequipBtn);
     const actionBtn = document.createElement('button');
     actionBtn.type = 'button';
     actionBtn.className = 'urouro-action-btn';
@@ -377,10 +440,34 @@ class UrouroController {
     stage.appendChild(emptyHint);
     stageWrap.appendChild(stage);
 
+    // アイテムボックス本体（アクションボタンの上に浮く）
+    const itemBox = document.createElement('div');
+    itemBox.className = 'urouro-item-box';
+    itemBox.hidden = true;
+    const itemBoxHeader = document.createElement('div');
+    itemBoxHeader.className = 'urouro-item-box-header';
+    const itemBoxTitle = document.createElement('span');
+    itemBoxTitle.className = 'urouro-item-box-title';
+    const itemBoxClose = document.createElement('button');
+    itemBoxClose.type = 'button';
+    itemBoxClose.className = 'urouro-item-box-close';
+    itemBoxClose.textContent = '×';
+    itemBoxClose.addEventListener('click', () => this._toggleItemBox(false));
+    itemBoxHeader.appendChild(itemBoxTitle);
+    itemBoxHeader.appendChild(itemBoxClose);
+    const itemBoxGrid = document.createElement('div');
+    itemBoxGrid.className = 'urouro-item-box-grid';
+    const itemBoxEmpty = document.createElement('p');
+    itemBoxEmpty.className = 'urouro-item-box-empty';
+    itemBox.appendChild(itemBoxHeader);
+    itemBox.appendChild(itemBoxGrid);
+    itemBox.appendChild(itemBoxEmpty);
+
     shell.appendChild(toolbar);
     shell.appendChild(stageWrap);
     shell.appendChild(composeBtn);
     shell.appendChild(actionWrap);
+    shell.appendChild(itemBox);
     container.appendChild(shell);
 
     this.shellEl = shell;
@@ -397,6 +484,12 @@ class UrouroController {
     this.actionBtn = actionBtn;
     this.actionMenu = actionMenu;
     this.actionButtons = actionButtons;
+    this.unequipBtn = unequipBtn;
+    this.itemBoxBtn = itemBoxBtn;
+    this.itemBoxEl = itemBox;
+    this.itemBoxTitle = itemBoxTitle;
+    this.itemBoxGrid = itemBoxGrid;
+    this.itemBoxEmpty = itemBoxEmpty;
 
     const openGlobalSelector = () => {
       showGlobalRelaySelector(
@@ -586,6 +679,281 @@ class UrouroController {
     }
   }
 
+  // --- 装備ドロップ ---
+  // ドロップは端末ローカルで、拾うと即装備。装備の見た目は kind:30078
+  // d=urouro/profile で公開し（既定ON・設定なし）、他人の装備もそれで見る。
+
+  _isReadOnly() {
+    try {
+      return !!isReadOnlyAccount(this.state || getAppState());
+    } catch (_e) {
+      return false;
+    }
+  }
+
+  /** 自分の装備状態を読み込み、エンジンへ反映する（アカウント切替にも追従） */
+  _ensureOwnEquipment() {
+    const pk = getCurrentPubkey(this.state || getAppState());
+    if (pk !== this._equipmentPubkey) {
+      this._equipmentPubkey = pk;
+      this._equipment = { equipped: {}, owned: [] };
+      if (pk) {
+        try {
+          const raw = localStorage.getItem(`urouro-equipment:${pk}`);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            this._equipment = {
+              equipped: sanitizeEquipped(parsed && parsed.equipped),
+              owned: sanitizeOwned(parsed && parsed.owned)
+            };
+          }
+        } catch (_e) { }
+      }
+      this._applyOwnEquipment();
+    }
+    if (this.engine) {
+      // 読み取り専用・未ログインではドロップは見えるが拾えない
+      this.engine.setSelfPubkey(pk && !this._isReadOnly() ? pk : '');
+    }
+  }
+
+  _saveOwnEquipment() {
+    if (!this._equipmentPubkey) return;
+    try {
+      localStorage.setItem(
+        `urouro-equipment:${this._equipmentPubkey}`,
+        JSON.stringify(this._equipment)
+      );
+    } catch (_e) { }
+  }
+
+  _applyOwnEquipment() {
+    if (this.engine && this._equipmentPubkey) {
+      this.engine.setAvatarEquipment(this._equipmentPubkey, this._equipment.equipped);
+      this.engine.setOwnedItems(this._equipment.owned, this._equipment.equipped);
+    }
+    if (this.unequipBtn) {
+      this.unequipBtn.hidden = Object.keys(this._equipment.equipped).length === 0;
+    }
+    if (this.itemBoxEl && !this.itemBoxEl.hidden) {
+      this._renderItemBox();
+    }
+  }
+
+  _onPickup(itemId) {
+    const item = getUrouroItem(itemId);
+    if (!item || !this._equipmentPubkey) return;
+    this._equipment.equipped = { ...this._equipment.equipped, [item.slot]: item.id };
+    if (!this._equipment.owned.includes(item.id)) {
+      this._equipment.owned = [...this._equipment.owned, item.id];
+    }
+    this._saveOwnEquipment();
+    this._applyOwnEquipment();
+    this._scheduleEquipmentPublish();
+    // 自分の拾い音（空気音の自分スキップとは別枠）
+    try {
+      if (this.active && !(typeof document !== 'undefined' && document.hidden)) {
+        playFamicomSfx('urouroPickup', { volumeScale: 0.7 });
+      }
+    } catch (_e) { }
+    const self = this.engine ? this.engine.avatars.get(this._equipmentPubkey) : null;
+    if (self && this.renderer) {
+      this.renderer.showPickup(self.x, self.y, item.emoji, tr(`urouro.item.${item.id}`));
+    }
+    this._syncUiAfterStep();
+  }
+
+  _unequipAll() {
+    if (Object.keys(this._equipment.equipped).length === 0) return;
+    this._equipment.equipped = {};
+    this._saveOwnEquipment();
+    this._applyOwnEquipment();
+    this._scheduleEquipmentPublish();
+    this._syncUiAfterStep();
+  }
+
+  _toggleItemBox(force) {
+    if (!this.itemBoxEl) return;
+    const open = typeof force === 'boolean' ? force : this.itemBoxEl.hidden;
+    this.itemBoxEl.hidden = !open;
+    if (open) {
+      this._ensureOwnEquipment();
+      this._renderItemBox();
+    }
+  }
+
+  /** 集めた装備を並べる。タップで装備、装備中をタップで外す */
+  _renderItemBox() {
+    if (!this.itemBoxGrid) return;
+    const owned = new Set(this._equipment.owned);
+    const items = UROURO_ITEMS.filter(item => owned.has(item.id));
+    if (this.itemBoxTitle) {
+      this.itemBoxTitle.textContent = `${tr('urouro.itemBox')}（${items.length}）`;
+    }
+    if (this.itemBoxEmpty) {
+      this.itemBoxEmpty.hidden = items.length > 0;
+      this.itemBoxEmpty.textContent = tr('urouro.itemBoxEmpty');
+    }
+    this.itemBoxGrid.replaceChildren();
+    for (const item of items) {
+      const isEquipped = this._equipment.equipped[item.slot] === item.id;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `urouro-item-box-item${isEquipped ? ' is-equipped' : ''}`;
+      btn.setAttribute('aria-pressed', isEquipped ? 'true' : 'false');
+      const emoji = document.createElement('span');
+      emoji.className = 'urouro-item-box-emoji';
+      emoji.textContent = item.emoji;
+      const name = document.createElement('span');
+      name.className = 'urouro-item-box-name';
+      name.textContent = tr(`urouro.item.${item.id}`);
+      btn.appendChild(emoji);
+      btn.appendChild(name);
+      if (isEquipped) {
+        const badge = document.createElement('span');
+        badge.className = 'urouro-item-box-badge';
+        badge.textContent = tr('urouro.equipped');
+        btn.appendChild(badge);
+      }
+      btn.addEventListener('click', () => this._equipFromBox(item.id));
+      this.itemBoxGrid.appendChild(btn);
+    }
+  }
+
+  _equipFromBox(itemId) {
+    const item = getUrouroItem(itemId);
+    if (!item || !this._equipment.owned.includes(item.id)) return;
+    if (this._equipment.equipped[item.slot] === item.id) {
+      const next = { ...this._equipment.equipped };
+      delete next[item.slot];
+      this._equipment.equipped = next;
+    } else {
+      this._equipment.equipped = { ...this._equipment.equipped, [item.slot]: item.id };
+    }
+    this._saveOwnEquipment();
+    this._applyOwnEquipment();
+    this._scheduleEquipmentPublish();
+    this._renderItemBox();
+    this._syncUiAfterStep();
+  }
+
+  _scheduleEquipmentPublish() {
+    if (!this._equipmentPubkey || this._isReadOnly()) return;
+    if (this._equipmentPublishTimer) clearTimeout(this._equipmentPublishTimer);
+    const pk = this._equipmentPubkey;
+    this._equipmentPublishTimer = setTimeout(() => {
+      this._equipmentPublishTimer = null;
+      this._publishEquipment(pk);
+    }, 1500);
+  }
+
+  async _publishEquipment(pk) {
+    const state = this.state || getAppState();
+    if (!state || !state.pool || this._isReadOnly()) return;
+    // デバウンス中にアカウントが切り替わっていたら送らない
+    if (getCurrentPubkey(state) !== pk) return;
+    try {
+      await publishReplaceableEvent(state, {
+        kind: UROURO_EQUIPMENT_KIND,
+        created_at: Math.floor(Date.now() / 1000),
+        tags: [['d', UROURO_EQUIPMENT_D_TAG], ['t', 'nokakoi-urouro']],
+        content: buildEquipmentContent(this._equipment.equipped),
+        pubkey: pk
+      });
+    } catch (_e) { }
+  }
+
+  /** 広場にいる人の装備をまとめて取得する（常時購読はしない・10分キャッシュ） */
+  _requestEquipmentForAvatars() {
+    if (!this.engine) return;
+    const now = Date.now();
+    if (now - this._lastEquipmentFetchAt < 3000) return;
+    const targets = [];
+    for (const pk of this.engine.avatars.keys()) {
+      if (this._equipmentFetchInFlight.has(pk)) continue;
+      const cached = this._equipmentCache.get(pk);
+      if (cached && now - cached.fetchedAt < 10 * 60_000) continue;
+      targets.push(pk);
+      if (targets.length >= 50) break;
+    }
+    if (targets.length === 0) return;
+    this._lastEquipmentFetchAt = now;
+    this._fetchEquipment(targets);
+  }
+
+  _fetchEquipment(pubkeys) {
+    const state = this.state || getAppState();
+    if (!state || !state.pool || typeof state.pool.subscribeMany !== 'function') return;
+    const readRelays = getReadRelays(state.relays) || [];
+    if (readRelays.length === 0) return;
+    for (const pk of pubkeys) this._equipmentFetchInFlight.add(pk);
+
+    const latestByPubkey = new Map();
+    let settled = 0;
+    let finished = false;
+    const subs = [];
+    const finish = () => {
+      if (finished) return;
+      finished = true;
+      clearTimeout(timer);
+      for (const sub of subs) {
+        try { if (sub && typeof sub.close === 'function') sub.close(); } catch (_e) { }
+      }
+      const now = Date.now();
+      for (const pk of pubkeys) {
+        this._equipmentFetchInFlight.delete(pk);
+        const ev = latestByPubkey.get(pk);
+        const equipped = ev ? (parseEquipmentContent(ev.content) || {}) : {};
+        this._equipmentCache.set(pk, { equipped, fetchedAt: now });
+        if (pk === this._equipmentPubkey) {
+          // ローカルに何もなければ他端末の装備を引き継ぐ
+          if (Object.keys(this._equipment.equipped).length === 0
+            && Object.keys(equipped).length > 0) {
+            this._equipment.equipped = equipped;
+            for (const id of Object.values(equipped)) {
+              if (!this._equipment.owned.includes(id)) this._equipment.owned.push(id);
+            }
+            this._saveOwnEquipment();
+            this._applyOwnEquipment();
+          }
+        } else if (this.engine) {
+          this.engine.setAvatarEquipment(pk, equipped);
+        }
+      }
+      this._syncUiAfterStep();
+    };
+    const timer = setTimeout(finish, 4000);
+    const filter = {
+      kinds: [UROURO_EQUIPMENT_KIND],
+      authors: pubkeys,
+      '#d': [UROURO_EQUIPMENT_D_TAG],
+      limit: pubkeys.length * 2
+    };
+    for (const relay of readRelays) {
+      try {
+        const sub = state.pool.subscribeMany([relay], [filter], {
+          onevent: (ev) => {
+            if (!ev || !ev.pubkey) return;
+            const pk = String(ev.pubkey).toLowerCase();
+            if (!pubkeys.includes(pk)) return;
+            const prev = latestByPubkey.get(pk);
+            if (!prev || (ev.created_at || 0) > (prev.created_at || 0)) {
+              latestByPubkey.set(pk, ev);
+            }
+          },
+          oneose: () => {
+            settled += 1;
+            if (settled >= readRelays.length) finish();
+          }
+        });
+        subs.push(sub);
+      } catch (_e) {
+        settled += 1;
+      }
+    }
+    if (settled >= readRelays.length) finish();
+  }
+
   _syncComposeButtonState() {
     if (!this.composeBtn) return;
     let readOnly = false;
@@ -621,6 +989,9 @@ class UrouroController {
         btn.textContent = tr(btn.dataset.labelKey);
       }
     }
+    if (this.unequipBtn) this.unequipBtn.textContent = tr('urouro.unequip');
+    if (this.itemBoxBtn) this.itemBoxBtn.textContent = tr('urouro.itemBox');
+    if (this.itemBoxEl && !this.itemBoxEl.hidden) this._renderItemBox();
     if (this.emptySwitchBtn) this.emptySwitchBtn.textContent = tr('urouro.switchToGlobal');
     if (this.fullscreenBtn) {
       this.fullscreenBtn.textContent = this.isFullscreen ? tr('urouro.exitFullscreen') : tr('urouro.fullscreen');
@@ -1062,6 +1433,8 @@ class UrouroController {
       }
       const dt = this._lastFrameTs ? Math.min(50, Math.max(0, ts - this._lastFrameTs)) : 16;
       this._lastFrameTs = ts;
+      this._ensureOwnEquipment();
+      this._requestEquipmentForAvatars();
       if (this.engine) {
         this.engine.step(dt, Date.now());
         this._syncUiAfterStep();
@@ -1117,6 +1490,7 @@ class UrouroController {
     if (!this.active && !this._unsub && this._unsubs.length === 0) return;
     this.active = false;
     this._closeActionMenu();
+    this._toggleItemBox(false);
     this._unsubscribe();
     this._stopLoop();
     if (this._skyTimer) {

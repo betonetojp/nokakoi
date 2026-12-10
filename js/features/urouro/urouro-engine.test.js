@@ -608,4 +608,80 @@ describe('UrouroEngine', () => {
     engine.handleAction(pkC, 'wave', BASE_MS + 22000);
     expect(avC.postCount).toBeCloseTo(1.3);
   });
+
+  it('spawns equipment drops locally and only self can pick them up by approaching', () => {
+    const pickups = [];
+    const engine = new UrouroEngine({
+      width: 900,
+      height: 600,
+      now: BASE_MS,
+      random: makeDeterministicRandom(),
+      onPickup: (itemId) => pickups.push(itemId)
+    });
+    const pkSelf = 'a'.repeat(64);
+    const pkOther = 'b'.repeat(64);
+    engine.setSelfPubkey(pkSelf);
+    engine.handleAction(pkSelf, 'wave', BASE_MS);
+    engine.handleAction(pkOther, 'wave', BASE_MS);
+
+    // 最初のドロップは15〜30秒後
+    engine.step(16, BASE_MS + 10_000);
+    expect(engine.drops.length).toBe(0);
+    engine.step(16, BASE_MS + 31_000);
+    expect(engine.drops.length).toBe(1);
+
+    // 他人が近づいても拾えない
+    const drop = engine.drops[0];
+    const other = engine.avatars.get(pkOther);
+    other.x = drop.x;
+    other.y = drop.y + 24;
+    other.targetX = other.x;
+    other.targetY = other.y;
+    other.homeX = other.x;
+    other.homeY = other.y;
+    other.state = 'idle';
+    other.idleTimer = 60_000;
+    const self = engine.avatars.get(pkSelf);
+    self.x = drop.x + 300;
+    self.y = drop.y;
+    self.targetX = self.x;
+    self.targetY = self.y;
+    self.homeX = self.x;
+    self.homeY = self.y;
+    self.state = 'idle';
+    self.idleTimer = 60_000;
+    engine.step(16, BASE_MS + 32_000);
+    expect(engine.drops.length).toBe(1);
+    expect(pickups).toEqual([]);
+
+    // 自分が近づくと拾える
+    self.x = drop.x + 10;
+    self.y = drop.y + 24;
+    engine.step(16, BASE_MS + 33_000);
+    expect(engine.drops.length).toBe(0);
+    expect(pickups).toEqual([drop.itemId]);
+
+    // 寿命切れで消える
+    engine.step(16, BASE_MS + 33_000 + 91_000);
+    expect(engine.drops.length).toBe(1);
+    const drop2 = engine.drops[0];
+    engine._nextDropAt = drop2.expiresAt + 60_000;
+    engine.step(16, drop2.expiresAt + 1);
+    expect(engine.drops.length).toBe(0);
+  });
+
+  it('keeps avatar equipment across appearances', () => {
+    const engine = new UrouroEngine({
+      width: 900,
+      height: 600,
+      now: BASE_MS,
+      random: makeDeterministicRandom()
+    });
+    const pk = 'c'.repeat(64);
+    engine.setAvatarEquipment(pk, { head: 'crown', hand: 'nope' });
+    engine.handleAction(pk, 'wave', BASE_MS);
+    expect(engine.avatars.get(pk).equipment).toEqual({ head: 'crown' });
+    engine.setAvatarEquipment(pk, {});
+    expect(engine.avatars.get(pk).equipment).toEqual({});
+  });
 });
