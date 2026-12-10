@@ -86,6 +86,11 @@ const FALLBACK_TEXT = {
   'urouro.item.bird': 'ことり',
   'urouro.item.owl': 'ふくろう',
   'urouro.item.snail': 'かたつむり',
+  'urouro.item.reindeer-hat': 'トナカイ帽子',
+  'urouro.item.christmas-tree': 'クリスマスツリー',
+  'urouro.item.present': 'プレゼント',
+  'urouro.item.bell': 'ベル',
+  'urouro.item.snowman': '雪だるま',
   'urouro.uroUnit': 'ウーロ',
   'urouro.uroGain': '+{amount}ウーロ',
   'urouro.shop.firework': '花火を打ち上げる',
@@ -321,6 +326,7 @@ class UrouroController {
       const coinBoost = hasPendingActivityCoin(this._equipmentPubkey);
       this.engine.setDropContext({
         ...sky,
+        date: Date.now(),
         activityBoost: hasLocalActivity(this._equipmentPubkey),
         coinBoost,
         coinChance: coinBoost ? 0.9 : 0.18

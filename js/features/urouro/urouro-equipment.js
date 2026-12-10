@@ -12,7 +12,29 @@ export const UROURO_EQUIPMENT_KIND = 30078;
 export const UROURO_EQUIPMENT_D_TAG = 'urouro/profile';
 export const UROURO_EQUIPMENT_SLOTS = ['head', 'hand', 'companion'];
 
+// 季節イベント: 期間中だけ限定アイテムがドロップする。逃すと次は1年後。
+// from / to は [月, 日]（両端含む）。年をまたぐ期間（正月など）も書ける。
+export const UROURO_SEASONAL_EVENTS = [
+  { id: 'christmas', from: [12, 20], to: [12, 25] }
+];
+
+/** その日に開催中の季節イベント id の集合 */
+export function activeSeasonalEvents(date = new Date()) {
+  const md = (date.getMonth() + 1) * 100 + date.getDate();
+  const active = new Set();
+  for (const ev of UROURO_SEASONAL_EVENTS) {
+    const from = ev.from[0] * 100 + ev.from[1];
+    const to = ev.to[0] * 100 + ev.to[1];
+    const inWindow = from <= to
+      ? md >= from && md <= to
+      : md >= from || md <= to;
+    if (inWindow) active.add(ev.id);
+  }
+  return active;
+}
+
 // rarity: common / rare / super。条件で重みが変わる（pickDropItem 参照）。
+// event: 季節イベント限定（期間外はドロップしない。拾ったものは装備し続けられる）
 // render: 装備時の位置微調整（dx, dy は px、size は font-size、rotate は deg）
 export const UROURO_ITEMS = [
   // --- 頭 ---
@@ -34,7 +56,13 @@ export const UROURO_ITEMS = [
   { id: 'dog', slot: 'companion', emoji: '🐕', rarity: 'super', render: { size: 27 } },
   { id: 'bird', slot: 'companion', emoji: '🐦', rarity: 'super', render: { size: 23 } },
   { id: 'owl', slot: 'companion', emoji: '🦉', rarity: 'super', render: { size: 25 } },
-  { id: 'snail', slot: 'companion', emoji: '🐌', rarity: 'super', render: { size: 25 } }
+  { id: 'snail', slot: 'companion', emoji: '🐌', rarity: 'super', render: { size: 25 } },
+  // --- クリスマス限定（12/20〜12/25） ---
+  { id: 'reindeer-hat', slot: 'head', emoji: '🦌', rarity: 'rare', event: 'christmas', render: { dx: 0, dy: -2, size: 28, rotate: 0 } },
+  { id: 'christmas-tree', slot: 'hand', emoji: '🎄', rarity: 'common', event: 'christmas', render: { dx: 0, dy: -8, size: 30, rotate: 0 } },
+  { id: 'present', slot: 'hand', emoji: '🎁', rarity: 'common', event: 'christmas', render: { dx: 0, dy: 0, size: 28, rotate: 0 } },
+  { id: 'bell', slot: 'hand', emoji: '🔔', rarity: 'rare', event: 'christmas', render: { dx: 0, dy: 0, size: 26, rotate: 10 } },
+  { id: 'snowman', slot: 'companion', emoji: '⛄', rarity: 'super', event: 'christmas', render: { size: 27 } }
 ];
 
 const ITEM_BY_ID = new Map(UROURO_ITEMS.map(item => [item.id, item]));
@@ -235,7 +263,15 @@ const RARITY_WEIGHT = { common: 10, rare: 4, super: 1 };
  * context: { sky, season, falling, crowd, dancing, ownedIds, equippedIds }
  */
 export function dropWeight(item, context = {}) {
+  // 季節イベント限定は期間外に落ちない。期間中は短い窓でも揃えられるよう出やすくする
+  if (item.event) {
+    const events = context.events instanceof Set
+      ? context.events
+      : activeSeasonalEvents(context.date ? new Date(context.date) : new Date());
+    if (!events.has(item.event)) return 0;
+  }
   let weight = RARITY_WEIGHT[item.rarity] || 1;
+  if (item.event) weight *= item.slot === 'companion' ? 2 : 3;
   const { sky, season, falling, crowd = 0, dancing = false } = context;
 
   switch (item.id) {

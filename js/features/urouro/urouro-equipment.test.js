@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   UROURO_ITEMS,
+  activeSeasonalEvents,
   buildEquipmentContent,
   dropWeight,
   getUrouroItem,
@@ -121,6 +122,33 @@ describe('urouro-equipment', () => {
       .toBeGreaterThan(dropWeight(cat, { sky: 'day' }) * 10);
     expect(sanitizeEquipped({ companion: 'cat', head: 'dog' }))
       .toEqual({ companion: 'cat' });
+  });
+
+  it('drops Christmas items only during the event window', () => {
+    const tree = getUrouroItem('christmas-tree');
+    const snowman = getUrouroItem('snowman');
+    // 期間外は落ちない
+    expect(activeSeasonalEvents(new Date(2026, 11, 19)).has('christmas')).toBe(false);
+    expect(activeSeasonalEvents(new Date(2026, 11, 20)).has('christmas')).toBe(true);
+    expect(activeSeasonalEvents(new Date(2026, 11, 25)).has('christmas')).toBe(true);
+    expect(activeSeasonalEvents(new Date(2026, 11, 26)).has('christmas')).toBe(false);
+    expect(dropWeight(tree, { date: new Date(2026, 11, 10) })).toBe(0);
+    expect(dropWeight(tree, { date: new Date(2026, 11, 24) })).toBeGreaterThan(0);
+    // 雪だるまは期間中でも条件なしではかなりレア、条件ありで狙える
+    const inWindow = { date: new Date(2026, 11, 24), sky: 'day' };
+    expect(dropWeight(snowman, inWindow))
+      .toBeLessThan(dropWeight(getUrouroItem('cap'), inWindow) / 10);
+    expect(dropWeight(snowman, { ...inWindow, activityBoost: true }))
+      .toBeGreaterThan(dropWeight(snowman, inWindow) * 10);
+    // 期間外の抽選では限定アイテムが選ばれない
+    for (let i = 0; i < 50; i++) {
+      const picked = pickDropItem({ date: new Date(2026, 11, 10) }, () => i / 50);
+      expect(picked.event).toBeUndefined();
+    }
+    // 拾った限定アイテムは期間外でも装備・所持できる
+    expect(sanitizeEquipped({ hand: 'christmas-tree', companion: 'snowman' }))
+      .toEqual({ hand: 'christmas-tree', companion: 'snowman' });
+    expect(sanitizeOwned(['present'])).toEqual(['present']);
   });
 
   it('picks a catalog item', () => {
