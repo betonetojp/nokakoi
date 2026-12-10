@@ -1278,3 +1278,86 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
     animation: none;
   }
 }
+
+/* --- ウーロコイン・お店・花火 --- */
+.urouro-drop-coin {
+  width: 34px;
+  height: 34px;
+  animation: urouro-drop-bob 1.8s ease-in-out infinite;
+  filter: drop-shadow(0 3px 4px rgba(71, 85, 105, 0.35));
+}
+
+.urouro-item-box-shop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(226, 232, 240, 0.95);
+}
+
+.urouro-uro-balance {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: #92400e;
+}
+
+.urouro-uro-coin {
+  width: 22px;
+  height: 22px;
+}
+
+.urouro-shop-firework {
+  padding: 7px 12px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(251, 191, 36, 0.95);
+  background: rgba(255, 251, 235, 0.95);
+  color: #92400e;
+  font-size: 0.85rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.urouro-shop-firework:hover:not(:disabled) {
+  background: rgba(254, 243, 199, 0.98);
+}
+
+.urouro-shop-firework:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.urouro-firework {
+  position: absolute;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  animation: urouro-firework-life 1.15s ease-out forwards;
+}
+
+.urouro-firework-particle {
+  position: absolute;
+  left: -3px;
+  top: -3px;
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  animation: urouro-firework-fly 1.15s cubic-bezier(0.12, 0.7, 0.3, 1) forwards;
+}
+
+@keyframes urouro-firework-fly {
+  0% { transform: translate(0, 0) scale(1); opacity: 1; }
+  70% { opacity: 1; }
+  100% {
+    transform: translate(var(--fw-x), calc(var(--fw-y) + 34px)) scale(0.35);
+    opacity: 0;
+  }
+}
+
+@keyframes urouro-firework-life {
+  0%, 100% { opacity: 1; }
+}

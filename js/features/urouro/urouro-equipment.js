@@ -55,6 +55,93 @@ export function sanitizeEquipped(input) {
 }
 
 /** 所持リストを検証する（未知アイテム除去・重複除去） */
+export const URO_COIN_DROP_ID = 'uro-coin';
+// コイン画像（128px・量子化済みPNGを埋め込み。バイナリファイル追加なしで配れる）
+export const URO_COIN_IMAGE_SRC =
+  'data:image/png;base64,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';
+export const URO_FIREWORK_PRICE = 5;
+
+/** ウーロ残高のカウンタを検証する */
+export function sanitizeUro(input) {
+  const earned = Math.max(0, Math.floor(Number(input && input.earned) || 0));
+  const spent = Math.max(0, Math.floor(Number(input && input.spent) || 0));
+  return { earned, spent: Math.min(spent, earned) };
+}
+
+export function uroBalance(uro) {
+  const clean = sanitizeUro(uro);
+  return clean.earned - clean.spent;
+}
+
+/** 重複アイテムを拾ったときのウーロ変換額 */
+export function duplicateUroValue(item) {
+  if (!item) return 1;
+  if (item.rarity === 'super') return 3;
+  if (item.rarity === 'rare') return 2;
+  return 1;
+}
+
 export function sanitizeOwned(input) {
   if (!Array.isArray(input)) return [];
   const owned = [];
@@ -77,7 +164,7 @@ export function parseEquipmentState(content) {
     for (const id of Object.values(equipped)) {
       if (!owned.includes(id)) owned.push(id);
     }
-    return { equipped, owned };
+    return { equipped, owned, uro: sanitizeUro(parsed.uro) };
   } catch (_e) {
     return null;
   }
@@ -89,13 +176,18 @@ export function parseEquipmentContent(content) {
   return state ? state.equipped : null;
 }
 
-export function buildEquipmentContent(equipped, owned = []) {
+export function buildEquipmentContent(equipped, owned = [], uro = null) {
   const cleanEquipped = sanitizeEquipped(equipped);
   const cleanOwned = sanitizeOwned(owned);
   for (const id of Object.values(cleanEquipped)) {
     if (!cleanOwned.includes(id)) cleanOwned.push(id);
   }
-  return JSON.stringify({ v: 2, equipped: cleanEquipped, owned: cleanOwned });
+  return JSON.stringify({
+    v: 3,
+    equipped: cleanEquipped,
+    owned: cleanOwned,
+    uro: sanitizeUro(uro)
+  });
 }
 
 /**
@@ -116,12 +208,21 @@ export function mergeEquipmentState(local, remote, localAt = 0, remoteAt = 0) {
     ...sanitizeOwned(remote && remote.owned),
     ...Object.values(remoteEquipped)
   ]);
+  const localUro = sanitizeUro(local && local.uro);
+  const remoteUro = sanitizeUro(remote && remote.uro);
+  const uro = sanitizeUro({
+    earned: Math.max(localUro.earned, remoteUro.earned),
+    spent: Math.max(localUro.spent, remoteUro.spent)
+  });
   const differsFromRemote = owned.length !== remoteOwned.length
     || owned.some(id => !remoteOwned.includes(id))
-    || JSON.stringify(equipped) !== JSON.stringify(remoteEquipped);
+    || JSON.stringify(equipped) !== JSON.stringify(remoteEquipped)
+    || uro.earned !== remoteUro.earned
+    || uro.spent !== remoteUro.spent;
   return {
     equipped,
     owned,
+    uro,
     updatedAt: Math.max(localAt || 0, remoteAt || 0),
     differsFromRemote
   };
@@ -229,6 +330,44 @@ export function hasLocalActivity(pubkey, now = Date.now()) {
   } catch (_e) {
     return false;
   }
+}
+
+const ACTIVITY_COIN_KEY_PREFIX = 'urouro-activity-coin:';
+
+function localActivityAt(pubkey) {
+  if (!pubkey) return 0;
+  try {
+    return Number(localStorage.getItem(
+      `${ACTIVITY_KEY_PREFIX}${String(pubkey).toLowerCase()}`
+    )) || 0;
+  } catch (_e) {
+    return 0;
+  }
+}
+
+/** 活動記録が新しく、まだコインを受け取っていないか */
+export function hasPendingActivityCoin(pubkey, now = Date.now()) {
+  const at = localActivityAt(pubkey);
+  if (!at || now - at >= ACTIVITY_TTL_MS) return false;
+  try {
+    const claimed = Number(localStorage.getItem(
+      `${ACTIVITY_COIN_KEY_PREFIX}${String(pubkey).toLowerCase()}`
+    )) || 0;
+    return claimed < at;
+  } catch (_e) {
+    return false;
+  }
+}
+
+export function markActivityCoinClaimed(pubkey) {
+  const at = localActivityAt(pubkey);
+  if (!at) return;
+  try {
+    localStorage.setItem(
+      `${ACTIVITY_COIN_KEY_PREFIX}${String(pubkey).toLowerCase()}`,
+      String(at)
+    );
+  } catch (_e) { }
 }
 
 export function clearLocalActivity(pubkey) {

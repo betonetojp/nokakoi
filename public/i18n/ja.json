@@ -961,5 +961,9 @@
   "urouro.item.dog": "いぬ",
   "urouro.item.bird": "ことり",
   "urouro.item.owl": "ふくろう",
-  "urouro.item.snail": "かたつむり"
+  "urouro.item.snail": "かたつむり",
+  "urouro.uroUnit": "ウーロ",
+  "urouro.uroGain": "+{amount}ウーロ",
+  "urouro.shop.firework": "花火を打ち上げる",
+  "urouro.shop.fireworkPrice": "{price}ウーロ"
 }

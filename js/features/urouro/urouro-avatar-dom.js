@@ -4,7 +4,7 @@
 
 import { truncateByGraphemeVisible, truncateName, getGraphemeClusterEnd, createIconEl } from '../../utils/utils.js';
 import { sanitizeUrlCandidate } from '../../utils/sanitize-url.js';
-import { getUrouroItem } from './urouro-equipment.js';
+import { getUrouroItem, URO_COIN_DROP_ID, URO_COIN_IMAGE_SRC } from './urouro-equipment.js';
 
 const MEDIA_URL_RE = /https?:\/\/[^\s<>"'`]+\.(?:png|jpe?g|gif|webp|avif|svg|mp4|webm|mov)(?:\?[^\s<>"'`]*)?/gi;
 const ANY_URL_RE = /https?:\/\/[^\s<>"'`]+/gi;
@@ -794,6 +794,37 @@ export class UrouroRenderer {
     el.style.transform = `translate3d(${off.x.toFixed(1)}px, ${(off.y + bob).toFixed(1)}px, 0) translate(-50%, -100%) scaleX(${av.facing})`;
   }
 
+  /** 花火を3発、少しずらして打ち上げる */
+  _launchFireworks(x, y) {
+    const colors = ['#f472b6', '#fbbf24', '#38bdf8', '#a78bfa', '#34d399', '#fb7185'];
+    for (let burst = 0; burst < 3; burst++) {
+      const bx = x + (burst - 1) * 70 + (Math.random() * 30 - 15);
+      const by = Math.max(70, y - 190 - burst * 26 + (Math.random() * 24 - 12));
+      const color = colors[Math.floor(Math.random() * colors.length)];
+      setTimeout(() => {
+        if (!this.fxLayer) return;
+        const wrap = document.createElement('div');
+        wrap.className = 'urouro-firework';
+        wrap.style.left = `${bx.toFixed(0)}px`;
+        wrap.style.top = `${by.toFixed(0)}px`;
+        for (let i = 0; i < 26; i++) {
+          const p = document.createElement('span');
+          p.className = 'urouro-firework-particle';
+          const angle = (i / 26) * Math.PI * 2 + Math.random() * 0.2;
+          const dist = 52 + Math.random() * 46;
+          p.style.setProperty('--fw-x', `${(Math.cos(angle) * dist).toFixed(0)}px`);
+          p.style.setProperty('--fw-y', `${(Math.sin(angle) * dist).toFixed(0)}px`);
+          p.style.background = i % 4 === 0 ? '#fff7ed' : color;
+          wrap.appendChild(p);
+        }
+        wrap.addEventListener('animationend', () => {
+          try { wrap.remove(); } catch (_e) { }
+        });
+        this.fxLayer.appendChild(wrap);
+      }, burst * 420);
+    }
+  }
+
   /** 拾った瞬間のきらめき＋アイテム名 */
   showPickup(x, y, emoji, label) {
     if (!this.symbolEls) this.symbolEls = [];
@@ -876,6 +907,13 @@ export class UrouroRenderer {
           armOverrideR = 120 - Math.sin(t * 6.2) * 45;
         } else if (act.type === 'wave') {
           armOverrideR = -150 + Math.sin(t * 11) * 28;
+        } else if (act.type === 'firework') {
+          armOverrideL = -140;
+          armOverrideR = 140;
+          if (entry.lastFireworkAt !== act.startedAt) {
+            entry.lastFireworkAt = act.startedAt;
+            this._launchFireworks(av.x, av.y);
+          }
         }
       }
       const totalY = walkBob + hopY + actionY;
@@ -991,17 +1029,23 @@ export class UrouroRenderer {
     }
     const nowMs = Date.now();
     for (const drop of drops) {
-      const item = getUrouroItem(drop.itemId);
-      if (!item) continue;
+      const isCoin = drop.itemId === URO_COIN_DROP_ID;
+      const item = isCoin ? null : getUrouroItem(drop.itemId);
+      if (!isCoin && !item) continue;
       let el = this.dropEls.get(drop.id);
       if (!el) {
         el = document.createElement('div');
-        el.className = `urouro-drop is-${item.rarity}`;
+        el.className = isCoin ? 'urouro-drop is-coin' : `urouro-drop is-${item.rarity}`;
         const ring = document.createElement('span');
         ring.className = 'urouro-drop-ring';
-        const icon = document.createElement('span');
-        icon.className = 'urouro-drop-emoji';
-        icon.textContent = item.emoji;
+        const icon = document.createElement(isCoin ? 'img' : 'span');
+        icon.className = isCoin ? 'urouro-drop-coin' : 'urouro-drop-emoji';
+        if (isCoin) {
+          icon.src = URO_COIN_IMAGE_SRC;
+          icon.alt = '';
+        } else {
+          icon.textContent = item.emoji;
+        }
         const sparkle = document.createElement('span');
         sparkle.className = 'urouro-drop-sparkle';
         sparkle.textContent = '✨';

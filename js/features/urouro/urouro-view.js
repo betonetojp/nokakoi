@@ -35,7 +35,15 @@ import {
   buildEquipmentContent,
   mergeEquipmentState,
   hasLocalActivity,
-  clearLocalActivity
+  clearLocalActivity,
+  URO_COIN_DROP_ID,
+  URO_COIN_IMAGE_SRC,
+  URO_FIREWORK_PRICE,
+  sanitizeUro,
+  uroBalance,
+  duplicateUroValue,
+  hasPendingActivityCoin,
+  markActivityCoinClaimed
 } from './urouro-equipment.js';
 import { publishReplaceableEvent } from '../../core/replaceable-event.js';
 
@@ -77,7 +85,11 @@ const FALLBACK_TEXT = {
   'urouro.item.dog': 'いぬ',
   'urouro.item.bird': 'ことり',
   'urouro.item.owl': 'ふくろう',
-  'urouro.item.snail': 'かたつむり'
+  'urouro.item.snail': 'かたつむり',
+  'urouro.uroUnit': 'ウーロ',
+  'urouro.uroGain': '+{amount}ウーロ',
+  'urouro.shop.firework': '花火を打ち上げる',
+  'urouro.shop.fireworkPrice': '{price}ウーロ'
 };
 
 const UROURO_ACTION_BUTTONS = [
@@ -149,7 +161,7 @@ class UrouroController {
     this._lastPersonSoundAt = new Map();
     this._lastBackfillAt = 0;
     // 装備ドロップ: 自分の所持・装備（ローカル保存）と、他人の装備キャッシュ
-    this._equipment = { equipped: {}, owned: [], updatedAt: 0 };
+    this._equipment = { equipped: {}, owned: [], uro: { earned: 0, spent: 0 }, updatedAt: 0 };
     this._equipmentPubkey = '';
     this._equipmentCache = new Map();
     this._equipmentFetchInFlight = new Set();
@@ -280,7 +292,7 @@ class UrouroController {
         width: 800,
         height: 520,
         onSound: (kind, pk, detail) => this._playUrouroSound(kind, pk, detail),
-        onPickup: (itemId) => this._onPickup(itemId)
+        onPickup: (itemId, drop) => this._onPickup(itemId, drop)
       });
     }
     if (!this.renderer || this.renderer.stageEl !== this.stageEl) {
@@ -306,9 +318,12 @@ class UrouroController {
       this.renderer.setSky(sky);
     }
     if (this.engine) {
+      const coinBoost = hasPendingActivityCoin(this._equipmentPubkey);
       this.engine.setDropContext({
         ...sky,
-        activityBoost: hasLocalActivity(this._equipmentPubkey)
+        activityBoost: hasLocalActivity(this._equipmentPubkey),
+        coinBoost,
+        coinChance: coinBoost ? 0.9 : 0.18
       });
     }
   }
@@ -460,9 +475,20 @@ class UrouroController {
     itemBoxGrid.className = 'urouro-item-box-grid';
     const itemBoxEmpty = document.createElement('p');
     itemBoxEmpty.className = 'urouro-item-box-empty';
+    const itemBoxShop = document.createElement('div');
+    itemBoxShop.className = 'urouro-item-box-shop';
+    const uroBalanceEl = document.createElement('span');
+    uroBalanceEl.className = 'urouro-uro-balance';
+    const fireworkBtn = document.createElement('button');
+    fireworkBtn.type = 'button';
+    fireworkBtn.className = 'urouro-shop-firework';
+    fireworkBtn.addEventListener('click', () => this._buyFirework());
+    itemBoxShop.appendChild(uroBalanceEl);
+    itemBoxShop.appendChild(fireworkBtn);
     itemBox.appendChild(itemBoxHeader);
     itemBox.appendChild(itemBoxGrid);
     itemBox.appendChild(itemBoxEmpty);
+    itemBox.appendChild(itemBoxShop);
 
     shell.appendChild(toolbar);
     shell.appendChild(stageWrap);
@@ -490,6 +516,8 @@ class UrouroController {
     this.itemBoxTitle = itemBoxTitle;
     this.itemBoxGrid = itemBoxGrid;
     this.itemBoxEmpty = itemBoxEmpty;
+    this.uroBalanceEl = uroBalanceEl;
+    this.fireworkBtn = fireworkBtn;
 
     const openGlobalSelector = () => {
       showGlobalRelaySelector(
@@ -698,7 +726,7 @@ class UrouroController {
     const pk = getCurrentPubkey(this.state || getAppState());
     if (pk !== this._equipmentPubkey) {
       this._equipmentPubkey = pk;
-      this._equipment = { equipped: {}, owned: [], updatedAt: 0 };
+      this._equipment = { equipped: {}, owned: [], uro: { earned: 0, spent: 0 }, updatedAt: 0 };
       if (pk) {
         try {
           const raw = localStorage.getItem(`urouro-equipment:${pk}`);
@@ -707,6 +735,7 @@ class UrouroController {
             this._equipment = {
               equipped: sanitizeEquipped(parsed && parsed.equipped),
               owned: sanitizeOwned(parsed && parsed.owned),
+              uro: sanitizeUro(parsed && parsed.uro),
               updatedAt: Number(parsed && parsed.updatedAt) || 0
             };
           }
@@ -741,13 +770,50 @@ class UrouroController {
     }
   }
 
-  _onPickup(itemId) {
-    const item = getUrouroItem(itemId);
-    if (!item || !this._equipmentPubkey) return;
-    this._equipment.equipped = { ...this._equipment.equipped, [item.slot]: item.id };
-    if (!this._equipment.owned.includes(item.id)) {
-      this._equipment.owned = [...this._equipment.owned, item.id];
+  _onPickup(itemId, drop = null) {
+    if (!this._equipmentPubkey) return;
+    const self = this.engine ? this.engine.avatars.get(this._equipmentPubkey) : null;
+
+    // ウーロコイン: 残高に加算するだけ
+    if (itemId === URO_COIN_DROP_ID) {
+      const amount = Math.max(1, Math.floor(Number(drop && drop.amount) || 1));
+      this._gainUro(amount);
+      if (amount >= 3) {
+        markActivityCoinClaimed(this._equipmentPubkey);
+        this._updateSky();
+      }
+      this._playPickupSound();
+      if (self && this.renderer) {
+        this.renderer.showPickup(self.x, self.y, '🪙', tr('urouro.uroGain', { amount }));
+      }
+      this._syncUiAfterStep();
+      return;
     }
+
+    const item = getUrouroItem(itemId);
+    if (!item) return;
+
+    // 重複アイテムは装備を変えず、ウーロに変換する
+    if (this._equipment.owned.includes(item.id)) {
+      const amount = duplicateUroValue(item);
+      this._gainUro(amount);
+      if (item.slot === 'companion') {
+        clearLocalActivity(this._equipmentPubkey);
+        this._updateSky();
+      }
+      this._playPickupSound();
+      if (self && this.renderer) {
+        this.renderer.showPickup(
+          self.x, self.y, item.emoji,
+          `${tr(`urouro.item.${item.id}`)} → ${tr('urouro.uroGain', { amount })}`
+        );
+      }
+      this._syncUiAfterStep();
+      return;
+    }
+
+    this._equipment.equipped = { ...this._equipment.equipped, [item.slot]: item.id };
+    this._equipment.owned = [...this._equipment.owned, item.id];
     this._equipment.updatedAt = Date.now();
     this._saveOwnEquipment();
     this._applyOwnEquipment();
@@ -756,17 +822,43 @@ class UrouroController {
       clearLocalActivity(this._equipmentPubkey);
       this._updateSky();
     }
+    this._playPickupSound();
+    if (self && this.renderer) {
+      this.renderer.showPickup(self.x, self.y, item.emoji, tr(`urouro.item.${item.id}`));
+    }
+    this._syncUiAfterStep();
+  }
+
+  _gainUro(amount) {
+    const uro = sanitizeUro(this._equipment.uro);
+    this._equipment.uro = { earned: uro.earned + amount, spent: uro.spent };
+    this._equipment.updatedAt = Date.now();
+    this._saveOwnEquipment();
+    this._applyOwnEquipment();
+    this._scheduleEquipmentPublish();
+  }
+
+  _playPickupSound() {
     // 自分の拾い音（空気音の自分スキップとは別枠）
     try {
       if (this.active && !(typeof document !== 'undefined' && document.hidden)) {
         playFamicomSfx('urouroPickup', { volumeScale: 0.7 });
       }
     } catch (_e) { }
-    const self = this.engine ? this.engine.avatars.get(this._equipmentPubkey) : null;
-    if (self && this.renderer) {
-      this.renderer.showPickup(self.x, self.y, item.emoji, tr(`urouro.item.${item.id}`));
-    }
-    this._syncUiAfterStep();
+  }
+
+  /** ウーロで花火を買って打ち上げる（周りにも見える） */
+  _buyFirework() {
+    if (!this._equipmentPubkey || this._isReadOnly()) return;
+    const uro = sanitizeUro(this._equipment.uro);
+    if (uro.earned - uro.spent < URO_FIREWORK_PRICE) return;
+    this._equipment.uro = { earned: uro.earned, spent: uro.spent + URO_FIREWORK_PRICE };
+    this._equipment.updatedAt = Date.now();
+    this._saveOwnEquipment();
+    this._applyOwnEquipment();
+    this._scheduleEquipmentPublish();
+    this._toggleItemBox(false);
+    this._performAction('firework');
   }
 
 
@@ -791,6 +883,23 @@ class UrouroController {
     if (this.itemBoxEmpty) {
       this.itemBoxEmpty.hidden = items.length > 0;
       this.itemBoxEmpty.textContent = tr('urouro.itemBoxEmpty');
+    }
+    const balance = uroBalance(this._equipment.uro);
+    if (this.uroBalanceEl) {
+      this.uroBalanceEl.replaceChildren();
+      const coinImg = document.createElement('img');
+      coinImg.className = 'urouro-uro-coin';
+      coinImg.src = URO_COIN_IMAGE_SRC;
+      coinImg.alt = '';
+      const balanceText = document.createElement('span');
+      balanceText.textContent = `${balance} ${tr('urouro.uroUnit')}`;
+      this.uroBalanceEl.appendChild(coinImg);
+      this.uroBalanceEl.appendChild(balanceText);
+    }
+    if (this.fireworkBtn) {
+      this.fireworkBtn.textContent =
+        `🎆 ${tr('urouro.shop.firework')}（${tr('urouro.shop.fireworkPrice', { price: URO_FIREWORK_PRICE })}）`;
+      this.fireworkBtn.disabled = balance < URO_FIREWORK_PRICE || this._isReadOnly();
     }
     this.itemBoxGrid.replaceChildren();
     for (const item of items) {
@@ -874,7 +983,7 @@ class UrouroController {
         kind: UROURO_EQUIPMENT_KIND,
         created_at: Math.floor(Date.now() / 1000),
         tags: [['d', UROURO_EQUIPMENT_D_TAG], ['t', 'nokakoi-urouro']],
-        content: buildEquipmentContent(this._equipment.equipped, this._equipment.owned),
+        content: buildEquipmentContent(this._equipment.equipped, this._equipment.owned, this._equipment.uro),
         pubkey: pk
       });
     } catch (_e) { }
@@ -939,6 +1048,7 @@ class UrouroController {
             this._equipment = {
               equipped: merged.equipped,
               owned: merged.owned,
+              uro: merged.uro,
               updatedAt: merged.updatedAt
             };
             this._saveOwnEquipment();

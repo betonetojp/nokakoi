@@ -9,7 +9,10 @@ import {
   parseEquipmentState,
   pickDropItem,
   sanitizeEquipped,
-  sanitizeOwned
+  sanitizeOwned,
+  sanitizeUro,
+  uroBalance,
+  duplicateUroValue
 } from './urouro-equipment.js';
 
 describe('urouro-equipment', () => {
@@ -46,10 +49,10 @@ describe('urouro-equipment', () => {
   it('round-trips owned items and reads v1 content', () => {
     const content = buildEquipmentContent({ head: 'cap' }, ['cap', 'flag']);
     expect(parseEquipmentState(content))
-      .toEqual({ equipped: { head: 'cap' }, owned: ['cap', 'flag'] });
+      .toEqual({ equipped: { head: 'cap' }, owned: ['cap', 'flag'], uro: { earned: 0, spent: 0 } });
     // v:1（ownedなし）は装備中を所持として読む
     expect(parseEquipmentState('{"v":1,"equipped":{"hand":"umbrella"}}'))
-      .toEqual({ equipped: { hand: 'umbrella' }, owned: ['umbrella'] });
+      .toEqual({ equipped: { hand: 'umbrella' }, owned: ['umbrella'], uro: { earned: 0, spent: 0 } });
   });
 
   it('merges own equipment across devices without losing items', () => {
@@ -66,6 +69,26 @@ describe('urouro-equipment', () => {
     // 同一なら公開し直し不要
     expect(mergeEquipmentState(remote, remote, 1000, 2000).differsFromRemote)
       .toBe(false);
+  });
+
+  it('round-trips and merges uro counters across devices', () => {
+    const content = buildEquipmentContent({}, [], { earned: 12, spent: 5 });
+    expect(parseEquipmentState(content).uro).toEqual({ earned: 12, spent: 5 });
+    expect(uroBalance({ earned: 12, spent: 5 })).toBe(7);
+    expect(sanitizeUro({ earned: 3, spent: 9 })).toEqual({ earned: 3, spent: 3 });
+    expect(sanitizeUro(null)).toEqual({ earned: 0, spent: 0 });
+
+    const local = { equipped: {}, owned: [], uro: { earned: 10, spent: 5 } };
+    const remote = { equipped: {}, owned: [], uro: { earned: 12, spent: 0 } };
+    const merged = mergeEquipmentState(local, remote, 1000, 2000);
+    expect(merged.uro).toEqual({ earned: 12, spent: 5 });
+    expect(merged.differsFromRemote).toBe(true);
+  });
+
+  it('values duplicate items by rarity', () => {
+    expect(duplicateUroValue(getUrouroItem('cap'))).toBe(1);
+    expect(duplicateUroValue(getUrouroItem('lantern'))).toBe(2);
+    expect(duplicateUroValue(getUrouroItem('cat'))).toBe(3);
   });
 
   it('weights drops by conditions', () => {

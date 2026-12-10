@@ -6,7 +6,7 @@ import { pickETagWithHint } from '../../ui/renderers/render-helpers.js';
 import { getGraphemeClusterEnd, resolveReactionCustomEmoji } from '../../utils/utils.js';
 import { sanitizeUrlCandidate } from '../../utils/sanitize-url.js';
 import { extractMatchWords, findSharedWordTarget } from './urouro-words.js';
-import { pickDropItem, sanitizeEquipped } from './urouro-equipment.js';
+import { pickDropItem, sanitizeEquipped, URO_COIN_DROP_ID } from './urouro-equipment.js';
 
 export const REPLY_DISTANCE = 78;
 export const WORD_DISTANCE = 175;
@@ -59,7 +59,8 @@ export const UROURO_ACTIONS = {
   jump: { durationMs: 700, cooldownMs: 1_000 },
   wave: { durationMs: 1_600, cooldownMs: 3_000 },
   run: { durationMs: 5_000, cooldownMs: 10_000 },
-  dance: { durationMs: 8_000, cooldownMs: 15_000 }
+  dance: { durationMs: 8_000, cooldownMs: 15_000 },
+  firework: { durationMs: 2_600, cooldownMs: 3_000 }
 };
 /** ダンスが伝播する半径 */
 const DANCE_SPREAD_RADIUS = 160;
@@ -1221,6 +1222,23 @@ export class UrouroEngine {
         dancing = true;
         break;
       }
+    }
+    const coinChance = Number(this._dropContext.coinChance) || 0;
+    if (coinChance > 0 && this.random() < coinChance) {
+      const boost = !!this._dropContext.coinBoost;
+      const amount = boost
+        ? 3 + Math.floor(this.random() * 3)
+        : 1 + Math.floor(this.random() * 2);
+      this.drops.push({
+        id: `drop_${this._nextEntityId++}`,
+        itemId: URO_COIN_DROP_ID,
+        amount,
+        x,
+        y,
+        spawnedAt: now,
+        expiresAt: now + DROP_LIFETIME_MS
+      });
+      return;
     }
     const item = pickDropItem({
       ...this._dropContext,

@@ -961,5 +961,9 @@
   "urouro.item.dog": "Dog",
   "urouro.item.bird": "Little bird",
   "urouro.item.owl": "Owl",
-  "urouro.item.snail": "Snail"
+  "urouro.item.snail": "Snail",
+  "urouro.uroUnit": "Uro",
+  "urouro.uroGain": "+{amount} Uro",
+  "urouro.shop.firework": "Launch fireworks",
+  "urouro.shop.fireworkPrice": "{price} Uro"
 }
