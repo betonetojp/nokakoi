@@ -627,6 +627,7 @@ export class UrouroRenderer {
       lastSpeechReason: null,
       lastDisplayName: '',
       lastPictureUrl: '',
+      lastProfileCheckAt: Date.now(),
       currentAvatarRef: av,
       orbiterEls: new Map()
     };
@@ -713,6 +714,17 @@ export class UrouroRenderer {
         entry = this._createAvatarEntry(av);
       }
       entry.currentAvatarRef = av;
+
+      // 初期表示でプロフィール取得が間に合わなかったアバターは、
+      // 取得完了後にここで拾ってアイコン・名前を反映する（500ms間引き）。
+      // 他のタブが先に取得を始めた場合、完了通知は広場に来ないため。
+      if (!entry.lastPictureUrl) {
+        const nowCheck = Date.now();
+        if (!entry.lastProfileCheckAt || nowCheck - entry.lastProfileCheckAt >= 500) {
+          entry.lastProfileCheckAt = nowCheck;
+          this._applyProfileToEntry(entry, av.pubkey);
+        }
+      }
 
       const scale = 0.72 + 0.28 * av.enterProgress;
       entry.root.style.transform = `translate3d(${av.x.toFixed(1)}px, ${av.y.toFixed(1)}px, 0) scale(${scale.toFixed(3)})`;

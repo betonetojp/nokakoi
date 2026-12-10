@@ -176,7 +176,7 @@ class UrouroController {
       if (!ev) return;
       const copy = { ...ev, __localPublished: true };
       if (this.engine.handleEvent(copy, Date.now())) {
-        this._requestProfileForPubkey(copy.pubkey);
+        this._requestProfilesForAvatars();
         this._syncUiAfterStep();
       }
     };
@@ -690,6 +690,15 @@ class UrouroController {
     return { name, picture };
   }
 
+  // リアクション・返信の相手など、イベント作者以外のアバターも
+  // プロフィール取得の対象にする（取得済み・取得中は内部で弾かれる）
+  _requestProfilesForAvatars() {
+    if (!this.engine) return;
+    for (const pk of this.engine.avatars.keys()) {
+      this._requestProfileForPubkey(pk);
+    }
+  }
+
   _requestProfileForPubkey(pubkey) {
     const state = this.state;
     if (!state || !state.pool || !pubkey) return;
@@ -929,7 +938,7 @@ class UrouroController {
     const isOld = typeof ev.created_at === 'number' && ev.created_at < Math.floor(nowMs / 1000) - 10;
     const engineEv = isOld ? { ...ev, __backfill: true } : ev;
     if (this.engine.handleEvent(engineEv, nowMs)) {
-      this._requestProfileForPubkey(ev.pubkey);
+      this._requestProfilesForAvatars();
       this._syncUiAfterStep();
     }
   }
