@@ -307,6 +307,22 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   }
 }
 
+/* 💨は足元から後ろへ流れる */
+.urouro-action-symbol.is-ground {
+  font-size: 15px;
+  animation-name: urouro-action-symbol-ground;
+  animation-duration: 0.8s;
+}
+
+@keyframes urouro-action-symbol-ground {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.55); }
+  20% { opacity: 0.95; transform: translate(-50%, -58%) scale(1); }
+  100% {
+    opacity: 0;
+    transform: translate(calc(-50% + var(--urouro-symbol-drift, 0px)), -95%) scale(1.25);
+  }
+}
+
 .urouro-status {
   display: inline-flex;
   align-items: center;

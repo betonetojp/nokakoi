@@ -373,10 +373,19 @@ export class UrouroRenderer {
     const el = document.createElement('div');
     el.className = 'urouro-action-symbol';
     el.textContent = symbol;
-    const offsetX = (Math.random() * 36 - 18).toFixed(0);
-    el.style.left = `${(av.x + Number(offsetX)).toFixed(0)}px`;
-    el.style.top = `${(av.y - 84).toFixed(0)}px`;
-    el.style.setProperty('--urouro-symbol-drift', `${(Math.random() * 24 - 12).toFixed(0)}px`);
+    if (act.type === 'run') {
+      // 💨は頭上ではなく足元・後ろへ
+      el.classList.add('is-ground');
+      el.style.left = `${(av.x - av.facing * 20).toFixed(0)}px`;
+      el.style.top = `${(av.y - 6).toFixed(0)}px`;
+      el.style.setProperty('--urouro-symbol-drift', `${(-av.facing * 26).toFixed(0)}px`);
+    } else {
+      // 頭上の真ん中・左・右からランダムに
+      const offsetX = [-30, 0, 30][Math.floor(Math.random() * 3)];
+      el.style.left = `${(av.x + offsetX).toFixed(0)}px`;
+      el.style.top = `${(av.y - 84).toFixed(0)}px`;
+      el.style.setProperty('--urouro-symbol-drift', `${(Math.random() * 24 - 12).toFixed(0)}px`);
+    }
     el.addEventListener('animationend', () => {
       try { el.remove(); } catch (_e) { }
       const idx = this.symbolEls.indexOf(el);
