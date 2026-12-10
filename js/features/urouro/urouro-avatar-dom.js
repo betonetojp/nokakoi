@@ -391,9 +391,11 @@ export class UrouroRenderer {
       jump: ['✨'],
       wave: ['👋', '✨'],
       run: ['💨'],
-      dance: ['🎵', '🎶', '✨']
+      dance: ['🎵', '🎶', '✨'],
+      post: ['✨', '✨'],
+      react: ['✨', '✨']
     };
-    const INTERVALS = { jump: 0, wave: 520, run: 300, dance: 430 };
+    const INTERVALS = { jump: 0, wave: 520, run: 300, dance: 430, post: 380, react: 380 };
     const symbols = SYMBOLS[act.type];
     if (!symbols) return;
     if (entry.lastActionStartedAt !== act.startedAt) {
@@ -956,10 +958,10 @@ export class UrouroRenderer {
       this._spawnEatSymbol(av, entry, nowMs);
 
       entry.bodyWrap.style.transform = `translate3d(0, ${totalY.toFixed(1)}px, 0) rotate(${(walkTilt + actionTilt).toFixed(2)}deg)`;
-      // アクション後60秒、名前の背景色が変わる（最後の15秒で戻っていく）
+      // アクション後30秒、名前の背景色が変わる（最後の10秒で戻っていく）
       if (entry.nameEl) {
         const remain = (av.touchedUntil || 0) - nowMs;
-        const strength = remain > 0 ? Math.min(1, remain / 15_000) : 0;
+        const strength = remain > 0 ? Math.min(1, remain / 10_000) : 0;
         entry.nameEl.style.setProperty('--urouro-touch', strength.toFixed(3));
       }
       this._syncEquipment(entry, av);

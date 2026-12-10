@@ -61,7 +61,10 @@ export const UROURO_ACTIONS = {
   run: { durationMs: 5_000, cooldownMs: 10_000 },
   dance: { durationMs: 8_000, cooldownMs: 15_000 },
   firework: { durationMs: 2_600, cooldownMs: 3_000 },
-  bonfire: { durationMs: 2_600, cooldownMs: 3_000 }
+  bonfire: { durationMs: 2_600, cooldownMs: 3_000 },
+  // 広場から投稿・リアクションした合図（キラキラ＋名前ピルの強調）
+  post: { durationMs: 1_600, cooldownMs: 1_000 },
+  react: { durationMs: 1_600, cooldownMs: 1_000 }
 };
 /** ダンスが伝播する半径 */
 const DANCE_SPREAD_RADIUS = 160;
@@ -666,8 +669,8 @@ export class UrouroEngine {
     }
     av.lastActiveAt = now;
     av.stayDurationMs = DEFAULT_STAY_MS;
-    // 「今触ってるかも」の気配。60秒だけ名前の背景色が変わる
-    av.touchedUntil = now + 60_000;
+    // 「今触ってるかも」の気配。30秒だけ名前の背景色が変わる
+    av.touchedUntil = now + 30_000;
     av.action = { type: action, startedAt: now, until: now + def.durationMs };
     av.pendingDanceAt = 0;
     // 運動したら痩せる。無言で動き続けるとデフォルトより細くなる

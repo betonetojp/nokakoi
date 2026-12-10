@@ -996,7 +996,7 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   font-weight: 600;
   line-height: 1.35;
   color: #475569;
-  /* アクション後60秒は --urouro-touch が1になり、アクセント色に寄る */
+  /* アクション後30秒は --urouro-touch が1になり、アクセント色に寄る */
   background: color-mix(in srgb, var(--accent) calc(var(--urouro-touch, 0) * 32%), rgba(255, 255, 255, 0.88));
   border: 1px solid color-mix(in srgb, var(--accent) calc(var(--urouro-touch, 0) * 55%), rgba(226, 232, 240, 0.85));
   padding: 1px 7px;

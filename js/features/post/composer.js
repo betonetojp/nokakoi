@@ -518,7 +518,8 @@ export function setChannelTarget(channelInfo) {
     const tabName = activeTabBtn ? activeTabBtn.dataset.tab : '';
     const isCustomChannelTab = tabName && tabName.startsWith('channel-');
     if (!activeTabBtn || (tabName !== 'channels' && !isCustomChannelTab)) return;
-    if (tabName === 'channels' && !isChannelChatOpen()) return;
+
+    if (tabName === 'channels' && !isChannelChatOpen()) return;
     if (isCustomChannelTab) {
       const activeRootId = tabName.slice('channel-'.length);
       if (activeRootId !== channelInfo.rootId) return;
@@ -1223,6 +1224,10 @@ export function setupComposerUI(state, { getOmochatRelays, consumeShareText }) {
       scheduleClearSuccessPublishResult();
       if (isUrouroTabActive()) {
         closeComposerForUrouro();
+        // 広場から投稿した合図をうろうろへ（キラキラ＋実績カウント）
+        try {
+          window.dispatchEvent(new CustomEvent('urouro:plazaPublished'));
+        } catch (_e) { }
       }
     }
   }

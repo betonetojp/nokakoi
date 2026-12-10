@@ -120,6 +120,10 @@ const FALLBACK_TEXT = {
   'urouro.ach.bonfire.desc': '焚き火を置く',
   'urouro.ach.bump-10': '常連さん',
   'urouro.ach.bump-10.desc': '同じ人と10回すれ違う',
+  'urouro.ach.plaza-post': '広場からこんにちは',
+  'urouro.ach.plaza-post.desc': 'うろうろの投稿ボタンから投稿する',
+  'urouro.ach.plaza-react': '広場からリアクション',
+  'urouro.ach.plaza-react.desc': 'うろうろのイベント詳細からリアクションする',
   'urouro.ach.drop-boost': 'お供ドロップ率アップ',
   'urouro.ach.drop-boost.desc': '条件は秘密',
   'urouro.ach.rain-shelter': '雨宿り',
@@ -138,6 +142,8 @@ const UROURO_ACHIEVEMENTS = [
   { id: 'firework' },
   { id: 'bonfire' },
   { id: 'bump-10' },
+  { id: 'plaza-post' },
+  { id: 'plaza-react' },
   { id: 'drop-boost' },
   { id: 'rain-shelter' },
   { id: 'dance-circle' },
@@ -319,6 +325,16 @@ class UrouroController {
       if (this.active) {
         this._resetStageAndResubscribe();
       }
+    };
+    this._onPlazaPublished = () => {
+      if (!this.active) return;
+      const ach = this._ensureAchievements();
+      if (ach) {
+        ach.counters.plazaPosts = (ach.counters.plazaPosts || 0) + 1;
+        this._saveAchievements();
+      }
+      this._performAction('post');
+      this._checkAchievements();
     };
     this._onComposerStateChanged = () => {
       if (!this.shellEl) return;
@@ -730,6 +746,7 @@ class UrouroController {
     window.addEventListener('nokakoi:globalRelayUpdated', this._onGlobalRelayUpdated);
     window.addEventListener('softReloadDone', this._onSoftReloadDone);
     window.addEventListener('urouro:composerStateChanged', this._onComposerStateChanged);
+    window.addEventListener('urouro:plazaPublished', this._onPlazaPublished);
     window.addEventListener('i18n:updated', this._onI18nUpdated);
     if (typeof document !== 'undefined') {
       document.addEventListener('visibilitychange', this._onVisibilityChange);
@@ -1083,6 +1100,8 @@ class UrouroController {
       case 'firework': return (ach.counters.fireworks || 0) > 0;
       case 'bonfire': return (ach.counters.bonfires || 0) > 0;
       case 'bump-10': return Object.values(ach.bumps).some(n => n >= 10);
+      case 'plaza-post': return (ach.counters.plazaPosts || 0) > 0;
+      case 'plaza-react': return (ach.counters.plazaReacts || 0) > 0;
       case 'drop-boost': return !!this._equipmentPubkey && hasLocalActivity(this._equipmentPubkey);
       case 'uro-100': return uroBalance(this._equipment.uro) >= 100;
       case 'rain-shelter': return (ach.counters.rainShelter || 0) > 0;
@@ -1680,6 +1699,13 @@ class UrouroController {
         async (targetEv, sym) => {
           const ok = await reactToEvent(state, targetEv, sym);
           if (ok) {
+            const ach = this._ensureAchievements();
+            if (ach) {
+              ach.counters.plazaReacts = (ach.counters.plazaReacts || 0) + 1;
+              this._saveAchievements();
+            }
+            this._performAction('react');
+            this._checkAchievements();
             // うろうろから開いたときだけ、リアクションが飛んでいく動きを
             // 見られるようモーダルを閉じる（失敗時は開いたまま）
             const modal = document.getElementById('eventModal');
@@ -2143,6 +2169,7 @@ export function _resetUrouroControllerForTest() {
     window.removeEventListener('nokakoi:globalRelayUpdated', controller._onGlobalRelayUpdated);
     window.removeEventListener('softReloadDone', controller._onSoftReloadDone);
     window.removeEventListener('urouro:composerStateChanged', controller._onComposerStateChanged);
+    window.removeEventListener('urouro:plazaPublished', controller._onPlazaPublished);
     window.removeEventListener('i18n:updated', controller._onI18nUpdated);
     if (typeof document !== 'undefined') {
       document.removeEventListener('visibilitychange', controller._onVisibilityChange);
