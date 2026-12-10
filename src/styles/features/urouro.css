@@ -2,12 +2,13 @@
    うろうろ (ライブ専用アバター広場)
    =============================== */
 
-.container:has(#feed-urouro.active) {
-  max-width: 1120px;
-}
-
 #feed-urouro {
   margin-top: 8px;
+}
+
+/* うろうろでは広場を下端まで使うのでバージョン表記は出さない */
+body:has(#feed-urouro.active) .footer {
+  display: none;
 }
 
 .urouro-shell {
@@ -156,8 +157,8 @@ body.urouro-composer-open #composer .composer-login-prompt {
 
 .urouro-compose-btn {
   position: fixed;
-  /* 広場の枠（最大幅1120px）の右下基準。全画面でも横位置は変わらない */
-  right: max(30px, calc(50vw - 530px));
+  /* 広場の枠（他タブと同じ最大幅860px）の右下基準。全画面でも横位置は変わらない */
+  right: max(30px, calc(50vw - 400px));
   bottom: calc(18px + env(safe-area-inset-bottom, 0px));
   transform: translateY(0);
   z-index: 19;
@@ -208,8 +209,8 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
 /* --- アクションボタン（フィールド左下に浮いて、上へ展開） --- */
 .urouro-action-wrap {
   position: fixed;
-  /* 広場の枠（最大幅1120px）の左下基準。全画面でも横位置は変わらない */
-  left: max(30px, calc(50vw - 530px));
+  /* 広場の枠（他タブと同じ最大幅860px）の左下基準。全画面でも横位置は変わらない */
+  left: max(30px, calc(50vw - 400px));
   bottom: calc(18px + env(safe-area-inset-bottom, 0px));
   z-index: 19;
   display: flex;

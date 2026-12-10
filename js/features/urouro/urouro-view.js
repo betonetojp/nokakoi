@@ -482,6 +482,7 @@ class UrouroController {
         if (this._resizeObserver) this._resizeObserver.disconnect();
         this._resizeObserver = new ResizeObserver(() => this._measureStage());
         this._resizeObserver.observe(stage);
+        if (typeof document !== 'undefined' && document.body) this._resizeObserver.observe(document.body);
       } catch (_e) { }
     }
   }
@@ -654,6 +655,17 @@ class UrouroController {
 
   _measureStage() {
     if (!this.stageEl || !this.engine) return;
+    // 広場の枠の下端がウィンドウ下端に届くよう高さを合わせる（全画面時はCSS任せ）
+    if (!this.isFullscreen && typeof window !== 'undefined' && window.innerHeight > 0) {
+      const rect = this.stageEl.getBoundingClientRect();
+      const docTop = rect.top + (window.scrollY || 0);
+      const target = Math.max(420, Math.round(window.innerHeight - docTop - 10));
+      if (Math.abs(target - rect.height) > 1) {
+        this.stageEl.style.height = `${target}px`;
+      }
+    } else if (this.stageEl.style.height) {
+      this.stageEl.style.height = '';
+    }
     const rect = this.stageEl.getBoundingClientRect();
     if (rect.width > 0 && rect.height > 0) {
       this.engine.setStageSize(rect.width, rect.height);
