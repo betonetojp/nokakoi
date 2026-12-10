@@ -128,7 +128,8 @@ function applyBodyWidth(parts, width) {
 }
 
 function getFallbackGlyph(name, pubkey) {
-  const clean = String(name || '').trim();
+  // ペットネームの📛バッジは顔にしない（みんな📛になってしまうため）
+  const clean = String(name || '').replace(/^[\u200B\s]*📛\s*/u, '').trim();
   if (clean) {
     const end = getGraphemeClusterEnd(clean) || 1;
     return clean.slice(0, end);
@@ -304,7 +305,17 @@ export class UrouroRenderer {
     const display = truncateName(info.name || pubkey.slice(0, 8), 16);
     if (entry.lastDisplayName !== display) {
       entry.lastDisplayName = display;
-      entry.nameEl.textContent = display;
+      // ペットネームの📛は他の画面と同じバッジアイコンで表示する
+      const badgeMatch = display.match(/^[\u200B\s]*📛\s*/u);
+      if (badgeMatch) {
+        const badge = document.createElement('span');
+        badge.className = 'icon petname-badge urouro-petname-badge';
+        badge.setAttribute('role', 'img');
+        badge.setAttribute('aria-label', '📛');
+        entry.nameEl.replaceChildren(badge, document.createTextNode(display.slice(badgeMatch[0].length)));
+      } else {
+        entry.nameEl.textContent = display;
+      }
       entry.charBtn.setAttribute('aria-label', display);
       entry.fallbackEl.textContent = getFallbackGlyph(display, pubkey);
     }

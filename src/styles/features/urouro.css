@@ -448,6 +448,15 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   pointer-events: none;
 }
 
+.urouro-name .urouro-petname-badge {
+  width: 11px;
+  height: 11px;
+  min-width: 11px;
+  min-height: 11px;
+  margin-right: 3px;
+  vertical-align: -1px;
+}
+
 /* --- ふんわり吹き出し --- */
 .urouro-bubble {
   position: absolute;

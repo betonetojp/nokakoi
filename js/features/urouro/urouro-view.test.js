@@ -206,6 +206,37 @@ describe('urouro-view', () => {
     expect(mocks.unsub).toHaveBeenCalledTimes(1);
   });
 
+  it('uses the first petname character as the fallback face, not the 📛 badge', () => {
+    const pk = 'c'.repeat(64);
+    const state = makeState({
+      pubkey: null,
+      followPetnames: new Map([[pk, 'たなかさん']])
+    });
+    const sm = makeSettingsManager();
+    getAppState.mockReturnValue(state);
+    getSettingsManager.mockReturnValue(sm);
+
+    const container = document.getElementById('feed-urouro');
+    initUrouroView(container, state, sm);
+    resumeUrouroView();
+
+    const onEvent = mocks.subOnce.mock.calls[0][3];
+    onEvent({
+      id: 'ev-pet',
+      pubkey: pk,
+      kind: 1,
+      created_at: Math.floor(Date.now() / 1000),
+      content: 'ペットネームの人',
+      tags: []
+    });
+
+    expect(container.querySelector('.urouro-name .petname-badge')).toBeTruthy();
+    expect(container.querySelector('.urouro-name')?.textContent).toBe('たなかさん');
+    expect(container.querySelector('.urouro-face-fallback')?.textContent).toBe('た');
+
+    pauseUrouroView();
+  });
+
   it('uses global relay settings without gear button, opens selector on right-click, and reacts to nokakoi:globalRelayUpdated', () => {
     const myPk = 'a'.repeat(64);
     localStorage.setItem('pubkey', myPk);
