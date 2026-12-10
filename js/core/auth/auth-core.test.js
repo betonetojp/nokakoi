@@ -40,6 +40,11 @@ vi.mock('../../features/profile/profile.js', () => ({
   loadProfile: mocks.loadProfile,
   updateNameDom: vi.fn()
 }));
+// 動的 import の依存連鎖（composer → zap-modal → nwc）がテスト終了後に
+// 解決されて EnvironmentTeardownError になるのを防ぐ
+vi.mock('../../features/post/composer.js', () => ({
+  syncComposerAuthState: vi.fn()
+}));
 vi.mock('../../features/post/actions.js', () => ({
   resolveLoginOrder: () => ['nip46', 'nsec', 'nip07']
 }));
