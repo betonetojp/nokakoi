@@ -1709,7 +1709,11 @@ class UrouroController {
 
   _syncEmptyAndStatus(force = false) {
     if (!this.engine) return;
-    const count = this.engine.avatars.size;
+    // 退場中（外へ歩いていく途中）は人数に数えない
+    let count = 0;
+    for (const av of this.engine.avatars.values()) {
+      if (av.state !== 'leaving') count += 1;
+    }
     const state = this.state;
 
     let emptyKey = 'waiting';
