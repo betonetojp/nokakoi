@@ -456,6 +456,12 @@ class UrouroController {
     stage.appendChild(emptyHint);
     stageWrap.appendChild(stage);
 
+    // 広場右上のウーロ残高（枠・背景なし）
+    const plazaBalanceEl = document.createElement('div');
+    plazaBalanceEl.className = 'urouro-plaza-balance';
+    plazaBalanceEl.hidden = true;
+    stage.appendChild(plazaBalanceEl);
+
     // アイテムボックス本体（アクションボタンの上に浮く）
     const itemBox = document.createElement('div');
     itemBox.className = 'urouro-item-box';
@@ -483,12 +489,16 @@ class UrouroController {
     fireworkBtn.type = 'button';
     fireworkBtn.className = 'urouro-shop-firework';
     fireworkBtn.addEventListener('click', () => this._buyFirework());
-    itemBoxShop.appendChild(uroBalanceEl);
     itemBoxShop.appendChild(fireworkBtn);
+    // 残高はアイテムとは分けて最下行に固定
+    const itemBoxBalanceRow = document.createElement('div');
+    itemBoxBalanceRow.className = 'urouro-item-box-balance';
+    itemBoxBalanceRow.appendChild(uroBalanceEl);
     itemBox.appendChild(itemBoxHeader);
     itemBox.appendChild(itemBoxGrid);
     itemBox.appendChild(itemBoxEmpty);
     itemBox.appendChild(itemBoxShop);
+    itemBox.appendChild(itemBoxBalanceRow);
 
     shell.appendChild(toolbar);
     shell.appendChild(stageWrap);
@@ -516,7 +526,9 @@ class UrouroController {
     this.itemBoxTitle = itemBoxTitle;
     this.itemBoxGrid = itemBoxGrid;
     this.itemBoxEmpty = itemBoxEmpty;
+    this.itemBoxShop = itemBoxShop;
     this.uroBalanceEl = uroBalanceEl;
+    this.plazaBalanceEl = plazaBalanceEl;
     this.fireworkBtn = fireworkBtn;
 
     const openGlobalSelector = () => {
@@ -765,8 +777,38 @@ class UrouroController {
       this.engine.setAvatarEquipment(this._equipmentPubkey, this._equipment.equipped);
       this.engine.setOwnedItems(this._equipment.owned, this._equipment.equipped);
     }
+    this._updateUroBalanceUi(uroBalance(this._equipment.uro));
     if (this.itemBoxEl && !this.itemBoxEl.hidden) {
       this._renderItemBox();
+    }
+  }
+
+  // ウーロ残高の表示（アイテムボックス最下行＋広場右上）
+  _updateUroBalanceUi(balance) {
+    const makeCoin = () => {
+      const coinImg = document.createElement('img');
+      coinImg.className = 'urouro-uro-coin';
+      coinImg.src = URO_COIN_IMAGE_SRC;
+      coinImg.alt = '';
+      return coinImg;
+    };
+    if (this.uroBalanceEl) {
+      this.uroBalanceEl.replaceChildren();
+      const balanceText = document.createElement('span');
+      balanceText.textContent = `${balance.toLocaleString()} ${tr('urouro.uroUnit')}`;
+      this.uroBalanceEl.appendChild(makeCoin());
+      this.uroBalanceEl.appendChild(balanceText);
+    }
+    if (this.plazaBalanceEl) {
+      const show = !!this._equipmentPubkey;
+      this.plazaBalanceEl.hidden = !show;
+      if (show) {
+        this.plazaBalanceEl.replaceChildren();
+        const amount = document.createElement('span');
+        amount.textContent = balance.toLocaleString();
+        this.plazaBalanceEl.appendChild(makeCoin());
+        this.plazaBalanceEl.appendChild(amount);
+      }
     }
   }
 
@@ -885,20 +927,18 @@ class UrouroController {
       this.itemBoxEmpty.textContent = tr('urouro.itemBoxEmpty');
     }
     const balance = uroBalance(this._equipment.uro);
-    if (this.uroBalanceEl) {
-      this.uroBalanceEl.replaceChildren();
-      const coinImg = document.createElement('img');
-      coinImg.className = 'urouro-uro-coin';
-      coinImg.src = URO_COIN_IMAGE_SRC;
-      coinImg.alt = '';
-      const balanceText = document.createElement('span');
-      balanceText.textContent = `${balance} ${tr('urouro.uroUnit')}`;
-      this.uroBalanceEl.appendChild(coinImg);
-      this.uroBalanceEl.appendChild(balanceText);
-    }
+    this._updateUroBalanceUi(balance);
     if (this.fireworkBtn) {
-      this.fireworkBtn.textContent =
-        `🎆 ${tr('urouro.shop.firework')}（${tr('urouro.shop.fireworkPrice', { price: URO_FIREWORK_PRICE })}）`;
+      // 価格を上の段に置く2段表示（スマホ幅ではみ出さないように）
+      this.fireworkBtn.replaceChildren();
+      const priceEl = document.createElement('span');
+      priceEl.className = 'urouro-shop-price';
+      priceEl.textContent = tr('urouro.shop.fireworkPrice', { price: URO_FIREWORK_PRICE });
+      const nameEl = document.createElement('span');
+      nameEl.className = 'urouro-shop-name';
+      nameEl.textContent = `🎆 ${tr('urouro.shop.firework')}`;
+      this.fireworkBtn.appendChild(priceEl);
+      this.fireworkBtn.appendChild(nameEl);
       this.fireworkBtn.disabled = balance < URO_FIREWORK_PRICE || this._isReadOnly();
     }
     this.itemBoxGrid.replaceChildren();

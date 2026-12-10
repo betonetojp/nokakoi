@@ -724,7 +724,8 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   z-index: 20;
   width: min(324px, calc(100vw - 36px));
   max-height: min(52dvh, 420px);
-  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
   padding: 12px;
   border-radius: 14px;
   background: rgba(255, 255, 255, 0.97);
@@ -770,6 +771,8 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 8px;
+  overflow-y: auto;
+  min-height: 0;
 }
 
 .urouro-item-box-item {
@@ -1289,12 +1292,50 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
 
 .urouro-item-box-shop {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
   gap: 8px;
   margin-top: 12px;
   padding-top: 10px;
   border-top: 1px solid rgba(226, 232, 240, 0.95);
+}
+
+/* 残高はアイテムとは分けて最下行に固定 */
+.urouro-item-box-balance {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(226, 232, 240, 0.95);
+}
+
+/* 広場右上の残高（枠・背景なし） */
+.urouro-plaza-balance {
+  position: absolute;
+  top: 10px;
+  right: 14px;
+  z-index: 6;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  pointer-events: none;
+  font-size: 1rem;
+  font-weight: 800;
+  color: #92400e;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.85), 0 0 8px rgba(255, 255, 255, 0.65);
+}
+
+.urouro-plaza-balance[hidden] {
+  display: none;
+}
+
+.urouro-stage[data-sky='night'] .urouro-plaza-balance {
+  color: #fde68a;
+  text-shadow: 0 1px 2px rgba(15, 23, 42, 0.8), 0 0 8px rgba(15, 23, 42, 0.55);
+}
+
+.urouro-plaza-balance .urouro-uro-coin {
+  width: 24px;
+  height: 24px;
+  filter: drop-shadow(0 1px 2px rgba(71, 85, 105, 0.35));
 }
 
 .urouro-uro-balance {
@@ -1316,25 +1357,29 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
 .urouro-shop-firework {
   flex: 1;
   min-width: 0;
-  padding: 7px 10px;
-  border-radius: 999px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0;
+  padding: 5px 10px 6px;
+  border-radius: 14px;
   border: 1.5px solid rgba(251, 191, 36, 0.95);
   background: rgba(255, 251, 235, 0.95);
   color: #92400e;
-  font-size: 0.82rem;
   font-weight: 700;
   white-space: nowrap;
+  line-height: 1.2;
   cursor: pointer;
 }
 
-@media (max-width: 380px) {
-  .urouro-item-box-shop {
-    flex-direction: column;
-    align-items: stretch;
-  }
-  .urouro-uro-balance {
-    justify-content: center;
-  }
+.urouro-shop-price {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #b45309;
+}
+
+.urouro-shop-name {
+  font-size: 0.88rem;
 }
 
 .urouro-shop-firework:hover:not(:disabled) {
