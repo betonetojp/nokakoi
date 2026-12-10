@@ -328,7 +328,7 @@ export class UrouroRenderer {
       this._skySeason = season;
       this.skyLayer.replaceChildren();
       if (season === 'snow' || season === 'sakura' || season === 'rain') {
-        const count = season === 'rain' ? 44 : 28;
+        const count = season === 'rain' ? 28 : 20;
         for (let i = 0; i < count; i++) {
           const p = document.createElement('span');
           p.className = `urouro-sky-particle is-${season}`;
