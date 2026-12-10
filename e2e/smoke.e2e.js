@@ -26,7 +26,8 @@ test('アプリが起動し、フッターにバージョンが出て、ログ�
     else if (!isNetworkNoise(text)) consoleErrors.push(text);
   });
 
-  await page.goto('/');
+  // 起動タブ（うろうろ）ではフッターを出さないので、ホームで開く
+  await page.goto('/?tab=home');
 
   // シェル（フィード領域）が描画される
   await expect(page.locator('#feeds')).toBeVisible();
