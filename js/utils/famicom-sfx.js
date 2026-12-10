@@ -27,7 +27,8 @@ const SFX_PATTERNS = {
   urouroArrive: [[783.99, 0.06], [1046.5, 0.06], [1318.51, 0.1]],
   urouroGrow: [[392, 0.05], [261.63, 0.09]],
   urouroReact: [[1567.98, 0.04], [2093, 0.07]],
-  urouroPickup: [[1046.5, 0.05], [1318.51, 0.05], [1567.98, 0.05], [2093, 0.12]]
+  urouroPickup: [[1046.5, 0.05], [1318.51, 0.05], [1567.98, 0.05], [2093, 0.12]],
+  urouroStep: [[880, 0.03], [1174.66, 0.045]]
 };
 
 // 設定 UI で個別に ON/OFF できるグループ（select 系・うろうろ系は1グループ）
@@ -39,7 +40,8 @@ const SFX_KIND_GROUPS = {
   urouroArrive: 'urouro',
   urouroGrow: 'urouro',
   urouroReact: 'urouro',
-  urouroPickup: 'urouro'
+  urouroPickup: 'urouro',
+  urouroStep: 'urouro'
 };
 
 export function sfxKindGroup(kind) {

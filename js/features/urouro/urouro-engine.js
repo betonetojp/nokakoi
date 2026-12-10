@@ -1152,6 +1152,14 @@ export class UrouroEngine {
       const speed = Math.hypot(av.vx, av.vy);
       if (speed > 6) {
         av.walkPhase += dt * (speed * 0.22);
+        // 足音: 26px 歩くごとに1歩（足跡と同じ間隔）
+        av.stepDistance = (av.stepDistance || 0) + speed * dt;
+        if (av.stepDistance >= 26) {
+          av.stepDistance = 0;
+          if (av.state !== 'leaving') {
+            this._emitSound('urouroStep', av.pubkey, { x: av.x, y: av.y });
+          }
+        }
         if (Math.abs(av.vx) > 6) {
           av.facing = av.vx >= 0 ? 1 : -1;
         }

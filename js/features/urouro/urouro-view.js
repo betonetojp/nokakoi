@@ -1675,6 +1675,31 @@ class UrouroController {
       const myPubkey = getCurrentPubkey(this.state || getAppState());
       const fromPk = detail && detail.fromPubkey ? String(detail.fromPubkey).toLowerCase() : '';
 
+      if (kind === 'urouroStep') {
+        // 足音: 自分は少し大きめ、他人は画面中心に近い人だけ小さく。
+        // 同時に鳴らすのは2声まで（直近120ms以内の発音数で制限）
+        const nowStep = Date.now();
+        this._stepVoices = (this._stepVoices || []).filter(at => nowStep - at < 120);
+        const isSelf = myPubkey && pk === myPubkey;
+        let volumeScale = 0;
+        if (isSelf) {
+          volumeScale = 0.32;
+        } else if (detail && this.engine) {
+          const cx = this.engine.width / 2;
+          const cy = this.engine.height / 2;
+          const dist = Math.hypot(detail.x - cx, detail.y - cy);
+          const maxDist = Math.hypot(cx, cy) || 1;
+          volumeScale = Math.max(0, 0.22 * (1 - dist / maxDist));
+          if (volumeScale < 0.05) return;
+        }
+        if (!isSelf && this._stepVoices.length >= 2) return;
+        this._stepVoices.push(nowStep);
+        playFamicomSfx(kind, {
+          pitch: sfxPitchForPubkey(pk) * (isSelf ? 0.9 : 1),
+          volumeScale
+        });
+        return;
+      }
       if (kind === 'urouroReact') {
         // 自分が送ったリアクションは react 音が既に鳴っている
         if (myPubkey && fromPk === myPubkey) return;
