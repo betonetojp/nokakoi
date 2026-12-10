@@ -9,7 +9,7 @@ import { getEventDisplayPubkey } from '../../features/zap/zap.js';
 import { showJsonModal, encodeEventToNevent } from './json-modal.js';
 import { linkifyText, fitCustomEmoji, updateNostrNpubLinks, updateNostrNoteLinks, linkifyNostrUri } from '../../utils/url-parser.js';
 import { renderMarkdownWithCustomEmojis } from '../../utils/markdown.js';
-import { setupReactButton, setupRepostButton, setupReplyButton, renderReplyContext, bindYoReplyButtonHandlers, applyClientBadgeToContainer } from '../renderer.js';
+import { setupReactButton, setupRepostButton, setupReplyButton, setupZapButton, renderReplyContext, bindYoReplyButtonHandlers, applyClientBadgeToContainer } from '../renderer.js';
 import { renderChannelContext, bindChannelLabelClickHandler } from '../renderers/channel-renderer.js';
 import { wrapWithEmbeddedCwHtml, bindEmbeddedCwHandlers } from '../renderers/render-helpers.js';
 import { pickChannelRootId, scheduleChannelLabelUpdate } from '../../features/channel/channel.js';
@@ -530,7 +530,7 @@ export function showEventModal(event, state, nip19, reactToEvent, replyToEvent, 
   const isReadOnly = isReadOnlyAccount(state);
   const isGuest = !localStorage.getItem('pubkey');
 
-  // リアクション（名前右）
+  // Zap・リアクション（名前右、タイムラインと同じ並び）
   const reactWrap = modal.querySelector('#eventModalReactWrap');
   if (reactWrap) {
     if (isGuest || isReadOnly) {
@@ -538,7 +538,16 @@ export function showEventModal(event, state, nip19, reactToEvent, replyToEvent, 
       reactWrap.classList.add('d-none');
     } else {
       reactWrap.classList.remove('d-none');
-      reactWrap.innerHTML = '<button class="btn-react" type="button" title="' + escapeHtml(t('reaction.button.title')) + '"><img src="icon/star.png" alt="' + escapeHtml(t('reaction.button.title')) + '" class="icon-btn"></button>';
+      const isZapped = !!(state && state.zappedEventIds && state.zappedEventIds.has(event.id));
+      const zappedAttr = isZapped ? ' class="btn-zap d-none zapped" data-zapped="true"' : ' class="btn-zap d-none"';
+      reactWrap.innerHTML =
+        (Number(event && event.kind) !== 20000
+          ? '<button' + zappedAttr + ' type="button" title="' + escapeHtml(t('zap.button.title')) + '"><img src="icon/zap.png" alt="' + escapeHtml(t('zap.button.title')) + '" class="icon-btn"></button>'
+          : '') +
+        '<button class="btn-react" type="button" title="' + escapeHtml(t('reaction.button.title')) + '"><img src="icon/star.png" alt="' + escapeHtml(t('reaction.button.title')) + '" class="icon-btn"></button>';
+      if (typeof setupZapButton === 'function') {
+        setupZapButton(modal, event, state, settings, settingsManager);
+      }
       if (typeof setupReactButton === 'function') {
         setupReactButton(modal, event, settings, settingsManager, reactToEvent);
       }

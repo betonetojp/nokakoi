@@ -7,5 +7,6 @@ export {
   setupReactButton,
   setupReplyButton,
   setupRepostButton,
+  setupZapButton,
   renderEvent
 } from './renderers/index.js';

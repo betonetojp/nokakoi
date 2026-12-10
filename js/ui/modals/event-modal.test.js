@@ -226,4 +226,43 @@ describe('showEventModal for kind:40 and kind:30030', () => {
     expect(secondController.signal.aborted).toBe(true);
     expect(modal.hidden).toBe(true);
   });
+
+  it('shows a Zap button next to react when the author has a Lightning address', () => {
+    localStorage.setItem('pubkey', '2'.repeat(64));
+    try {
+      const authorPk = '1'.repeat(64);
+      const state = {
+        profiles: new Map([[authorPk, { name: 'alice', lud16: 'alice@example.com' }]]),
+        zappedEventIds: new Set()
+      };
+      const ev = { id: 'ev-zap', pubkey: authorPk, kind: 1, created_at: 1700000000, content: 'zap me', tags: [] };
+      showEventModal(ev, state, {}, null, null, null, {}, {});
+
+      const zapBtn = modal.querySelector('#eventModalReactWrap .btn-zap');
+      expect(zapBtn).not.toBeNull();
+      expect(zapBtn.classList.contains('d-none')).toBe(false);
+      expect(modal.querySelector('#eventModalReactWrap .btn-react')).not.toBeNull();
+    } finally {
+      localStorage.removeItem('pubkey');
+    }
+  });
+
+  it('keeps the Zap button hidden when the author has no Lightning address', () => {
+    localStorage.setItem('pubkey', '2'.repeat(64));
+    try {
+      const authorPk = '1'.repeat(64);
+      const state = {
+        profiles: new Map([[authorPk, { name: 'alice' }]]),
+        zappedEventIds: new Set()
+      };
+      const ev = { id: 'ev-nozap', pubkey: authorPk, kind: 1, created_at: 1700000000, content: 'no zap', tags: [] };
+      showEventModal(ev, state, {}, null, null, null, {}, {});
+
+      const zapBtn = modal.querySelector('#eventModalReactWrap .btn-zap');
+      expect(zapBtn).not.toBeNull();
+      expect(zapBtn.classList.contains('d-none')).toBe(true);
+    } finally {
+      localStorage.removeItem('pubkey');
+    }
+  });
 });
