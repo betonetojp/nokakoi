@@ -572,9 +572,12 @@ export class UrouroEngine {
     av.stayDurationMs = DEFAULT_STAY_MS;
     av.action = { type: action, startedAt: now, until: now + def.durationMs };
     av.pendingDanceAt = 0;
+    // 運動したら痩せる。無言で動き続けるとデフォルトより細くなる
+    const SLIM_AMOUNT = { run: 1, dance: 0.5, jump: 0.2 };
+    if (SLIM_AMOUNT[action]) {
+      av.postCount = Math.max(-6, (av.postCount || 0) - SLIM_AMOUNT[action]);
+    }
     if (action === 'run') {
-      // 走ったら痩せる。無言で走り続けるとデフォルトより細くなる
-      av.postCount = Math.max(-6, (av.postCount || 0) - 1);
       if (av.state === 'idle') {
         av.state = 'wander';
         this._pickWanderTarget(av);
@@ -909,6 +912,7 @@ export class UrouroEngine {
         av.pendingDanceAt = 0;
         if (av.state !== 'leaving') {
           av.action = { type: 'dance', startedAt: now, until: now + UROURO_ACTIONS.dance.durationMs };
+          av.postCount = Math.max(-6, (av.postCount || 0) - 0.5);
           av.lastActiveAt = Math.max(av.lastActiveAt, now - av.stayDurationMs + UROURO_ACTIONS.dance.durationMs + 5_000);
         }
       }

@@ -570,5 +570,14 @@ describe('UrouroEngine', () => {
     }
     expect(avC.postCount).toBe(-6);
     expect(getBodyWidth(avC.postCount)).toBeLessThan(BODY_MIN_WIDTH);
+
+    // ジャンプとダンスでも少し痩せる
+    avC.postCount = 2;
+    engine.handleAction(pkC, 'jump', BASE_MS + 20000);
+    expect(avC.postCount).toBeCloseTo(1.8);
+    engine.handleAction(pkC, 'dance', BASE_MS + 21000, { spread: false });
+    expect(avC.postCount).toBeCloseTo(1.3);
+    engine.handleAction(pkC, 'wave', BASE_MS + 22000);
+    expect(avC.postCount).toBeCloseTo(1.3);
   });
 });
