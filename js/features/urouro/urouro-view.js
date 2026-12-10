@@ -23,7 +23,7 @@ import {
 import { t } from '../../utils/i18n.js';
 import { playFamicomSfx, sfxPitchForPubkey, isFamicomSfxKindEnabled } from '../../utils/famicom-sfx.js';
 import { UrouroEngine } from './urouro-engine.js';
-import { UrouroRenderer } from './urouro-avatar-dom.js';
+import { UrouroRenderer, computeSky } from './urouro-avatar-dom.js';
 
 const FALLBACK_TEXT = {
   'urouro.source.home': 'ホーム',
@@ -205,6 +205,13 @@ class UrouroController {
     this._syncToolbarState();
     this._refreshTranslations();
     this._measureStage();
+    this._updateSky();
+  }
+
+  _updateSky() {
+    if (this.renderer) {
+      this.renderer.setSky(computeSky(new Date()));
+    }
   }
 
   _buildDom(container) {
@@ -892,6 +899,10 @@ class UrouroController {
         || !this.engine || this.engine.avatars.size === 0;
       this._resubscribe({ backfill });
     }
+    this._updateSky();
+    if (!this._skyTimer) {
+      this._skyTimer = setInterval(() => this._updateSky(), 30_000);
+    }
     this._startLoop();
   }
 
@@ -903,6 +914,10 @@ class UrouroController {
     this.active = false;
     this._unsubscribe();
     this._stopLoop();
+    if (this._skyTimer) {
+      clearInterval(this._skyTimer);
+      this._skyTimer = null;
+    }
     if (this.isFullscreen) {
       this.setFullscreen(false);
     }

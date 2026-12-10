@@ -244,11 +244,78 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   overflow: hidden;
   user-select: none;
   -webkit-user-select: none;
+  --urouro-sky-top: #f4f9ff;
+  --urouro-sky-bottom: #fcfdff;
+  --urouro-sky-blob-opacity: 0.9;
+  --urouro-sky-star-opacity: 0;
+  --urouro-footprint: rgba(100, 116, 139, 0.32);
+  background: linear-gradient(180deg, var(--urouro-sky-top) 0%, var(--urouro-sky-bottom) 100%);
+  transition: --urouro-sky-top 4s ease, --urouro-sky-bottom 4s ease;
+}
+
+@property --urouro-sky-top {
+  syntax: '<color>';
+  inherits: false;
+  initial-value: #f4f9ff;
+}
+
+@property --urouro-sky-bottom {
+  syntax: '<color>';
+  inherits: false;
+  initial-value: #fcfdff;
+}
+
+/* 時間帯で変わる空（朝焼け・昼・夕方・夜） */
+.urouro-stage[data-sky='dawn'] {
+  --urouro-sky-top: #fde8d8;
+  --urouro-sky-bottom: #fff6ec;
+  --urouro-sky-blob-opacity: 0.7;
+}
+
+.urouro-stage[data-sky='dusk'] {
+  --urouro-sky-top: #f6d9c8;
+  --urouro-sky-bottom: #fdf0e4;
+  --urouro-sky-blob-opacity: 0.5;
+}
+
+.urouro-stage[data-sky='night'] {
+  --urouro-sky-top: #232946;
+  --urouro-sky-bottom: #3a4066;
+  --urouro-sky-blob-opacity: 0.12;
+  --urouro-sky-star-opacity: 0.8;
+  --urouro-footprint: rgba(226, 232, 240, 0.4);
+}
+
+/* パステルのにじみ（昼の空気感） */
+.urouro-stage::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: var(--urouro-sky-blob-opacity);
+  transition: opacity 4s ease;
   background:
     radial-gradient(circle at 18% 22%, rgba(255, 228, 240, 0.55) 0%, rgba(255, 228, 240, 0) 42%),
     radial-gradient(circle at 82% 28%, rgba(224, 242, 254, 0.62) 0%, rgba(224, 242, 254, 0) 45%),
-    radial-gradient(circle at 50% 82%, rgba(237, 233, 254, 0.45) 0%, rgba(237, 233, 254, 0) 50%),
-    #fcfdff;
+    radial-gradient(circle at 50% 82%, rgba(237, 233, 254, 0.45) 0%, rgba(237, 233, 254, 0) 50%);
+}
+
+/* 夜の星 */
+.urouro-stage::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: var(--urouro-sky-star-opacity);
+  transition: opacity 4s ease;
+  background-image:
+    radial-gradient(circle, rgba(255, 255, 255, 0.9) 1px, transparent 1.4px),
+    radial-gradient(circle, rgba(255, 255, 255, 0.6) 1px, transparent 1.4px),
+    radial-gradient(circle, rgba(255, 255, 255, 0.45) 1.2px, transparent 1.6px);
+  background-size: 130px 110px, 190px 160px, 260px 210px;
+  background-position: 12px 18px, 64px 42px, 110px 8px;
 }
 
 .urouro-shell.urouro-fullscreen .urouro-stage {
@@ -257,18 +324,111 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
 }
 
 .urouro-avatars-layer,
-.urouro-fx-layer {
+.urouro-fx-layer,
+.urouro-footprints-layer,
+.urouro-sky-layer {
   position: absolute;
   inset: 0;
   pointer-events: none;
+}
+
+.urouro-footprints-layer {
+  z-index: 1;
 }
 
 .urouro-avatars-layer {
   z-index: 2;
 }
 
+.urouro-sky-layer {
+  z-index: 3;
+  overflow: hidden;
+  opacity: 0;
+  transition: opacity 8s ease;
+}
+
+.urouro-sky-layer.is-falling {
+  opacity: 1;
+}
+
 .urouro-fx-layer {
   z-index: 5;
+}
+
+/* 足跡: 歩いた気配が少し残って薄く消える */
+.urouro-footprint {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 7px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--urouro-footprint, rgba(100, 116, 139, 0.32));
+  animation: urouro-footprint-fade 7s linear forwards;
+}
+
+@keyframes urouro-footprint-fade {
+  0% { opacity: 0.55; }
+  60% { opacity: 0.3; }
+  100% { opacity: 0; }
+}
+
+/* 季節の粒子（雪・桜）。間欠で降る */
+.urouro-sky-particle {
+  position: absolute;
+  top: -4%;
+  animation-name: urouro-sky-fall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  will-change: top, transform;
+}
+
+.urouro-sky-particle.is-snow {
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 0 4px rgba(186, 210, 240, 0.8);
+}
+
+.urouro-sky-particle.is-sakura {
+  border-radius: 90% 0 90% 0;
+  background: rgba(249, 183, 205, 0.85);
+}
+
+.urouro-sky-particle.is-rain {
+  width: 1.6px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(125, 170, 220, 0), rgba(125, 170, 220, 0.75));
+  animation-name: urouro-rain-fall;
+}
+
+@keyframes urouro-rain-fall {
+  0% { top: -6%; transform: translateX(0) rotate(11deg); }
+  100% { top: 104%; transform: translateX(-64px) rotate(11deg); }
+}
+
+/* 雨・雪のときは空が少し曇る */
+.urouro-stage[data-weather='rain'] {
+  --urouro-sky-top: #d7e1ec;
+  --urouro-sky-bottom: #eef2f7;
+  --urouro-sky-blob-opacity: 0.35;
+}
+
+.urouro-stage[data-weather='snow'] {
+  --urouro-sky-blob-opacity: 0.45;
+}
+
+.urouro-stage[data-sky='night'][data-weather='rain'] {
+  --urouro-sky-top: #1d2238;
+  --urouro-sky-bottom: #2c3252;
+  --urouro-sky-star-opacity: 0;
+}
+
+@keyframes urouro-sky-fall {
+  0% { top: -4%; transform: translateX(0) rotate(0deg); }
+  25% { transform: translateX(var(--urouro-sway, 18px)) rotate(90deg); }
+  50% { transform: translateX(0) rotate(180deg); }
+  75% { transform: translateX(calc(var(--urouro-sway, 18px) * -1)) rotate(270deg); }
+  100% { top: 104%; transform: translateX(0) rotate(360deg); }
 }
 
 /* --- 空状態ヒント --- */
@@ -701,5 +861,11 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   }
   .urouro-compose-btn {
     transition: none;
+  }
+  .urouro-sky-layer {
+    display: none;
+  }
+  .urouro-footprint {
+    animation-duration: 2s;
   }
 }

@@ -105,6 +105,7 @@ import {
   _resetUrouroControllerForTest
 } from './urouro-view.js';
 import { getAppState, getSettingsManager } from '../../core/app-context.js';
+import { computeSky } from './urouro-avatar-dom.js';
 
 function makeState(overrides = {}) {
   return {
@@ -450,5 +451,35 @@ describe('urouro-view', () => {
 
     expect(container.querySelectorAll('.urouro-avatar').length).toBe(1);
     expect(container.querySelector('.urouro-bubble-text')?.textContent).toBe('いま投稿したよ！');
+  });
+
+  it('computeSky: sky by hour, season by month, intermittent falling', () => {
+    expect(computeSky(new Date(2026, 5, 15, 6, 0)).sky).toBe('dawn');
+    expect(computeSky(new Date(2026, 5, 15, 12, 0)).sky).toBe('day');
+    expect(computeSky(new Date(2026, 5, 15, 17, 0)).sky).toBe('dusk');
+    expect(computeSky(new Date(2026, 5, 15, 22, 0)).sky).toBe('night');
+    expect(computeSky(new Date(2026, 5, 15, 3, 0)).sky).toBe('night');
+
+    expect(computeSky(new Date(2026, 11, 15, 12, 0)).season).toBe('snow');
+    expect(computeSky(new Date(2026, 0, 15, 12, 0)).season).toBe('snow');
+    expect(computeSky(new Date(2026, 2, 25, 12, 0)).season).toBe('sakura');
+    expect(computeSky(new Date(2026, 3, 10, 12, 0)).season).toBe('sakura');
+    expect(computeSky(new Date(2026, 5, 15, 12, 0)).season).toBe('rain');
+
+    // 間欠: 冬の1日を通して、降る時間と降らない時間の両方がある
+    let fallingCount = 0;
+    for (let min = 0; min < 24 * 60; min += 7) {
+      if (computeSky(new Date(2026, 11, 15, 0, min)).falling) fallingCount += 1;
+    }
+    expect(fallingCount).toBeGreaterThan(0);
+    expect(fallingCount).toBeLessThan(24 * 60 / 7);
+
+    // 雨も間欠で、雪より控えめ
+    let rainCount = 0;
+    for (let min = 0; min < 24 * 60; min += 7) {
+      if (computeSky(new Date(2026, 5, 15, 0, min)).falling) rainCount += 1;
+    }
+    expect(rainCount).toBeGreaterThan(0);
+    expect(rainCount).toBeLessThan(fallingCount);
   });
 });

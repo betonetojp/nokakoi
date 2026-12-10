@@ -247,6 +247,29 @@ function renderVisualNode(visual, imgClass, textClass) {
   return span;
 }
 
+/**
+ * 広場の空: 時刻で朝焼け/昼/夕方/夜、季節で雪/桜。
+ * 雪・桜は降りっぱなしではなく、7分ブロック単位の決定的な間欠（約4割の時間だけ降る）。
+ * 同じ時刻なら誰の広場でも同じ天気が共有される。
+ */
+export function computeSky(date = new Date()) {
+  const h = date.getHours() + date.getMinutes() / 60;
+  const sky = (h >= 5 && h < 7) ? 'dawn'
+    : (h >= 7 && h < 16) ? 'day'
+    : (h >= 16 && h < 18.5) ? 'dusk'
+    : 'night';
+  const month = date.getMonth() + 1;
+  const day = date.getDate();
+  let season = 'rain';
+  if (month === 12 || month === 1 || month === 2) season = 'snow';
+  else if ((month === 3 && day >= 20) || (month === 4 && day <= 20)) season = 'sakura';
+  const block = Math.floor(date.getTime() / (7 * 60 * 1000));
+  const hash = (block * 2654435761) >>> 0;
+  // 雪・桜は約4割、雨は約2割の時間だけ降る
+  const falling = season === 'rain' ? (hash % 5) === 0 : (hash % 5) < 2;
+  return { sky, season, falling };
+}
+
 export class UrouroRenderer {
   /**
    * @param {HTMLElement} stageEl
@@ -256,23 +279,101 @@ export class UrouroRenderer {
     this.stageEl = stageEl;
     this.callbacks = callbacks;
 
+    this.footprintsLayer = document.createElement('div');
+    this.footprintsLayer.className = 'urouro-footprints-layer';
+
     this.avatarsLayer = document.createElement('div');
     this.avatarsLayer.className = 'urouro-avatars-layer';
+
+    this.skyLayer = document.createElement('div');
+    this.skyLayer.className = 'urouro-sky-layer';
+    this.skyLayer.setAttribute('aria-hidden', 'true');
 
     this.fxLayer = document.createElement('div');
     this.fxLayer.className = 'urouro-fx-layer';
 
+    this.stageEl.appendChild(this.footprintsLayer);
     this.stageEl.appendChild(this.avatarsLayer);
+    this.stageEl.appendChild(this.skyLayer);
     this.stageEl.appendChild(this.fxLayer);
 
     this.avatarEntries = new Map();
     this.projectileEls = new Map();
     this.popEls = new Map();
+    this.footprintEls = [];
+    this._skySeason = 'none';
+  }
+
+  /** 空の状態を反映する（時刻・季節・間欠の降雪/桜吹雪） */
+  setSky({ sky, season, falling }) {
+    if (this.stageEl.dataset.sky !== sky) {
+      this.stageEl.dataset.sky = sky;
+    }
+    const weather = falling ? season : 'clear';
+    if (this.stageEl.dataset.weather !== weather) {
+      this.stageEl.dataset.weather = weather;
+    }
+    if (this._skySeason !== season) {
+      this._skySeason = season;
+      this.skyLayer.replaceChildren();
+      if (season === 'snow' || season === 'sakura' || season === 'rain') {
+        const count = season === 'rain' ? 44 : 28;
+        for (let i = 0; i < count; i++) {
+          const p = document.createElement('span');
+          p.className = `urouro-sky-particle is-${season}`;
+          if (season === 'rain') {
+            p.style.left = `${(Math.random() * 104 - 2).toFixed(1)}%`;
+            p.style.height = `${(11 + Math.random() * 8).toFixed(1)}px`;
+            p.style.animationDuration = `${(0.65 + Math.random() * 0.45).toFixed(2)}s`;
+            p.style.animationDelay = `${(-Math.random() * 1.2).toFixed(2)}s`;
+          } else {
+            const size = season === 'snow' ? 3 + Math.random() * 4 : 6 + Math.random() * 5;
+            p.style.left = `${(Math.random() * 100).toFixed(1)}%`;
+            p.style.width = `${size.toFixed(1)}px`;
+            p.style.height = `${size.toFixed(1)}px`;
+            p.style.animationDuration = `${(7 + Math.random() * 7).toFixed(1)}s`;
+            p.style.animationDelay = `${(-Math.random() * 14).toFixed(1)}s`;
+            p.style.setProperty('--urouro-sway', `${(10 + Math.random() * 26).toFixed(0)}px`);
+          }
+          this.skyLayer.appendChild(p);
+        }
+      }
+    }
+    this.skyLayer.classList.toggle('is-falling', !!falling);
+  }
+
+  _spawnFootprint(av, entry) {
+    const speed = Math.hypot(av.vx, av.vy);
+    if (speed <= 6) return;
+    const last = entry.lastFootprint;
+    if (last && Math.hypot(av.x - last.x, av.y - last.y) < 26) return;
+    const side = last ? -last.side : 1;
+    entry.lastFootprint = { x: av.x, y: av.y, side };
+    const angle = Math.atan2(av.vy, av.vx);
+    const perp = angle + Math.PI / 2;
+    const fx = av.x + Math.cos(perp) * 5 * side;
+    const fy = av.y + 2 + Math.sin(perp) * 2 * side;
+    const el = document.createElement('div');
+    el.className = 'urouro-footprint';
+    el.style.transform = `translate3d(${fx.toFixed(1)}px, ${fy.toFixed(1)}px, 0) translate(-50%, -50%) rotate(${(angle * 180 / Math.PI + 90).toFixed(0)}deg)`;
+    el.addEventListener('animationend', () => {
+      try { el.remove(); } catch (_e) { }
+      const idx = this.footprintEls.indexOf(el);
+      if (idx >= 0) this.footprintEls.splice(idx, 1);
+    });
+    this.footprintsLayer.appendChild(el);
+    this.footprintEls.push(el);
+    while (this.footprintEls.length > 120) {
+      const old = this.footprintEls.shift();
+      try { old.remove(); } catch (_e) { }
+    }
   }
 
   destroy() {
     this.clear();
+    try { this.footprintsLayer.remove(); } catch (_e) { }
     try { this.avatarsLayer.remove(); } catch (_e) { }
+    try { this.skyLayer.remove(); } catch (_e) { }
     try { this.fxLayer.remove(); } catch (_e) { }
   }
 
@@ -535,6 +636,7 @@ export class UrouroRenderer {
 
       const speed = Math.hypot(av.vx, av.vy);
       const isWalking = speed > 6;
+      this._spawnFootprint(av, entry);
       const walkBob = isWalking ? -Math.abs(Math.sin(av.walkPhase)) * 3.4 : 0;
       const walkTilt = isWalking ? Math.sin(av.walkPhase) * 3.2 : 0;
       const hopY = av.hopTimer > 0 ? -Math.sin((av.hopTimer / 380) * Math.PI) * 12 : 0;
