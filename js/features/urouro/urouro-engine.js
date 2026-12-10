@@ -50,6 +50,17 @@ const WORD_CONTEXT_WINDOW_MS = 90_000;
 const MAX_SEEN_EVENT_IDS = 2000;
 const MAX_RECENT_AUTHORS = 1000;
 
+/** 広場アクションのエフェメラル kind（yabu.me は約5分保持するので古いものは無視する） */
+export const UROURO_ACTION_KIND = 20777;
+export const UROURO_ACTIONS = {
+  jump: { durationMs: 700, cooldownMs: 1_000 },
+  wave: { durationMs: 1_600, cooldownMs: 3_000 },
+  run: { durationMs: 5_000, cooldownMs: 10_000 },
+  dance: { durationMs: 8_000, cooldownMs: 15_000 }
+};
+/** ダンスが伝播する半径 */
+const DANCE_SPREAD_RADIUS = 160;
+
 /**
  * pubkey から可愛らしいパステルカラーを安定生成する
  * @param {string} pubkey
@@ -473,7 +484,9 @@ export class UrouroEngine {
       postCount,
       bodyWidth: getBodyWidth(postCount),
       orbiters: [],
-      orbitSpin: this.random() * Math.PI * 2
+      orbitSpin: this.random() * Math.PI * 2,
+      action: null,
+      pendingDanceAt: 0
     };
     this._pickWanderTarget(av);
     this.avatars.set(pubkey, av);
@@ -492,6 +505,12 @@ export class UrouroEngine {
     if (!pk) return false;
 
     if (this.seenEventIds.has(ev.id)) return false;
+    // アクションは「いま」のものだけ。リレーが保持していた過去分を再生しない
+    if (ev.kind === UROURO_ACTION_KIND
+      && typeof ev.created_at === 'number'
+      && ev.created_at < Math.floor(now / 1000) - 10) {
+      return false;
+    }
     // バックフィル（切替・入場時に拾う直近の投稿）は、許可ウィンドウ内だけ過去分を受け付ける
     const isBackfill = ev.__backfill === true
       && typeof ev.created_at === 'number'
@@ -513,7 +532,60 @@ export class UrouroEngine {
       this._handleReaction(ev, pk, now);
       return true;
     }
+    if (ev.kind === UROURO_ACTION_KIND) {
+      const actionTag = Array.isArray(ev.tags)
+        ? ev.tags.find(t => Array.isArray(t) && t[0] === 'action')
+        : null;
+      const action = actionTag ? String(actionTag[1] || '') : '';
+      if (!UROURO_ACTIONS[action]) return false;
+      this.handleAction(pk, action, now);
+      return true;
+    }
     return false;
+  }
+
+  /**
+   * 広場アクションを実行する。まだいない人はその場に現れる。
+   * ダンスは近くの人へ少し遅れて伝播する（再発行はしない、見た目だけの伝播）。
+   */
+  handleAction(pubkey, action, now = Date.now(), options = {}) {
+    const pk = normalizePubkey(pubkey);
+    const def = UROURO_ACTIONS[action];
+    if (!pk || !def) return false;
+    let av = this.avatars.get(pk);
+    if (!av) {
+      const pt = this._pickSpawnPoint(pk);
+      av = this._createAvatar(pk, pt.x, pt.y, now, DEFAULT_STAY_MS);
+    }
+    if (av.state === 'leaving') {
+      av.state = 'wander';
+      av.opacity = 1;
+      this._pickWanderTarget(av);
+    }
+    av.lastActiveAt = now;
+    av.stayDurationMs = DEFAULT_STAY_MS;
+    av.action = { type: action, startedAt: now, until: now + def.durationMs };
+    av.pendingDanceAt = 0;
+    if (action === 'run' && av.state === 'idle') {
+      av.state = 'wander';
+      this._pickWanderTarget(av);
+    }
+    if (action === 'dance' && options.spread !== false) {
+      for (const other of this.avatars.values()) {
+        if (other.pubkey === pk || other.state === 'leaving') continue;
+        if (other.action && other.action.type === 'dance' && other.action.until > now) continue;
+        const dist = Math.hypot(other.x - av.x, other.y - av.y);
+        if (dist > DANCE_SPREAD_RADIUS) continue;
+        // pubkey ハッシュで決定的な遅延にし、画面ごとに似た広がり方にする
+        let hash = 0;
+        for (let i = 0; i < other.pubkey.length; i++) {
+          hash = ((hash * 31) + other.pubkey.charCodeAt(i)) >>> 0;
+        }
+        other.pendingDanceAt = now + 300 + (hash % 700);
+      }
+    }
+    this._enforceAvatarCapacity(new Set([pk]));
+    return true;
   }
 
   /**
@@ -820,6 +892,19 @@ export class UrouroEngine {
       this._stepBodyAndOrbiters(av, safeDtMs, dt);
       av.hopTimer = Math.max(0, av.hopTimer - safeDtMs);
 
+      if (av.action && now >= av.action.until) {
+        av.action = null;
+      }
+      if (av.pendingDanceAt && now >= av.pendingDanceAt) {
+        av.pendingDanceAt = 0;
+        if (av.state !== 'leaving') {
+          av.action = { type: 'dance', startedAt: now, until: now + UROURO_ACTIONS.dance.durationMs };
+          av.lastActiveAt = Math.max(av.lastActiveAt, now - av.stayDurationMs + UROURO_ACTIONS.dance.durationMs + 5_000);
+        }
+      }
+      const isDancing = !!(av.action && av.action.type === 'dance');
+      const isRunning = !!(av.action && av.action.type === 'run');
+
       if (av.speech && now >= av.speech.expiresAt) {
         av.speech = null;
       }
@@ -831,11 +916,11 @@ export class UrouroEngine {
       let desiredVx = 0;
       let desiredVy = 0;
 
-      if (
+      if (!isDancing && (
         av.state === 'approach_reply' ||
         av.state === 'approach_word' ||
         av.state === 'approach_react'
-      ) {
+      )) {
         const target = av.approachTargetPubkey ? this.avatars.get(av.approachTargetPubkey) : null;
         if (!target || target.state === 'leaving') {
           av.state = 'wander';
@@ -877,21 +962,27 @@ export class UrouroEngine {
         }
       }
 
-      if (av.state === 'wander') {
+      if (isDancing) {
+        // 踊っている間はその場で
+      } else if (av.state === 'wander') {
         const dx = av.targetX - av.x;
         const dy = av.targetY - av.y;
         const dist = Math.hypot(dx, dy);
         if (dist <= 8) {
-          av.state = 'idle';
-          av.idleTimer = 1400 + this.random() * 2200;
+          if (isRunning) {
+            this._pickWanderTarget(av);
+          } else {
+            av.state = 'idle';
+            av.idleTimer = 1400 + this.random() * 2200;
+          }
         } else {
-          const speed = 42;
+          const speed = isRunning ? 118 : 42;
           desiredVx = (dx / dist) * speed;
           desiredVy = (dy / dist) * speed;
         }
       } else if (av.state === 'idle') {
         av.idleTimer -= safeDtMs;
-        if (av.idleTimer <= 0) {
+        if (isRunning || av.idleTimer <= 0) {
           av.state = 'wander';
           this._pickWanderTarget(av);
         }

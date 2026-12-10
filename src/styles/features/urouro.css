@@ -207,6 +207,83 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   transform: translateY(14px);
 }
 
+/* --- アクションボタン（フィールド左下に浮いて、上へ展開） --- */
+.urouro-action-wrap {
+  position: fixed;
+  left: calc(14px + env(safe-area-inset-left, 0px));
+  bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+  z-index: 19;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.urouro-shell.urouro-fullscreen .urouro-action-wrap {
+  z-index: 155;
+}
+
+.urouro-action-wrap[hidden] {
+  display: none;
+}
+
+.urouro-action-btn,
+.urouro-action-item {
+  height: 40px;
+  padding: 0 18px;
+  border-radius: 999px;
+  border: 1px solid rgba(249, 183, 205, 0.95);
+  background: rgba(255, 255, 255, 0.94);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  color: #9d2c5a;
+  font-size: 0.88rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  box-shadow: 0 8px 24px rgba(219, 39, 119, 0.14), 0 2px 8px rgba(15, 23, 42, 0.08);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: transform 0.18s ease, opacity 0.18s ease, background-color 0.16s ease;
+}
+
+.urouro-shell button.urouro-action-btn:hover:not(:disabled),
+.urouro-shell button.urouro-action-item:hover:not(:disabled) {
+  background: #ffffff;
+  opacity: 1;
+  transform: translateY(-2px);
+}
+
+.urouro-action-item:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.urouro-action-menu {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.urouro-action-menu[hidden] {
+  display: none;
+}
+
+.urouro-action-wrap.is-open .urouro-action-item {
+  animation: urouro-action-pop 0.22s ease both;
+}
+
+.urouro-action-wrap.is-open .urouro-action-item:nth-child(2) { animation-delay: 0.03s; }
+.urouro-action-wrap.is-open .urouro-action-item:nth-child(3) { animation-delay: 0.06s; }
+.urouro-action-wrap.is-open .urouro-action-item:nth-child(4) { animation-delay: 0.09s; }
+
+@keyframes urouro-action-pop {
+  from { opacity: 0; transform: translateY(8px) scale(0.92); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
 .urouro-status {
   display: inline-flex;
   align-items: center;

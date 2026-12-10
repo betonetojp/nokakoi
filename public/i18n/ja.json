@@ -936,5 +936,10 @@
   "urouro.fullscreen": "全画面",
   "urouro.exitFullscreen": "もどる",
   "urouro.tab_notify_dot_disabled": "うろうろタブでは通知ドットは使えません",
-  "urouro.loginRequiredForHome": "ホーム表示にはログインが必要です"
+  "urouro.loginRequiredForHome": "ホーム表示にはログインが必要です",
+  "urouro.action": "アクション",
+  "urouro.action.jump": "ジャンプ",
+  "urouro.action.wave": "手を振る",
+  "urouro.action.run": "走り回る",
+  "urouro.action.dance": "ダンス"
 }

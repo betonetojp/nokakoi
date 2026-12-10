@@ -499,4 +499,63 @@ describe('UrouroEngine', () => {
     expect(engine.avatars.get(pkB).speech).toBeTruthy();
     expect(sounds).toEqual([['urouroArrive', pkB]]);
   });
+
+  it('actions: ephemeral kind spawns avatar, old actions are ignored, dance spreads to neighbors', () => {
+    const engine = new UrouroEngine({
+      width: 800,
+      height: 520,
+      now: BASE_MS,
+      random: makeDeterministicRandom()
+    });
+    const pkA = 'a'.repeat(64);
+    const pkB = 'b'.repeat(64);
+    const pkC = 'c'.repeat(64);
+
+    // 古いアクション（リレー保持分）は再生しない
+    expect(engine.handleEvent({
+      id: 'act-old', pubkey: pkA, kind: 20777, created_at: BASE_SEC - 60,
+      content: '', tags: [['t', 'nokakoi-urouro'], ['action', 'dance']]
+    }, BASE_MS)).toBe(false);
+    expect(engine.avatars.size).toBe(0);
+
+    // 未知のアクションは無視
+    expect(engine.handleEvent({
+      id: 'act-unknown', pubkey: pkA, kind: 20777, created_at: BASE_SEC,
+      content: '', tags: [['action', 'backflip']]
+    }, BASE_MS)).toBe(false);
+    expect(engine.avatars.size).toBe(0);
+
+    // BとCを投稿で登場させ、Aの近くにB、遠くにCを置く
+    engine.handleEvent({ id: 'p-b', pubkey: pkB, kind: 1, created_at: BASE_SEC, content: 'やあ', tags: [] }, BASE_MS);
+    engine.handleEvent({ id: 'p-c', pubkey: pkC, kind: 1, created_at: BASE_SEC, content: 'やあ', tags: [] }, BASE_MS);
+
+    // Aはアクションで現れて踊り出す
+    expect(engine.handleEvent({
+      id: 'act-dance', pubkey: pkA, kind: 20777, created_at: BASE_SEC,
+      content: '', tags: [['t', 'nokakoi-urouro'], ['action', 'dance']]
+    }, BASE_MS)).toBe(true);
+    const avA = engine.avatars.get(pkA);
+    expect(avA).toBeTruthy();
+    expect(avA.action.type).toBe('dance');
+
+    const avB = engine.avatars.get(pkB);
+    const avC = engine.avatars.get(pkC);
+    avB.x = avA.x + 60; avB.y = avA.y;
+    avC.x = avA.x + 400; avC.y = avA.y;
+    // 位置を動かしたので伝播を再判定させるため、もう一度ダンス
+    engine.handleAction(pkA, 'dance', BASE_MS);
+    expect(avB.pendingDanceAt).toBeGreaterThan(BASE_MS);
+    expect(avC.pendingDanceAt).toBe(0);
+
+    // 遅延後にBも踊り出す
+    engine.step(BASE_MS + 1500);
+    expect(avB.action?.type).toBe('dance');
+    expect(avC.action).toBeNull();
+
+    // ジャンプは即時に action が付き、期限で消える
+    engine.handleAction(pkC, 'jump', BASE_MS + 2000);
+    expect(avC.action.type).toBe('jump');
+    engine.step(BASE_MS + 2900);
+    expect(avC.action).toBeNull();
+  });
 });

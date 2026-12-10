@@ -640,9 +640,31 @@ export class UrouroRenderer {
       const walkBob = isWalking ? -Math.abs(Math.sin(av.walkPhase)) * 3.4 : 0;
       const walkTilt = isWalking ? Math.sin(av.walkPhase) * 3.2 : 0;
       const hopY = av.hopTimer > 0 ? -Math.sin((av.hopTimer / 380) * Math.PI) * 12 : 0;
-      const totalY = walkBob + hopY;
 
-      entry.bodyWrap.style.transform = `translate3d(0, ${totalY.toFixed(1)}px, 0) rotate(${walkTilt.toFixed(2)}deg)`;
+      // 広場アクションの見た目
+      const nowMs = Date.now();
+      const act = (av.action && av.action.until > nowMs) ? av.action : null;
+      let actionY = 0;
+      let actionTilt = 0;
+      let armOverrideL = null;
+      let armOverrideR = null;
+      if (act) {
+        const t = (nowMs - act.startedAt) / 1000;
+        if (act.type === 'jump') {
+          const progress = Math.min(1, (nowMs - act.startedAt) / (act.until - act.startedAt));
+          actionY = -Math.sin(progress * Math.PI) * 36;
+        } else if (act.type === 'dance') {
+          actionY = -Math.abs(Math.sin(t * 6.2)) * 8;
+          actionTilt = Math.sin(t * 6.2) * 9;
+          armOverrideL = -120 + Math.sin(t * 6.2) * 45;
+          armOverrideR = 120 - Math.sin(t * 6.2) * 45;
+        } else if (act.type === 'wave') {
+          armOverrideR = -150 + Math.sin(t * 11) * 28;
+        }
+      }
+      const totalY = walkBob + hopY + actionY;
+
+      entry.bodyWrap.style.transform = `translate3d(0, ${totalY.toFixed(1)}px, 0) rotate(${(walkTilt + actionTilt).toFixed(2)}deg)`;
 
       // 手足のてくてくアニメーション
       const stride = isWalking ? Math.sin(av.walkPhase) : 0;
@@ -652,8 +674,10 @@ export class UrouroRenderer {
       entry.bodyParts.footL.setAttribute('transform', `translate(0 ${footLiftL.toFixed(2)})`);
       entry.bodyParts.footR.setAttribute('transform', `translate(0 ${footLiftR.toFixed(2)})`);
       applyBodyWidth(entry.bodyParts, av.bodyWidth);
-      entry.bodyParts.armL.setAttribute('transform', `rotate(${armSwing.toFixed(1)} ${entry.bodyParts.armPivotL.toFixed(2)} 9)`);
-      entry.bodyParts.armR.setAttribute('transform', `rotate(${(-armSwing).toFixed(1)} ${entry.bodyParts.armPivotR.toFixed(2)} 9)`);
+      const armL = armOverrideL !== null ? armOverrideL : armSwing;
+      const armR = armOverrideR !== null ? armOverrideR : -armSwing;
+      entry.bodyParts.armL.setAttribute('transform', `rotate(${armL.toFixed(1)} ${entry.bodyParts.armPivotL.toFixed(2)} 9)`);
+      entry.bodyParts.armR.setAttribute('transform', `rotate(${armR.toFixed(1)} ${entry.bodyParts.armPivotR.toFixed(2)} 9)`);
 
       // 頭の周りを回るリアクション
       this._syncOrbiters(entry, av, totalY);

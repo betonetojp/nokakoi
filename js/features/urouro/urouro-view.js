@@ -2,7 +2,7 @@
 // うろうろ: ライブ専用アバター広場ビュー & ライフサイクル管理
 // ============================================================================
 
-import { subOnce, getReadRelays } from '../../core/relay.js';
+import { subOnce, getReadRelays, getWriteRelays } from '../../core/relay.js';
 import { getAppState, getSettingsManager } from '../../core/app-context.js';
 import { getNip19 } from '../../core/nostr-compat.js';
 import { cacheEvent } from '../../core/state.js';
@@ -13,7 +13,7 @@ import { shouldDisplayGlobalEvent } from '../timeline/lang-filter.js';
 import { resolveGlobalRelays } from '../timeline/feed-manager.js';
 import { getGlobalButtonDisplayText, showGlobalRelaySelector } from '../relay/global-relay.js';
 import { showEventModal } from '../../ui/modals/event-modal.js';
-import { reactToEvent, repostEvent } from '../post/actions.js';
+import { reactToEvent, repostEvent, signEventWithMode } from '../post/actions.js';
 import {
   setReplyTarget,
   openComposerForUrouro,
@@ -22,7 +22,7 @@ import {
 } from '../post/composer.js';
 import { t } from '../../utils/i18n.js';
 import { playFamicomSfx, sfxPitchForPubkey, isFamicomSfxKindEnabled } from '../../utils/famicom-sfx.js';
-import { UrouroEngine } from './urouro-engine.js';
+import { UrouroEngine, UROURO_ACTION_KIND, UROURO_ACTIONS } from './urouro-engine.js';
 import { UrouroRenderer, computeSky } from './urouro-avatar-dom.js';
 
 const FALLBACK_TEXT = {
@@ -38,8 +38,20 @@ const FALLBACK_TEXT = {
   'urouro.switchToGlobal': 'グローバルで見てみる',
   'urouro.fullscreen': '全画面',
   'urouro.exitFullscreen': 'もどる',
-  'urouro.loginRequiredForHome': 'ホーム表示にはログインが必要です'
+  'urouro.loginRequiredForHome': 'ホーム表示にはログインが必要です',
+  'urouro.action': 'アクション',
+  'urouro.action.jump': 'ジャンプ',
+  'urouro.action.wave': '手を振る',
+  'urouro.action.run': '走り回る',
+  'urouro.action.dance': 'ダンス'
 };
+
+const UROURO_ACTION_BUTTONS = [
+  { action: 'jump', labelKey: 'urouro.action.jump' },
+  { action: 'wave', labelKey: 'urouro.action.wave' },
+  { action: 'run', labelKey: 'urouro.action.run' },
+  { action: 'dance', labelKey: 'urouro.action.dance' }
+];
 
 function tr(key, params) {
   const val = t(key, params);
@@ -261,6 +273,42 @@ class UrouroController {
     composeBtn.type = 'button';
     composeBtn.className = 'urouro-compose-btn';
 
+    // フィールド左下に浮くアクションボタン（押すと上へ展開）
+    const actionWrap = document.createElement('div');
+    actionWrap.className = 'urouro-action-wrap';
+    const actionMenu = document.createElement('div');
+    actionMenu.className = 'urouro-action-menu';
+    actionMenu.hidden = true;
+    const actionButtons = new Map();
+    for (const { action, labelKey } of UROURO_ACTION_BUTTONS) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'urouro-action-item';
+      btn.dataset.action = action;
+      btn.dataset.labelKey = labelKey;
+      btn.textContent = tr(labelKey);
+      btn.addEventListener('click', () => {
+        this._closeActionMenu();
+        this._performAction(action);
+      });
+      actionButtons.set(action, btn);
+      actionMenu.appendChild(btn);
+    }
+    const actionBtn = document.createElement('button');
+    actionBtn.type = 'button';
+    actionBtn.className = 'urouro-action-btn';
+    actionBtn.setAttribute('aria-haspopup', 'true');
+    actionBtn.setAttribute('aria-expanded', 'false');
+    actionBtn.addEventListener('click', () => {
+      if (actionMenu.hidden) {
+        this._openActionMenu();
+      } else {
+        this._closeActionMenu();
+      }
+    });
+    actionWrap.appendChild(actionMenu);
+    actionWrap.appendChild(actionBtn);
+
     const fullscreenBtn = document.createElement('button');
     fullscreenBtn.type = 'button';
     fullscreenBtn.className = 'urouro-fullscreen-btn';
@@ -300,6 +348,7 @@ class UrouroController {
     shell.appendChild(toolbar);
     shell.appendChild(stageWrap);
     shell.appendChild(composeBtn);
+    shell.appendChild(actionWrap);
     container.appendChild(shell);
 
     this.shellEl = shell;
@@ -312,6 +361,10 @@ class UrouroController {
     this.globalBtn = globalBtn;
     this.composeBtn = composeBtn;
     this.fullscreenBtn = fullscreenBtn;
+    this.actionWrap = actionWrap;
+    this.actionBtn = actionBtn;
+    this.actionMenu = actionMenu;
+    this.actionButtons = actionButtons;
 
     const openGlobalSelector = () => {
       showGlobalRelaySelector(
@@ -422,6 +475,68 @@ class UrouroController {
     this.globalBtn.textContent = label || tr('urouro.source.global');
   }
 
+  _openActionMenu() {
+    if (!this.actionMenu || !this.actionBtn) return;
+    this.actionMenu.hidden = false;
+    this.actionBtn.setAttribute('aria-expanded', 'true');
+    this.actionWrap.classList.add('is-open');
+  }
+
+  _closeActionMenu() {
+    if (!this.actionMenu || !this.actionBtn) return;
+    this.actionMenu.hidden = true;
+    this.actionBtn.setAttribute('aria-expanded', 'false');
+    if (this.actionWrap) this.actionWrap.classList.remove('is-open');
+  }
+
+  /**
+   * アクションは押した瞬間に自分の画面で実行し、エフェメラルで周りへ伝える。
+   * 自分のエコーは event id の重複排除で二重実行にならない。
+   */
+  async _performAction(action) {
+    const state = this.state || getAppState();
+    const myPubkey = getCurrentPubkey(state);
+    if (!state || !myPubkey || !UROURO_ACTIONS[action]) return;
+    const now = Date.now();
+    if (!this._actionCooldownUntil) this._actionCooldownUntil = new Map();
+    if ((this._actionCooldownUntil.get(action) || 0) > now) return;
+    this._actionCooldownUntil.set(action, now + UROURO_ACTIONS[action].cooldownMs);
+    const btn = this.actionButtons ? this.actionButtons.get(action) : null;
+    if (btn) {
+      btn.disabled = true;
+      setTimeout(() => { btn.disabled = false; }, UROURO_ACTIONS[action].cooldownMs);
+    }
+
+    let signed = null;
+    try {
+      signed = await signEventWithMode(state, {
+        kind: UROURO_ACTION_KIND,
+        created_at: Math.floor(now / 1000),
+        tags: [['t', 'nokakoi-urouro'], ['action', action]],
+        content: ''
+      });
+    } catch (_e) { }
+
+    if (signed && signed.id) {
+      // 即時実行（署名済みイベントをローカルで先に処理し、エコーは重複排除される）
+      if (this.engine) {
+        this.engine.handleEvent(signed, Date.now());
+        this._requestProfileForPubkey(myPubkey);
+        this._syncUiAfterStep();
+      }
+      try {
+        const writeRelays = getWriteRelays(state.relays) || [];
+        if (state.pool && writeRelays.length > 0) {
+          state.pool.publish(writeRelays, signed);
+        }
+      } catch (_e) { }
+    } else if (this.engine) {
+      // 署名できなくても自分の画面では動く（周りには届かない）
+      this.engine.handleAction(myPubkey, action, Date.now());
+      this._syncUiAfterStep();
+    }
+  }
+
   _syncComposeButtonState() {
     if (!this.composeBtn) return;
     let readOnly = false;
@@ -429,6 +544,11 @@ class UrouroController {
       readOnly = !!isReadOnlyAccount(this.state || getAppState());
     } catch (_e) { }
     this.composeBtn.hidden = readOnly;
+    if (this.actionWrap) {
+      const loggedIn = !!getCurrentPubkey(this.state || getAppState());
+      this.actionWrap.hidden = readOnly || !loggedIn;
+      if (this.actionWrap.hidden) this._closeActionMenu();
+    }
     const composerOpen = !!isUrouroComposerOpen();
     this.composeBtn.classList.toggle('is-active', composerOpen);
     this.composeBtn.setAttribute('aria-pressed', composerOpen ? 'true' : 'false');
@@ -443,6 +563,14 @@ class UrouroController {
     }
     if (this.composeBtn) {
       this.composeBtn.textContent = tr('urouro.compose');
+    }
+    if (this.actionBtn) {
+      this.actionBtn.textContent = tr('urouro.action');
+    }
+    if (this.actionButtons) {
+      for (const btn of this.actionButtons.values()) {
+        btn.textContent = tr(btn.dataset.labelKey);
+      }
     }
     if (this.emptySwitchBtn) this.emptySwitchBtn.textContent = tr('urouro.switchToGlobal');
     if (this.fullscreenBtn) {
@@ -604,8 +732,8 @@ class UrouroController {
     const readRelays = getReadRelays(state.relays) || [];
     const homeFilters = authors.length > 0
       ? [
-          { kinds: [1, 7], authors: authors.slice(0, 500), since, ...limitPart },
-          ...(myPubkey ? [{ kinds: [1, 7], '#p': [myPubkey], since, ...limitPart }] : [])
+          { kinds: [1, 7, UROURO_ACTION_KIND], authors: authors.slice(0, 500), since, ...limitPart },
+          ...(myPubkey ? [{ kinds: [1, 7, UROURO_ACTION_KIND], '#p': [myPubkey], since, ...limitPart }] : [])
         ]
       : [];
 
@@ -634,7 +762,7 @@ class UrouroController {
       return {
         ready: readRelays.length > 0,
         reason: readRelays.length > 0 ? 'ok' : 'no-relays',
-        filters: [{ kinds: [1, 7], since, ...limitPart }],
+        filters: [{ kinds: [1, 7, UROURO_ACTION_KIND], since, ...limitPart }],
         relays: readRelays
       };
     }
@@ -643,7 +771,7 @@ class UrouroController {
     return {
       ready: true,
       reason: 'ok',
-      filters: [{ kinds: [1, 7], since, ...limitPart }],
+      filters: [{ kinds: [1, 7, UROURO_ACTION_KIND], since, ...limitPart }],
       relays: globalRelays,
       homeMergeFilters: shouldMergeHome ? homeFilters : [],
       homeMergeRelays: shouldMergeHome ? readRelays : []
@@ -912,6 +1040,7 @@ class UrouroController {
     }
     if (!this.active && !this._unsub && this._unsubs.length === 0) return;
     this.active = false;
+    this._closeActionMenu();
     this._unsubscribe();
     this._stopLoop();
     if (this._skyTimer) {

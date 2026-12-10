@@ -936,5 +936,10 @@
   "urouro.fullscreen": "Fullscreen",
   "urouro.exitFullscreen": "Exit",
   "urouro.tab_notify_dot_disabled": "Notification dots are not supported on the Roam tab",
-  "urouro.loginRequiredForHome": "Log in to view your Home feed"
+  "urouro.loginRequiredForHome": "Log in to view your Home feed",
+  "urouro.action": "Action",
+  "urouro.action.jump": "Jump",
+  "urouro.action.wave": "Wave",
+  "urouro.action.run": "Run around",
+  "urouro.action.dance": "Dance"
 }

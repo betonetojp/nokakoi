@@ -30,7 +30,8 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('../../core/relay.js', () => ({
   subOnce: mocks.subOnce,
-  getReadRelays: vi.fn((relays) => (relays || []).filter(r => r && r.read !== false).map(r => typeof r === 'string' ? r : r.url))
+  getReadRelays: vi.fn((relays) => (relays || []).filter(r => r && r.read !== false).map(r => typeof r === 'string' ? r : r.url)),
+  getWriteRelays: vi.fn((relays) => (relays || []).filter(r => r && r.write !== false).map(r => typeof r === 'string' ? r : r.url))
 }));
 
 vi.mock('../../core/app-context.js', () => ({
@@ -83,7 +84,13 @@ vi.mock('../../ui/modals/event-modal.js', () => ({
 
 vi.mock('../post/actions.js', () => ({
   reactToEvent: vi.fn(),
-  repostEvent: vi.fn()
+  repostEvent: vi.fn(),
+  signEventWithMode: vi.fn(async (_state, draft) => ({
+    ...draft,
+    id: 'signed-action-id',
+    pubkey: 'a'.repeat(64),
+    sig: 'sig'
+  }))
 }));
 
 vi.mock('../post/composer.js', () => ({
@@ -185,7 +192,7 @@ describe('urouro-view', () => {
     const [subState, subKey, filters, onEvent] = mocks.subOnce.mock.calls[0];
     expect(subState).toBe(state);
     expect(subKey).toBe('urouro_live');
-    expect(filters[0].kinds).toEqual([1, 7]);
+    expect(filters[0].kinds).toEqual([1, 7, 20777]);
     expect(typeof filters[0].since).toBe('number');
 
     const nowSec = Math.floor(Date.now() / 1000);
@@ -261,8 +268,8 @@ describe('urouro-view', () => {
       state,
       'urouro_live',
       expect.arrayContaining([
-        expect.objectContaining({ kinds: [1, 7], authors: ['b'.repeat(64), myPk] }),
-        expect.objectContaining({ kinds: [1, 7], '#p': [myPk] })
+        expect.objectContaining({ kinds: [1, 7, 20777], authors: ['b'.repeat(64), myPk] }),
+        expect.objectContaining({ kinds: [1, 7, 20777], '#p': [myPk] })
       ]),
       expect.any(Function),
       ['wss://yabu.me', 'wss://nos.lol']
