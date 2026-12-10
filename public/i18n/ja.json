@@ -851,6 +851,7 @@
   "sfxKind.notify": "自分宛ての通知",
   "sfxKind.error": "エラー",
   "sfxKind.urouro": "うろうろ（広場の音）",
+  "sfxKind.urouroStep": "うろうろの足音",
   "sfx.preview": "試聴",
   "sfx.galleryLink": "↗",
   "sfx.openInGallery": "nokakoi SFX ギャラリーで開く",

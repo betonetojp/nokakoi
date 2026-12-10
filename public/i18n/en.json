@@ -851,6 +851,7 @@
   "sfxKind.notify": "Notifications for you",
   "sfxKind.error": "Error",
   "sfxKind.urouro": "Urouro (plaza sounds)",
+  "sfxKind.urouroStep": "Urouro footsteps",
   "sfx.preview": "Preview",
   "sfx.galleryLink": "↗",
   "sfx.openInGallery": "Open in nokakoi SFX Gallery",

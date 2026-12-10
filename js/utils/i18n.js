@@ -105,6 +105,8 @@ const BUILTIN_FALLBACKS = {
   'sfxKind.zap': 'Zap 送信',
   'sfxKind.notify': '自分宛ての通知',
   'sfxKind.error': 'エラー',
+  'sfxKind.urouro': 'うろうろ（広場の音）',
+  'sfxKind.urouroStep': 'うろうろの足音',
   'sfxPack.unnamed': '名称未設定',
   'sfxPack.cardMeta': '{count}音 · {wave}',
   'sfxPack.applyCard': 'このパックを適用',

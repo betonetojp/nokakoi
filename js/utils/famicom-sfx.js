@@ -40,8 +40,7 @@ const SFX_KIND_GROUPS = {
   urouroArrive: 'urouro',
   urouroGrow: 'urouro',
   urouroReact: 'urouro',
-  urouroPickup: 'urouro',
-  urouroStep: 'urouro'
+  urouroPickup: 'urouro'
 };
 
 export function sfxKindGroup(kind) {
