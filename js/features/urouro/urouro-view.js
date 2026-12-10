@@ -288,7 +288,7 @@ class UrouroController {
       btn.dataset.labelKey = labelKey;
       btn.textContent = tr(labelKey);
       btn.addEventListener('click', () => {
-        this._closeActionMenu();
+        // メニューは開閉トグル式。アクションを押しても閉じない
         this._performAction(action);
       });
       actionButtons.set(action, btn);

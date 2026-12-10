@@ -256,7 +256,11 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
 }
 
 .urouro-action-item:disabled {
-  opacity: 0.45;
+  opacity: 1;
+  color: #9aa3b2;
+  border-color: rgba(203, 213, 225, 0.9);
+  background: rgba(241, 245, 249, 0.92);
+  box-shadow: none;
   cursor: default;
 }
 
