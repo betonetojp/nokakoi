@@ -55,7 +55,6 @@ const FALLBACK_TEXT = {
   'urouro.action.wave': '手を振る',
   'urouro.action.run': '走り回る',
   'urouro.action.dance': 'ダンス',
-  'urouro.unequip': '装備を外す',
   'urouro.itemBox': 'アイテム',
   'urouro.itemBoxEmpty': 'まだ何も拾ってないよ。広場に落ちてるものを拾ってみて',
   'urouro.equipped': '装備中',
@@ -379,16 +378,6 @@ class UrouroController {
       this._toggleItemBox();
     });
     actionMenu.appendChild(itemBoxBtn);
-    // 装備を全部外す
-    const unequipBtn = document.createElement('button');
-    unequipBtn.type = 'button';
-    unequipBtn.className = 'urouro-action-item urouro-unequip-item';
-    unequipBtn.textContent = tr('urouro.unequip');
-    unequipBtn.hidden = true;
-    unequipBtn.addEventListener('click', () => {
-      this._unequipAll();
-    });
-    actionMenu.appendChild(unequipBtn);
     const actionBtn = document.createElement('button');
     actionBtn.type = 'button';
     actionBtn.className = 'urouro-action-btn';
@@ -484,7 +473,6 @@ class UrouroController {
     this.actionBtn = actionBtn;
     this.actionMenu = actionMenu;
     this.actionButtons = actionButtons;
-    this.unequipBtn = unequipBtn;
     this.itemBoxBtn = itemBoxBtn;
     this.itemBoxEl = itemBox;
     this.itemBoxTitle = itemBoxTitle;
@@ -734,9 +722,6 @@ class UrouroController {
       this.engine.setAvatarEquipment(this._equipmentPubkey, this._equipment.equipped);
       this.engine.setOwnedItems(this._equipment.owned, this._equipment.equipped);
     }
-    if (this.unequipBtn) {
-      this.unequipBtn.hidden = Object.keys(this._equipment.equipped).length === 0;
-    }
     if (this.itemBoxEl && !this.itemBoxEl.hidden) {
       this._renderItemBox();
     }
@@ -765,14 +750,6 @@ class UrouroController {
     this._syncUiAfterStep();
   }
 
-  _unequipAll() {
-    if (Object.keys(this._equipment.equipped).length === 0) return;
-    this._equipment.equipped = {};
-    this._saveOwnEquipment();
-    this._applyOwnEquipment();
-    this._scheduleEquipmentPublish();
-    this._syncUiAfterStep();
-  }
 
   _toggleItemBox(force) {
     if (!this.itemBoxEl) return;
@@ -991,7 +968,6 @@ class UrouroController {
         btn.textContent = tr(btn.dataset.labelKey);
       }
     }
-    if (this.unequipBtn) this.unequipBtn.textContent = tr('urouro.unequip');
     if (this.itemBoxBtn) this.itemBoxBtn.textContent = tr('urouro.itemBox');
     if (this.itemBoxEl && !this.itemBoxEl.hidden) this._renderItemBox();
     if (this.emptySwitchBtn) this.emptySwitchBtn.textContent = tr('urouro.switchToGlobal');
