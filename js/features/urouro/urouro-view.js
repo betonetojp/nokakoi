@@ -117,6 +117,24 @@ class UrouroController {
 
     this._onResize = () => this._measureStage();
     this._onKeyDown = (e) => {
+      // C/Nキー: 投稿ボタンのトグル（グローバルのC/Nより先に捕まえる）
+      if ((e.key === 'c' || e.key === 'C' || e.key === 'n' || e.key === 'N')
+        && this.active && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        const tag = document.activeElement ? document.activeElement.tagName : '';
+        const typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT'
+          || (document.activeElement && document.activeElement.isContentEditable);
+        if (!typing && !(this.composeBtn && this.composeBtn.hidden)
+          && !document.querySelector('.modal:not([hidden])')) {
+          e.preventDefault();
+          e.stopPropagation();
+          if (isUrouroComposerOpen()) {
+            closeComposerForUrouro();
+          } else {
+            openComposerForUrouro(this.state || getAppState(), { focus: true });
+          }
+          return;
+        }
+      }
       if (e.key !== 'Escape') return;
       try {
         if (typeof document !== 'undefined' && typeof document.querySelector === 'function') {
@@ -467,7 +485,7 @@ class UrouroController {
     if (this._boundListeners || typeof window === 'undefined') return;
     this._boundListeners = true;
     window.addEventListener('resize', this._onResize);
-    window.addEventListener('keydown', this._onKeyDown);
+    window.addEventListener('keydown', this._onKeyDown, true);
     window.addEventListener('nokakoi:followsUpdated', this._onFollowsUpdated);
     window.addEventListener('nokakoi:eventPublished', this._onEventPublished);
     window.addEventListener('nokakoi:globalRelayUpdated', this._onGlobalRelayUpdated);
@@ -1102,7 +1120,7 @@ export function _resetUrouroControllerForTest() {
   }
   if (typeof window !== 'undefined' && controller._boundListeners) {
     window.removeEventListener('resize', controller._onResize);
-    window.removeEventListener('keydown', controller._onKeyDown);
+    window.removeEventListener('keydown', controller._onKeyDown, true);
     window.removeEventListener('nokakoi:followsUpdated', controller._onFollowsUpdated);
     window.removeEventListener('nokakoi:eventPublished', controller._onEventPublished);
     window.removeEventListener('nokakoi:globalRelayUpdated', controller._onGlobalRelayUpdated);
