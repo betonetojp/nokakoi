@@ -491,6 +491,9 @@ class UrouroController {
     if (this._boundListeners || typeof window === 'undefined') return;
     this._boundListeners = true;
     window.addEventListener('resize', this._onResize);
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', this._onResize);
+    }
     window.addEventListener('keydown', this._onKeyDown, true);
     window.addEventListener('nokakoi:followsUpdated', this._onFollowsUpdated);
     window.addEventListener('nokakoi:eventPublished', this._onEventPublished);
@@ -656,7 +659,7 @@ class UrouroController {
   _measureStage() {
     if (!this.stageEl || !this.engine) return;
     // 広場の枠の下端がウィンドウ下端に届くよう高さを合わせる（全画面時はCSS任せ）
-    if (!this.isFullscreen && typeof window !== 'undefined' && window.innerHeight > 0) {
+    if (!this.isFullscreen && !isUrouroComposerOpen() && typeof window !== 'undefined' && window.innerHeight > 0) {
       const rect = this.stageEl.getBoundingClientRect();
       const docTop = rect.top + (window.scrollY || 0);
       const target = Math.max(420, Math.round(window.innerHeight - docTop - 10));
@@ -1085,6 +1088,10 @@ class UrouroController {
 
     this._syncToolbarState();
     this._measureStage();
+    // タブ切替直後はスクロール調整やURLバーの伸縮で下端がずれるので、落ち着いてから決め直す
+    for (const delay of [120, 400, 900]) {
+      setTimeout(() => { if (this.active) this._measureStage(); }, delay);
+    }
     if (!wasActiveWithSub) {
       if (this.engine) {
         this.engine.startedAtSec = Math.floor(Date.now() / 1000);

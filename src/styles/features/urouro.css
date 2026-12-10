@@ -45,6 +45,11 @@ body.urouro-fullscreen-open:not(.urouro-composer-open) #composer {
   display: none !important;
 }
 
+/* うろうろでは投稿窓は開いたときだけ出す（タブ切替直後に閉じるボタンなしで残らないように） */
+body:has(#feed-urouro.active):not(.urouro-composer-open) #composer {
+  display: none !important;
+}
+
 body.urouro-composer-open #composer {
   z-index: 160;
 }
