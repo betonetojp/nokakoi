@@ -544,7 +544,12 @@ class UrouroController {
       try {
         const writeRelays = getWriteRelays(state.relays) || [];
         if (state.pool && writeRelays.length > 0) {
-          state.pool.publish(writeRelays, signed);
+          // kind を許可していないリレーは blocked で reject する。アクションは
+          // 届く範囲で届けばよいので、未処理 rejection にせず静かに捨てる
+          const pubs = state.pool.publish(writeRelays, signed);
+          for (const pub of (Array.isArray(pubs) ? pubs : [pubs])) {
+            if (pub && typeof pub.catch === 'function') pub.catch(() => { });
+          }
         }
       } catch (_e) { }
     } else if (this.engine) {
