@@ -708,4 +708,35 @@ describe('UrouroEngine', () => {
     engine.setAvatarEquipment(pk, {});
     expect(engine.avatars.get(pk).equipment).toEqual({});
   });
+
+  it('counts a close encounter once until the person moves away', () => {
+    const bumps = [];
+    const engine = new UrouroEngine({
+      width: 900,
+      height: 600,
+      now: BASE_MS,
+      random: makeDeterministicRandom(),
+      onBump: (pk) => bumps.push(pk)
+    });
+    const me = 'a'.repeat(64);
+    const other = 'b'.repeat(64);
+    engine.setSelfPubkey(me);
+    engine.handleAction(me, 'wave', BASE_MS);
+    engine.handleAction(other, 'wave', BASE_MS);
+    const self = engine.avatars.get(me);
+    const av = engine.avatars.get(other);
+    // 近くに置いて何度 step しても1回だけ
+    av.x = self.x + 20; av.y = self.y; av.vx = 0; av.vy = 0;
+    av.targetX = av.x; av.targetY = av.y;
+    self.vx = 0; self.vy = 0; self.targetX = self.x; self.targetY = self.y;
+    engine.step(16, BASE_MS + 100);
+    engine.step(16, BASE_MS + 200);
+    expect(bumps).toEqual([other]);
+    // 離れてからまた近づくと2回目
+    av.x = self.x + 200; av.targetX = av.x;
+    engine.step(16, BASE_MS + 300);
+    av.x = self.x + 20; av.targetX = av.x;
+    engine.step(16, BASE_MS + 400);
+    expect(bumps).toEqual([other, other]);
+  });
 });

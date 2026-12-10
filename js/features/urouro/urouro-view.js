@@ -102,8 +102,41 @@ const FALLBACK_TEXT = {
   'urouro.zukanUnknown': '？？？',
   'urouro.rarity.common': '★',
   'urouro.rarity.rare': '★★',
-  'urouro.rarity.super': '★★★'
+  'urouro.rarity.super': '★★★',
+  'urouro.achievements': '実績',
+  'urouro.ach.ranking': '一番近くに来た人',
+  'urouro.ach.rankingEmpty': 'まだ誰ともすれ違ってないよ',
+  'urouro.ach.times': '{count}回',
+  'urouro.ach.unlocked': '実績解除',
+  'urouro.ach.first-pickup': 'はじめての拾いもの',
+  'urouro.ach.first-pickup.desc': '広場の落とし物を拾う',
+  'urouro.ach.companion': 'お供と出会った',
+  'urouro.ach.companion.desc': 'お供を拾う',
+  'urouro.ach.zukan-10': 'コレクター',
+  'urouro.ach.zukan-10.desc': '図鑑を10種集める',
+  'urouro.ach.firework': 'はじめての花火',
+  'urouro.ach.firework.desc': '花火を打ち上げる',
+  'urouro.ach.bonfire': '焚き火を囲んだ',
+  'urouro.ach.bonfire.desc': '焚き火を置く',
+  'urouro.ach.bump-10': '常連さん',
+  'urouro.ach.bump-10.desc': '同じ人と10回すれ違う',
+  'urouro.ach.drop-boost': 'お供ドロップ率アップを達成した',
+  'urouro.ach.uro-100': 'ウーロ長者',
+  'urouro.ach.crown': '王冠を手に入れた'
 };
+
+// 実績帳。hidden は達成するまで存在が見えない
+const UROURO_ACHIEVEMENTS = [
+  { id: 'first-pickup' },
+  { id: 'companion' },
+  { id: 'zukan-10' },
+  { id: 'firework' },
+  { id: 'bonfire' },
+  { id: 'bump-10' },
+  { id: 'drop-boost', hidden: true },
+  { id: 'uro-100', hidden: true },
+  { id: 'crown', hidden: true }
+];
 
 const UROURO_ACTION_BUTTONS = [
   { action: 'jump', labelKey: 'urouro.action.jump' },
@@ -183,6 +216,8 @@ class UrouroController {
     this._equipmentBatchTimer = null;
     this._equipmentPublishDirty = false;
     this._ownEquipmentSyncPromise = null;
+    this._achievements = null;
+    this._achievementsPubkey = '';
 
     this._onResize = () => this._measureStage();
     this._onKeyDown = (e) => {
@@ -316,7 +351,8 @@ class UrouroController {
         width: 800,
         height: 520,
         onSound: (kind, pk, detail) => this._playUrouroSound(kind, pk, detail),
-        onPickup: (itemId, drop) => this._onPickup(itemId, drop)
+        onPickup: (itemId, drop) => this._onPickup(itemId, drop),
+        onBump: (pk) => this._onBump(pk)
       });
     }
     if (!this.renderer || this.renderer.stageEl !== this.stageEl) {
@@ -356,6 +392,10 @@ class UrouroController {
         'is-boosted',
         !!this._equipmentPubkey && hasLocalActivity(this._equipmentPubkey)
       );
+    }
+    if (this._equipmentPubkey) {
+      this._ensureAchievements();
+      this._checkAchievements();
     }
   }
 
@@ -874,12 +914,18 @@ class UrouroController {
       if (self && this.renderer) {
         this.renderer.showPickup(self.x, self.y, '🪙', tr('urouro.uroGain', { amount }));
       }
+      this._checkAchievements();
       this._syncUiAfterStep();
       return;
     }
 
     const item = getUrouroItem(itemId);
     if (!item) return;
+    const ach = this._ensureAchievements();
+    if (ach) {
+      ach.counters.pickups = (ach.counters.pickups || 0) + 1;
+      this._saveAchievements();
+    }
 
     // 重複アイテムは装備を変えず、ウーロに変換する
     if (this._equipment.owned.includes(item.id)) {
@@ -896,6 +942,7 @@ class UrouroController {
           `${tr(`urouro.item.${item.id}`)} → ${tr('urouro.uroGain', { amount })}`
         );
       }
+      this._checkAchievements();
       this._syncUiAfterStep();
       return;
     }
@@ -914,6 +961,7 @@ class UrouroController {
     if (self && this.renderer) {
       this.renderer.showPickup(self.x, self.y, item.emoji, tr(`urouro.item.${item.id}`));
     }
+    this._checkAchievements();
     this._syncUiAfterStep();
   }
 
@@ -946,10 +994,101 @@ class UrouroController {
     this._saveOwnEquipment();
     this._applyOwnEquipment();
     this._scheduleEquipmentPublish();
+    const ach = this._ensureAchievements();
+    if (ach) {
+      const key = action === 'firework' ? 'fireworks' : 'bonfires';
+      ach.counters[key] = (ach.counters[key] || 0) + 1;
+      this._saveAchievements();
+    }
+    this._checkAchievements();
     this._toggleItemBox(false);
     this._performAction(action);
   }
 
+
+
+  // ---- 実績帳（端末ローカル。位置も記録も自分の画面のもの） ----
+  _ensureAchievements() {
+    const pk = this._equipmentPubkey;
+    if (!pk) return null;
+    if (this._achievements && this._achievementsPubkey === pk) return this._achievements;
+    let data = null;
+    try {
+      const raw = localStorage.getItem(`urouro-achievements:${pk}`);
+      if (raw) data = JSON.parse(raw);
+    } catch (_e) { }
+    const fresh = !data || typeof data !== 'object';
+    this._achievements = {
+      unlocked: (data && data.unlocked) || {},
+      bumps: (data && data.bumps) || {},
+      counters: (data && data.counters) || {}
+    };
+    this._achievementsPubkey = pk;
+    // 初回は既に満たしている分を静かに付ける（お知らせの連打を防ぐ）
+    this._checkAchievements({ silent: fresh });
+    return this._achievements;
+  }
+
+  _saveAchievements() {
+    if (!this._achievements || !this._achievementsPubkey) return;
+    try {
+      localStorage.setItem(
+        `urouro-achievements:${this._achievementsPubkey}`,
+        JSON.stringify(this._achievements)
+      );
+    } catch (_e) { }
+  }
+
+  _onBump(pk) {
+    const ach = this._ensureAchievements();
+    if (!ach || !pk) return;
+    ach.bumps[pk] = (ach.bumps[pk] || 0) + 1;
+    this._saveAchievements();
+    this._checkAchievements();
+  }
+
+  _achievementMet(id) {
+    const ach = this._achievements;
+    const owned = this._equipment.owned || [];
+    switch (id) {
+      case 'first-pickup': return (ach.counters.pickups || 0) > 0 || owned.length > 0;
+      case 'companion': return owned.some(itemId => {
+        const item = getUrouroItem(itemId);
+        return item && item.slot === 'companion';
+      });
+      case 'zukan-10': return owned.length >= 10;
+      case 'firework': return (ach.counters.fireworks || 0) > 0;
+      case 'bonfire': return (ach.counters.bonfires || 0) > 0;
+      case 'bump-10': return Object.values(ach.bumps).some(n => n >= 10);
+      case 'drop-boost': return !!this._equipmentPubkey && hasLocalActivity(this._equipmentPubkey);
+      case 'uro-100': return uroBalance(this._equipment.uro) >= 100;
+      case 'crown': return owned.includes('crown');
+      default: return false;
+    }
+  }
+
+  _checkAchievements(options = {}) {
+    const ach = this._achievements;
+    if (!ach) return;
+    let changed = false;
+    for (const def of UROURO_ACHIEVEMENTS) {
+      if (ach.unlocked[def.id]) continue;
+      if (!this._achievementMet(def.id)) continue;
+      ach.unlocked[def.id] = Date.now();
+      changed = true;
+      if (!options.silent) {
+        const self = this.engine && this._equipmentPubkey
+          ? this.engine.avatars.get(this._equipmentPubkey) : null;
+        if (self && this.renderer) {
+          this.renderer.showPickup(
+            self.x, self.y, '🏅',
+            `${tr('urouro.ach.unlocked')}: ${tr(`urouro.ach.${def.id}`)}`
+          );
+        }
+      }
+    }
+    if (changed) this._saveAchievements();
+  }
 
   _toggleItemBox(force) {
     if (!this.itemBoxEl) return;
@@ -966,14 +1105,17 @@ class UrouroController {
     if (!this.itemBoxGrid) return;
     const owned = new Set(this._equipment.owned);
     const zukan = this._itemBoxMode === 'zukan';
+    const achMode = this._itemBoxMode === 'achievements';
     const items = zukan ? UROURO_ITEMS : UROURO_ITEMS.filter(item => owned.has(item.id));
     if (this.itemBoxTabs) {
       this.itemBoxTabs.replaceChildren();
-      for (const mode of ['items', 'zukan']) {
+      for (const mode of ['items', 'zukan', 'achievements']) {
         const tab = document.createElement('button');
         tab.type = 'button';
-        tab.className = `urouro-item-box-tab${(mode === 'zukan') === zukan ? ' is-active' : ''}`;
-        tab.textContent = mode === 'zukan' ? tr('urouro.zukan') : tr('urouro.itemBox');
+        const active = mode === 'zukan' ? zukan : mode === 'achievements' ? achMode : !zukan && !achMode;
+        tab.className = `urouro-item-box-tab${active ? ' is-active' : ''}`;
+        tab.textContent = mode === 'zukan' ? tr('urouro.zukan')
+          : mode === 'achievements' ? tr('urouro.achievements') : tr('urouro.itemBox');
         tab.addEventListener('click', () => {
           this._itemBoxMode = mode;
           this._renderItemBox();
@@ -982,12 +1124,19 @@ class UrouroController {
       }
     }
     if (this.itemBoxTitle) {
-      this.itemBoxTitle.textContent = zukan
-        ? `${owned.size} / ${UROURO_ITEMS.length}`
-        : `（${items.length}）`;
+      if (achMode) {
+        const ach = this._ensureAchievements();
+        const visible = UROURO_ACHIEVEMENTS.filter(d => !d.hidden || (ach && ach.unlocked[d.id]));
+        const done = visible.filter(d => ach && ach.unlocked[d.id]).length;
+        this.itemBoxTitle.textContent = `${done} / ${visible.length}`;
+      } else {
+        this.itemBoxTitle.textContent = zukan
+          ? `${owned.size} / ${UROURO_ITEMS.length}`
+          : `（${items.length}）`;
+      }
     }
     if (this.itemBoxEmpty) {
-      this.itemBoxEmpty.hidden = zukan || items.length > 0;
+      this.itemBoxEmpty.hidden = zukan || achMode || items.length > 0;
       this.itemBoxEmpty.textContent = tr('urouro.itemBoxEmpty');
     }
     const balance = uroBalance(this._equipment.uro);
@@ -1010,6 +1159,11 @@ class UrouroController {
       btn.disabled = balance < price || this._isReadOnly();
     }
     this.itemBoxGrid.replaceChildren();
+    this.itemBoxGrid.classList.toggle('is-achievements', achMode);
+    if (achMode) {
+      this._renderAchievements();
+      return;
+    }
     for (const item of items) {
       const isOwned = owned.has(item.id);
       const isEquipped = this._equipment.equipped[item.slot] === item.id;
@@ -1040,6 +1194,65 @@ class UrouroController {
       }
       btn.addEventListener('click', () => this._equipFromBox(item.id));
       this.itemBoxGrid.appendChild(btn);
+    }
+  }
+
+
+  _renderAchievements() {
+    const ach = this._ensureAchievements() || { unlocked: {}, bumps: {}, counters: {} };
+    const grid = this.itemBoxGrid;
+    // ランキング: 一番近くに来た人トップ3
+    const ranking = Object.entries(ach.bumps)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 3);
+    const head = document.createElement('div');
+    head.className = 'urouro-ach-head';
+    head.textContent = tr('urouro.ach.ranking');
+    grid.appendChild(head);
+    if (ranking.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'urouro-ach-empty';
+      empty.textContent = tr('urouro.ach.rankingEmpty');
+      grid.appendChild(empty);
+    }
+    ranking.forEach(([pk, count], i) => {
+      const row = document.createElement('div');
+      row.className = 'urouro-ach-row';
+      const medal = ['🥇', '🥈', '🥉'][i] || '';
+      const name = document.createElement('span');
+      name.className = 'urouro-ach-name';
+      name.textContent = `${medal} ${this._resolveProfile(pk).name.replace(/^📛 /, '')}`;
+      const times = document.createElement('span');
+      times.className = 'urouro-ach-times';
+      times.textContent = tr('urouro.ach.times', { count });
+      row.appendChild(name);
+      row.appendChild(times);
+      grid.appendChild(row);
+    });
+    // 実績一覧（隠しは達成するまで出ない）
+    for (const def of UROURO_ACHIEVEMENTS) {
+      const done = !!ach.unlocked[def.id];
+      if (def.hidden && !done) continue;
+      const row = document.createElement('div');
+      row.className = `urouro-ach-row${done ? ' is-done' : ' is-locked'}`;
+      const check = document.createElement('span');
+      check.className = 'urouro-ach-check';
+      check.textContent = done ? '✅' : '⬜';
+      const texts = document.createElement('span');
+      texts.className = 'urouro-ach-texts';
+      const title = document.createElement('span');
+      title.className = 'urouro-ach-title';
+      title.textContent = tr(`urouro.ach.${def.id}`);
+      texts.appendChild(title);
+      if (!def.hidden) {
+        const desc = document.createElement('span');
+        desc.className = 'urouro-ach-desc';
+        desc.textContent = tr(`urouro.ach.${def.id}.desc`);
+        texts.appendChild(desc);
+      }
+      row.appendChild(check);
+      row.appendChild(texts);
+      grid.appendChild(row);
     }
   }
 

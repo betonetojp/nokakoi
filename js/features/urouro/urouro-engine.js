@@ -328,6 +328,9 @@ export class UrouroEngine {
     this.onSound = typeof options.onSound === 'function' ? options.onSound : null;
     // 装備ドロップを拾ったときの通知先（装備・保存・公開はビュー側）
     this.onPickup = typeof options.onPickup === 'function' ? options.onPickup : null;
+    // 自分の近くに来た人の通知先（実績帳のすれ違いカウント用）
+    this.onBump = typeof options.onBump === 'function' ? options.onBump : null;
+    this._nearSelf = new Set();
     this.fixedMaxAvatars = typeof options.maxAvatars === 'number' ? options.maxAvatars : null;
     this.fixedMaxBubbles = typeof options.maxBubbles === 'number' ? options.maxBubbles : null;
     this.width = Math.max(240, Number(options.width) || 800);
@@ -1242,6 +1245,23 @@ export class UrouroEngine {
 
     // 6. 装備ドロップの出現・寿命・拾い判定
     this._stepDrops(now, activeCount);
+
+    // 6.5 自分の近くに来た人を数える（入った瞬間に1回、離れるまで次は数えない）
+    if (this.onBump && this.selfPubkey) {
+      const self = this.avatars.get(this.selfPubkey);
+      if (self && self.state !== 'leaving') {
+        for (const av of this.avatars.values()) {
+          if (av.pubkey === this.selfPubkey || av.state === 'leaving') continue;
+          const d = Math.hypot(av.x - self.x, av.y - self.y);
+          if (d < 42 && !this._nearSelf.has(av.pubkey)) {
+            this._nearSelf.add(av.pubkey);
+            try { this.onBump(av.pubkey); } catch (_e) { }
+          } else if (d > 72) {
+            this._nearSelf.delete(av.pubkey);
+          }
+        }
+      }
+    }
 
     // 7. 焚き火の寿命
     if (this.bonfires.length) {

@@ -1539,3 +1539,52 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
 }
 .urouro-item-box-rarity.is-rare { color: #38bdf8; }
 .urouro-item-box-rarity.is-super { color: #f59e0b; }
+
+/* 実績帳 */
+.urouro-item-box-grid.is-achievements {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.urouro-ach-head {
+  font-weight: 700;
+  font-size: 0.85rem;
+  margin: 2px 0 4px;
+}
+.urouro-ach-empty {
+  font-size: 0.8rem;
+  opacity: 0.7;
+  margin-bottom: 8px;
+}
+.urouro-ach-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+  font-size: 0.85rem;
+}
+.urouro-ach-row.is-locked {
+  opacity: 0.55;
+}
+.urouro-ach-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.urouro-ach-times {
+  font-variant-numeric: tabular-nums;
+  opacity: 0.8;
+}
+.urouro-ach-texts {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.urouro-ach-desc {
+  font-size: 0.75rem;
+  opacity: 0.7;
+}
