@@ -155,9 +155,10 @@ body.urouro-composer-open #composer .composer-login-prompt {
 }
 
 .urouro-compose-btn {
-  position: absolute;
-  right: 14px;
-  bottom: 14px;
+  position: fixed;
+  /* 広場の枠（最大幅1120px）の右下基準。全画面でも横位置は変わらない */
+  right: max(30px, calc(50vw - 530px));
+  bottom: calc(18px + env(safe-area-inset-bottom, 0px));
   transform: translateY(0);
   z-index: 19;
   height: 44px;
@@ -206,9 +207,10 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
 
 /* --- アクションボタン（フィールド左下に浮いて、上へ展開） --- */
 .urouro-action-wrap {
-  position: absolute;
-  left: 14px;
-  bottom: 14px;
+  position: fixed;
+  /* 広場の枠（最大幅1120px）の左下基準。全画面でも横位置は変わらない */
+  left: max(30px, calc(50vw - 530px));
+  bottom: calc(18px + env(safe-area-inset-bottom, 0px));
   z-index: 19;
   display: flex;
   flex-direction: column;
@@ -353,7 +355,7 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
 .urouro-stage {
   position: relative;
   width: 100%;
-  height: clamp(420px, calc(100dvh - 168px), 1200px);
+  height: clamp(420px, calc(100svh - 168px), 1200px);
   overflow: hidden;
   user-select: none;
   -webkit-user-select: none;
