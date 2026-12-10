@@ -346,7 +346,7 @@ describe('channel tab activation', () => {
   });
 });
 
-describe('urouro tab placement, option B boot selection, and lifecycle', () => {
+describe('urouro tab placement, first-tab boot selection, and lifecycle', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.calls.length = 0;
@@ -370,24 +370,53 @@ describe('urouro tab placement, option B boot selection, and lifecycle', () => {
     });
   });
 
-  it('activates home (Option B) when logged in even though urouro is leftmost', () => {
+  it('activates the first tab in settings on boot (urouro leftmost, logged in)', async () => {
     localStorage.setItem('pubkey', 'a'.repeat(64));
     setupTabs(settingsManagerFor(['urouro', 'home', 'global', 'channels']));
 
     const renderedTabs = Array.from(document.querySelectorAll('.tabs .tab')).map(b => b.dataset.tab);
     expect(renderedTabs).toEqual(['urouro', 'home', 'global', 'channels']);
-    expect(document.querySelector('.tab.active')?.dataset.tab).toBe('home');
-    expect(document.querySelector('.feed.active')?.id).toBe('feed-home');
-    expect(mocks.initUrouroView).not.toHaveBeenCalled();
+    expect(document.querySelector('.tab.active')?.dataset.tab).toBe('urouro');
+    expect(document.querySelector('.feed.active')?.id).toBe('feed-urouro');
+    await vi.waitFor(() => expect(mocks.resumeUrouroView).toHaveBeenCalledTimes(1));
   });
 
-  it('activates global (Option B) when logged out even though urouro is leftmost', () => {
+  it('activates the first tab in settings on boot even when logged out', async () => {
     setupTabs(settingsManagerFor(['urouro', 'home', 'global', 'channels']));
 
     const renderedTabs = Array.from(document.querySelectorAll('.tabs .tab')).map(b => b.dataset.tab);
     expect(renderedTabs).toEqual(['urouro', 'home', 'global', 'channels']);
-    expect(document.querySelector('.tab.active')?.dataset.tab).toBe('global');
-    expect(document.querySelector('.feed.active')?.id).toBe('feed-global');
+    expect(document.querySelector('.tab.active')?.dataset.tab).toBe('urouro');
+    expect(document.querySelector('.feed.active')?.id).toBe('feed-urouro');
+    await vi.waitFor(() => expect(mocks.resumeUrouroView).toHaveBeenCalledTimes(1));
+  });
+
+  it('activates urouro via ?tab=urouro even when the tab is hidden in settings', async () => {
+    localStorage.setItem('pubkey', 'a'.repeat(64));
+    window.history.replaceState({}, '', '/?tab=urouro');
+    const tabs = [
+      { id: 'home', visible: true },
+      { id: 'urouro', visible: false, notifyDot: false },
+      { id: 'channels', visible: true, notifyDot: false }
+    ];
+    const sm = {
+      settings: {},
+      get: vi.fn(key => key === 'tabs_v2' ? tabs : null),
+      set: vi.fn()
+    };
+    setupTabs(sm);
+    expect(document.querySelector('.tab.active')?.dataset.tab).toBe('urouro');
+    await vi.waitFor(() => expect(mocks.resumeUrouroView).toHaveBeenCalledTimes(1));
+    // 設定自体は非表示のまま
+    expect(tabs.find(t => t.id === 'urouro').visible).toBe(false);
+  });
+
+  it('activates home on boot when home is first in settings', () => {
+    localStorage.setItem('pubkey', 'a'.repeat(64));
+    setupTabs(settingsManagerFor(['home', 'urouro', 'global', 'channels']));
+
+    expect(document.querySelector('.tab.active')?.dataset.tab).toBe('home');
+    expect(document.querySelector('.feed.active')?.id).toBe('feed-home');
     expect(mocks.initUrouroView).not.toHaveBeenCalled();
   });
 

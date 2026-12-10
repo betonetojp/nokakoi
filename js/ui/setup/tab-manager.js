@@ -516,6 +516,21 @@ export function setupTabs(settingsManager, preserveActive = false, options = {})
 
   let tabsConfig = loadTabSettings(settingsManager);
 
+  // ?tab=<id> リンクは、タブ設定で非表示でもそのタブを開く（設定自体は変えない）
+  let forcedVisibleTab = null;
+  if (!preserveActive) {
+    try {
+      const requestedTab = new URLSearchParams(window.location.search || '').get('tab');
+      if (requestedTab) {
+        const cfg = tabsConfig.find(t => t.id === requestedTab);
+        if (cfg && cfg.visible === false) {
+          cfg.visible = true;
+          forcedVisibleTab = cfg;
+        }
+      }
+    } catch (_e) { }
+  }
+
   if (!tabsConfig.some(t => t.visible !== false)) {
     const home = tabsConfig.find(t => t.id === 'home');
     if (home) home.visible = true;
@@ -774,24 +789,16 @@ export function setupTabs(settingsManager, preserveActive = false, options = {})
       try {
         if (typeof window !== 'undefined' && window.location) {
           const requestedTab = new URLSearchParams(window.location.search || '').get('tab');
-          if (requestedTab === 'urouro') {
-            const urouroBtn = Array.from(allBtns).find(b => b.dataset.tab === 'urouro');
-            if (urouroBtn) target = urouroBtn;
+          if (requestedTab) {
+            const requestedBtn = Array.from(allBtns).find(b => b.dataset.tab === requestedTab);
+            if (requestedBtn) target = requestedBtn;
           }
         }
       } catch (_e) { }
     }
     if (!target) {
-      try {
-        const pubkey = localStorage.getItem('pubkey');
-        if (!pubkey) {
-          const globalBtn = Array.from(allBtns).find(b => b.dataset.tab === 'global');
-          if (globalBtn) target = globalBtn;
-        }
-      } catch (e) { }
-    }
-    if (!target) {
-      target = Array.from(allBtns).find(b => b.dataset.tab !== 'urouro') || allBtns[0];
+      // 起動タブはタブ設定の一番上（うろうろも特別扱いしない）
+      target = allBtns[0];
     }
 
     activateTab(target, settingsManager, {
@@ -799,6 +806,10 @@ export function setupTabs(settingsManager, preserveActive = false, options = {})
       emitChange: !preserveActive || target.dataset.tab !== activeId,
       ...options
     });
+  }
+
+  if (forcedVisibleTab) {
+    forcedVisibleTab.visible = false;
   }
 
   try {
