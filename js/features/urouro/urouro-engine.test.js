@@ -15,6 +15,7 @@ import {
   WORD_DISTANCE,
   getBodyWidth,
   getCrowdStayMultiplier,
+  isFoodEmoji,
   resolveReactionVisual
 } from './urouro-engine.js';
 
@@ -309,7 +310,7 @@ describe('UrouroEngine', () => {
     // 走って痩せるとデフォルトより細くなる（下限あり）
     expect(getBodyWidth(0)).toBeLessThan(BODY_MIN_WIDTH);
     expect(getBodyWidth(-3)).toBeLessThan(getBodyWidth(0));
-    expect(getBodyWidth(-100)).toBeGreaterThanOrEqual(9);
+    expect(getBodyWidth(-100)).toBe(6);
     expect(getBodyWidth(3)).toBeGreaterThan(getBodyWidth(2));
     expect(getBodyWidth(100)).toBeLessThanOrEqual(BODY_MAX_WIDTH);
     expect(getBodyWidth(100)).toBeGreaterThan(BODY_MAX_WIDTH - 0.5);
@@ -378,6 +379,33 @@ describe('UrouroEngine', () => {
       engine.step(50, now);
     }
     expect(target.orbiters.length).toBe(0);
+  });
+
+  it('eats food reactions and fattens instead of orbiting them', () => {
+    expect(isFoodEmoji('🍙')).toBe(true);
+    expect(isFoodEmoji('🍰')).toBe(true);
+    expect(isFoodEmoji('🥟')).toBe(true);
+    expect(isFoodEmoji('🧋')).toBe(true);
+    expect(isFoodEmoji('☕')).toBe(true);
+    expect(isFoodEmoji('❤️')).toBe(false);
+    expect(isFoodEmoji('🧸')).toBe(false);
+    expect(isFoodEmoji('🍴')).toBe(false);
+    expect(isFoodEmoji(':ramen:')).toBe(false);
+
+    const engine = new UrouroEngine({ width: 800, height: 520, now: BASE_MS, random: makeDeterministicRandom() });
+    const authorPk = 'a'.repeat(64);
+    engine.handleEvent({ id: 'eat_target', pubkey: authorPk, kind: 1, created_at: BASE_SEC, content: 'おなかすいた', tags: [] }, BASE_MS);
+    const before = engine.avatars.get(authorPk).postCount;
+    engine.handleEvent({
+      id: 'eat_react', pubkey: 'b'.repeat(64), kind: 7, created_at: BASE_SEC,
+      content: '🍙', tags: [['e', 'eat_target'], ['p', authorPk]]
+    }, BASE_MS);
+    let now = BASE_MS;
+    for (let i = 0; i < 30; i++) { now += 50; engine.step(50, now); }
+    const target = engine.avatars.get(authorPk);
+    expect(target.orbiters.length).toBe(0);
+    expect(target.postCount).toBeCloseTo(before + 0.5);
+    expect(target.eating.emoji).toBe('🍙');
   });
 
   it('emits arrive sound for a new face and bubble sound for a known speaker', () => {

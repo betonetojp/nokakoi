@@ -21,11 +21,11 @@ export const POP_DURATION_MS = 550;
 /** 胴体の最小幅（投稿1回目） */
 export const BODY_MIN_WIDTH = 18;
 /** 胴体の最大幅（投稿を重ねると近づく） */
-export const BODY_MAX_WIDTH = 32;
+export const BODY_MAX_WIDTH = 46;
 /** 走って痩せたときの胴体の最小幅（デフォルトより細い） */
-export const BODY_SLIM_MIN_WIDTH = 9;
+export const BODY_SLIM_MIN_WIDTH = 6;
 /** 胴体が太っていく速さ（大きいほどゆっくり） */
-const BODY_GROWTH_SCALE = 5;
+const BODY_GROWTH_SCALE = 7;
 /** 退場後もこの時間内に戻ってきたら投稿数（太さ）を引き継ぐ */
 export const RETURN_GRACE_MS = 5 * 60_000;
 const MAX_DEPARTED_STATS = 500;
@@ -276,10 +276,29 @@ export function getBodyWidth(postCount) {
   const n = Number(postCount) || 0;
   if (n < 1) {
     // 走って痩せるとデフォルトより細くなる（下限あり）
-    return Math.max(BODY_SLIM_MIN_WIDTH, BODY_MIN_WIDTH - (1 - n) * 1.6);
+    return Math.max(BODY_SLIM_MIN_WIDTH, BODY_MIN_WIDTH - (1 - n) * 2);
   }
   const t = 1 - Math.exp(-(n - 1) / BODY_GROWTH_SCALE);
   return BODY_MIN_WIDTH + (BODY_MAX_WIDTH - BODY_MIN_WIDTH) * t;
+}
+
+/** 食べ物・飲み物の絵文字か（カスタム絵文字は対象外）。Unicodeの食品ブロック中心に判定する */
+export function isFoodEmoji(text) {
+  if (!text) return false;
+  const cp = String(text).codePointAt(0);
+  if (!cp) return false;
+  // 食器は食べない
+  if (cp === 0x1F374 || cp === 0x1F37D || cp === 0x1F944 || cp === 0x1F962) return false;
+  return (
+    (cp >= 0x1F345 && cp <= 0x1F37F) || // 🍅〜🍿 食品・飲料ブロック
+    (cp >= 0x1F950 && cp <= 0x1F96F) || // 🥐〜🥯
+    (cp >= 0x1F9C0 && cp <= 0x1F9CB) || // 🧀🧁🧂🧃🧄🧅🧆🧇🧈🧉🧊🧋
+    cp === 0x1F32D || cp === 0x1F32E || cp === 0x1F32F || // 🌭🌮🌯
+    cp === 0x1F330 || cp === 0x1F33D || cp === 0x1F336 || // 🌰🌽🌶
+    cp === 0x1F382 || cp === 0x2615 || // 🎂☕
+    cp === 0x1F9AA || // 🦪
+    (cp >= 0x1FAD0 && cp <= 0x1FAD2) // 🫐🫑🫒
+  );
 }
 
 function responsiveMaxAvatars(width) {
@@ -1097,9 +1116,16 @@ export class UrouroEngine {
       if (p.progress >= 1) {
         if (target) {
           target.hopTimer = Math.max(target.hopTimer, 380);
-          this._addOrbiter(target, p.visual);
-          // 着弾して周回を始めた瞬間の音（誰から誰へかも渡す）
-          this._emitSound('urouroReact', p.toPubkey, { fromPubkey: p.fromPubkey });
+          if (p.visual && p.visual.type === 'emoji' && isFoodEmoji(p.visual.text)) {
+            // 食べ物のリアクションは周回せず、食べて少し太る
+            target.postCount = (target.postCount || 0) + 0.5;
+            target.eating = { emoji: p.visual.text, startedAt: now, until: now + 1100 };
+            this._emitSound('urouroGrow', p.toPubkey, { fromPubkey: p.fromPubkey });
+          } else {
+            this._addOrbiter(target, p.visual);
+            // 着弾して周回を始めた瞬間の音（誰から誰へかも渡す）
+            this._emitSound('urouroReact', p.toPubkey, { fromPubkey: p.fromPubkey });
+          }
         }
         this.pops.push({
           id: `pop_${this._nextEntityId++}`,

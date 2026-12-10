@@ -691,7 +691,7 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
 /* 小さくてかわいい 1.5頭身ボディ */
 .urouro-body {
   display: block;
-  width: 44px;
+  width: 64px;
   height: 26px;
   margin-top: -6px;
   z-index: 1;

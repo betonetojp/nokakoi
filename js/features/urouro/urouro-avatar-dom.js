@@ -24,8 +24,8 @@ function createSvgEl(tag, attrs = {}) {
 function createBodySvg(palette) {
   const svg = createSvgEl('svg', {
     class: 'urouro-body-svg',
-    viewBox: '0 0 44 26',
-    width: '44',
+    viewBox: '0 0 64 26',
+    width: '64',
     height: '26',
     'aria-hidden': 'true'
   });
@@ -82,7 +82,7 @@ function createBodySvg(palette) {
     'stroke-width': '1.5'
   });
   const highlight = createSvgEl('ellipse', {
-    cx: '22',
+    cx: '32',
     cy: '8',
     rx: '7.5',
     ry: '3.6',
@@ -103,28 +103,28 @@ function createBodySvg(palette) {
 }
 
 /**
- * 胴体の幅に合わせて胴・腕・足・ハイライトを配置し直す（viewBox 中心 x=22）
+ * 胴体の幅に合わせて胴・腕・足・ハイライトを配置し直す（viewBox 中心 x=32）
  * @param {{ armL: SVGElement, armR: SVGElement, footL: SVGElement, footR: SVGElement, torso: SVGElement, highlight: SVGElement, width: number }} parts
  * @param {number} width
  */
 function applyBodyWidth(parts, width) {
-  const w = Math.max(10, Math.min(34, Number(width) || 24));
+  const w = Math.max(6, Math.min(46, Number(width) || 24));
   if (Math.abs(w - parts.width) < 0.05) return;
   parts.width = w;
   const half = w / 2;
-  parts.torso.setAttribute('x', (22 - half).toFixed(2));
+  parts.torso.setAttribute('x', (32 - half).toFixed(2));
   parts.torso.setAttribute('width', w.toFixed(2));
   parts.torso.setAttribute('rx', Math.min(10, half).toFixed(2));
   parts.highlight.setAttribute('rx', Math.max(3, w * 0.31).toFixed(2));
-  const armLX = 22 - half - 5;
-  const armRX = 22 + half - 1.5;
+  const armLX = 32 - half - 5;
+  const armRX = 32 + half - 1.5;
   parts.armL.setAttribute('x', armLX.toFixed(2));
   parts.armR.setAttribute('x', armRX.toFixed(2));
   parts.armPivotL = armLX + 3;
   parts.armPivotR = armRX + 3.5;
   const footOffset = Math.max(3.5, half - 5.5);
-  parts.footL.setAttribute('cx', (22 - footOffset).toFixed(2));
-  parts.footR.setAttribute('cx', (22 + footOffset).toFixed(2));
+  parts.footL.setAttribute('cx', (32 - footOffset).toFixed(2));
+  parts.footR.setAttribute('cx', (32 + footOffset).toFixed(2));
 }
 
 function getFallbackGlyph(name, pubkey) {
@@ -343,6 +343,34 @@ export class UrouroRenderer {
   }
 
   /** アクションの漫符（🎵🎶✨💨👋）を頭の上あたりにふわっと出す */
+  /** 食べ物リアクションを食べたときの😋漫符 */
+  _spawnEatSymbol(av, entry, nowMs) {
+    const eating = av.eating;
+    if (!eating || eating.until <= nowMs) return;
+    if (entry.lastEatStartedAt === eating.startedAt) return;
+    entry.lastEatStartedAt = eating.startedAt;
+    if (!this.symbolEls) this.symbolEls = [];
+    for (const [symbol, dx, dy] of [[eating.emoji, 18, -52], ['😋', -20, -78]]) {
+      const el = document.createElement('div');
+      el.className = 'urouro-action-symbol';
+      el.textContent = symbol;
+      el.style.left = `${(av.x + dx).toFixed(0)}px`;
+      el.style.top = `${(av.y + dy).toFixed(0)}px`;
+      el.style.setProperty('--urouro-symbol-drift', '0px');
+      el.addEventListener('animationend', () => {
+        try { el.remove(); } catch (_e) { }
+        const idx = this.symbolEls.indexOf(el);
+        if (idx >= 0) this.symbolEls.splice(idx, 1);
+      });
+      this.fxLayer.appendChild(el);
+      this.symbolEls.push(el);
+    }
+    while (this.symbolEls.length > 60) {
+      const old = this.symbolEls.shift();
+      try { old.remove(); } catch (_e) { }
+    }
+  }
+
   _spawnActionSymbol(av, entry, act, nowMs) {
     if (!act) {
       entry.lastActionStartedAt = 0;
@@ -721,6 +749,7 @@ export class UrouroRenderer {
       }
       const totalY = walkBob + hopY + actionY;
       this._spawnActionSymbol(av, entry, act, nowMs);
+      this._spawnEatSymbol(av, entry, nowMs);
 
       entry.bodyWrap.style.transform = `translate3d(0, ${totalY.toFixed(1)}px, 0) rotate(${(walkTilt + actionTilt).toFixed(2)}deg)`;
 
