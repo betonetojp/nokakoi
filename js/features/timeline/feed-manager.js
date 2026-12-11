@@ -1661,6 +1661,13 @@ export function restartFeeds(fullReset = false) {
   } else {
     startFeeds();
   }
+  // unsubscribeAll でフィード以外の購読（うろうろ等）も解除されているので、
+  // 再購読の機会を通知する（復帰時のフィード再起動でうろうろが死んだままになる対策）
+  try {
+    if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+      window.dispatchEvent(new CustomEvent('nokakoi:feedsRestarted'));
+    }
+  } catch (e) { }
   return true;
 }
 

@@ -352,6 +352,11 @@ class UrouroController {
         }
       }
     };
+    this._onFeedsRestarted = () => {
+      // フィード再起動の unsubscribeAll でうろうろの購読も解除されるため張り直す
+      if (!this.active) return;
+      this._resubscribe({ backfill: true });
+    };
     this._onFollowsUpdated = () => {
       if (!this.active) return;
       this._syncToolbarState();
@@ -996,6 +1001,7 @@ class UrouroController {
     }
     window.addEventListener('keydown', this._onKeyDown, true);
     window.addEventListener('nokakoi:followsUpdated', this._onFollowsUpdated);
+    window.addEventListener('nokakoi:feedsRestarted', this._onFeedsRestarted);
     window.addEventListener('nokakoi:eventPublished', this._onEventPublished);
     window.addEventListener('nokakoi:globalRelayUpdated', this._onGlobalRelayUpdated);
     window.addEventListener('softReloadDone', this._onSoftReloadDone);
@@ -2674,6 +2680,7 @@ export function _resetUrouroControllerForTest() {
     window.removeEventListener('resize', controller._onResize);
     window.removeEventListener('keydown', controller._onKeyDown, true);
     window.removeEventListener('nokakoi:followsUpdated', controller._onFollowsUpdated);
+    window.removeEventListener('nokakoi:feedsRestarted', controller._onFeedsRestarted);
     window.removeEventListener('nokakoi:eventPublished', controller._onEventPublished);
     window.removeEventListener('nokakoi:globalRelayUpdated', controller._onGlobalRelayUpdated);
     window.removeEventListener('softReloadDone', controller._onSoftReloadDone);
