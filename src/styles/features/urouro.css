@@ -2109,7 +2109,8 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
 .urouro-jukebox-clear-queue {
   background: none;
   border: none;
-  padding: 2px 0 6px 2px;
+  padding: 4px 14px;
+  margin-bottom: 6px;
   font: inherit;
   font-size: 0.78rem;
   opacity: 0.65;
