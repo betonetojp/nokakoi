@@ -69,6 +69,8 @@ const FALLBACK_TEXT = {
   'urouro.action.wave': '手を振る',
   'urouro.action.run': '走り回る',
   'urouro.action.dance': 'ダンス',
+  'urouro.action.highfive': 'ハイタッチ',
+  'urouro.highfiveHint': 'ハイタッチしたい人をタップ',
   'urouro.itemBox': 'アイテム',
   'urouro.itemBoxEmpty': 'まだ何も拾ってないよ。広場に落ちてるものを拾ってみて',
   'urouro.equipped': '装備中',
@@ -378,7 +380,8 @@ class UrouroController {
         onSound: (kind, pk, detail) => this._playUrouroSound(kind, pk, detail),
         onPickup: (itemId, drop) => this._onPickup(itemId, drop),
         onBump: (pk) => this._onBump(pk),
-        onDanceSpread: (pk, count) => this._onDanceSpread(pk, count)
+        onDanceSpread: (pk, count) => this._onDanceSpread(pk, count),
+        onRemoteAchievement: (pk, id) => this._onRemoteAchievement(pk, id)
       });
     }
     if (!this.renderer || this.renderer.stageEl !== this.stageEl) {
@@ -386,7 +389,8 @@ class UrouroController {
       this.renderer = new UrouroRenderer(this.stageEl, {
         resolveProfile: (pk) => this._resolveProfile(pk),
         onOpenEvent: (ev) => this._openEvent(ev),
-        onOpenProfile: (pk) => this._openProfile(pk)
+        onOpenProfile: (pk) => this._openProfile(pk),
+        onAvatarTap: (pk) => this._onAvatarTap(pk)
       });
     }
 
@@ -518,6 +522,20 @@ class UrouroController {
       this._toggleItemBox(true);
     });
     actionMenu.appendChild(achievementsBtn);
+    const highfiveBtn = document.createElement('button');
+    highfiveBtn.type = 'button';
+    highfiveBtn.className = 'urouro-action-item urouro-highfive-item';
+    highfiveBtn.textContent = tr('urouro.action.highfive');
+    highfiveBtn.addEventListener('click', () => {
+      this._highfiveTargeting = !this._highfiveTargeting;
+      highfiveBtn.classList.toggle('is-active', this._highfiveTargeting);
+      if (this.stageEl) {
+        this.stageEl.classList.toggle('is-highfive-targeting', this._highfiveTargeting);
+      }
+      if (this._highfiveTargeting) this._closeActionMenu();
+    });
+    this.highfiveBtn = highfiveBtn;
+    actionMenu.appendChild(highfiveBtn);
     const actionBtn = document.createElement('button');
     actionBtn.type = 'button';
     actionBtn.className = 'urouro-action-btn';
@@ -624,6 +642,7 @@ class UrouroController {
     // 広場の空きスペースをクリックしたら、メニューとアイテムボックスを閉じる
     stage.addEventListener('click', (e) => {
       if (e.target.closest('.urouro-character, button')) return;
+      this._setHighfiveTargeting(false);
       this._closeActionMenu();
       this._toggleItemBox(false);
     });
@@ -1150,6 +1169,8 @@ class UrouroController {
             `${tr('urouro.ach.unlocked')}: ${tr(`urouro.ach.${def.id}`)}`
           );
         }
+        // 実績はどれも一度きりなので、周りの画面にもポップアップを出す
+        this._performAction('achievement', [['achievement', def.id]]);
       }
     }
     if (changed) {
@@ -1379,6 +1400,36 @@ class UrouroController {
     const tags = ['head', 'hand', 'companion']
       .map(slot => [slot, equipped[slot] || '']);
     this._performAction('equip', tags);
+  }
+
+  _setHighfiveTargeting(on) {
+    this._highfiveTargeting = !!on;
+    if (this.highfiveBtn) this.highfiveBtn.classList.toggle('is-active', this._highfiveTargeting);
+    if (this.stageEl) {
+      this.stageEl.classList.toggle('is-highfive-targeting', this._highfiveTargeting);
+    }
+  }
+
+  // ハイタッチ対象選択中だけアバタータップを横取りする
+  _onAvatarTap(pk) {
+    if (!this._highfiveTargeting) return false;
+    this._setHighfiveTargeting(false);
+    if (pk && pk !== this._equipmentPubkey) {
+      this._performAction('highfive', [['p', pk]]);
+    }
+    return true;
+  }
+
+  _onRemoteAchievement(pk, id) {
+    if (pk === this._equipmentPubkey) return;
+    if (!UROURO_ACHIEVEMENTS.some(def => def.id === id)) return;
+    const av = this.engine ? this.engine.avatars.get(pk) : null;
+    if (av && this.renderer) {
+      this.renderer.showPickup(
+        av.x, av.y, '🏅',
+        `${tr('urouro.ach.unlocked')}: ${tr(`urouro.ach.${id}`)}`
+      );
+    }
   }
 
   /**

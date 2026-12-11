@@ -394,9 +394,11 @@ export class UrouroRenderer {
       dance: ['🎵', '🎶', '✨'],
       post: ['✨', '✨'],
       react: ['✨', '✨'],
-      equip: ['✨', '✨']
+      equip: ['✨', '✨'],
+      highfive: ['✋', '✨'],
+      achievement: ['🏅', '✨']
     };
-    const INTERVALS = { jump: 0, wave: 520, run: 300, dance: 430, post: 380, react: 380, equip: 380 };
+    const INTERVALS = { jump: 0, wave: 520, run: 300, dance: 430, post: 380, react: 380, equip: 380, highfive: 380, achievement: 380 };
     const symbols = SYMBOLS[act.type];
     if (!symbols) return;
     if (entry.lastActionStartedAt !== act.startedAt) {
@@ -689,6 +691,8 @@ export class UrouroRenderer {
 
     charBtn.addEventListener('click', (e) => {
       e.stopPropagation();
+      if (typeof this.callbacks.onAvatarTap === 'function'
+        && this.callbacks.onAvatarTap(av.pubkey)) return;
       const targetEv = entry.currentAvatarRef?.speech?.event || entry.currentAvatarRef?.lastEvent;
       if (targetEv && typeof this.callbacks.onOpenEvent === 'function') {
         this.callbacks.onOpenEvent(targetEv);

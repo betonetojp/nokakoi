@@ -66,7 +66,11 @@ export const UROURO_ACTIONS = {
   post: { durationMs: 1_600, cooldownMs: 1_000 },
   react: { durationMs: 1_600, cooldownMs: 1_000 },
   // 装備の付け替え合図（タグに現在の装備を載せて即時反映する）
-  equip: { durationMs: 1_600, cooldownMs: 500 }
+  equip: { durationMs: 1_600, cooldownMs: 500 },
+  // ハイタッチ（相手の pubkey を p タグに載せる。離れていれば歩いて近寄る）
+  highfive: { durationMs: 1_600, cooldownMs: 3_000 },
+  // 実績解除の合図（隠し・条件秘密のものだけ送る）
+  achievement: { durationMs: 1_600, cooldownMs: 1_000 }
 };
 /** ダンスが伝播する半径 */
 const DANCE_SPREAD_RADIUS = 160;
@@ -336,6 +340,7 @@ export class UrouroEngine {
     // 自分の近くに来た人の通知先（実績帳のすれ違いカウント用）
     this.onBump = typeof options.onBump === 'function' ? options.onBump : null;
     this.onDanceSpread = typeof options.onDanceSpread === 'function' ? options.onDanceSpread : null;
+    this.onRemoteAchievement = typeof options.onRemoteAchievement === 'function' ? options.onRemoteAchievement : null;
     this._nearSelf = new Set();
     this.fixedMaxAvatars = typeof options.maxAvatars === 'number' ? options.maxAvatars : null;
     this.fixedMaxBubbles = typeof options.maxBubbles === 'number' ? options.maxBubbles : null;
@@ -654,6 +659,16 @@ export class UrouroEngine {
         }
         options.equipment = equipped;
       }
+      if (action === 'highfive' && Array.isArray(ev.tags)) {
+        const tag = ev.tags.find(t => Array.isArray(t) && t[0] === 'p');
+        if (tag) options.targetPubkey = normalizePubkey(tag[1]);
+      }
+      if (action === 'achievement' && Array.isArray(ev.tags)) {
+        const tag = ev.tags.find(t => Array.isArray(t) && t[0] === 'achievement');
+        if (tag && /^[a-z0-9-]{1,40}$/.test(String(tag[1] || ''))) {
+          options.achievementId = String(tag[1]);
+        }
+      }
       this.handleAction(pk, action, now, options);
       return true;
     }
@@ -680,6 +695,27 @@ export class UrouroEngine {
     }
     if (action === 'equip' && options.equipment) {
       this.setAvatarEquipment(pk, options.equipment);
+    }
+    if (action === 'achievement' && options.achievementId && this.onRemoteAchievement) {
+      try { this.onRemoteAchievement(pk, options.achievementId); } catch (_e) { }
+    }
+    if (action === 'highfive') {
+      const target = options.targetPubkey ? this.avatars.get(options.targetPubkey) : null;
+      if (target && target.state !== 'leaving'
+        && Math.hypot(av.x - target.x, av.y - target.y) > 56) {
+        // 相手の画面では離れていることがある。歩いて近寄ってから成立させる
+        av.state = 'approach_highfive';
+        av.approachTargetPubkey = target.pubkey;
+        av.approachDesiredDist = 44;
+        av.action = null;
+        av.lastActiveAt = now;
+        av.touchedUntil = now + 30_000;
+        return true;
+      }
+      if (target && target.state !== 'leaving') {
+        target.action = { type: 'highfive', startedAt: now, until: now + def.durationMs };
+        target.touchedUntil = now + 30_000;
+      }
     }
     av.lastActiveAt = now;
     av.stayDurationMs = DEFAULT_STAY_MS;
@@ -1064,7 +1100,8 @@ export class UrouroEngine {
       if (!isDancing && (
         av.state === 'approach_reply' ||
         av.state === 'approach_word' ||
-        av.state === 'approach_react'
+        av.state === 'approach_react' ||
+        av.state === 'approach_highfive'
       )) {
         const target = av.approachTargetPubkey ? this.avatars.get(av.approachTargetPubkey) : null;
         if (!target || target.state === 'leaving') {
@@ -1089,6 +1126,12 @@ export class UrouroEngine {
           const gDist = Math.hypot(gdx, gdy);
 
           if (gDist <= 10) {
+            if (av.state === 'approach_highfive') {
+              const until = now + UROURO_ACTIONS.highfive.durationMs;
+              av.action = { type: 'highfive', startedAt: now, until };
+              target.action = { type: 'highfive', startedAt: now, until };
+              target.touchedUntil = now + 30_000;
+            }
             av.state = 'idle';
             av.idleTimer = 1800 + this.random() * 1800;
             av.homeX = av.x;
@@ -1096,7 +1139,7 @@ export class UrouroEngine {
             av.approachTargetPubkey = null;
             av.facing = target.x >= av.x ? 1 : -1;
           } else {
-            const speed = av.state === 'approach_reply'
+            const speed = av.state === 'approach_reply' || av.state === 'approach_highfive'
               ? 78
               : av.state === 'approach_react'
                 ? 66
