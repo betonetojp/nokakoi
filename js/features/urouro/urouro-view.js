@@ -2279,6 +2279,8 @@ class UrouroController {
     }
     if (this.jukeboxStopBtnEl) {
       this.jukeboxStopBtnEl.hidden = !this._jukeboxCurrent && this._jukeboxQueue.length === 0;
+      // 次があるときはスキップ▶▶、なければ停止■
+      this.jukeboxStopBtnEl.textContent = this._jukeboxQueue.length > 0 ? '▶▶' : '■';
     }
     if (!this.jukeboxPanelEl || this.jukeboxPanelEl.hidden) return;
     // 入力中はパネルを作り直さない（フォーカスと入力内容を守る）
