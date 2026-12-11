@@ -1611,3 +1611,16 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
 .urouro-action-item.is-active {
   background: color-mix(in srgb, var(--accent) 25%, transparent);
 }
+
+/* ハイタッチの対象範囲（半径240px）を地面に薄く表示 */
+.urouro-highfive-range {
+  position: absolute;
+  width: 480px;
+  height: 480px;
+  border: 2px dashed color-mix(in srgb, var(--accent) 45%, transparent);
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+  border-radius: 50%;
+  transform: translate(-50%, -50%) scaleY(0.55);
+  pointer-events: none;
+  z-index: 1;
+}

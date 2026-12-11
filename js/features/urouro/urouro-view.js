@@ -654,6 +654,12 @@ class UrouroController {
     shell.appendChild(itemBox);
     container.appendChild(shell);
 
+    const highfiveRange = document.createElement('div');
+    highfiveRange.className = 'urouro-highfive-range';
+    highfiveRange.hidden = true;
+    stage.appendChild(highfiveRange);
+    this.highfiveRangeEl = highfiveRange;
+
     this.shellEl = shell;
     this.stageEl = stage;
     this.emptyHintEl = emptyHint;
@@ -1407,6 +1413,9 @@ class UrouroController {
     if (this.highfiveBtn) this.highfiveBtn.classList.toggle('is-active', this._highfiveTargeting);
     if (this.stageEl) {
       this.stageEl.classList.toggle('is-highfive-targeting', this._highfiveTargeting);
+    }
+    if (this.highfiveRangeEl && !this._highfiveTargeting) {
+      this.highfiveRangeEl.hidden = true;
     }
   }
 
@@ -2171,6 +2180,13 @@ class UrouroController {
       if (this._highfiveTargeting) {
         const self = this._equipmentPubkey
           ? this.engine.avatars.get(this._equipmentPubkey) : null;
+        if (this.highfiveRangeEl) {
+          this.highfiveRangeEl.hidden = !self;
+          if (self) {
+            this.highfiveRangeEl.style.left = `${self.x}px`;
+            this.highfiveRangeEl.style.top = `${self.y}px`;
+          }
+        }
         for (const [pk, entry] of this.renderer.avatarEntries) {
           const av = this.engine.avatars.get(pk);
           const near = !!(self && av && pk !== this._equipmentPubkey
