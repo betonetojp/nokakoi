@@ -506,16 +506,16 @@ class UrouroController {
     const highfiveBtn = document.createElement('button');
     highfiveBtn.type = 'button';
     highfiveBtn.className = 'urouro-action-item urouro-highfive-item';
+    highfiveBtn.dataset.labelKey = 'urouro.action.highfive';
     highfiveBtn.textContent = tr('urouro.action.highfive');
     highfiveBtn.addEventListener('click', () => {
-      this._highfiveTargeting = !this._highfiveTargeting;
-      highfiveBtn.classList.toggle('is-active', this._highfiveTargeting);
-      if (this.stageEl) {
-        this.stageEl.classList.toggle('is-highfive-targeting', this._highfiveTargeting);
-      }
+      if (highfiveBtn.disabled) return;
+      this._setHighfiveTargeting(!this._highfiveTargeting);
       if (this._highfiveTargeting) this._closeActionMenu();
     });
     this.highfiveBtn = highfiveBtn;
+    // クールダウン表示（disabled）を効かせるため通常アクションと同じ登録にする
+    actionButtons.set('highfive', highfiveBtn);
     actionMenu.appendChild(highfiveBtn);
     // アイテムボックス（集めた装備から選んで付け替える）
     const itemBoxBtn = document.createElement('button');
