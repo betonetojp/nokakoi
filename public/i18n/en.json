@@ -1065,5 +1065,6 @@
   "urouro.rarity.common": "★",
   "urouro.rarity.rare": "★★",
   "urouro.rarity.super": "★★★",
-  "urouro.shop.fireworkPrice": "{price} Uro"
+  "urouro.shop.fireworkPrice": "{price} Uro",
+  "urouro.jukebox.error.sfxOff": "\"Play 8-bit sound effects\" is off"
 }

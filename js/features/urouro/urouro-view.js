@@ -21,7 +21,7 @@ import {
   isUrouroComposerOpen
 } from '../post/composer.js';
 import { t } from '../../utils/i18n.js';
-import { playFamicomSfx, sfxPitchForPubkey, isFamicomSfxKindEnabled } from '../../utils/famicom-sfx.js';
+import { playFamicomSfx, sfxPitchForPubkey, isFamicomSfxKindEnabled, isFamicomSfxEnabled } from '../../utils/famicom-sfx.js';
 import { UrouroEngine, UROURO_ACTION_KIND, UROURO_ACTIONS, RETURN_GRACE_MS } from './urouro-engine.js';
 import { UrouroRenderer, computeSky, computeNextShootingStar } from './urouro-avatar-dom.js';
 import {
@@ -206,7 +206,8 @@ const FALLBACK_TEXT = {
   'urouro.jukebox.error.invalid': 'naddr が読めなかったよ',
   'urouro.jukebox.error.notFound': '曲が見つからなかったよ',
   'urouro.jukebox.empty': 'まだ何もないよ',
-  'urouro.jukebox.gallery': '曲ギャラリー'
+  'urouro.jukebox.gallery': '曲ギャラリー',
+  'urouro.jukebox.error.sfxOff': '「8-bit 効果音を鳴らす」がオフだよ'
 };
 
 // 実績帳。hidden は達成するまで存在が見えない
@@ -2172,6 +2173,11 @@ class UrouroController {
       this._renderJukeboxPanel();
       return;
     }
+    if (!isFamicomSfxEnabled()) {
+      this._jukeboxError = tr('urouro.jukebox.error.sfxOff');
+      this._renderJukeboxPanel();
+      return;
+    }
     this._jukeboxError = '';
     const found = await this._fetchJukeboxSong(parsed);
     if (!found) {
@@ -2197,6 +2203,7 @@ class UrouroController {
     const myPubkey = getCurrentPubkey(this.state || getAppState());
     if (!pk || pk === myPubkey) return;
     if (this._ensureJukeboxState().mode !== 'others') return;
+    if (!isFamicomSfxEnabled()) return;
     if (this._jukeboxHas(naddr)) return;
     const now = Date.now();
     if (now - (this._jukeboxLastRemoteAt.get(pk) || 0) < 30_000) return;
