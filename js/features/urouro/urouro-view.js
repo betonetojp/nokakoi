@@ -567,6 +567,12 @@ class UrouroController {
     highfiveBtn.textContent = tr('urouro.action.highfive');
     highfiveBtn.addEventListener('click', () => {
       if (highfiveBtn.disabled) return;
+      // 広場にいなければ、選択に入る時点でまず自分を出現させる
+      if (!this._highfiveTargeting && this.engine && this._equipmentPubkey
+        && !this.engine.avatars.has(this._equipmentPubkey)) {
+        this.engine.handleAction(this._equipmentPubkey, 'jump');
+        this._syncUiAfterStep();
+      }
       this._setHighfiveTargeting(!this._highfiveTargeting);
       if (this._highfiveTargeting) this._closeActionMenu();
     });
