@@ -255,8 +255,23 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
 }
 
 .urouro-shell button.urouro-action-btn:hover:not(:disabled),
+/* 機能カテゴリの色分け: 動き=空色 / 交流=ピンク（既定） / 持ち物・記録=金色 */
+.urouro-action-item.is-move {
+  border-color: rgba(125, 211, 252, 0.95);
+  background: rgba(240, 249, 255, 0.94);
+  color: #0369a1;
+  box-shadow: 0 8px 24px rgba(2, 132, 199, 0.14), 0 2px 8px rgba(15, 23, 42, 0.08);
+}
+
+.urouro-action-item.is-collection {
+  border-color: rgba(252, 211, 77, 0.95);
+  background: rgba(255, 251, 235, 0.94);
+  color: #92400e;
+  box-shadow: 0 8px 24px rgba(217, 119, 6, 0.14), 0 2px 8px rgba(15, 23, 42, 0.08);
+}
+
 .urouro-shell button.urouro-action-item:hover:not(:disabled) {
-  background: #ffffff;
+  filter: brightness(1.04);
   opacity: 1;
   transform: translateY(-2px);
 }

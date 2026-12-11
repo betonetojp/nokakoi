@@ -209,11 +209,12 @@ const UROURO_ACHIEVEMENTS = [
 // 案内看板の書き手（べたみゅ）。署名タップでプロフィールを開く
 const UROURO_SIGN_AUTHOR_PUBKEY = '0eb777d46da351158384c48aa16ac430f2cda208b0a2b13629de47b66fff8a11';
 
+// アクションメニューは機能カテゴリで色分けする（動き=空色/交流=ピンク/持ち物・記録=金色）
 const UROURO_ACTION_BUTTONS = [
-  { action: 'jump', labelKey: 'urouro.action.jump' },
-  { action: 'wave', labelKey: 'urouro.action.wave' },
-  { action: 'run', labelKey: 'urouro.action.run' },
-  { action: 'dance', labelKey: 'urouro.action.dance' }
+  { action: 'jump', labelKey: 'urouro.action.jump', category: 'move' },
+  { action: 'wave', labelKey: 'urouro.action.wave', category: 'social' },
+  { action: 'run', labelKey: 'urouro.action.run', category: 'move' },
+  { action: 'dance', labelKey: 'urouro.action.dance', category: 'social' }
 ];
 
 function tr(key, params) {
@@ -644,10 +645,10 @@ class UrouroController {
     actionMenu.className = 'urouro-action-menu';
     actionMenu.hidden = true;
     const actionButtons = new Map();
-    for (const { action, labelKey } of UROURO_ACTION_BUTTONS) {
+    for (const { action, labelKey, category } of UROURO_ACTION_BUTTONS) {
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'urouro-action-item';
+      btn.className = `urouro-action-item is-${category}`;
       btn.dataset.action = action;
       btn.dataset.labelKey = labelKey;
       btn.textContent = tr(labelKey);
@@ -660,7 +661,7 @@ class UrouroController {
     }
     const highfiveBtn = document.createElement('button');
     highfiveBtn.type = 'button';
-    highfiveBtn.className = 'urouro-action-item urouro-highfive-item';
+    highfiveBtn.className = 'urouro-action-item is-social urouro-highfive-item';
     highfiveBtn.dataset.labelKey = 'urouro.action.highfive';
     highfiveBtn.textContent = tr('urouro.action.highfive');
     highfiveBtn.addEventListener('click', () => {
@@ -681,7 +682,7 @@ class UrouroController {
     // アイテムボックス（集めた装備から選んで付け替える）
     const itemBoxBtn = document.createElement('button');
     itemBoxBtn.type = 'button';
-    itemBoxBtn.className = 'urouro-action-item urouro-itembox-item';
+    itemBoxBtn.className = 'urouro-action-item is-collection urouro-itembox-item';
     itemBoxBtn.textContent = tr('urouro.itemBox');
     itemBoxBtn.addEventListener('click', () => {
       if (this._itemBoxMode === 'achievements') this._itemBoxMode = 'items';
@@ -690,7 +691,7 @@ class UrouroController {
     actionMenu.appendChild(itemBoxBtn);
     const achievementsBtn = document.createElement('button');
     achievementsBtn.type = 'button';
-    achievementsBtn.className = 'urouro-action-item urouro-achievements-item';
+    achievementsBtn.className = 'urouro-action-item is-collection urouro-achievements-item';
     achievementsBtn.textContent = tr('urouro.achievements');
     achievementsBtn.addEventListener('click', () => {
       this._itemBoxMode = 'achievements';
