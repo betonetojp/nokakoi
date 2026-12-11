@@ -347,8 +347,10 @@ export function hasOpenSocketForRelays(pool, relays) {
 }
 
 export function canStartForAll(relays, type, priority = false) {
-  // priority はキュー順序のみに使い、同時実行上限は bypass しない
-  void priority;
+  // 優先 oneshot（プロフィール取得などユーザー操作起点）は総数上限だけ bypass する。
+  // live 購読が総数上限に張り付くと oneshot がキューから一生出られなくなるため。
+  // oneshot 同時1件とクールダウンは守る。
+  const bypassTotal = priority && type === 'oneshot';
   const map = relayActiveCounts[type] || relayActiveCounts.oneshot;
   const limit = (type === 'live') ? MAX_LIVE_PER_RELAY : MAX_ONESHOT_PER_RELAY;
   const totalLimit = typeof MAX_TOTAL_SUB_PER_RELAY === 'number' ? MAX_TOTAL_SUB_PER_RELAY : 5;
@@ -363,7 +365,7 @@ export function canStartForAll(relays, type, priority = false) {
     const vLive = relayActiveCounts.live.get(key) || 0;
     const vOne = relayActiveCounts.oneshot.get(key) || 0;
     const current = map.get(key) || 0;
-    if (current >= limit || (vLive + vOne) >= totalLimit) {
+    if (current >= limit || (!bypassTotal && (vLive + vOne) >= totalLimit)) {
       blocked = true;
       break;
     }
@@ -378,7 +380,7 @@ export function canStartForAll(relays, type, priority = false) {
       const vOne = relayActiveCounts.oneshot.get(key) || 0;
       const current = map.get(key) || 0;
       if (current >= limit) return false;
-      if ((vLive + vOne) >= totalLimit) return false;
+      if (!bypassTotal && (vLive + vOne) >= totalLimit) return false;
     }
   }
 
