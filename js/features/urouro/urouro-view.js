@@ -924,6 +924,8 @@ class UrouroController {
     jukeboxPlayBtn.tabIndex = -1;
     stage.appendChild(jukeboxPlayBtn);
     this.jukeboxPlayBtnEl = jukeboxPlayBtn;
+    // リロード直後からモード絵文字を反映する
+    this._syncJukeboxUi();
 
     // 季節イベントの飾り（期間中だけ広場の隅に出る。タップで案内）
     const seasonalDecor = document.createElement('button');
