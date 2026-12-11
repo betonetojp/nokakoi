@@ -728,6 +728,22 @@ export class UrouroEngine {
     if (SLIM_AMOUNT[action]) {
       av.postCount = Math.max(-6, (av.postCount || 0) - SLIM_AMOUNT[action]);
     }
+    if (action === 'wave') {
+      // あいさつの連鎖: 5秒以内に別の人が振ったら成立し、連鎖した全員が振り直す
+      if (!this._waveChain || now > this._waveChain.until) {
+        this._waveChain = { pks: new Set([pk]), until: now + 5_000 };
+      } else if (!this._waveChain.pks.has(pk)) {
+        this._waveChain.pks.add(pk);
+        this._waveChain.until = now + 5_000;
+        for (const otherPk of this._waveChain.pks) {
+          const other = this.avatars.get(otherPk);
+          if (other && other.state !== 'leaving') {
+            other.action = { type: 'wave', startedAt: now, until: now + def.durationMs };
+            other.touchedUntil = now + 30_000;
+          }
+        }
+      }
+    }
     if (action === 'run') {
       if (av.state === 'idle') {
         av.state = 'wander';
