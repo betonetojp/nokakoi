@@ -1391,7 +1391,8 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
 
 .urouro-wakari-part-label {
   flex: none;
-  width: 3.5em;
+  min-width: 3.5em;
+  white-space: nowrap;
   text-align: right;
   opacity: 0.8;
 }
