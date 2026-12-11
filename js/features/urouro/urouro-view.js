@@ -2239,6 +2239,12 @@ class UrouroController {
       by: myPubkey,
       own: true
     });
+    if (queued) {
+      this._jukeboxInputValue = '';
+      const inputEl = this.jukeboxPanelEl
+        ? this.jukeboxPanelEl.querySelector('.urouro-jukebox-input') : null;
+      if (inputEl) inputEl.value = '';
+    }
     // 放流は「みんなの曲も流す」のときだけ。🎧自分の曲だけ／🔇流さないは自分の耳だけ
     if (queued && myPubkey && !this._isReadOnly()
       && this._ensureJukeboxState().mode === 'others') {
