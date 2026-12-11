@@ -2062,7 +2062,11 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   display: block;
   background: none;
   border: none;
-  padding: 2px 0 6px;
+  padding: 8px 0 6px;
+  margin-top: 2px;
+  border-top: 1px solid #e2e8f0;
+  width: 100%;
+  text-align: left;
   font: inherit;
   font-size: 0.85rem;
   font-weight: 700;

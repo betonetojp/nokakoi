@@ -207,7 +207,7 @@ const FALLBACK_TEXT = {
   'urouro.jukebox.error.notFound': '曲が見つからなかったよ',
   'urouro.jukebox.empty': 'まだ何もないよ',
   'urouro.jukebox.gallery': '曲ギャラリー',
-  'urouro.jukebox.addSong': '曲を流す',
+  'urouro.jukebox.addSong': '曲を入れる',
   'urouro.jukebox.error.sfxOff': '「8-bit 効果音を鳴らす」がオフだよ'
 };
 
@@ -2360,7 +2360,8 @@ class UrouroController {
       });
       modeRow.appendChild(btn);
     }
-    panel.appendChild(modeRow);
+    // 設定（モード）の下に「曲を入れる」アコーディオンを置く
+    panel.insertBefore(modeRow, formToggle);
 
     const renderList = (headingKey, items, isSaved) => {
       const head = document.createElement('div');
