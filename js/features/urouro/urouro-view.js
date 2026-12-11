@@ -505,9 +505,19 @@ class UrouroController {
     itemBoxBtn.className = 'urouro-action-item urouro-itembox-item';
     itemBoxBtn.textContent = tr('urouro.itemBox');
     itemBoxBtn.addEventListener('click', () => {
+      if (this._itemBoxMode === 'achievements') this._itemBoxMode = 'items';
       this._toggleItemBox();
     });
     actionMenu.appendChild(itemBoxBtn);
+    const achievementsBtn = document.createElement('button');
+    achievementsBtn.type = 'button';
+    achievementsBtn.className = 'urouro-action-item urouro-achievements-item';
+    achievementsBtn.textContent = tr('urouro.achievements');
+    achievementsBtn.addEventListener('click', () => {
+      this._itemBoxMode = 'achievements';
+      this._toggleItemBox(true);
+    });
+    actionMenu.appendChild(achievementsBtn);
     const actionBtn = document.createElement('button');
     actionBtn.type = 'button';
     actionBtn.className = 'urouro-action-btn';
@@ -1195,13 +1205,13 @@ class UrouroController {
     const items = zukan ? UROURO_ITEMS : UROURO_ITEMS.filter(item => owned.has(item.id));
     if (this.itemBoxTabs) {
       this.itemBoxTabs.replaceChildren();
-      for (const mode of ['items', 'zukan', 'achievements']) {
+      this.itemBoxTabs.hidden = achMode;
+      for (const mode of ['items', 'zukan']) {
         const tab = document.createElement('button');
         tab.type = 'button';
-        const active = mode === 'zukan' ? zukan : mode === 'achievements' ? achMode : !zukan && !achMode;
+        const active = mode === 'zukan' ? zukan : !zukan;
         tab.className = `urouro-item-box-tab${active ? ' is-active' : ''}`;
-        tab.textContent = mode === 'zukan' ? tr('urouro.zukan')
-          : mode === 'achievements' ? tr('urouro.achievements') : tr('urouro.itemBox');
+        tab.textContent = mode === 'zukan' ? tr('urouro.zukan') : tr('urouro.itemBox');
         tab.addEventListener('click', () => {
           this._itemBoxMode = mode;
           this._renderItemBox();
@@ -1214,7 +1224,7 @@ class UrouroController {
         const ach = this._ensureAchievements();
         const visible = UROURO_ACHIEVEMENTS.filter(d => !d.hidden || (ach && ach.unlocked[d.id]));
         const done = visible.filter(d => ach && ach.unlocked[d.id]).length;
-        this.itemBoxTitle.textContent = `${done} / ${visible.length}`;
+        this.itemBoxTitle.textContent = `${tr('urouro.achievements')} ${done} / ${visible.length}`;
       } else {
         this.itemBoxTitle.textContent = zukan
           ? `${owned.size} / ${UROURO_ITEMS.length}`
@@ -1225,6 +1235,7 @@ class UrouroController {
       this.itemBoxEmpty.hidden = zukan || achMode || items.length > 0;
       this.itemBoxEmpty.textContent = tr('urouro.itemBoxEmpty');
     }
+    if (this.itemBoxShop) this.itemBoxShop.hidden = achMode;
     const balance = uroBalance(this._equipment.uro);
     this._updateUroBalanceUi(balance);
     // 価格を上の段に置く2段表示（スマホ幅ではみ出さないように）
