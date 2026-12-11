@@ -66,7 +66,7 @@
 body {
   /* 汎用面・補助文字色のエイリアス。:root で var() 参照するとダーク値で
      固定され body.theme-light の上書きが効かないため body 側で定義する */
-  --bg-secondary: color-mix(in srgb, var(--text) 8%, transparent);
+  --bg-secondary: color-mix(in srgb, var(--text) 4%, transparent);
   --bg-hover: var(--panel-hover);
   --text-muted: var(--muted);
   --text-secondary: var(--muted);
