@@ -922,6 +922,12 @@ class UrouroController {
     });
     stage.appendChild(jukeboxStopBtn);
     this.jukeboxStopBtnEl = jukeboxStopBtn;
+    // 再生中だけアイコンの下に出る曲名
+    const jukeboxNowLabel = document.createElement('div');
+    jukeboxNowLabel.className = 'urouro-jukebox-now-label';
+    jukeboxNowLabel.hidden = true;
+    stage.appendChild(jukeboxNowLabel);
+    this.jukeboxNowLabelEl = jukeboxNowLabel;
     const jukeboxPanel = document.createElement('div');
     jukeboxPanel.className = 'urouro-jukebox-panel';
     jukeboxPanel.hidden = true;
@@ -2287,6 +2293,11 @@ class UrouroController {
       this.jukeboxStopBtnEl.hidden = !this._jukeboxCurrent && this._jukeboxQueue.length === 0;
       // 次があるときはスキップ▶▶、なければ停止■
       this.jukeboxStopBtnEl.textContent = this._jukeboxQueue.length > 0 ? '▶▶' : '■';
+    }
+    if (this.jukeboxNowLabelEl) {
+      const current = this._jukeboxCurrent;
+      this.jukeboxNowLabelEl.hidden = !current;
+      this.jukeboxNowLabelEl.textContent = current ? `♪ ${current.title || ''}` : '';
     }
     if (!this.jukeboxPanelEl || this.jukeboxPanelEl.hidden) return;
     // 入力中はパネルを作り直さない（フォーカスと入力内容を守る）
