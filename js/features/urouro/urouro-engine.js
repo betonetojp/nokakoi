@@ -1253,6 +1253,22 @@ export class UrouroEngine {
       }
     }
 
+    // 2.5 焚き火の当たり判定（火の中に入らないよう押し返す）
+    for (const av of avatarList) {
+      for (const fire of this.bonfires) {
+        const dx = av.x - fire.x;
+        const dy = av.y - fire.y;
+        const dist = Math.hypot(dx, dy);
+        const radius = 52;
+        if (dist >= radius) continue;
+        const ux = dist < 0.5 ? 1 : dx / dist;
+        const uy = dist < 0.5 ? 0 : dy / dist;
+        const push = ((radius - dist) / radius) * 90;
+        av.vx += ux * push;
+        av.vy += uy * push;
+      }
+    }
+
     // 3. 位置更新・向き・歩行位相・退場完了チェック
     for (const av of avatarList) {
       av.x += av.vx * dt;
