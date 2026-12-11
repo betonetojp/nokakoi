@@ -503,6 +503,20 @@ class UrouroController {
       actionButtons.set(action, btn);
       actionMenu.appendChild(btn);
     }
+    const highfiveBtn = document.createElement('button');
+    highfiveBtn.type = 'button';
+    highfiveBtn.className = 'urouro-action-item urouro-highfive-item';
+    highfiveBtn.textContent = tr('urouro.action.highfive');
+    highfiveBtn.addEventListener('click', () => {
+      this._highfiveTargeting = !this._highfiveTargeting;
+      highfiveBtn.classList.toggle('is-active', this._highfiveTargeting);
+      if (this.stageEl) {
+        this.stageEl.classList.toggle('is-highfive-targeting', this._highfiveTargeting);
+      }
+      if (this._highfiveTargeting) this._closeActionMenu();
+    });
+    this.highfiveBtn = highfiveBtn;
+    actionMenu.appendChild(highfiveBtn);
     // アイテムボックス（集めた装備から選んで付け替える）
     const itemBoxBtn = document.createElement('button');
     itemBoxBtn.type = 'button';
@@ -522,20 +536,6 @@ class UrouroController {
       this._toggleItemBox(true);
     });
     actionMenu.appendChild(achievementsBtn);
-    const highfiveBtn = document.createElement('button');
-    highfiveBtn.type = 'button';
-    highfiveBtn.className = 'urouro-action-item urouro-highfive-item';
-    highfiveBtn.textContent = tr('urouro.action.highfive');
-    highfiveBtn.addEventListener('click', () => {
-      this._highfiveTargeting = !this._highfiveTargeting;
-      highfiveBtn.classList.toggle('is-active', this._highfiveTargeting);
-      if (this.stageEl) {
-        this.stageEl.classList.toggle('is-highfive-targeting', this._highfiveTargeting);
-      }
-      if (this._highfiveTargeting) this._closeActionMenu();
-    });
-    this.highfiveBtn = highfiveBtn;
-    actionMenu.appendChild(highfiveBtn);
     const actionBtn = document.createElement('button');
     actionBtn.type = 'button';
     actionBtn.className = 'urouro-action-btn';
