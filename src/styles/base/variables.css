@@ -42,13 +42,7 @@
   --radius-lg: 14px;
   --radius-pill: 999px;
 
-  /* 汎用面・補助文字色（かつて未定義のまま使われていた変数の正式定義） */
-  --bg-secondary: color-mix(in srgb, var(--text) 8%, transparent);
-  --bg-hover: var(--panel-hover);
   --bg-panel: rgba(20, 22, 32, 0.94);
-  --text-muted: var(--muted);
-  --text-secondary: var(--muted);
-  --accent-contrast: var(--button-text);
 
   /* カード配色 (ダークテーマ用: ギラツキを排除した落ち着いたトーン) */
   --reply-bg: rgba(226, 135, 178, 0.07);
@@ -70,6 +64,14 @@
 }
 
 body {
+  /* 汎用面・補助文字色のエイリアス。:root で var() 参照するとダーク値で
+     固定され body.theme-light の上書きが効かないため body 側で定義する */
+  --bg-secondary: color-mix(in srgb, var(--text) 8%, transparent);
+  --bg-hover: var(--panel-hover);
+  --text-muted: var(--muted);
+  --text-secondary: var(--muted);
+  --accent-contrast: var(--button-text);
+
   /* Safari 15 以前 (iPadOS 15 等) の color-mix 未対応環境用フォールバック */
   --bg: var(--bg-base);
   --panel: var(--panel-base);
