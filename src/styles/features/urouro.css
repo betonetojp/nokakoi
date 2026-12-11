@@ -1645,8 +1645,9 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   max-width: 240px;
   padding: 10px 12px;
   border-radius: 10px;
-  background: var(--surface, #fff);
-  color: var(--text, #222);
+  background: rgba(255, 255, 255, 0.97);
+  border: 1px solid rgba(203, 213, 225, 0.9);
+  color: #2f3542;
   box-shadow: 0 4px 16px rgb(0 0 0 / 18%);
   font-size: 0.85rem;
   z-index: 3;
@@ -1677,8 +1678,9 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   width: min(280px, calc(100% - 20px));
   padding: 10px 12px;
   border-radius: 10px;
-  background: var(--surface, #fff);
-  color: var(--text, #222);
+  background: rgba(255, 255, 255, 0.97);
+  border: 1px solid rgba(203, 213, 225, 0.9);
+  color: #2f3542;
   box-shadow: 0 4px 16px rgb(0 0 0 / 18%);
   font-size: 0.85rem;
   z-index: 3;
@@ -1689,7 +1691,7 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   margin-bottom: 8px;
 }
 .urouro-sign-tab {
-  border: 1px solid var(--border, #ddd);
+  border: 1px solid #cbd5e1;
   background: transparent;
   color: inherit;
   border-radius: 999px;
