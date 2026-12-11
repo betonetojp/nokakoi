@@ -914,7 +914,7 @@ class UrouroController {
     const jukeboxStopBtn = document.createElement('button');
     jukeboxStopBtn.type = 'button';
     jukeboxStopBtn.className = 'urouro-jukebox-stop-btn';
-    jukeboxStopBtn.textContent = '⏹';
+    jukeboxStopBtn.textContent = '▶▶';
     jukeboxStopBtn.hidden = true;
     jukeboxStopBtn.addEventListener('click', (e) => {
       e.stopPropagation();

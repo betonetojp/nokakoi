@@ -2097,9 +2097,10 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   display: grid;
   place-items: center;
   padding: 0;
-  font-size: 16px;
+  font-size: 13px;
   line-height: 1;
-  background: rgba(255, 255, 255, 0.85);
+  color: #334155;
+  background: rgba(255, 255, 255, 0.9);
   border: 1px solid #cbd5e1;
   border-radius: 999px;
   cursor: pointer;
