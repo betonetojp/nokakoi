@@ -1992,8 +1992,11 @@ class UrouroController {
       for (const item of Array.isArray(list) ? list : []) {
         if (!item || typeof item.naddr !== 'string') continue;
         if (item.naddr.length > 512 || !/^naddr1[0-9a-z]+$/.test(item.naddr)) continue;
-        if (seen.has(item.naddr)) continue;
-        seen.add(item.naddr);
+        if (!withMeta) {
+          const key = this._jukeboxKey(item.naddr);
+          if (seen.has(key)) continue;
+          seen.add(key);
+        }
         const entry = {
           naddr: item.naddr,
           title: typeof item.title === 'string' ? item.title.slice(0, 64) : ''
@@ -2024,6 +2027,11 @@ class UrouroController {
     try {
       localStorage.setItem('urouro-jukebox', JSON.stringify(this._ensureJukeboxState()));
     } catch (_e) { }
+  }
+
+  _jukeboxKey(naddr) {
+    const parsed = this._parseJukeboxNaddr(naddr);
+    return parsed ? `${parsed.pubkey}:${parsed.identifier}` : String(naddr || '');
   }
 
   _parseJukeboxNaddr(input) {
@@ -2090,8 +2098,8 @@ class UrouroController {
   }
 
   _jukeboxHas(naddr) {
-    if (this._jukeboxCurrent && this._jukeboxCurrent.naddr === naddr) return true;
-    return this._jukeboxQueue.some(entry => entry.naddr === naddr);
+    if (this._jukeboxCurrent && this._jukeboxKey(this._jukeboxCurrent.naddr) === this._jukeboxKey(naddr)) return true;
+    return this._jukeboxQueue.some(entry => this._jukeboxKey(entry.naddr) === this._jukeboxKey(naddr));
   }
 
   _enqueueJukebox(entry) {
@@ -2133,9 +2141,13 @@ class UrouroController {
     }
     this._jukeboxCurrent = entry;
     const state = this._ensureJukeboxState();
+    // 履歴は「同じ曲＋同じ共有者」だけまとめる（違う人が流したら別行＝人気曲が分かる）
     state.history = [
       { naddr: entry.naddr, title: entry.title, at: Date.now(), by: entry.by || '' },
-      ...state.history.filter(item => item.naddr !== entry.naddr)
+      ...state.history.filter(item => !(
+        this._jukeboxKey(item.naddr) === this._jukeboxKey(entry.naddr)
+        && (item.by || '') === (entry.by || '')
+      ))
     ].slice(0, 30);
     this._saveJukeboxState();
     const started = this.jukeboxPlayBtnEl
@@ -2414,7 +2426,11 @@ class UrouroController {
         const play = document.createElement('button');
         play.type = 'button';
         play.className = 'urouro-jukebox-row-title';
-        play.textContent = item.title || item.naddr;
+        const sharer = !isSaved && item.by
+          ? this._resolveProfile(item.by).name.replace(/^📛 /, '') : '';
+        play.textContent = sharer
+          ? `${item.title || item.naddr}（${sharer}）`
+          : (item.title || item.naddr);
         play.title = item.naddr;
         play.addEventListener('click', (e) => {
           e.stopPropagation();
@@ -2433,12 +2449,12 @@ class UrouroController {
           remove.textContent = '×';
           remove.addEventListener('click', (e) => {
             e.stopPropagation();
-            state.saved = state.saved.filter(saved => saved.naddr !== item.naddr);
+            state.saved = state.saved.filter(saved => this._jukeboxKey(saved.naddr) !== this._jukeboxKey(item.naddr));
             this._saveJukeboxState();
             this._renderJukeboxPanel();
           });
           row.appendChild(remove);
-        } else if (!state.saved.some(saved => saved.naddr === item.naddr)) {
+        } else if (!state.saved.some(saved => this._jukeboxKey(saved.naddr) === this._jukeboxKey(item.naddr))) {
           const save = document.createElement('button');
           save.type = 'button';
           save.className = 'urouro-jukebox-row-action';
