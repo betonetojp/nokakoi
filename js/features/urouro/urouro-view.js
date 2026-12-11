@@ -164,6 +164,9 @@ const UROURO_ACHIEVEMENTS = [
   { id: 'dance-circle', local: true }
 ];
 
+// 案内看板の書き手（べたみゅ）。署名タップでプロフィールを開く
+const UROURO_SIGN_AUTHOR_PUBKEY = '0eb777d46da351158384c48aa16ac430f2cda208b0a2b13629de47b66fff8a11';
+
 const UROURO_ACTION_BUTTONS = [
   { action: 'jump', labelKey: 'urouro.action.jump' },
   { action: 'wave', labelKey: 'urouro.action.wave' },
@@ -466,9 +469,14 @@ class UrouroController {
     const body = document.createElement('div');
     body.className = 'urouro-sign-body';
     body.textContent = tr(`urouro.sign.${tab}Body`);
-    const from = document.createElement('div');
+    const from = document.createElement('button');
+    from.type = 'button';
     from.className = 'urouro-sign-from';
     from.textContent = tr('urouro.sign.from');
+    from.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this._openProfile(UROURO_SIGN_AUTHOR_PUBKEY);
+    });
     this.signPanelEl.appendChild(tabs);
     this.signPanelEl.appendChild(body);
     this.signPanelEl.appendChild(from);
@@ -708,6 +716,8 @@ class UrouroController {
       this._setHighfiveTargeting(false);
       this._closeActionMenu();
       this._toggleItemBox(false);
+      if (this.signPanelEl) this.signPanelEl.hidden = true;
+      if (this.seasonalGuideEl) this.seasonalGuideEl.hidden = true;
     });
 
     shell.appendChild(toolbar);

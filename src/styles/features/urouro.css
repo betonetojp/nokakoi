@@ -1706,7 +1706,19 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   line-height: 1.6;
 }
 .urouro-sign-from {
-  margin-top: 8px;
+  display: block;
+  margin: 8px 0 0 auto;
+  padding: 0;
+  background: none;
+  border: none;
+  font: inherit;
+  color: inherit;
   text-align: right;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
   opacity: 0.75;
+  cursor: pointer;
+}
+.urouro-sign-from:hover {
+  opacity: 1;
 }
