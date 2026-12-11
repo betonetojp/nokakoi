@@ -64,7 +64,9 @@ export const UROURO_ACTIONS = {
   bonfire: { durationMs: 2_600, cooldownMs: 3_000 },
   // 広場から投稿・リアクションした合図（キラキラ＋名前ピルの強調）
   post: { durationMs: 1_600, cooldownMs: 1_000 },
-  react: { durationMs: 1_600, cooldownMs: 1_000 }
+  react: { durationMs: 1_600, cooldownMs: 1_000 },
+  // 装備の付け替え合図（タグに現在の装備を載せて即時反映する）
+  equip: { durationMs: 1_600, cooldownMs: 500 }
 };
 /** ダンスが伝播する半径 */
 const DANCE_SPREAD_RADIUS = 160;
@@ -643,7 +645,16 @@ export class UrouroEngine {
         : null;
       const action = actionTag ? String(actionTag[1] || '') : '';
       if (!UROURO_ACTIONS[action]) return false;
-      this.handleAction(pk, action, now);
+      const options = {};
+      if (action === 'equip' && Array.isArray(ev.tags)) {
+        const equipped = {};
+        for (const slot of ['head', 'hand', 'companion']) {
+          const tag = ev.tags.find(t => Array.isArray(t) && t[0] === slot);
+          if (tag && tag[1]) equipped[slot] = String(tag[1]);
+        }
+        options.equipment = equipped;
+      }
+      this.handleAction(pk, action, now, options);
       return true;
     }
     return false;
@@ -666,6 +677,9 @@ export class UrouroEngine {
       av.state = 'wander';
       av.opacity = 1;
       this._pickWanderTarget(av);
+    }
+    if (action === 'equip' && options.equipment) {
+      this.setAvatarEquipment(pk, options.equipment);
     }
     av.lastActiveAt = now;
     av.stayDurationMs = DEFAULT_STAY_MS;

@@ -803,7 +803,7 @@ class UrouroController {
    * アクションは押した瞬間に自分の画面で実行し、エフェメラルで周りへ伝える。
    * 自分のエコーは event id の重複排除で二重実行にならない。
    */
-  async _performAction(action) {
+  async _performAction(action, extraTags = []) {
     const state = this.state || getAppState();
     const myPubkey = getCurrentPubkey(state);
     if (!state || !myPubkey || !UROURO_ACTIONS[action]) return;
@@ -822,7 +822,7 @@ class UrouroController {
       signed = await signEventWithMode(state, {
         kind: UROURO_ACTION_KIND,
         created_at: Math.floor(now / 1000),
-        tags: [['t', 'nokakoi-urouro'], ['action', action]],
+        tags: [['t', 'nokakoi-urouro'], ['action', action], ...extraTags],
         content: ''
       });
     } catch (_e) { }
@@ -1004,6 +1004,7 @@ class UrouroController {
     this._saveOwnEquipment();
     this._applyOwnEquipment();
     this._scheduleEquipmentPublish();
+    this._sendEquipAction();
     if (item.slot === 'companion') {
       clearLocalActivity(this._equipmentPubkey);
       this._updateSky();
@@ -1367,8 +1368,17 @@ class UrouroController {
     this._saveOwnEquipment();
     this._applyOwnEquipment();
     this._scheduleEquipmentPublish();
+    this._sendEquipAction();
     this._renderItemBox();
     this._syncUiAfterStep();
+  }
+
+  // 付け替えをエフェメラルで周りへ伝える（キラキラ＋即時反映）
+  _sendEquipAction() {
+    const equipped = this._equipment.equipped || {};
+    const tags = ['head', 'hand', 'companion']
+      .map(slot => [slot, equipped[slot] || '']);
+    this._performAction('equip', tags);
   }
 
   /**

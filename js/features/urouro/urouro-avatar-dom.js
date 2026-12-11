@@ -393,9 +393,10 @@ export class UrouroRenderer {
       run: ['💨'],
       dance: ['🎵', '🎶', '✨'],
       post: ['✨', '✨'],
-      react: ['✨', '✨']
+      react: ['✨', '✨'],
+      equip: ['✨', '✨']
     };
-    const INTERVALS = { jump: 0, wave: 520, run: 300, dance: 430, post: 380, react: 380 };
+    const INTERVALS = { jump: 0, wave: 520, run: 300, dance: 430, post: 380, react: 380, equip: 380 };
     const symbols = SYMBOLS[act.type];
     if (!symbols) return;
     if (entry.lastActionStartedAt !== act.startedAt) {
