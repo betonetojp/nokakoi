@@ -2106,3 +2106,13 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   z-index: 2;
 }
 .urouro-jukebox-stop-btn[hidden] { display: none; }
+.urouro-jukebox-clear-queue {
+  background: none;
+  border: none;
+  padding: 2px 0 6px 2px;
+  font: inherit;
+  font-size: 0.78rem;
+  opacity: 0.65;
+  cursor: pointer;
+  color: inherit;
+}

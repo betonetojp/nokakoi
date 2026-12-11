@@ -1049,7 +1049,7 @@
   "urouro.jukebox.title": "ジュークボックス",
   "urouro.jukebox.pastePlaceholder": "曲の naddr を貼り付け",
   "urouro.jukebox.play": "流す",
-  "urouro.jukebox.stop": "止める",
+  "urouro.jukebox.stop": "次へ",
   "urouro.jukebox.mode.others": "みんなの曲も流す",
   "urouro.jukebox.mode.own": "自分の曲だけ",
   "urouro.jukebox.mode.off": "流さない",
@@ -1068,5 +1068,6 @@
   "urouro.shop.fireworkPrice": "{price}ウーロ",
   "urouro.jukebox.error.sfxOff": "「8-bit 効果音を鳴らす」がオフだよ",
   "urouro.jukebox.addSong": "曲を入れる",
-  "urouro.jukebox.loading": "読み込み中…"
+  "urouro.jukebox.loading": "読み込み中…",
+  "urouro.jukebox.clearQueue": "キューをクリア"
 }

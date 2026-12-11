@@ -195,7 +195,8 @@ const FALLBACK_TEXT = {
   'urouro.jukebox.title': 'ジュークボックス',
   'urouro.jukebox.pastePlaceholder': '曲の naddr を貼り付け',
   'urouro.jukebox.play': '流す',
-  'urouro.jukebox.stop': '止める',
+  'urouro.jukebox.stop': '次へ',
+  'urouro.jukebox.clearQueue': 'キューをクリア',
   'urouro.jukebox.mode.others': 'みんなの曲も流す',
   'urouro.jukebox.mode.own': '自分の曲だけ',
   'urouro.jukebox.mode.off': '流さない',
@@ -917,7 +918,7 @@ class UrouroController {
     jukeboxStopBtn.hidden = true;
     jukeboxStopBtn.addEventListener('click', (e) => {
       e.stopPropagation();
-      this._stopJukebox();
+      this._skipJukebox();
     });
     stage.appendChild(jukeboxStopBtn);
     this.jukeboxStopBtnEl = jukeboxStopBtn;
@@ -2183,6 +2184,17 @@ class UrouroController {
   }
 
   // 停止ボタンは再生中もキューも全部止める（分かりやすさ優先）
+  // この曲だけ飛ばして次へ（キューは残す）
+  _skipJukebox() {
+    if (this._jukeboxAdvanceTimer) clearTimeout(this._jukeboxAdvanceTimer);
+    if (this._jukeboxFadeTimer) clearTimeout(this._jukeboxFadeTimer);
+    this._jukeboxAdvanceTimer = null;
+    this._jukeboxFadeTimer = null;
+    this._jukeboxCurrent = null;
+    stopSfxSongPlayback();
+    this._startNextJukebox();
+  }
+
   _stopJukebox() {
     if (this._jukeboxAdvanceTimer) clearTimeout(this._jukeboxAdvanceTimer);
     if (this._jukeboxFadeTimer) clearTimeout(this._jukeboxFadeTimer);
@@ -2312,7 +2324,7 @@ class UrouroController {
       stopBtn.textContent = tr('urouro.jukebox.stop');
       stopBtn.addEventListener('click', (e) => {
         e.stopPropagation();
-        this._stopJukebox();
+        this._skipJukebox();
       });
       nowRow.appendChild(now);
       nowRow.appendChild(stopBtn);
@@ -2333,6 +2345,20 @@ class UrouroController {
         more.className = 'urouro-jukebox-queue';
         more.textContent = '︙';
         panel.appendChild(more);
+      }
+      if (this._jukeboxQueue.length > 0) {
+        const clearBtn = document.createElement('button');
+        clearBtn.type = 'button';
+        clearBtn.className = 'urouro-jukebox-clear-queue';
+        clearBtn.textContent = tr('urouro.jukebox.clearQueue');
+        clearBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this._jukeboxQueue = [];
+          if (this._jukeboxAdvanceTimer) clearTimeout(this._jukeboxAdvanceTimer);
+          this._jukeboxAdvanceTimer = null;
+          this._syncJukeboxUi();
+        });
+        panel.appendChild(clearBtn);
       }
     }
 

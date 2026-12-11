@@ -1049,7 +1049,7 @@
   "urouro.jukebox.title": "Jukebox",
   "urouro.jukebox.pastePlaceholder": "Paste a song naddr",
   "urouro.jukebox.play": "Play",
-  "urouro.jukebox.stop": "Stop",
+  "urouro.jukebox.stop": "Next",
   "urouro.jukebox.mode.others": "Play everyone's songs",
   "urouro.jukebox.mode.own": "Only my songs",
   "urouro.jukebox.mode.off": "Off",
@@ -1068,5 +1068,6 @@
   "urouro.shop.fireworkPrice": "{price} Uro",
   "urouro.jukebox.error.sfxOff": "\"Play 8-bit sound effects\" is off",
   "urouro.jukebox.addSong": "Add a song",
-  "urouro.jukebox.loading": "Loading…"
+  "urouro.jukebox.loading": "Loading…",
+  "urouro.jukebox.clearQueue": "Clear queue"
 }
