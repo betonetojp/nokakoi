@@ -2290,6 +2290,23 @@ class UrouroController {
       nowRow.appendChild(now);
       nowRow.appendChild(stopBtn);
       panel.appendChild(nowRow);
+      // キューはグレーで下に並べる
+      for (const entry of this._jukeboxQueue.slice(0, 3)) {
+        const q = document.createElement('div');
+        q.className = 'urouro-jukebox-queue';
+        const name = entry.by
+          ? this._resolveProfile(entry.by).name.replace(/^📛 /, '') : '';
+        q.textContent = name
+          ? tr('urouro.jukebox.nowPlaying', { title: entry.title || entry.naddr, name })
+          : `♪ ${entry.title || entry.naddr}`;
+        panel.appendChild(q);
+      }
+      if (this._jukeboxQueue.length > 3) {
+        const more = document.createElement('div');
+        more.className = 'urouro-jukebox-queue';
+        more.textContent = '︙';
+        panel.appendChild(more);
+      }
     }
 
     if (this._jukeboxLoadingNaddr) {

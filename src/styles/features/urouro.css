@@ -2080,3 +2080,11 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   margin-bottom: 8px;
 }
 .urouro-jukebox-form-wrap .urouro-jukebox-form { margin-top: 8px; }
+.urouro-jukebox-queue {
+  font-size: 0.8rem;
+  opacity: 0.55;
+  margin: 0 0 4px 2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
