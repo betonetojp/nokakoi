@@ -1624,3 +1624,84 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   pointer-events: none;
   z-index: 1;
 }
+
+/* 季節イベントの飾りと案内 */
+.urouro-seasonal-decor {
+  position: absolute;
+  right: 10px;
+  bottom: 64px;
+  font-size: 44px;
+  line-height: 1;
+  background: none;
+  border: none;
+  cursor: pointer;
+  z-index: 2;
+  filter: drop-shadow(0 2px 3px rgb(0 0 0 / 25%));
+}
+.urouro-seasonal-guide {
+  position: absolute;
+  right: 10px;
+  bottom: 118px;
+  max-width: 240px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--surface, #fff);
+  color: var(--text, #222);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 18%);
+  font-size: 0.85rem;
+  z-index: 3;
+}
+
+/* 案内看板（べたみゅの手書き） */
+.urouro-sign-btn {
+  position: absolute;
+  left: 10px;
+  top: 8px;
+  font-size: 36px;
+  line-height: 1;
+  background: none;
+  border: none;
+  cursor: pointer;
+  z-index: 2;
+  filter: drop-shadow(0 2px 3px rgb(0 0 0 / 25%));
+}
+.urouro-sign-panel {
+  position: absolute;
+  left: 10px;
+  top: 54px;
+  width: min(280px, calc(100% - 20px));
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--surface, #fff);
+  color: var(--text, #222);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 18%);
+  font-size: 0.85rem;
+  z-index: 3;
+}
+.urouro-sign-tabs {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.urouro-sign-tab {
+  border: 1px solid var(--border, #ddd);
+  background: transparent;
+  color: inherit;
+  border-radius: 999px;
+  padding: 2px 12px;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+.urouro-sign-tab.is-active {
+  background: color-mix(in srgb, var(--accent) 20%, transparent);
+  border-color: var(--accent);
+}
+.urouro-sign-body {
+  white-space: pre-line;
+  line-height: 1.6;
+}
+.urouro-sign-from {
+  margin-top: 8px;
+  text-align: right;
+  opacity: 0.75;
+}

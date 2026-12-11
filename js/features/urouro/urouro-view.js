@@ -46,7 +46,9 @@ import {
   uroBalance,
   duplicateUroValue,
   hasPendingActivityCoin,
-  markActivityCoinClaimed
+  markActivityCoinClaimed,
+  UROURO_SEASONAL_EVENTS,
+  activeSeasonalEvents
 } from './urouro-equipment.js';
 import { publishReplaceableEvent } from '../../core/replaceable-event.js';
 
@@ -70,6 +72,13 @@ const FALLBACK_TEXT = {
   'urouro.action.run': '走り回る',
   'urouro.action.dance': 'ダンス',
   'urouro.action.highfive': 'ハイタッチ',
+  'urouro.sign.news': 'お知らせ',
+  'urouro.sign.howto': '遊び方',
+  'urouro.sign.newsBody': '・ハイタッチができるようになったよ（アクションメニューから）\n・実績帳ができたよ\n・手を振ると、誰かが振り返してくれるかも\n・装備の付け替えがその場でみんなに見えるよ\n・広場から投稿・リアクションするとキラキラするよ',
+  'urouro.sign.howtoBody': '・落ちてるものに近づくと拾えるよ\n・アクションメニューでジャンプ・ダンス・ハイタッチ\n・アイテムボックスで付け替え、図鑑でコレクション確認\n・花火と焚き火はウーロで買えるよ',
+  'urouro.sign.from': 'べたみゅより🧸',
+  'urouro.event.christmas.name': 'クリスマスイベント',
+  'urouro.event.christmas.guide': '12月20日から25日まで、クリスマス限定のアイテムが広場に落ちるよ。拾ったものはイベントが終わっても使えるよ。',
   'urouro.highfiveHint': 'ハイタッチしたい人をタップ',
   'urouro.itemBox': 'アイテム',
   'urouro.itemBoxEmpty': 'まだ何も拾ってないよ。広場に落ちてるものを拾ってみて',
@@ -423,6 +432,7 @@ class UrouroController {
         !!this._equipmentPubkey && hasLocalActivity(this._equipmentPubkey)
       );
     }
+    this._updateSeasonalDecoration();
     if (this._equipmentPubkey) {
       const ach = this._ensureAchievements();
       // 雨・雪の日に傘をさして広場にいる
@@ -432,6 +442,53 @@ class UrouroController {
         this._saveAchievements();
       }
       this._checkAchievements();
+    }
+  }
+
+  _renderSignPanel() {
+    if (!this.signPanelEl) return;
+    const tab = this._signTab === 'howto' ? 'howto' : 'news';
+    this.signPanelEl.replaceChildren();
+    const tabs = document.createElement('div');
+    tabs.className = 'urouro-sign-tabs';
+    for (const key of ['news', 'howto']) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `urouro-sign-tab${key === tab ? ' is-active' : ''}`;
+      btn.textContent = tr(`urouro.sign.${key}`);
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this._signTab = key;
+        this._renderSignPanel();
+      });
+      tabs.appendChild(btn);
+    }
+    const body = document.createElement('div');
+    body.className = 'urouro-sign-body';
+    body.textContent = tr(`urouro.sign.${tab}Body`);
+    const from = document.createElement('div');
+    from.className = 'urouro-sign-from';
+    from.textContent = tr('urouro.sign.from');
+    this.signPanelEl.appendChild(tabs);
+    this.signPanelEl.appendChild(body);
+    this.signPanelEl.appendChild(from);
+  }
+
+  _updateSeasonalDecoration() {
+    if (!this.seasonalDecorEl) return;
+    const active = activeSeasonalEvents(new Date());
+    const ev = UROURO_SEASONAL_EVENTS.find(e => active.has(e.id));
+    if (!ev) {
+      this.seasonalDecorEl.hidden = true;
+      if (this.seasonalGuideEl) this.seasonalGuideEl.hidden = true;
+      return;
+    }
+    const decorEmoji = { christmas: '🎄' }[ev.id] || '🎉';
+    this.seasonalDecorEl.textContent = decorEmoji;
+    this.seasonalDecorEl.hidden = false;
+    if (this.seasonalGuideEl) {
+      this.seasonalGuideEl.textContent =
+        `${tr(`urouro.event.${ev.id}.name`)}: ${tr(`urouro.event.${ev.id}.guide`)}`;
     }
   }
 
@@ -653,6 +710,46 @@ class UrouroController {
     shell.appendChild(actionWrap);
     shell.appendChild(itemBox);
     container.appendChild(shell);
+
+    // 案内看板（べたみゅの手書き。お知らせ／遊び方の切替）
+    const signBtn = document.createElement('button');
+    signBtn.type = 'button';
+    signBtn.className = 'urouro-sign-btn';
+    signBtn.textContent = '🪧';
+    signBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (this.signPanelEl) {
+        this.signPanelEl.hidden = !this.signPanelEl.hidden;
+        if (!this.signPanelEl.hidden) this._renderSignPanel();
+      }
+    });
+    stage.appendChild(signBtn);
+    this.signBtnEl = signBtn;
+    const signPanel = document.createElement('div');
+    signPanel.className = 'urouro-sign-panel';
+    signPanel.hidden = true;
+    stage.appendChild(signPanel);
+    this.signPanelEl = signPanel;
+    this._signTab = 'news';
+
+    // 季節イベントの飾り（期間中だけ広場の隅に出る。タップで案内）
+    const seasonalDecor = document.createElement('button');
+    seasonalDecor.type = 'button';
+    seasonalDecor.className = 'urouro-seasonal-decor';
+    seasonalDecor.hidden = true;
+    seasonalDecor.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (this.seasonalGuideEl) {
+        this.seasonalGuideEl.hidden = !this.seasonalGuideEl.hidden;
+      }
+    });
+    stage.appendChild(seasonalDecor);
+    this.seasonalDecorEl = seasonalDecor;
+    const seasonalGuide = document.createElement('div');
+    seasonalGuide.className = 'urouro-seasonal-guide';
+    seasonalGuide.hidden = true;
+    stage.appendChild(seasonalGuide);
+    this.seasonalGuideEl = seasonalGuide;
 
     const highfiveRange = document.createElement('div');
     highfiveRange.className = 'urouro-highfive-range';
