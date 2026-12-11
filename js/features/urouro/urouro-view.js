@@ -1413,6 +1413,14 @@ class UrouroController {
   // ハイタッチ対象選択中だけアバタータップを横取りする
   _onAvatarTap(pk) {
     if (!this._highfiveTargeting) return false;
+    // 選べるのは自分の近くの人だけ（移動手段として使われすぎないように）
+    const self = this.engine && this._equipmentPubkey
+      ? this.engine.avatars.get(this._equipmentPubkey) : null;
+    const target = this.engine ? this.engine.avatars.get(pk) : null;
+    if (self && target
+      && Math.hypot(self.x - target.x, self.y - target.y) > 240) {
+      return true;
+    }
     this._setHighfiveTargeting(false);
     if (pk && pk !== this._equipmentPubkey) {
       this._performAction('highfive', [['p', pk]]);
@@ -2160,6 +2168,16 @@ class UrouroController {
   _syncUiAfterStep(force = false) {
     if (this.renderer && this.engine) {
       this.renderer.sync(this.engine);
+      if (this._highfiveTargeting) {
+        const self = this._equipmentPubkey
+          ? this.engine.avatars.get(this._equipmentPubkey) : null;
+        for (const [pk, entry] of this.renderer.avatarEntries) {
+          const av = this.engine.avatars.get(pk);
+          const near = !!(self && av && pk !== this._equipmentPubkey
+            && Math.hypot(self.x - av.x, self.y - av.y) <= 240);
+          entry.charBtn.classList.toggle('is-highfive-near', near);
+        }
+      }
     }
     this._syncEmptyAndStatus(force);
   }

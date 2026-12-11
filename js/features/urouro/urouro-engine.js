@@ -68,7 +68,7 @@ export const UROURO_ACTIONS = {
   // 装備の付け替え合図（タグに現在の装備を載せて即時反映する）
   equip: { durationMs: 1_600, cooldownMs: 500 },
   // ハイタッチ（相手の pubkey を p タグに載せる。離れていれば歩いて近寄る）
-  highfive: { durationMs: 1_600, cooldownMs: 3_000 },
+  highfive: { durationMs: 1_600, cooldownMs: 10_000 },
   // 実績解除の合図（隠し・条件秘密のものだけ送る）
   achievement: { durationMs: 1_600, cooldownMs: 1_000 }
 };
