@@ -419,9 +419,10 @@ export class UrouroRenderer {
       equip: ['✨', '✨'],
       highfive: ['✋', '✨'],
       cracker: ['🎉', '✨'],
-      achievement: ['🏅', '✨']
+      achievement: ['🏅', '✨'],
+      jukebox: ['🎵', '✨']
     };
-    const INTERVALS = { jump: 0, wave: 520, run: 300, dance: 430, post: 380, react: 380, equip: 380, highfive: 380, cracker: 420, achievement: 380 };
+    const INTERVALS = { jump: 0, wave: 520, run: 300, dance: 430, post: 380, react: 380, equip: 380, highfive: 380, cracker: 420, achievement: 380, jukebox: 380 };
     const symbols = SYMBOLS[act.type];
     if (!symbols) return;
     if (entry.lastActionStartedAt !== act.startedAt) {

@@ -29,6 +29,8 @@ import {
   renderSfxSongBodyHtml,
   bindSfxSongCard,
   toggleSfxSongPlayback,
+  startSfxSongPlayback,
+  fadeOutSfxSongPlayback,
   stopSfxSongPlayback,
   _resetSfxSongForTest
 } from './sfx-song.js';
@@ -274,6 +276,41 @@ describe('sfx song playback', () => {
     ctx.currentTime = 1.2;
     vi.advanceTimersByTime(250);
     expect(button.textContent).toBe('▶');
+  });
+
+  it('calls onEnded only on natural end, and fade-out stops without onEnded', () => {
+    const onceSong = sanitizeSfxSong({
+      version: 1,
+      bpm: 120,
+      loop: false,
+      tracks: [{ wave: 'square', volume: 0.1, steps: [[440, 1]] }]
+    });
+    const button = makeButton();
+    const onEnded = vi.fn();
+    expect(startSfxSongPlayback(onceSong, button, { onEnded })).toBe(true);
+    const ctx = FakeAudioContext.instances[0];
+    ctx.currentTime = 1.2;
+    vi.advanceTimersByTime(250);
+    expect(onEnded).toHaveBeenCalledTimes(1);
+    expect(button.textContent).toBe('▶');
+
+    const loopSong = sanitizeSfxSong({
+      version: 1,
+      bpm: 120,
+      loop: true,
+      tracks: [{ wave: 'square', volume: 0.1, steps: [[440, 1]] }]
+    });
+    const onFadeEnded = vi.fn();
+    expect(startSfxSongPlayback(loopSong, button, { onEnded: onFadeEnded })).toBe(true);
+    expect(button.textContent).toBe('⏹');
+    expect(fadeOutSfxSongPlayback(2000)).toBe(true);
+    // フェード中はまだ止まらない
+    vi.advanceTimersByTime(1000);
+    expect(button.textContent).toBe('⏹');
+    vi.advanceTimersByTime(1000);
+    expect(button.textContent).toBe('▶');
+    expect(onFadeEnded).not.toHaveBeenCalled();
+    expect(fadeOutSfxSongPlayback(2000)).toBe(false);
   });
 
   it('stops when the playing card is removed from the document', () => {

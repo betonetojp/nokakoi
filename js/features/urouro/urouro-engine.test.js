@@ -12,6 +12,7 @@ import {
   REACT_DISTANCE,
   REPLY_DISTANCE,
   UrouroEngine,
+  UROURO_ACTIONS,
   WORD_DISTANCE,
   getBodyWidth,
   getCrowdStayMultiplier,
@@ -610,6 +611,36 @@ describe('UrouroEngine', () => {
     expect(avC.postCount).toBeCloseTo(1.3);
     engine.handleAction(pkC, 'wave', BASE_MS + 22000);
     expect(avC.postCount).toBeCloseTo(1.3);
+  });
+
+  it('jukebox action passes a validated naddr to onRemoteJukebox', () => {
+    const engine = new UrouroEngine({
+      width: 800,
+      height: 520,
+      now: BASE_MS,
+      random: makeDeterministicRandom()
+    });
+    const pkA = 'a'.repeat(64);
+    // ジュークボックス: naddr タグが検証を通ればコールバックへ渡る
+    expect(UROURO_ACTIONS.jukebox.cooldownMs).toBe(30_000);
+    const jukeboxCalls = [];
+    engine.onRemoteJukebox = (pk, naddr) => jukeboxCalls.push([pk, naddr]);
+    const validNaddr = 'naddr1' + 'q'.repeat(60);
+    expect(engine.handleEvent({
+      id: 'act-jukebox', pubkey: pkA, kind: 20777, created_at: BASE_SEC,
+      content: '', tags: [['t', 'nokakoi-urouro'], ['action', 'jukebox'], ['naddr', validNaddr]]
+    }, BASE_MS)).toBe(true);
+    expect(jukeboxCalls).toEqual([[pkA, validNaddr]]);
+    // 不正な naddr はコールバックに渡らない
+    expect(engine.handleEvent({
+      id: 'act-jukebox-bad', pubkey: pkA, kind: 20777, created_at: BASE_SEC,
+      content: '', tags: [['action', 'jukebox'], ['naddr', 'https://example.com/song']]
+    }, BASE_MS)).toBe(true);
+    expect(engine.handleEvent({
+      id: 'act-jukebox-long', pubkey: pkA, kind: 20777, created_at: BASE_SEC,
+      content: '', tags: [['action', 'jukebox'], ['naddr', 'naddr1' + 'q'.repeat(600)]]
+    }, BASE_MS)).toBe(true);
+    expect(jukeboxCalls).toHaveLength(1);
   });
 
   it('bonfire gathers wander targets around it and expires', () => {

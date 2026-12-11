@@ -57,6 +57,12 @@ import {
   activeSeasonalEvents
 } from './urouro-equipment.js';
 import { publishReplaceableEvent } from '../../core/replaceable-event.js';
+import {
+  getSfxSongEventInfo,
+  startSfxSongPlayback,
+  stopSfxSongPlayback,
+  fadeOutSfxSongPlayback
+} from '../../utils/sfx-song.js';
 
 const FALLBACK_TEXT = {
   'urouro.source.home': 'ホーム',
@@ -81,7 +87,7 @@ const FALLBACK_TEXT = {
   'urouro.action.highfive': 'ハイタッチ',
   'urouro.sign.news': 'お知らせ',
   'urouro.sign.howto': '遊び方',
-  'urouro.sign.newsBody': '・クラッカーがお店に増えたよ（紙吹雪が舞うよ）\n・夜の広場で流れ星が見られるかも\n・ハイタッチができるようになったよ（アクションメニューから）\n・実績帳ができたよ\n・手を振ると、誰かが振り返してくれるかも\n・装備の付け替えがその場でみんなに見えるよ',
+  'urouro.sign.newsBody': '・ジュークボックスが増えたよ（曲を流せるよ）\n・クラッカーがお店に増えたよ（紙吹雪が舞うよ）\n・夜の広場で流れ星が見られるかも\n・ハイタッチができるようになったよ（アクションメニューから）\n・実績帳ができたよ\n・手を振ると、誰かが振り返してくれるかも\n・装備の付け替えがその場でみんなに見えるよ',
   'urouro.sign.howtoBody': '・落ちてるものに近づくと拾えるよ\n・アクションメニューでジャンプ・ダンス・ハイタッチ\n・アイテムボックスで付け替え、図鑑でコレクション確認\n・クラッカーと花火と焚き火はウーロで買えるよ',
   'urouro.sign.from': 'べたみゅより🧸',
   'urouro.event.christmas.name': 'クリスマスイベント',
@@ -185,7 +191,22 @@ const FALLBACK_TEXT = {
   'urouro.ach.uro-100': 'ウーロ長者',
   'urouro.ach.crown': '王冠を手に入れた',
   'urouro.ach.shooting-star': '流れ星を見た',
-  'urouro.ach.shooting-star.desc': '夜の広場で流れ星を見る'
+  'urouro.ach.shooting-star.desc': '夜の広場で流れ星を見る',
+  'urouro.jukebox.title': 'ジュークボックス',
+  'urouro.jukebox.pastePlaceholder': '曲の naddr を貼り付け',
+  'urouro.jukebox.play': '流す',
+  'urouro.jukebox.stop': '止める',
+  'urouro.jukebox.mode.others': 'みんなの曲も流す',
+  'urouro.jukebox.mode.own': '自分の曲だけ',
+  'urouro.jukebox.mode.off': '流さない',
+  'urouro.jukebox.history': '履歴',
+  'urouro.jukebox.saved': '保存した曲',
+  'urouro.jukebox.save': '保存',
+  'urouro.jukebox.nowPlaying': '♪ {title}（{name}）',
+  'urouro.jukebox.error.invalid': 'naddr が読めなかったよ',
+  'urouro.jukebox.error.notFound': '曲が見つからなかったよ',
+  'urouro.jukebox.empty': 'まだ何もないよ',
+  'urouro.jukebox.gallery': '曲ギャラリー'
 };
 
 // 実績帳。hidden は達成するまで存在が見えない
@@ -295,6 +316,15 @@ class UrouroController {
     this._ownEquipmentSyncPromise = null;
     this._achievements = null;
     this._achievementsPubkey = '';
+    // ジュークボックス（曲は1曲ずつ、キュー最大3、履歴・保存はローカルのみ）
+    this._jukeboxState = null; // { mode, history, saved }（localStorage から遅延読込）
+    this._jukeboxQueue = [];
+    this._jukeboxCurrent = null;
+    this._jukeboxAdvanceTimer = null;
+    this._jukeboxFadeTimer = null;
+    this._jukeboxLastRemoteAt = new Map();
+    this._jukeboxError = '';
+    this._jukeboxInputValue = '';
 
     this._onResize = () => this._measureStage();
     this._onKeyDown = (e) => {
@@ -333,6 +363,10 @@ class UrouroController {
       }
       if (this.active && this.itemBoxEl && !this.itemBoxEl.hidden) {
         this._toggleItemBox(false);
+        return;
+      }
+      if (this.active && this.jukeboxPanelEl && !this.jukeboxPanelEl.hidden) {
+        this.jukeboxPanelEl.hidden = true;
         return;
       }
       if (this.isFullscreen) {
@@ -446,7 +480,8 @@ class UrouroController {
         onPickup: (itemId, drop) => this._onPickup(itemId, drop),
         onBump: (pk) => this._onBump(pk),
         onDanceSpread: (pk, count) => this._onDanceSpread(pk, count),
-        onRemoteAchievement: (pk, id) => this._onRemoteAchievement(pk, id)
+        onRemoteAchievement: (pk, id) => this._onRemoteAchievement(pk, id),
+        onRemoteJukebox: (pk, naddr) => this._onRemoteJukebox(pk, naddr)
       });
     }
     if (!this.renderer || this.renderer.stageEl !== this.stageEl) {
@@ -823,6 +858,7 @@ class UrouroController {
       this._closeActionMenu();
       this._toggleItemBox(false);
       if (this.signPanelEl) this.signPanelEl.hidden = true;
+      if (this.jukeboxPanelEl) this.jukeboxPanelEl.hidden = true;
       if (this.seasonalGuideEl) this.seasonalGuideEl.hidden = true;
     });
 
@@ -840,6 +876,7 @@ class UrouroController {
     signBtn.textContent = '🪧';
     signBtn.addEventListener('click', (e) => {
       e.stopPropagation();
+      if (this.jukeboxPanelEl) this.jukeboxPanelEl.hidden = true;
       if (this.signPanelEl) {
         this.signPanelEl.hidden = !this.signPanelEl.hidden;
         if (!this.signPanelEl.hidden) this._renderSignPanel();
@@ -853,6 +890,38 @@ class UrouroController {
     stage.appendChild(signPanel);
     this.signPanelEl = signPanel;
     this._signTab = 'news';
+
+    // ジュークボックス（看板の隣。naddr を貼ると広場に曲が流れる）
+    const jukeboxBtn = document.createElement('button');
+    jukeboxBtn.type = 'button';
+    jukeboxBtn.className = 'urouro-jukebox-btn';
+    jukeboxBtn.textContent = '🎵';
+    jukeboxBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (this.signPanelEl) this.signPanelEl.hidden = true;
+      if (this.jukeboxPanelEl) {
+        this.jukeboxPanelEl.hidden = !this.jukeboxPanelEl.hidden;
+        if (!this.jukeboxPanelEl.hidden) this._renderJukeboxPanel();
+      }
+    });
+    stage.appendChild(jukeboxBtn);
+    this.jukeboxBtnEl = jukeboxBtn;
+    const jukeboxPanel = document.createElement('div');
+    jukeboxPanel.className = 'urouro-jukebox-panel';
+    jukeboxPanel.hidden = true;
+    // パネル内の操作で広場の空きスペース扱いにしない
+    jukeboxPanel.addEventListener('click', (e) => e.stopPropagation());
+    stage.appendChild(jukeboxPanel);
+    this.jukeboxPanelEl = jukeboxPanel;
+    // 再生エンジンに渡す接続済みボタン（パネル再描画で切り離されないよう stage 直下に置く）
+    const jukeboxPlayBtn = document.createElement('button');
+    jukeboxPlayBtn.type = 'button';
+    jukeboxPlayBtn.className = 'urouro-jukebox-play-anchor';
+    jukeboxPlayBtn.hidden = true;
+    jukeboxPlayBtn.setAttribute('aria-hidden', 'true');
+    jukeboxPlayBtn.tabIndex = -1;
+    stage.appendChild(jukeboxPlayBtn);
+    this.jukeboxPlayBtnEl = jukeboxPlayBtn;
 
     // 季節イベントの飾り（期間中だけ広場の隅に出る。タップで案内）
     const seasonalDecor = document.createElement('button');
@@ -1904,6 +1973,423 @@ class UrouroController {
     return true;
   }
 
+  // --- ジュークボックス ---
+  // naddr を貼ると sfx-song が広場に流れる。自分で流した曲は kind:20777
+  // 'jukebox' で周りへ伝え、受け取った側は設定（既定: みんなの曲も流す）で
+  // 自動再生する。off でも自分で明示的に流した曲は鳴る（本人の意図を優先）。
+  // 履歴・保存リストは端末ローカルのみ。
+
+  _ensureJukeboxState() {
+    if (this._jukeboxState) return this._jukeboxState;
+    const sanitizeList = (list, withMeta) => {
+      const out = [];
+      const seen = new Set();
+      for (const item of Array.isArray(list) ? list : []) {
+        if (!item || typeof item.naddr !== 'string') continue;
+        if (item.naddr.length > 512 || !/^naddr1[0-9a-z]+$/.test(item.naddr)) continue;
+        if (seen.has(item.naddr)) continue;
+        seen.add(item.naddr);
+        const entry = {
+          naddr: item.naddr,
+          title: typeof item.title === 'string' ? item.title.slice(0, 64) : ''
+        };
+        if (withMeta) {
+          entry.at = typeof item.at === 'number' ? item.at : 0;
+          entry.by = typeof item.by === 'string' ? item.by.slice(0, 64) : '';
+        }
+        out.push(entry);
+        if (out.length >= 30) break;
+      }
+      return out;
+    };
+    let parsed = null;
+    try {
+      parsed = JSON.parse(localStorage.getItem('urouro-jukebox') || 'null');
+    } catch (_e) { }
+    const mode = parsed && ['others', 'own', 'off'].includes(parsed.mode) ? parsed.mode : 'others';
+    this._jukeboxState = {
+      mode,
+      history: sanitizeList(parsed && parsed.history, true),
+      saved: sanitizeList(parsed && parsed.saved, false)
+    };
+    return this._jukeboxState;
+  }
+
+  _saveJukeboxState() {
+    try {
+      localStorage.setItem('urouro-jukebox', JSON.stringify(this._ensureJukeboxState()));
+    } catch (_e) { }
+  }
+
+  _parseJukeboxNaddr(input) {
+    let text = String(input || '').trim();
+    if (text.startsWith('nostr:')) text = text.slice('nostr:'.length).trim();
+    if (text.length > 512 || !/^naddr1[0-9a-z]+$/.test(text)) return null;
+    try {
+      const decoded = getNip19().decode(text);
+      if (!decoded || decoded.type !== 'naddr' || !decoded.data) return null;
+      const { pubkey, identifier, kind } = decoded.data;
+      if (Number(kind) !== 30078 || !pubkey || !identifier) return null;
+      return { naddr: text, pubkey: String(pubkey).toLowerCase(), identifier: String(identifier) };
+    } catch (_e) {
+      return null;
+    }
+  }
+
+  // 曲イベントを読み取りリレー先頭3つから取得する（常時購読は張らない）
+  _fetchJukeboxSong(parsed) {
+    const state = this.state || getAppState();
+    if (!state || !state.pool || typeof state.pool.subscribeMany !== 'function') {
+      return Promise.resolve(null);
+    }
+    const readRelays = (getReadRelays(state.relays) || []).slice(0, 3);
+    if (readRelays.length === 0) return Promise.resolve(null);
+    return new Promise((resolve) => {
+      const events = [];
+      const subs = [];
+      let finished = false;
+      const finish = () => {
+        if (finished) return;
+        finished = true;
+        clearTimeout(timer);
+        for (const sub of subs) {
+          try { if (sub && typeof sub.close === 'function') sub.close(); } catch (_e) { }
+        }
+        events.sort((a, b) => (b.created_at || 0) - (a.created_at || 0));
+        for (const ev of events) {
+          const info = getSfxSongEventInfo(ev);
+          if (info && info.song) {
+            resolve({ title: info.title, song: info.song });
+            return;
+          }
+        }
+        resolve(null);
+      };
+      const timer = setTimeout(finish, 4000);
+      const filter = {
+        kinds: [30078],
+        authors: [parsed.pubkey],
+        '#d': [parsed.identifier],
+        limit: 2
+      };
+      for (const relay of readRelays) {
+        try {
+          subs.push(state.pool.subscribeMany([relay], [filter], {
+            onevent: (ev) => { if (ev) events.push(ev); },
+            oneose: () => { }
+          }));
+        } catch (_e) { }
+      }
+      if (subs.length === 0) finish();
+    });
+  }
+
+  _jukeboxHas(naddr) {
+    if (this._jukeboxCurrent && this._jukeboxCurrent.naddr === naddr) return true;
+    return this._jukeboxQueue.some(entry => entry.naddr === naddr);
+  }
+
+  _enqueueJukebox(entry) {
+    if (!entry || this._jukeboxHas(entry.naddr)) return false;
+    if (this._jukeboxCurrent && this._jukeboxQueue.length >= 3) return false;
+    this._jukeboxQueue.push(entry);
+    if (this._jukeboxCurrent) {
+      // 次が入ったら30秒後に譲る（ループ・長尺曲の1周待ちを避ける）
+      this._scheduleJukeboxAdvance();
+    } else {
+      this._startNextJukebox();
+    }
+    this._syncJukeboxUi();
+    return true;
+  }
+
+  _scheduleJukeboxAdvance() {
+    if (this._jukeboxAdvanceTimer || !this._jukeboxCurrent || this._jukeboxQueue.length === 0) return;
+    this._jukeboxAdvanceTimer = setTimeout(() => {
+      this._jukeboxAdvanceTimer = null;
+      if (!this._jukeboxCurrent || this._jukeboxQueue.length === 0) return;
+      fadeOutSfxSongPlayback(2000);
+      this._jukeboxFadeTimer = setTimeout(() => {
+        this._jukeboxFadeTimer = null;
+        this._jukeboxCurrent = null;
+        this._startNextJukebox();
+      }, 2000);
+    }, 30_000);
+  }
+
+  _startNextJukebox() {
+    if (this._jukeboxCurrent) return;
+    if (this._jukeboxAdvanceTimer) clearTimeout(this._jukeboxAdvanceTimer);
+    this._jukeboxAdvanceTimer = null;
+    const entry = this._jukeboxQueue.shift();
+    if (!entry) {
+      this._syncJukeboxUi();
+      return;
+    }
+    this._jukeboxCurrent = entry;
+    const state = this._ensureJukeboxState();
+    state.history = [
+      { naddr: entry.naddr, title: entry.title, at: Date.now(), by: entry.by || '' },
+      ...state.history.filter(item => item.naddr !== entry.naddr)
+    ].slice(0, 30);
+    this._saveJukeboxState();
+    const started = this.jukeboxPlayBtnEl
+      ? startSfxSongPlayback(entry.song, this.jukeboxPlayBtnEl, {
+        onEnded: () => {
+          if (this._jukeboxCurrent !== entry) return;
+          this._jukeboxCurrent = null;
+          this._startNextJukebox();
+        }
+      })
+      : false;
+    if (!started) {
+      this._jukeboxCurrent = null;
+      this._syncJukeboxUi();
+      return;
+    }
+    if (this._jukeboxQueue.length > 0) this._scheduleJukeboxAdvance();
+    this._syncJukeboxUi();
+  }
+
+  // 停止ボタンは再生中もキューも全部止める（分かりやすさ優先）
+  _stopJukebox() {
+    if (this._jukeboxAdvanceTimer) clearTimeout(this._jukeboxAdvanceTimer);
+    if (this._jukeboxFadeTimer) clearTimeout(this._jukeboxFadeTimer);
+    this._jukeboxAdvanceTimer = null;
+    this._jukeboxFadeTimer = null;
+    this._jukeboxQueue = [];
+    if (this._jukeboxCurrent) {
+      this._jukeboxCurrent = null;
+      stopSfxSongPlayback();
+    }
+    this._syncJukeboxUi();
+  }
+
+  async _playOwnJukebox(input) {
+    const parsed = this._parseJukeboxNaddr(input);
+    if (!parsed) {
+      this._jukeboxError = tr('urouro.jukebox.error.invalid');
+      this._renderJukeboxPanel();
+      return;
+    }
+    this._jukeboxError = '';
+    const found = await this._fetchJukeboxSong(parsed);
+    if (!found) {
+      this._jukeboxError = tr('urouro.jukebox.error.notFound');
+      this._renderJukeboxPanel();
+      return;
+    }
+    const myPubkey = getCurrentPubkey(this.state || getAppState());
+    const queued = this._enqueueJukebox({
+      naddr: parsed.naddr,
+      title: found.title,
+      song: found.song,
+      by: myPubkey,
+      own: true
+    });
+    if (queued && myPubkey && !this._isReadOnly()) {
+      this._performAction('jukebox', [['naddr', parsed.naddr]]);
+    }
+    this._syncJukeboxUi();
+  }
+
+  _onRemoteJukebox(pk, naddr) {
+    const myPubkey = getCurrentPubkey(this.state || getAppState());
+    if (!pk || pk === myPubkey) return;
+    if (this._ensureJukeboxState().mode !== 'others') return;
+    if (this._jukeboxHas(naddr)) return;
+    const now = Date.now();
+    if (now - (this._jukeboxLastRemoteAt.get(pk) || 0) < 30_000) return;
+    this._jukeboxLastRemoteAt.set(pk, now);
+    const parsed = this._parseJukeboxNaddr(naddr);
+    if (!parsed) return;
+    this._fetchJukeboxSong(parsed).then((found) => {
+      if (!found || !this.active) return;
+      if (this._ensureJukeboxState().mode !== 'others') return;
+      this._enqueueJukebox({
+        naddr: parsed.naddr,
+        title: found.title,
+        song: found.song,
+        by: pk,
+        own: false
+      });
+    }).catch(() => { });
+  }
+
+  _syncJukeboxUi() {
+    if (this.jukeboxBtnEl) {
+      this.jukeboxBtnEl.classList.toggle('is-playing', !!this._jukeboxCurrent);
+    }
+    if (!this.jukeboxPanelEl || this.jukeboxPanelEl.hidden) return;
+    // 入力中はパネルを作り直さない（フォーカスと入力内容を守る）
+    const active = typeof document !== 'undefined' ? document.activeElement : null;
+    if (active && active.classList && active.classList.contains('urouro-jukebox-input')) {
+      const nowEl = this.jukeboxPanelEl.querySelector('.urouro-jukebox-now');
+      if (nowEl) nowEl.textContent = this._jukeboxNowText();
+      return;
+    }
+    this._renderJukeboxPanel();
+  }
+
+  _jukeboxNowText() {
+    const current = this._jukeboxCurrent;
+    if (!current) return '';
+    const name = current.by
+      ? this._resolveProfile(current.by).name.replace(/^📛 /, '')
+      : '';
+    return tr('urouro.jukebox.nowPlaying', { title: current.title || current.naddr, name });
+  }
+
+  _renderJukeboxPanel() {
+    const panel = this.jukeboxPanelEl;
+    if (!panel) return;
+    const state = this._ensureJukeboxState();
+    panel.replaceChildren();
+
+    const title = document.createElement('div');
+    title.className = 'urouro-jukebox-title';
+    title.textContent = `🎵 ${tr('urouro.jukebox.title')}`;
+    panel.appendChild(title);
+
+    const galleryLink = document.createElement('a');
+    galleryLink.className = 'urouro-jukebox-gallery';
+    galleryLink.href = 'https://nokakoi.com/docs/sfx/gallery/';
+    galleryLink.target = '_blank';
+    galleryLink.rel = 'noopener';
+    galleryLink.textContent = tr('urouro.jukebox.gallery');
+    galleryLink.addEventListener('click', (e) => e.stopPropagation());
+    panel.appendChild(galleryLink);
+
+    // 再生中表示は曲名＋流した人の名前＋停止ボタンのシンプルな行（ピアノロールなし）
+    if (this._jukeboxCurrent) {
+      const nowRow = document.createElement('div');
+      nowRow.className = 'urouro-jukebox-now-row';
+      const now = document.createElement('span');
+      now.className = 'urouro-jukebox-now';
+      now.textContent = this._jukeboxNowText();
+      const stopBtn = document.createElement('button');
+      stopBtn.type = 'button';
+      stopBtn.className = 'urouro-jukebox-stop';
+      stopBtn.textContent = tr('urouro.jukebox.stop');
+      stopBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this._stopJukebox();
+      });
+      nowRow.appendChild(now);
+      nowRow.appendChild(stopBtn);
+      panel.appendChild(nowRow);
+    }
+
+    const formRow = document.createElement('div');
+    formRow.className = 'urouro-jukebox-form';
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.className = 'urouro-jukebox-input';
+    input.placeholder = tr('urouro.jukebox.pastePlaceholder');
+    input.value = this._jukeboxInputValue || '';
+    input.addEventListener('input', () => { this._jukeboxInputValue = input.value; });
+    input.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.key === 'Enter' && !e.isComposing) {
+        this._playOwnJukebox(input.value);
+      }
+    });
+    const playBtn = document.createElement('button');
+    playBtn.type = 'button';
+    playBtn.className = 'urouro-jukebox-play';
+    playBtn.textContent = tr('urouro.jukebox.play');
+    playBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this._playOwnJukebox(input.value);
+    });
+    formRow.appendChild(input);
+    formRow.appendChild(playBtn);
+    panel.appendChild(formRow);
+
+    if (this._jukeboxError) {
+      const error = document.createElement('div');
+      error.className = 'urouro-jukebox-error';
+      error.textContent = this._jukeboxError;
+      panel.appendChild(error);
+    }
+
+    const modeRow = document.createElement('div');
+    modeRow.className = 'urouro-jukebox-modes';
+    for (const mode of ['others', 'own', 'off']) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `urouro-jukebox-mode${state.mode === mode ? ' is-active' : ''}`;
+      btn.textContent = tr(`urouro.jukebox.mode.${mode}`);
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        state.mode = mode;
+        this._saveJukeboxState();
+        this._renderJukeboxPanel();
+      });
+      modeRow.appendChild(btn);
+    }
+    panel.appendChild(modeRow);
+
+    const renderList = (headingKey, items, isSaved) => {
+      const head = document.createElement('div');
+      head.className = 'urouro-jukebox-head';
+      head.textContent = tr(headingKey);
+      panel.appendChild(head);
+      if (items.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'urouro-jukebox-empty';
+        empty.textContent = tr('urouro.jukebox.empty');
+        panel.appendChild(empty);
+        return;
+      }
+      for (const item of items) {
+        const row = document.createElement('div');
+        row.className = 'urouro-jukebox-row';
+        const play = document.createElement('button');
+        play.type = 'button';
+        play.className = 'urouro-jukebox-row-title';
+        play.textContent = item.title || item.naddr;
+        play.title = item.naddr;
+        play.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this._playOwnJukebox(item.naddr);
+        });
+        row.appendChild(play);
+        if (isSaved) {
+          const remove = document.createElement('button');
+          remove.type = 'button';
+          remove.className = 'urouro-jukebox-row-action';
+          remove.textContent = '×';
+          remove.addEventListener('click', (e) => {
+            e.stopPropagation();
+            state.saved = state.saved.filter(saved => saved.naddr !== item.naddr);
+            this._saveJukeboxState();
+            this._renderJukeboxPanel();
+          });
+          row.appendChild(remove);
+        } else if (!state.saved.some(saved => saved.naddr === item.naddr)) {
+          const save = document.createElement('button');
+          save.type = 'button';
+          save.className = 'urouro-jukebox-row-action';
+          save.textContent = tr('urouro.jukebox.save');
+          save.addEventListener('click', (e) => {
+            e.stopPropagation();
+            state.saved = [
+              { naddr: item.naddr, title: item.title },
+              ...state.saved
+            ].slice(0, 30);
+            this._saveJukeboxState();
+            this._renderJukeboxPanel();
+          });
+          row.appendChild(save);
+        }
+        panel.appendChild(row);
+      }
+    };
+    renderList('urouro.jukebox.saved', state.saved, true);
+    renderList('urouro.jukebox.history', state.history, false);
+  }
+
   _onRemoteAchievement(pk, id) {
     if (pk === this._equipmentPubkey) return;
     if (!UROURO_ACHIEVEMENTS.some(def => def.id === id)) return;
@@ -2159,6 +2645,8 @@ class UrouroController {
       }
     }
     if (this.itemBoxBtn) this.itemBoxBtn.textContent = tr('urouro.itemBox');
+    if (this.jukeboxBtnEl) this.jukeboxBtnEl.title = tr('urouro.jukebox.title');
+    if (this.jukeboxPanelEl && !this.jukeboxPanelEl.hidden) this._renderJukeboxPanel();
     if (this.itemBoxEl && !this.itemBoxEl.hidden) this._renderItemBox();
     if (this.emptySwitchBtn) this.emptySwitchBtn.textContent = tr('urouro.switchToGlobal');
     if (this.fullscreenBtn) {
@@ -2754,6 +3242,8 @@ class UrouroController {
     if (!this.active && !this._unsub && this._unsubs.length === 0) return;
     this._flushEquipmentPublish();
     this.active = false;
+    this._stopJukebox();
+    if (this.jukeboxPanelEl) this.jukeboxPanelEl.hidden = true;
     this._closeActionMenu();
     this._toggleItemBox(false);
     this._unsubscribe();

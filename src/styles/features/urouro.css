@@ -1845,6 +1845,161 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   opacity: 1;
 }
 
+/* --- ジュークボックス（看板の隣。パネルは看板と同じ白地固定パレット） --- */
+.urouro-jukebox-btn {
+  position: absolute;
+  left: 60px;
+  top: 8px;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  font-size: 28px;
+  line-height: 1;
+  background: none;
+  border: none;
+  cursor: pointer;
+  z-index: 2;
+  filter: drop-shadow(0 2px 3px rgb(0 0 0 / 25%));
+}
+.urouro-jukebox-btn.is-playing {
+  animation: urouro-jukebox-pulse 1.2s ease-in-out infinite;
+}
+@keyframes urouro-jukebox-pulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.12); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .urouro-jukebox-btn.is-playing { animation: none; }
+}
+.urouro-jukebox-play-anchor {
+  display: none;
+}
+.urouro-jukebox-panel {
+  position: absolute;
+  left: 10px;
+  top: 54px;
+  width: min(300px, calc(100% - 20px));
+  max-height: min(70%, 420px);
+  overflow-y: auto;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.97);
+  border: 1px solid rgba(203, 213, 225, 0.9);
+  color: #2f3542;
+  box-shadow: 0 4px 16px rgb(0 0 0 / 18%);
+  font-size: 0.85rem;
+  z-index: 3;
+}
+.urouro-jukebox-title {
+  font-weight: 700;
+  margin-bottom: 4px;
+}
+.urouro-jukebox-gallery {
+  display: inline-block;
+  font-size: 0.8rem;
+  color: inherit;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+  opacity: 0.8;
+  margin-bottom: 8px;
+}
+.urouro-jukebox-gallery:hover {
+  opacity: 1;
+}
+.urouro-jukebox-now-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.urouro-jukebox-now {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.urouro-jukebox-stop,
+.urouro-jukebox-play,
+.urouro-jukebox-mode,
+.urouro-jukebox-row-action {
+  border: 1px solid #cbd5e1;
+  background: transparent;
+  color: inherit;
+  border-radius: 999px;
+  padding: 2px 12px;
+  font-size: 0.8rem;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.urouro-jukebox-form {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.urouro-jukebox-input {
+  flex: 1;
+  min-width: 0;
+  border: 1px solid #cbd5e1;
+  border-radius: 999px;
+  padding: 4px 12px;
+  font: inherit;
+  font-size: 0.8rem;
+  color: inherit;
+  background: #fff;
+}
+.urouro-jukebox-error {
+  color: #b91c1c;
+  font-size: 0.8rem;
+  margin-bottom: 8px;
+}
+.urouro-jukebox-modes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.urouro-jukebox-mode.is-active {
+  background: color-mix(in srgb, var(--accent) 20%, transparent);
+  border-color: var(--accent);
+}
+.urouro-jukebox-head {
+  font-weight: 700;
+  font-size: 0.8rem;
+  margin: 8px 0 4px;
+}
+.urouro-jukebox-empty {
+  opacity: 0.65;
+  font-size: 0.8rem;
+  padding: 2px 0 6px;
+}
+.urouro-jukebox-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 0;
+}
+.urouro-jukebox-row-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+  background: none;
+  border: none;
+  padding: 2px 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.urouro-jukebox-row-title:hover {
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+
 /* --- クラッカー（紙吹雪） --- */
 .urouro-cracker {
   position: absolute;

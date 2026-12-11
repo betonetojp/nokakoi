@@ -71,7 +71,9 @@ export const UROURO_ACTIONS = {
   // ハイタッチ（相手の pubkey を p タグに載せる。離れていれば歩いて近寄る）
   highfive: { durationMs: 1_600, cooldownMs: 10_000 },
   // 実績解除の合図（隠し・条件秘密のものだけ送る）
-  achievement: { durationMs: 1_600, cooldownMs: 1_000 }
+  achievement: { durationMs: 1_600, cooldownMs: 1_000 },
+  // ジュークボックスで曲を流す合図（naddr タグに曲のアドレス）
+  jukebox: { durationMs: 1_600, cooldownMs: 30_000 }
 };
 /** ダンスが伝播する半径 */
 const DANCE_SPREAD_RADIUS = 160;
@@ -347,6 +349,7 @@ export class UrouroEngine {
     this.onBump = typeof options.onBump === 'function' ? options.onBump : null;
     this.onDanceSpread = typeof options.onDanceSpread === 'function' ? options.onDanceSpread : null;
     this.onRemoteAchievement = typeof options.onRemoteAchievement === 'function' ? options.onRemoteAchievement : null;
+    this.onRemoteJukebox = typeof options.onRemoteJukebox === 'function' ? options.onRemoteJukebox : null;
     this._nearSelf = new Set();
     this.fixedMaxAvatars = typeof options.maxAvatars === 'number' ? options.maxAvatars : null;
     this.fixedMaxBubbles = typeof options.maxBubbles === 'number' ? options.maxBubbles : null;
@@ -676,6 +679,13 @@ export class UrouroEngine {
           options.achievementId = String(tag[1]);
         }
       }
+      if (action === 'jukebox' && Array.isArray(ev.tags)) {
+        const tag = ev.tags.find(t => Array.isArray(t) && t[0] === 'naddr');
+        const naddr = tag ? String(tag[1] || '') : '';
+        if (naddr.length <= 512 && /^naddr1[0-9a-z]+$/.test(naddr)) {
+          options.jukeboxNaddr = naddr;
+        }
+      }
       this.handleAction(pk, action, now, options);
       return true;
     }
@@ -708,6 +718,9 @@ export class UrouroEngine {
     }
     if (action === 'achievement' && options.achievementId && this.onRemoteAchievement) {
       try { this.onRemoteAchievement(pk, options.achievementId); } catch (_e) { }
+    }
+    if (action === 'jukebox' && options.jukeboxNaddr && this.onRemoteJukebox) {
+      try { this.onRemoteJukebox(pk, options.jukeboxNaddr); } catch (_e) { }
     }
     if (action === 'highfive') {
       const target = options.targetPubkey ? this.avatars.get(options.targetPubkey) : null;

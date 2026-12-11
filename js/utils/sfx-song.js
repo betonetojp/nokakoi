@@ -419,6 +419,10 @@ export function stopSfxSongPlayback() {
     try { node.disconnect(); } catch (e) { }
   }
   state.nodes.clear();
+  if (state.masterGain) {
+    try { state.masterGain.disconnect(); } catch (e) { }
+    state.masterGain = null;
+  }
   setPlayButtonState(state.button, false, state.title);
   setRollPlayhead(state.rollEl, state.playheadEl, false, 0);
   if (state.metaEl && state.song) {
@@ -467,7 +471,7 @@ function scheduleTone(state, note, when, durationSec) {
   gain.gain.setValueAtTime(note.volume, when);
   gain.gain.linearRampToValueAtTime(0.0001, when + durationSec);
   osc.connect(gain);
-  gain.connect(ctx.destination);
+  gain.connect(state.masterGain || ctx.destination);
   state.nodes.add(osc);
   osc.onended = () => {
     state.nodes.delete(osc);
@@ -492,7 +496,7 @@ function scheduleNoise(state, note, when, durationSec) {
   gain.gain.exponentialRampToValueAtTime(0.0001, when + d);
   src.connect(filter);
   filter.connect(gain);
-  gain.connect(ctx.destination);
+  gain.connect(state.masterGain || ctx.destination);
   state.nodes.add(src);
   src.onended = () => {
     state.nodes.delete(src);
@@ -537,19 +541,20 @@ function schedulePlayback(state) {
 
   const endAt = state.cycleStart + state.durationSec;
   if (!state.song.loop && ctx.currentTime >= endAt + 0.05) {
+    const onEnded = state.onEnded;
     stopSfxSongPlayback();
+    // 自然終了のときだけ通知する（停止・フェードでは呼ばない）
+    if (typeof onEnded === 'function') {
+      try { onEnded(); } catch (e) { }
+    }
     return;
   }
   updateMetaElapsed(state, computeElapsedSec(state));
   state.timer = setTimeout(() => schedulePlayback(state), SCHEDULER_INTERVAL_MS);
 }
 
-export function toggleSfxSongPlayback(song, button) {
+export function startSfxSongPlayback(song, button, options = {}) {
   if (!song || !button) return false;
-  if (_currentPlayback && _currentPlayback.button === button) {
-    stopSfxSongPlayback();
-    return false;
-  }
   stopSfxSongPlayback();
   const ctx = getSharedAudioContext({ create: true });
   if (!ctx) return false;
@@ -562,11 +567,21 @@ export function toggleSfxSongPlayback(song, button) {
   const title = (button.dataset && button.dataset.sfxSongTitle) || (song && song.title) || '';
   const startAt = ctx.currentTime + 0.05;
 
+  // マスターゲイン経由にして、フェードアウトできるようにする
+  let masterGain = null;
+  try {
+    masterGain = ctx.createGain();
+    masterGain.gain.setValueAtTime(1, ctx.currentTime);
+    masterGain.connect(ctx.destination);
+  } catch (e) { }
+
   const state = {
     song,
     button,
     title,
     ctx,
+    masterGain,
+    onEnded: options && typeof options.onEnded === 'function' ? options.onEnded : null,
     notes: flattenSongNotes(song),
     durationSec: Math.max(song.durationSec || 0, 0.01),
     playStart: startAt,
@@ -587,6 +602,37 @@ export function toggleSfxSongPlayback(song, button) {
   scheduleRollFrame(state);
   schedulePlayback(state);
   return _currentPlayback === state;
+}
+
+export function toggleSfxSongPlayback(song, button) {
+  if (!song || !button) return false;
+  if (_currentPlayback && _currentPlayback.button === button) {
+    stopSfxSongPlayback();
+    return false;
+  }
+  return startSfxSongPlayback(song, button);
+}
+
+// マスターゲインを絞ってから止める。onEnded は呼ばない（自然終了ではないため）
+export function fadeOutSfxSongPlayback(fadeMs = 2000) {
+  const state = _currentPlayback;
+  if (!state) return false;
+  const ms = Math.max(0, Number(fadeMs) || 0);
+  if (ms === 0 || !state.masterGain) {
+    stopSfxSongPlayback();
+    return true;
+  }
+  try {
+    const param = state.masterGain.gain;
+    const now = state.ctx.currentTime;
+    if (typeof param.cancelScheduledValues === 'function') param.cancelScheduledValues(now);
+    param.setValueAtTime(typeof param.value === 'number' ? param.value : 1, now);
+    param.linearRampToValueAtTime(0.0001, now + ms / 1000);
+  } catch (e) { }
+  setTimeout(() => {
+    if (_currentPlayback === state) stopSfxSongPlayback();
+  }, ms);
+  return true;
 }
 
 export function bindSfxSongCard(root, event) {
