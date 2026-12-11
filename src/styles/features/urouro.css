@@ -1998,7 +1998,7 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   text-align: left;
   background: none;
   border: none;
-  padding: 2px 0;
+  padding: 6px 14px;
   font: inherit;
   color: inherit;
   cursor: pointer;

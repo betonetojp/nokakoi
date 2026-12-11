@@ -2196,7 +2196,9 @@ class UrouroController {
       by: myPubkey,
       own: true
     });
-    if (queued && myPubkey && !this._isReadOnly()) {
+    // 放流は「みんなの曲も流す」のときだけ。🎧自分の曲だけ／🔇流さないは自分の耳だけ
+    if (queued && myPubkey && !this._isReadOnly()
+      && this._ensureJukeboxState().mode === 'others') {
       this._performAction('jukebox', [['naddr', parsed.naddr]]);
     }
     this._syncJukeboxUi();
