@@ -275,6 +275,28 @@ export function computeSky(date = new Date()) {
   return { sky, season, falling };
 }
 
+/**
+ * 次の流れ星の時刻。12分ブロック単位の決定的スケジュールで、
+ * 夜で何も降っていないときだけ流れる（平均すると夜に1時間に1回くらい）。
+ * 同じ時刻なら誰の広場でも同じ星が流れる。
+ */
+export function computeNextShootingStar(from = new Date()) {
+  const BLOCK_MS = 12 * 60 * 1000;
+  const startBlock = Math.floor(from.getTime() / BLOCK_MS);
+  for (let i = 0; i < 12 * 24 * 3; i++) {
+    const block = startBlock + i;
+    const hash = (block * 2246822519) >>> 0;
+    if (hash % 4 !== 0) continue;
+    const offsetMs = 60_000 + (hash % 10) * 60_000 + ((hash >>> 8) % 60) * 1000;
+    const at = new Date(block * BLOCK_MS + offsetMs);
+    if (at.getTime() <= from.getTime()) continue;
+    const sky = computeSky(at);
+    if (sky.sky !== 'night' || sky.falling) continue;
+    return at;
+  }
+  return null;
+}
+
 export class UrouroRenderer {
   /**
    * @param {HTMLElement} stageEl
@@ -396,9 +418,10 @@ export class UrouroRenderer {
       react: ['✨', '✨'],
       equip: ['✨', '✨'],
       highfive: ['✋', '✨'],
+      cracker: ['🎉', '✨'],
       achievement: ['🏅', '✨']
     };
-    const INTERVALS = { jump: 0, wave: 520, run: 300, dance: 430, post: 380, react: 380, equip: 380, highfive: 380, achievement: 380 };
+    const INTERVALS = { jump: 0, wave: 520, run: 300, dance: 430, post: 380, react: 380, equip: 380, highfive: 380, cracker: 420, achievement: 380 };
     const symbols = SYMBOLS[act.type];
     if (!symbols) return;
     if (entry.lastActionStartedAt !== act.startedAt) {
@@ -867,6 +890,46 @@ export class UrouroRenderer {
     }
   }
 
+  /** クラッカーの紙吹雪を頭上から舞わせる */
+  _launchCracker(x, y) {
+    if (!this.fxLayer) return;
+    const colors = ['#f472b6', '#fbbf24', '#38bdf8', '#a78bfa', '#34d399', '#fb7185', '#facc15'];
+    const wrap = document.createElement('div');
+    wrap.className = 'urouro-cracker';
+    wrap.style.left = `${x.toFixed(0)}px`;
+    wrap.style.top = `${(y - 96).toFixed(0)}px`;
+    for (let i = 0; i < 38; i++) {
+      const p = document.createElement('span');
+      p.className = 'urouro-cracker-piece';
+      const angle = -Math.PI / 2 + (Math.random() - 0.5) * 2.0;
+      const dist = 46 + Math.random() * 86;
+      p.style.setProperty('--cr-x', `${(Math.cos(angle) * dist).toFixed(0)}px`);
+      p.style.setProperty('--cr-y', `${(Math.sin(angle) * dist).toFixed(0)}px`);
+      p.style.setProperty('--cr-rot', `${(Math.random() * 540 - 270).toFixed(0)}deg`);
+      p.style.background = colors[Math.floor(Math.random() * colors.length)];
+      p.style.animationDelay = `${(Math.random() * 0.12).toFixed(2)}s`;
+      wrap.appendChild(p);
+    }
+    wrap.addEventListener('animationend', () => {
+      try { wrap.remove(); } catch (_e) { }
+    });
+    this.fxLayer.appendChild(wrap);
+  }
+
+  /** 流れ星を空に流す（位置はその場のランダムでよい） */
+  showShootingStar() {
+    if (!this.fxLayer) return;
+    const el = document.createElement('div');
+    el.className = 'urouro-shooting-star';
+    const width = this.stageEl ? this.stageEl.clientWidth : 600;
+    el.style.left = `${(width * (0.35 + Math.random() * 0.5)).toFixed(0)}px`;
+    el.style.top = `${(36 + Math.random() * 70).toFixed(0)}px`;
+    el.addEventListener('animationend', () => {
+      try { el.remove(); } catch (_e) { }
+    });
+    this.fxLayer.appendChild(el);
+  }
+
   /** 拾った瞬間のきらめき＋アイテム名 */
   showPickup(x, y, emoji, label) {
     if (!this.symbolEls) this.symbolEls = [];
@@ -955,6 +1018,13 @@ export class UrouroRenderer {
           armOverrideR = 140;
         } else if (act.type === 'wave') {
           armOverrideR = -150 + Math.sin(t * 11) * 28;
+        } else if (act.type === 'cracker') {
+          armOverrideL = -140;
+          armOverrideR = 140;
+          if (entry.lastCrackerAt !== act.startedAt) {
+            entry.lastCrackerAt = act.startedAt;
+            this._launchCracker(av.x, av.y);
+          }
         } else if (act.type === 'firework') {
           armOverrideL = -140;
           armOverrideR = 140;

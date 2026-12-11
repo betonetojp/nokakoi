@@ -152,6 +152,7 @@ export const URO_COIN_IMAGE_SRC =
   'nR4p9MmMZP3SS0zE+2p2ucSAtv728SbXfgnC+70ZkoEwlP6GJ+S0KMlN97HyP0HR199+tovPT67pzvfRB7rgrd2tj4TGPfErs0dL' +
   'uv+92d3rja9+P9T3zo9m+pa5dIPEULpEoH+Iz/RiiZIPP/PVb2MJymbd3cnR9E9GlnT3Pu0/P0wvzrTcnSf/l9v32DhcmYzyZnmi' +
   'b/8fmyD8vb7/f/bfzl7/v88ri/8BZYb7qwtMYRIAAAAASUVORK5CYII=';
+export const URO_CRACKER_PRICE = 3;
 export const URO_FIREWORK_PRICE = 5;
 export const URO_BONFIRE_PRICE = 10;
 

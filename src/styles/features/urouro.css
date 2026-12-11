@@ -1404,7 +1404,7 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
 }
 
 .urouro-shop-name {
-  font-size: 0.85rem;
+  font-size: 0.8rem;
   white-space: nowrap;
 }
 
@@ -1723,4 +1723,55 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
 }
 .urouro-sign-from:hover {
   opacity: 1;
+}
+
+/* --- クラッカー（紙吹雪） --- */
+.urouro-cracker {
+  position: absolute;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  animation: urouro-firework-life 1.7s ease-out forwards;
+}
+.urouro-cracker-piece {
+  position: absolute;
+  left: -3px;
+  top: -2px;
+  width: 6px;
+  height: 4px;
+  border-radius: 1px;
+  animation: urouro-cracker-fly 1.7s cubic-bezier(0.12, 0.7, 0.3, 1) forwards;
+}
+@keyframes urouro-cracker-fly {
+  0% { transform: translate(0, 0) rotate(0deg); opacity: 1; }
+  55% { opacity: 1; }
+  100% {
+    transform: translate(var(--cr-x), calc(var(--cr-y) + 120px)) rotate(var(--cr-rot));
+    opacity: 0;
+  }
+}
+
+/* --- 流れ星 --- */
+.urouro-shooting-star {
+  position: absolute;
+  width: 110px;
+  height: 2px;
+  border-radius: 999px;
+  pointer-events: none;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0), rgba(255, 247, 214, 0.95));
+  filter: drop-shadow(0 0 6px rgba(253, 224, 171, 0.9));
+  transform-origin: 100% 50%;
+  animation: urouro-shooting-star-fly 1.25s ease-out forwards;
+}
+@keyframes urouro-shooting-star-fly {
+  0% { transform: translate(0, 0) rotate(24deg) scaleX(0.25); opacity: 0; }
+  18% { opacity: 1; }
+  100% { transform: translate(-260px, 116px) rotate(24deg) scaleX(1); opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .urouro-cracker-piece,
+  .urouro-shooting-star {
+    animation-duration: 0.01s;
+  }
 }

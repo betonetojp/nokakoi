@@ -23,7 +23,7 @@ import {
 import { t } from '../../utils/i18n.js';
 import { playFamicomSfx, sfxPitchForPubkey, isFamicomSfxKindEnabled } from '../../utils/famicom-sfx.js';
 import { UrouroEngine, UROURO_ACTION_KIND, UROURO_ACTIONS, RETURN_GRACE_MS } from './urouro-engine.js';
-import { UrouroRenderer, computeSky } from './urouro-avatar-dom.js';
+import { UrouroRenderer, computeSky, computeNextShootingStar } from './urouro-avatar-dom.js';
 import {
   UROURO_ITEMS,
   UROURO_EQUIPMENT_KIND,
@@ -40,6 +40,7 @@ import {
   clearLocalActivity,
   URO_COIN_DROP_ID,
   URO_COIN_IMAGE_SRC,
+  URO_CRACKER_PRICE,
   URO_FIREWORK_PRICE,
   URO_BONFIRE_PRICE,
   sanitizeUro,
@@ -75,8 +76,8 @@ const FALLBACK_TEXT = {
   'urouro.action.highfive': 'ハイタッチ',
   'urouro.sign.news': 'お知らせ',
   'urouro.sign.howto': '遊び方',
-  'urouro.sign.newsBody': '・ハイタッチができるようになったよ（アクションメニューから）\n・実績帳ができたよ\n・手を振ると、誰かが振り返してくれるかも\n・装備の付け替えがその場でみんなに見えるよ\n・広場から投稿・リアクションするとキラキラするよ',
-  'urouro.sign.howtoBody': '・落ちてるものに近づくと拾えるよ\n・アクションメニューでジャンプ・ダンス・ハイタッチ\n・アイテムボックスで付け替え、図鑑でコレクション確認\n・花火と焚き火はウーロで買えるよ',
+  'urouro.sign.newsBody': '・クラッカーがお店に増えたよ（紙吹雪が舞うよ）\n・夜の広場で流れ星が見られるかも\n・ハイタッチができるようになったよ（アクションメニューから）\n・実績帳ができたよ\n・手を振ると、誰かが振り返してくれるかも\n・装備の付け替えがその場でみんなに見えるよ',
+  'urouro.sign.howtoBody': '・落ちてるものに近づくと拾えるよ\n・アクションメニューでジャンプ・ダンス・ハイタッチ\n・アイテムボックスで付け替え、図鑑でコレクション確認\n・クラッカーと花火と焚き火はウーロで買えるよ',
   'urouro.sign.from': 'べたみゅより🧸',
   'urouro.event.christmas.name': 'クリスマスイベント',
   'urouro.event.christmas.guide': '12月20日から25日まで、クリスマス限定のアイテムが広場に落ちるよ。拾ったものはイベントが終わっても使えるよ。',
@@ -108,6 +109,7 @@ const FALLBACK_TEXT = {
   'urouro.item.snowman': '雪だるま',
   'urouro.uroUnit': 'ウーロ',
   'urouro.uroGain': '+{amount}ウーロ',
+  'urouro.shop.cracker': 'クラッカーを鳴らす',
   'urouro.shop.firework': '花火を打ち上げる',
   'urouro.shop.bonfire': '焚き火を囲む',
   'urouro.shop.fireworkPrice': '{price}ウーロ',
@@ -144,7 +146,9 @@ const FALLBACK_TEXT = {
   'urouro.ach.dance-circle': 'ダンスの輪',
   'urouro.ach.dance-circle.desc': '条件は秘密',
   'urouro.ach.uro-100': 'ウーロ長者',
-  'urouro.ach.crown': '王冠を手に入れた'
+  'urouro.ach.crown': '王冠を手に入れた',
+  'urouro.ach.shooting-star': '流れ星を見た',
+  'urouro.ach.shooting-star.desc': '夜の広場で流れ星を見る'
 };
 
 // 実績帳。hidden は達成するまで存在が見えない
@@ -162,7 +166,8 @@ const UROURO_ACHIEVEMENTS = [
   { id: 'bonfire', local: true },
   { id: 'bump-10', local: true },
   { id: 'rain-shelter', local: true },
-  { id: 'dance-circle', local: true }
+  { id: 'dance-circle', local: true },
+  { id: 'shooting-star', local: true }
 ];
 
 // 案内看板の書き手（べたみゅ）。署名タップでプロフィールを開く
@@ -449,6 +454,54 @@ class UrouroController {
     }
   }
 
+  /** 流れ星の予定を立てる（時刻から決定的に決まるので、同じ空を見てる人には同じ星が流れる） */
+  _scheduleShootingStar() {
+    if (this._shootingStarTimer) return;
+    const next = computeNextShootingStar(new Date());
+    if (!next) return;
+    const delay = Math.max(0, next.getTime() - Date.now());
+    this._shootingStarTimer = setTimeout(() => {
+      this._shootingStarTimer = null;
+      this._onShootingStar();
+      if (this.active) this._scheduleShootingStar();
+    }, delay);
+  }
+
+  _clearShootingStarTimer() {
+    if (this._shootingStarTimer) {
+      clearTimeout(this._shootingStarTimer);
+      this._shootingStarTimer = null;
+    }
+  }
+
+  _onShootingStar() {
+    if (!this.active) return;
+    if (typeof document !== 'undefined' && document.hidden) return;
+    const sky = computeSky(new Date());
+    if (sky.sky !== 'night' || sky.falling) return;
+    if (this.renderer) this.renderer.showShootingStar();
+    // 見ていた人には1ウーロと実績。閲覧専用・未ログインは演出だけ
+    if (!this._equipmentPubkey || this._isReadOnly()) return;
+    this._ensureOwnEquipment();
+    this._gainUro(1);
+    const ach = this._ensureAchievements();
+    if (ach) {
+      ach.counters.shootingStars = (ach.counters.shootingStars || 0) + 1;
+      this._saveAchievements();
+    }
+    const self = this.engine ? this.engine.avatars.get(this._equipmentPubkey) : null;
+    if (this.renderer) {
+      const x = self ? self.x : (this.engine ? this.engine.width / 2 : 200);
+      const y = self ? self.y : 220;
+      this.renderer.showPickup(x, y, '🌠', tr('urouro.uroGain', { amount: 1 }));
+    }
+    try {
+      playFamicomSfx('urouroArrive', { volumeScale: 0.45 });
+    } catch (_e) { }
+    this._checkAchievements();
+    this._syncUiAfterStep();
+  }
+
   _renderSignPanel() {
     if (!this.signPanelEl) return;
     const tab = this._signTab === 'howto' ? 'howto' : 'news';
@@ -691,6 +744,10 @@ class UrouroController {
     itemBoxShop.className = 'urouro-item-box-shop';
     const uroBalanceEl = document.createElement('span');
     uroBalanceEl.className = 'urouro-uro-balance';
+    const crackerBtn = document.createElement('button');
+    crackerBtn.type = 'button';
+    crackerBtn.className = 'urouro-shop-firework';
+    crackerBtn.addEventListener('click', () => this._buyShopItem(URO_CRACKER_PRICE, 'cracker'));
     const fireworkBtn = document.createElement('button');
     fireworkBtn.type = 'button';
     fireworkBtn.className = 'urouro-shop-firework';
@@ -699,6 +756,7 @@ class UrouroController {
     bonfireBtn.type = 'button';
     bonfireBtn.className = 'urouro-shop-firework';
     bonfireBtn.addEventListener('click', () => this._buyShopItem(URO_BONFIRE_PRICE, 'bonfire'));
+    itemBoxShop.appendChild(crackerBtn);
     itemBoxShop.appendChild(fireworkBtn);
     itemBoxShop.appendChild(bonfireBtn);
     // 残高はアイテムとは分けて最下行に固定
@@ -796,6 +854,7 @@ class UrouroController {
     this.itemBoxShop = itemBoxShop;
     this.uroBalanceEl = uroBalanceEl;
     this.plazaBalanceEl = plazaBalanceEl;
+    this.crackerBtn = crackerBtn;
     this.fireworkBtn = fireworkBtn;
     this.bonfireBtn = bonfireBtn;
     this.itemBoxTabs = itemBoxTabs;
@@ -1187,7 +1246,7 @@ class UrouroController {
     this._scheduleEquipmentPublish();
     const ach = this._ensureAchievements();
     if (ach) {
-      const key = action === 'firework' ? 'fireworks' : 'bonfires';
+      const key = action === 'firework' ? 'fireworks' : action === 'cracker' ? 'crackers' : 'bonfires';
       ach.counters[key] = (ach.counters[key] || 0) + 1;
       this._saveAchievements();
     }
@@ -1267,6 +1326,7 @@ class UrouroController {
       case 'rain-shelter': return (ach.counters.rainShelter || 0) > 0;
       case 'dance-circle': return (ach.counters.danceCircle || 0) > 0;
       case 'crown': return owned.includes('crown');
+      case 'shooting-star': return (ach.counters.shootingStars || 0) > 0;
       default: return false;
     }
   }
@@ -1382,6 +1442,7 @@ class UrouroController {
     this._updateUroBalanceUi(balance);
     // 価格を上の段に置く2段表示（スマホ幅ではみ出さないように）
     for (const [btn, price, label] of [
+      [this.crackerBtn, URO_CRACKER_PRICE, tr('urouro.shop.cracker')],
       [this.fireworkBtn, URO_FIREWORK_PRICE, tr('urouro.shop.firework')],
       [this.bonfireBtn, URO_BONFIRE_PRICE, tr('urouro.shop.bonfire')]
     ]) {
@@ -2386,6 +2447,7 @@ class UrouroController {
       this._resubscribe({ backfill });
     }
     this._updateSky();
+    this._scheduleShootingStar();
     if (!this._skyTimer) {
       this._skyTimer = setInterval(() => this._updateSky(), 30_000);
     }
@@ -2407,6 +2469,7 @@ class UrouroController {
       clearInterval(this._skyTimer);
       this._skyTimer = null;
     }
+    this._clearShootingStarTimer();
     if (this.isFullscreen) {
       this.setFullscreen(false);
     }

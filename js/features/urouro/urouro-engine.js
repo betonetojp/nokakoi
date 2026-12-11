@@ -62,6 +62,7 @@ export const UROURO_ACTIONS = {
   dance: { durationMs: 8_000, cooldownMs: 15_000 },
   firework: { durationMs: 2_600, cooldownMs: 3_000 },
   bonfire: { durationMs: 2_600, cooldownMs: 3_000 },
+  cracker: { durationMs: 1_800, cooldownMs: 3_000 },
   // 広場から投稿・リアクションした合図（キラキラ＋名前ピルの強調）
   post: { durationMs: 1_600, cooldownMs: 1_000 },
   react: { durationMs: 1_600, cooldownMs: 1_000 },
@@ -78,6 +79,11 @@ const DANCE_SPREAD_RADIUS = 160;
 export const DROP_MAX = 2;
 export const DROP_LIFETIME_MS = 60_000;
 export const DROP_PICKUP_RADIUS = 42;
+/** ドロップ間隔（本番レート。初期優遇の45〜90秒から2倍に絞った） */
+export const DROP_INTERVAL_BASE_MS = 90_000;
+export const DROP_INTERVAL_SPAN_MS = 90_000;
+export const DROP_INTERVAL_CROWD_BASE_MS = 60_000;
+export const DROP_INTERVAL_CROWD_SPAN_MS = 60_000;
 
 /**
  * pubkey から可愛らしいパステルカラーを安定生成する
@@ -1419,8 +1425,8 @@ export class UrouroEngine {
       if (activeCount > 0 && this.drops.length < DROP_MAX) {
         this._spawnDrop(now, activeCount);
         // 人が多いほど少し頻繁に落ちる
-        const base = activeCount >= 8 ? 30_000 : 45_000;
-        const span = activeCount >= 8 ? 30_000 : 45_000;
+        const base = activeCount >= 8 ? DROP_INTERVAL_CROWD_BASE_MS : DROP_INTERVAL_BASE_MS;
+        const span = activeCount >= 8 ? DROP_INTERVAL_CROWD_SPAN_MS : DROP_INTERVAL_SPAN_MS;
         this._nextDropAt = now + base + this.random() * span;
       } else {
         // 誰もいない／上限いっぱいの間は少し待って再判定

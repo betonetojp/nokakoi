@@ -656,6 +656,9 @@ describe('UrouroEngine', () => {
     expect(engine.drops.length).toBe(0);
     engine.step(16, BASE_MS + 31_000);
     expect(engine.drops.length).toBe(1);
+    // 次のドロップは本番レートで90〜180秒後（少人数時）
+    expect(engine._nextDropAt - (BASE_MS + 31_000)).toBeGreaterThanOrEqual(90_000);
+    expect(engine._nextDropAt - (BASE_MS + 31_000)).toBeLessThan(180_000);
 
     // 他人が近づいても拾えない
     const drop = engine.drops[0];
@@ -688,8 +691,8 @@ describe('UrouroEngine', () => {
     expect(engine.drops.length).toBe(0);
     expect(pickups).toEqual([drop.itemId]);
 
-    // 寿命切れで消える
-    engine.step(16, BASE_MS + 33_000 + 91_000);
+    // 寿命切れで消える（次のドロップは90〜180秒後なので181秒進める）
+    engine.step(16, BASE_MS + 33_000 + 181_000);
     expect(engine.drops.length).toBe(1);
     const drop2 = engine.drops[0];
     engine._nextDropAt = drop2.expiresAt + 60_000;

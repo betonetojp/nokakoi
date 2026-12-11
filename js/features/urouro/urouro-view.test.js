@@ -112,7 +112,7 @@ import {
   _resetUrouroControllerForTest
 } from './urouro-view.js';
 import { getAppState, getSettingsManager } from '../../core/app-context.js';
-import { computeSky } from './urouro-avatar-dom.js';
+import { computeSky, computeNextShootingStar } from './urouro-avatar-dom.js';
 
 function makeState(overrides = {}) {
   return {
@@ -513,5 +513,21 @@ describe('urouro-view', () => {
     }
     expect(rainCount).toBeGreaterThan(0);
     expect(rainCount).toBeLessThan(fallingCount);
+  });
+
+  it('computeNextShootingStar: deterministic, night only, not while falling', () => {
+    const from = new Date(2026, 11, 11, 12, 0);
+    const next = computeNextShootingStar(from);
+    expect(next).toBeInstanceOf(Date);
+    expect(next.getTime()).toBeGreaterThan(from.getTime());
+    // 同じ入力なら同じ時刻（みんなの空に同じ星が流れる）
+    expect(computeNextShootingStar(from).getTime()).toBe(next.getTime());
+    const sky = computeSky(next);
+    expect(sky.sky).toBe('night');
+    expect(sky.falling).toBe(false);
+    // 次の星はその星より後
+    const after = computeNextShootingStar(next);
+    expect(after.getTime()).toBeGreaterThan(next.getTime());
+    expect(computeSky(after).sky).toBe('night');
   });
 });
