@@ -2074,3 +2074,9 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   cursor: pointer;
 }
 .urouro-jukebox-form-wrap { margin-bottom: 4px; }
+.urouro-jukebox-loading {
+  font-size: 0.8rem;
+  opacity: 0.7;
+  margin-bottom: 8px;
+}
+.urouro-jukebox-form-wrap .urouro-jukebox-form { margin-top: 8px; }

@@ -1067,5 +1067,6 @@
   "urouro.rarity.super": "★★★",
   "urouro.shop.fireworkPrice": "{price} Uro",
   "urouro.jukebox.error.sfxOff": "\"Play 8-bit sound effects\" is off",
-  "urouro.jukebox.addSong": "Add a song"
+  "urouro.jukebox.addSong": "Add a song",
+  "urouro.jukebox.loading": "Loading…"
 }

@@ -208,6 +208,7 @@ const FALLBACK_TEXT = {
   'urouro.jukebox.empty': 'まだ何もないよ',
   'urouro.jukebox.gallery': '曲ギャラリー',
   'urouro.jukebox.addSong': '曲を入れる',
+  'urouro.jukebox.loading': '読み込み中…',
   'urouro.jukebox.error.sfxOff': '「8-bit 効果音を鳴らす」がオフだよ'
 };
 
@@ -2140,7 +2141,7 @@ class UrouroController {
     const started = this.jukeboxPlayBtnEl
       ? startSfxSongPlayback(entry.song, this.jukeboxPlayBtnEl, {
         // 広場のBGMとして控えめな音量
-        volume: 0.5,
+        volume: 0.3,
         onEnded: () => {
           if (this._jukeboxCurrent !== entry) return;
           this._jukeboxCurrent = null;
@@ -2183,8 +2184,12 @@ class UrouroController {
       this._renderJukeboxPanel();
       return;
     }
+    if (this._jukeboxLoadingNaddr === parsed.naddr) return;
+    this._jukeboxLoadingNaddr = parsed.naddr;
     this._jukeboxError = '';
+    this._syncJukeboxUi();
     const found = await this._fetchJukeboxSong(parsed);
+    if (this._jukeboxLoadingNaddr === parsed.naddr) this._jukeboxLoadingNaddr = null;
     if (!found) {
       this._jukeboxError = tr('urouro.jukebox.error.notFound');
       this._renderJukeboxPanel();
@@ -2285,6 +2290,13 @@ class UrouroController {
       nowRow.appendChild(now);
       nowRow.appendChild(stopBtn);
       panel.appendChild(nowRow);
+    }
+
+    if (this._jukeboxLoadingNaddr) {
+      const loading = document.createElement('div');
+      loading.className = 'urouro-jukebox-loading';
+      loading.textContent = tr('urouro.jukebox.loading');
+      panel.appendChild(loading);
     }
 
     // 貼り付け欄はアコーディオン。履歴も保存も空のときだけ最初から開く
