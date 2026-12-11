@@ -909,6 +909,18 @@ class UrouroController {
     });
     stage.appendChild(jukeboxBtn);
     this.jukeboxBtnEl = jukeboxBtn;
+    // 再生中だけ出る小さい停止ボタン（パネルを開かず止められる）
+    const jukeboxStopBtn = document.createElement('button');
+    jukeboxStopBtn.type = 'button';
+    jukeboxStopBtn.className = 'urouro-jukebox-stop-btn';
+    jukeboxStopBtn.textContent = '⏹';
+    jukeboxStopBtn.hidden = true;
+    jukeboxStopBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this._stopJukebox();
+    });
+    stage.appendChild(jukeboxStopBtn);
+    this.jukeboxStopBtnEl = jukeboxStopBtn;
     const jukeboxPanel = document.createElement('div');
     jukeboxPanel.className = 'urouro-jukebox-panel';
     jukeboxPanel.hidden = true;
@@ -2252,6 +2264,9 @@ class UrouroController {
       this.jukeboxBtnEl.classList.toggle('is-playing', !!this._jukeboxCurrent);
       const mode = this._ensureJukeboxState().mode;
       this.jukeboxBtnEl.textContent = mode === 'off' ? '🔇' : mode === 'own' ? '🎧' : '🎵';
+    }
+    if (this.jukeboxStopBtnEl) {
+      this.jukeboxStopBtnEl.hidden = !this._jukeboxCurrent && this._jukeboxQueue.length === 0;
     }
     if (!this.jukeboxPanelEl || this.jukeboxPanelEl.hidden) return;
     // 入力中はパネルを作り直さない（フォーカスと入力内容を守る）
