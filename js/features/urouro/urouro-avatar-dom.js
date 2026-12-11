@@ -947,6 +947,12 @@ export class UrouroRenderer {
           actionTilt = Math.sin(t * 6.2) * 9;
           armOverrideL = -120 + Math.sin(t * 6.2) * 45;
           armOverrideR = 120 - Math.sin(t * 6.2) * 45;
+        } else if (act.type === 'highfive') {
+          // 成立の瞬間にふたりで跳ねて、頂点でハイタッチする
+          const progress = Math.min(1, (nowMs - act.startedAt) / 700);
+          actionY = -Math.sin(progress * Math.PI) * 36;
+          armOverrideL = -140;
+          armOverrideR = 140;
         } else if (act.type === 'wave') {
           armOverrideR = -150 + Math.sin(t * 11) * 28;
         } else if (act.type === 'firework') {

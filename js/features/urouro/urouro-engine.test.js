@@ -726,6 +726,9 @@ describe('UrouroEngine', () => {
     engine.handleAction(me, 'highfive', BASE_MS + 1000, { targetPubkey: other });
     expect(avMe.touchedUntil).toBe(BASE_MS + 1000 + 30_000);
     expect(avOther.action?.type).toBe('highfive');
+    // ふたりで同時に跳ねるため、開始時刻が揃っている
+    expect(avMe.action?.type).toBe('highfive');
+    expect(avMe.action?.startedAt).toBe(avOther.action?.startedAt);
     expect(avOther.touchedUntil).toBe(0);
     expect(avOther.lastSentActionAt).toBe(BASE_MS);
   });
