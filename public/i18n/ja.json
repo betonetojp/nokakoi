@@ -930,6 +930,7 @@
   "urouro.closeComposer": "投稿窓を閉じる",
   "urouro.live": "LIVE",
   "urouro.count": "{count}人",
+  "urouro.activeCount": "うろうろ中 {count}人",
   "urouro.waiting": "誰もいない… 誰か来ないかな？",
   "urouro.loadingFollows": "フォロー一覧を読み込み中…",
   "urouro.noFollows": "フォロー中のアカウントがまだいません",

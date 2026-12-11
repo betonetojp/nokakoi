@@ -581,6 +581,9 @@ describe('UrouroEngine', () => {
     // 遅延後にBも踊り出す
     engine.step(BASE_MS + 1500);
     expect(avB.action?.type).toBe('dance');
+    // 「うろうろ中」判定: 20777 の送信者だけ記録され、伝播で巻き込まれた人は記録されない
+    expect(avA.lastSentActionAt).toBe(BASE_MS);
+    expect(avB.lastSentActionAt).toBe(0);
     expect(avC.action).toBeNull();
 
     // ジャンプは即時に action が付き、期限で消える

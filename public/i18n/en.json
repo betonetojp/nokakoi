@@ -930,6 +930,7 @@
   "urouro.closeComposer": "Close composer",
   "urouro.live": "LIVE",
   "urouro.count": "{count} here",
+  "urouro.activeCount": "{count} playing",
   "urouro.waiting": "Nobody here yet… Wonder if someone will drop by?",
   "urouro.loadingFollows": "Loading follow list…",
   "urouro.noFollows": "No followed accounts yet",

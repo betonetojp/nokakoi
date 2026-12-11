@@ -22,7 +22,7 @@ import {
 } from '../post/composer.js';
 import { t } from '../../utils/i18n.js';
 import { playFamicomSfx, sfxPitchForPubkey, isFamicomSfxKindEnabled } from '../../utils/famicom-sfx.js';
-import { UrouroEngine, UROURO_ACTION_KIND, UROURO_ACTIONS } from './urouro-engine.js';
+import { UrouroEngine, UROURO_ACTION_KIND, UROURO_ACTIONS, RETURN_GRACE_MS } from './urouro-engine.js';
 import { UrouroRenderer, computeSky } from './urouro-avatar-dom.js';
 import {
   UROURO_ITEMS,
@@ -59,6 +59,7 @@ const FALLBACK_TEXT = {
   'urouro.compose': '投稿',
   'urouro.live': 'LIVE',
   'urouro.count': '{count}人',
+  'urouro.activeCount': 'うろうろ中 {count}人',
   'urouro.waiting': '誰もいない… 誰か来ないかな？',
   'urouro.loadingFollows': 'フォロー一覧を読み込み中…',
   'urouro.noFollows': 'フォロー中のアカウントがまだいません',
@@ -2245,9 +2246,16 @@ class UrouroController {
   _syncEmptyAndStatus(force = false) {
     if (!this.engine) return;
     // 退場中（外へ歩いていく途中）は人数に数えない
+    // うろうろ中 = 直近 RETURN_GRACE_MS（5分）以内に 20777 を送った人
+    const nowMs = Date.now();
     let count = 0;
+    let activeCount = 0;
     for (const av of this.engine.avatars.values()) {
-      if (av.state !== 'leaving') count += 1;
+      if (av.state === 'leaving') continue;
+      count += 1;
+      if (av.lastSentActionAt && nowMs - av.lastSentActionAt <= RETURN_GRACE_MS) {
+        activeCount += 1;
+      }
     }
     const state = this.state;
 
@@ -2263,10 +2271,14 @@ class UrouroController {
       }
     }
 
-    if (force || this._lastStatusCount !== count) {
-      this._lastStatusCount = count;
+    const statusSig = `${count}:${activeCount}`;
+    if (force || this._lastStatusCount !== statusSig) {
+      this._lastStatusCount = statusSig;
       if (this.statusTextEl) {
-        this.statusTextEl.textContent = `${tr('urouro.live')} · ${tr('urouro.count', { count })}`;
+        const active = activeCount > 0
+          ? ` · ${tr('urouro.activeCount', { count: activeCount })}` : '';
+        this.statusTextEl.textContent =
+          `${tr('urouro.live')} · ${tr('urouro.count', { count })}${active}`;
       }
     }
 

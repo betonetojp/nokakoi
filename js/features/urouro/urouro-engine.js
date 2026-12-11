@@ -586,6 +586,7 @@ export class UrouroEngine {
       createdAt: now,
       lastActiveAt: now,
       lastSpokenAt: 0,
+      lastSentActionAt: 0,
       stayDurationMs,
       approachTargetPubkey: null,
       approachDesiredDist: 0,
@@ -693,6 +694,9 @@ export class UrouroEngine {
       av.opacity = 1;
       this._pickWanderTarget(av);
     }
+    // 20777 を送った本人だけ記録する（伝播・連鎖で巻き込まれた人は数えない）。
+    // 「うろうろ中」の人数表示に使う
+    av.lastSentActionAt = now;
     if (action === 'equip' && options.equipment) {
       this.setAvatarEquipment(pk, options.equipment);
     }
