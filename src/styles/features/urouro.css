@@ -705,6 +705,21 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
     drop-shadow(0 0 22px rgba(245, 158, 11, 0.55));
 }
 
+/* 星の髪飾りは夜にきらっと光る */
+.urouro-stage[data-sky='night'] .urouro-equip.is-star-hairpin {
+  filter:
+    drop-shadow(0 0 6px rgba(253, 224, 71, 0.95))
+    drop-shadow(0 0 14px rgba(250, 204, 21, 0.55));
+  animation: urouro-star-twinkle 2.8s ease-in-out infinite;
+}
+@keyframes urouro-star-twinkle {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.72; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .urouro-stage[data-sky='night'] .urouro-equip.is-star-hairpin { animation: none; }
+}
+
 /* 拾った瞬間のアイテム名 */
 .urouro-pickup-label {
   position: absolute;
