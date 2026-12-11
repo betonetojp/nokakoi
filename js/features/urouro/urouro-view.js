@@ -2229,6 +2229,8 @@ class UrouroController {
   _syncJukeboxUi() {
     if (this.jukeboxBtnEl) {
       this.jukeboxBtnEl.classList.toggle('is-playing', !!this._jukeboxCurrent);
+      const mode = this._ensureJukeboxState().mode;
+      this.jukeboxBtnEl.textContent = mode === 'off' ? '🔇' : mode === 'own' ? '🎧' : '🎵';
     }
     if (!this.jukeboxPanelEl || this.jukeboxPanelEl.hidden) return;
     // 入力中はパネルを作り直さない（フォーカスと入力内容を守る）
@@ -2354,7 +2356,7 @@ class UrouroController {
         e.stopPropagation();
         state.mode = mode;
         this._saveJukeboxState();
-        this._renderJukeboxPanel();
+        this._syncJukeboxUi();
       });
       modeRow.appendChild(btn);
     }
