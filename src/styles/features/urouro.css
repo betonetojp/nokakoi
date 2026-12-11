@@ -96,6 +96,13 @@ body.urouro-composer-open #composer .composer-login-prompt {
   gap: 8px;
 }
 
+/* 右側（LIVE＋全画面）は改行しても右端に寄せる（全画面ボタンの位置を迷わない） */
+.urouro-toolbar-right {
+  flex: 1 1 auto;
+  justify-content: flex-end;
+  margin-left: auto;
+}
+
 .urouro-source-switch {
   display: inline-flex;
   align-items: center;
