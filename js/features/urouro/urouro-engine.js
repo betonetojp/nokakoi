@@ -717,8 +717,8 @@ export class UrouroEngine {
         return true;
       }
       if (target && target.state !== 'leaving') {
+        // された側は触ってないので名前ピルの強調は付けない（✋の動きだけ）
         target.action = { type: 'highfive', startedAt: now, until: now + def.durationMs };
-        target.touchedUntil = now + 30_000;
       }
     }
     av.lastActiveAt = now;
@@ -1150,7 +1150,6 @@ export class UrouroEngine {
               const until = now + UROURO_ACTIONS.highfive.durationMs;
               av.action = { type: 'highfive', startedAt: now, until };
               target.action = { type: 'highfive', startedAt: now, until };
-              target.touchedUntil = now + 30_000;
             }
             av.state = 'idle';
             av.idleTimer = 1800 + this.random() * 1800;

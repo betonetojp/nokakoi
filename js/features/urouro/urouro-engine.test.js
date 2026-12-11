@@ -712,6 +712,24 @@ describe('UrouroEngine', () => {
     expect(engine.avatars.get(pk).equipment).toEqual({});
   });
 
+  it('highfive highlights only the sender, not the target', () => {
+    const engine = new UrouroEngine({
+      width: 900, height: 600, now: BASE_MS, random: makeDeterministicRandom()
+    });
+    const me = 'a'.repeat(64);
+    const other = 'b'.repeat(64);
+    engine.handleAction(other, 'jump', BASE_MS);
+    const avOther = engine.avatars.get(other);
+    avOther.touchedUntil = 0;
+    const avMe = engine.handleAction(me, 'wave', BASE_MS) && engine.avatars.get(me);
+    avOther.x = avMe.x + 30; avOther.y = avMe.y;
+    engine.handleAction(me, 'highfive', BASE_MS + 1000, { targetPubkey: other });
+    expect(avMe.touchedUntil).toBe(BASE_MS + 1000 + 30_000);
+    expect(avOther.action?.type).toBe('highfive');
+    expect(avOther.touchedUntil).toBe(0);
+    expect(avOther.lastSentActionAt).toBe(BASE_MS);
+  });
+
   it('counts a close encounter once until the person moves away', () => {
     const bumps = [];
     const engine = new UrouroEngine({
