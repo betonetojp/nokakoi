@@ -443,3 +443,49 @@ export function clearLocalActivity(pubkey) {
     localStorage.removeItem(`${ACTIVITY_KEY_PREFIX}${String(pubkey).toLowerCase()}`);
   } catch (_e) { }
 }
+
+// わかり手レベルの土台: nokakoi でやることを端末ローカルで数える。
+// 表示・レベル計算はまだ無い。公開も同期もしない。
+const ACTIVITY_COUNT_KEY_PREFIX = 'urouro-activity-counts:';
+export const UROURO_ACTIVITY_KINDS = ['posts', 'reactions', 'zaps', 'omochatHug', 'omochatFish'];
+
+export function getActivityCounts(pubkey) {
+  const counts = {};
+  for (const kind of UROURO_ACTIVITY_KINDS) counts[kind] = 0;
+  if (!pubkey) return counts;
+  try {
+    const raw = localStorage.getItem(
+      `${ACTIVITY_COUNT_KEY_PREFIX}${String(pubkey).toLowerCase()}`
+    );
+    const parsed = raw ? JSON.parse(raw) : null;
+    if (parsed && typeof parsed === 'object') {
+      for (const kind of UROURO_ACTIVITY_KINDS) {
+        const n = Number(parsed[kind]);
+        if (Number.isFinite(n) && n > 0) counts[kind] = Math.floor(n);
+      }
+    }
+  } catch (_e) { }
+  return counts;
+}
+
+export function recordActivityCount(pubkey, kind) {
+  if (!pubkey || !UROURO_ACTIVITY_KINDS.includes(kind)) return;
+  try {
+    const counts = getActivityCounts(pubkey);
+    counts[kind] += 1;
+    localStorage.setItem(
+      `${ACTIVITY_COUNT_KEY_PREFIX}${String(pubkey).toLowerCase()}`,
+      JSON.stringify(counts)
+    );
+  } catch (_e) { }
+}
+
+/** うろうろタブが今開いているか（活動カウントを広場経由に絞る判定） */
+export function isUrouroTabActive() {
+  try {
+    const btn = document.querySelector('.tabs .tab.active');
+    return !!(btn && btn.dataset && btn.dataset.tab === 'urouro');
+  } catch (_e) {
+    return false;
+  }
+}

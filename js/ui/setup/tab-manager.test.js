@@ -60,7 +60,10 @@ function settingsManagerFor(ids) {
   return {
     settings: {},
     get: vi.fn(key => key === 'tabs_v2'
-      ? ids.map(id => ({ id, visible: true, notifyDot: id !== 'channels' }))
+      ? [
+        ...(ids.includes('urouro') ? [] : [{ id: 'urouro', visible: false, notifyDot: false }]),
+        ...ids.map(id => ({ id, visible: true, notifyDot: id !== 'channels' }))
+      ]
       : null),
     set: vi.fn(),
   };
@@ -114,6 +117,7 @@ describe('channel tab activation', () => {
     const settingsManager = {
       settings: {},
       get: vi.fn(key => key === 'tabs_v2' ? [
+        { id: 'urouro', visible: false },
         { id: 'mentions', visible: false },
         { id: 'global', visible: true },
         { id: 'home', visible: true }

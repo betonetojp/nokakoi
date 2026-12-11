@@ -97,6 +97,10 @@ export function loadTabSettings(settingsManager) {
       }
     }
     if (raw && Array.isArray(raw)) {
+      // うろうろ導入前の保存済みタブには先頭へ挿入する（嫌なら並び替え・非表示で）
+      if (!raw.some(t => t.id === 'urouro')) {
+        raw.unshift({ id: 'urouro', labelKey: 'tabs.urouro', fallbackLabel: 'うろうろ', canToggle: true, defaultVisible: true, visible: true, notifyDot: false });
+      }
       if (!raw.some(t => t.id === 'channels')) {
         const bitIndex = raw.findIndex(t => t.id === 'bitchat');
         const newChan = { id: 'channels', labelKey: 'tabs.channels', fallbackLabel: 'チャンネル', canToggle: true, defaultVisible: true, visible: true, notifyDot: false };
