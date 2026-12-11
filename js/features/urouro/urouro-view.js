@@ -212,8 +212,8 @@ const UROURO_SIGN_AUTHOR_PUBKEY = '0eb777d46da351158384c48aa16ac430f2cda208b0a2b
 // アクションメニューは機能カテゴリで色分けする（動き=空色/交流=ピンク/持ち物・記録=金色）
 const UROURO_ACTION_BUTTONS = [
   { action: 'jump', labelKey: 'urouro.action.jump', category: 'move' },
-  { action: 'wave', labelKey: 'urouro.action.wave', category: 'social' },
   { action: 'run', labelKey: 'urouro.action.run', category: 'move' },
+  { action: 'wave', labelKey: 'urouro.action.wave', category: 'social' },
   { action: 'dance', labelKey: 'urouro.action.dance', category: 'social' }
 ];
 
