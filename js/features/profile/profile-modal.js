@@ -875,6 +875,18 @@ export function showProfileModal(state, pubkey, nip19, settings, settingsManager
       }
     }
 
+    // 届いた分から逐次描画する（全リレー完了を待たない）。
+    // 購読キュー待ちや制限の厳しいリレーで一部が遅れても、先に届いた分が見える。
+    // 遅れて届いたイベントも created_at 順ソート＋キー付き差分で正しい位置に入る。
+    let incrementalRenderTimer = null;
+    function scheduleIncrementalRender() {
+      if (incrementalRenderTimer) return;
+      incrementalRenderTimer = setTimeout(() => {
+        incrementalRenderTimer = null;
+        if (isCurrentSession() && eventsMap.size > 0) renderProfileEvents();
+      }, 300);
+    }
+
     // relay ごとの取得を共通化したヘルパー
     function fetchAndMergePerRelays({ relays, limit = EVENTS_FETCH_LIMIT, until = null, timeout = EVENTS_TIMEOUT }) {
       return new Promise((resolve) => {
@@ -885,7 +897,12 @@ export function showProfileModal(state, pubkey, nip19, settings, settingsManager
             'profile_kinds_' + pubkey + '_fetch_all_' + Math.random().toString(36).slice(2, 8),
             until ? [{ kinds: profileFeedKinds, authors: [pubkey], limit: limit, until: until }] : [{ kinds: profileFeedKinds, authors: [pubkey], limit: limit }],
             (ev) => {
-              try { if (ev && profileFeedKindSet.has(ev.kind) && ev.id) eventsMap.set(ev.id, ev); } catch (e) { }
+              try {
+                if (ev && profileFeedKindSet.has(ev.kind) && ev.id && !eventsMap.has(ev.id)) {
+                  eventsMap.set(ev.id, ev);
+                  scheduleIncrementalRender();
+                }
+              } catch (e) { }
               // done が来ない実装もあるため timeout 側で確定
             },
             getReadRelays(state.relays)
@@ -920,8 +937,9 @@ export function showProfileModal(state, pubkey, nip19, settings, settingsManager
               until ? [{ kinds: profileFeedKinds, authors: [pubkey], limit: limit, until: until }] : [{ kinds: profileFeedKinds, authors: [pubkey], limit: limit }],
               (ev, r, done) => {
                 try {
-                  if (isCurrentSession() && ev && profileFeedKindSet.has(ev.kind) && ev.id) {
+                  if (isCurrentSession() && ev && profileFeedKindSet.has(ev.kind) && ev.id && !eventsMap.has(ev.id)) {
                     eventsMap.set(ev.id, ev);
+                    scheduleIncrementalRender();
                   }
                   if (done) {
                     tryFinish(relay);
@@ -935,14 +953,20 @@ export function showProfileModal(state, pubkey, nip19, settings, settingsManager
           } catch (e) { tryFinish(relay); }
         });
 
-        // 安全用タイムアウト
-        setTimeout(() => {
-          if (!settled) {
-            settled = true;
-            unsubs.forEach(u => { try { if (typeof u === 'function') u(); } catch (e) { } });
-            resolve();
+        // 安全用タイムアウト。空のままなら購読キュー待ちの可能性があるので一度だけ延長する
+        let extended = false;
+        const safetyTimeout = () => {
+          if (settled) return;
+          if (eventsMap.size === 0 && !extended) {
+            extended = true;
+            setTimeout(safetyTimeout, timeout);
+            return;
           }
-        }, timeout);
+          settled = true;
+          unsubs.forEach(u => { try { if (typeof u === 'function') u(); } catch (e) { } });
+          resolve();
+        };
+        setTimeout(safetyTimeout, timeout);
       });
     }
 
