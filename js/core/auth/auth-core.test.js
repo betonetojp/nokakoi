@@ -45,6 +45,18 @@ vi.mock('../../features/profile/profile.js', () => ({
 vi.mock('../../features/post/composer.js', () => ({
   syncComposerAuthState: vi.fn()
 }));
+vi.mock('../../features/channel/channel-ui.js', () => ({
+  reloadChannelView: vi.fn(),
+  resetChannelViewForAccount: vi.fn()
+}));
+vi.mock('../../features/mute/mute.js', () => ({ updateMuteListCountsUI: vi.fn() }));
+vi.mock('../../ui/renderers/render-helpers.js', () => ({ refreshEventsMuteState: vi.fn() }));
+vi.mock('../../ui/setup/display-settings.js', () => ({ refreshAllDisplaySettingsUI: vi.fn() }));
+vi.mock('../../ui/modals/modals.js', () => ({ showAlertModal: vi.fn() }));
+vi.mock('../../features/relay/relay-settings.js', () => ({
+  fetchAndApplyKind10002ForAccount: vi.fn(async () => false)
+}));
+vi.mock('../../features/profile/profile-editor.js', () => ({ openProfileEditor: vi.fn() }));
 vi.mock('../../features/post/actions.js', () => ({
   resolveLoginOrder: () => ['nip46', 'nsec', 'nip07']
 }));

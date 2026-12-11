@@ -207,6 +207,7 @@ const FALLBACK_TEXT = {
   'urouro.jukebox.error.notFound': '曲が見つからなかったよ',
   'urouro.jukebox.empty': 'まだ何もないよ',
   'urouro.jukebox.gallery': '曲ギャラリー',
+  'urouro.jukebox.addSong': '曲を流す',
   'urouro.jukebox.error.sfxOff': '「8-bit 効果音を鳴らす」がオフだよ'
 };
 
@@ -2258,15 +2259,6 @@ class UrouroController {
     title.textContent = `🎵 ${tr('urouro.jukebox.title')}`;
     panel.appendChild(title);
 
-    const galleryLink = document.createElement('a');
-    galleryLink.className = 'urouro-jukebox-gallery';
-    galleryLink.href = 'https://nokakoi.com/docs/sfx/gallery/';
-    galleryLink.target = '_blank';
-    galleryLink.rel = 'noopener';
-    galleryLink.textContent = tr('urouro.jukebox.gallery');
-    galleryLink.addEventListener('click', (e) => e.stopPropagation());
-    panel.appendChild(galleryLink);
-
     // 再生中表示は曲名＋流した人の名前＋停止ボタンのシンプルな行（ピアノロールなし）
     if (this._jukeboxCurrent) {
       const nowRow = document.createElement('div');
@@ -2286,6 +2278,26 @@ class UrouroController {
       nowRow.appendChild(stopBtn);
       panel.appendChild(nowRow);
     }
+
+    // 貼り付け欄はアコーディオン。履歴も保存も空のときだけ最初から開く
+    if (this._jukeboxFormOpen == null) {
+      this._jukeboxFormOpen = state.history.length === 0 && state.saved.length === 0;
+    }
+    const formToggle = document.createElement('button');
+    formToggle.type = 'button';
+    formToggle.className = 'urouro-jukebox-form-toggle';
+    formToggle.textContent = `${this._jukeboxFormOpen ? '▾' : '▸'} ${tr('urouro.jukebox.addSong')}`;
+    formToggle.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this._jukeboxFormOpen = !this._jukeboxFormOpen;
+      this._renderJukeboxPanel();
+    });
+    panel.appendChild(formToggle);
+
+    const formWrap = document.createElement('div');
+    formWrap.className = 'urouro-jukebox-form-wrap';
+    formWrap.hidden = !this._jukeboxFormOpen;
+    panel.appendChild(formWrap);
 
     const formRow = document.createElement('div');
     formRow.className = 'urouro-jukebox-form';
@@ -2311,7 +2323,16 @@ class UrouroController {
     });
     formRow.appendChild(input);
     formRow.appendChild(playBtn);
-    panel.appendChild(formRow);
+    formWrap.appendChild(formRow);
+
+    const galleryLink = document.createElement('a');
+    galleryLink.className = 'urouro-jukebox-gallery';
+    galleryLink.href = 'https://nokakoi.com/docs/sfx/gallery/?mode=song';
+    galleryLink.target = '_blank';
+    galleryLink.rel = 'noopener';
+    galleryLink.textContent = tr('urouro.jukebox.gallery');
+    galleryLink.addEventListener('click', (e) => e.stopPropagation());
+    formWrap.appendChild(galleryLink);
 
     if (this._jukeboxError) {
       const error = document.createElement('div');
@@ -2359,6 +2380,11 @@ class UrouroController {
         play.title = item.naddr;
         play.addEventListener('click', (e) => {
           e.stopPropagation();
+          // 履歴・保存から流したら貼り付け欄はクリアする
+          this._jukeboxInputValue = '';
+          const inputEl = this.jukeboxPanelEl
+            ? this.jukeboxPanelEl.querySelector('.urouro-jukebox-input') : null;
+          if (inputEl) inputEl.value = '';
           this._playOwnJukebox(item.naddr);
         });
         row.appendChild(play);

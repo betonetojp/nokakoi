@@ -1947,8 +1947,16 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   padding: 4px 12px;
   font: inherit;
   font-size: 0.8rem;
-  color: inherit;
+  color: #2f3542;
   background: #fff;
+}
+/* 全体の input[type="text"] スタイル（ダークテーマ色）より優先させる */
+.urouro-jukebox-panel input.urouro-jukebox-input {
+  background: #fff;
+  color: #2f3542;
+  padding: 4px 12px;
+  font-size: 0.8rem;
+  color-scheme: light;
 }
 .urouro-jukebox-error {
   color: #b91c1c;
@@ -2050,3 +2058,15 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
     animation-duration: 0.01s;
   }
 }
+.urouro-jukebox-form-toggle {
+  display: block;
+  background: none;
+  border: none;
+  padding: 2px 0 6px;
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: inherit;
+  cursor: pointer;
+}
+.urouro-jukebox-form-wrap { margin-bottom: 4px; }
