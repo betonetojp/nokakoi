@@ -1594,6 +1594,34 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   .urouro-bonfire-glow, .urouro-bonfire-flame { animation: none; }
 }
 
+/* うろうろ関連バッジの棚（実績欄） */
+.urouro-badge-shelf {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 4px 2px 8px;
+}
+.urouro-badge-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  width: 72px;
+}
+.urouro-badge-img {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+.urouro-badge-name {
+  font-size: 10px;
+  line-height: 1.25;
+  text-align: center;
+  color: var(--text-secondary, #64748b);
+  overflow-wrap: anywhere;
+}
+
 /* --- アイテム／図鑑タブ --- */
 .urouro-item-box-tabs {
   display: flex;

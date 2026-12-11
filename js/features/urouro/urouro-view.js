@@ -155,6 +155,7 @@ const FALLBACK_TEXT = {
   'urouro.rarity.rare': '★★',
   'urouro.rarity.super': '★★★',
   'urouro.achievements': '実績',
+  'urouro.ach.badges': 'バッジ',
   'urouro.ach.ranking': '一番近くに来た人',
   'urouro.ach.rankingEmpty': 'まだ誰ともすれ違ってないよ',
   'urouro.ach.times': '{count}回',
@@ -208,6 +209,8 @@ const UROURO_ACHIEVEMENTS = [
 
 // 案内看板の書き手（べたみゅ）。署名タップでプロフィールを開く
 const UROURO_SIGN_AUTHOR_PUBKEY = '0eb777d46da351158384c48aa16ac430f2cda208b0a2b13629de47b66fff8a11';
+// うろうろ関連バッジの発行者（べったん）。他人の urouro- バッジは棚に並べない
+const UROURO_BADGE_ISSUER_PUBKEY = '21ac29561b5de90cdc21995fc0707525cd78c8a52d87721ab681d3d609d1e2df';
 
 // アクションメニューは機能カテゴリで色分けする（動き=空色/交流=ピンク/持ち物・記録=金色）
 const UROURO_ACTION_BUTTONS = [
@@ -282,6 +285,8 @@ class UrouroController {
     this._equipment = { equipped: {}, owned: [], uro: { earned: 0, spent: 0 }, achievements: [], counters: {}, updatedAt: 0 };
     this._equipmentPubkey = '';
     this._equipmentCache = new Map();
+    this._urouroBadges = null; // { pubkey, badges: [{d,name,image}], fetchedAt }
+    this._urouroBadgesInFlight = false;
     this._equipmentFetchInFlight = new Set();
     this._lastEquipmentFetchAt = 0;
     this._equipmentPublishTimer = null;
@@ -1673,6 +1678,36 @@ class UrouroController {
       typeBox.appendChild(row);
     }
     grid.appendChild(typeBox);
+    // うろうろ関連バッジの棚（kind:8 授与のうち d が urouro- で始まるもの）
+    const badgeData = this._urouroBadges;
+    if (badgeData && badgeData.pubkey === this._equipmentPubkey && badgeData.badges.length > 0) {
+      const bHead = document.createElement('div');
+      bHead.className = 'urouro-ach-head';
+      bHead.textContent = tr('urouro.ach.badges');
+      grid.appendChild(bHead);
+      const shelf = document.createElement('div');
+      shelf.className = 'urouro-badge-shelf';
+      for (const badge of badgeData.badges) {
+        const cell = document.createElement('div');
+        cell.className = 'urouro-badge-cell';
+        if (badge.image) {
+          const img = document.createElement('img');
+          img.className = 'urouro-badge-img';
+          img.src = badge.image;
+          img.alt = badge.name || badge.d;
+          img.loading = 'lazy';
+          cell.appendChild(img);
+        }
+        const label = document.createElement('div');
+        label.className = 'urouro-badge-name';
+        label.textContent = badge.name || badge.d;
+        cell.appendChild(label);
+        shelf.appendChild(cell);
+      }
+      grid.appendChild(shelf);
+    } else {
+      this._fetchUrouroBadges();
+    }
     const head = document.createElement('div');
     head.className = 'urouro-ach-head';
     head.textContent = tr('urouro.ach.ranking');
@@ -1730,6 +1765,87 @@ class UrouroController {
       row.appendChild(texts);
       grid.appendChild(row);
     }
+  }
+
+  // 自分宛ての kind:8 から、うろうろ関連バッジ（d が urouro- 始まり）だけ拾う。
+  // 定義（kind:30009）の名前と画像を引いて実績欄の棚に並べる。10分キャッシュ。
+  _fetchUrouroBadges() {
+    const pk = this._equipmentPubkey;
+    if (!pk || this._urouroBadgesInFlight) return;
+    if (this._urouroBadges && this._urouroBadges.pubkey === pk
+      && Date.now() - this._urouroBadges.fetchedAt < 10 * 60 * 1000) return;
+    const state = this.state || getAppState();
+    if (!state || !state.pool || typeof state.pool.subscribeMany !== 'function') return;
+    const readRelays = (getReadRelays(state.relays) || []).slice(0, 3);
+    if (readRelays.length === 0) return;
+    this._urouroBadgesInFlight = true;
+    const query = (filter) => new Promise((resolve) => {
+      const events = [];
+      const subs = [];
+      let finished = false;
+      const finish = () => {
+        if (finished) return;
+        finished = true;
+        clearTimeout(timer);
+        for (const sub of subs) {
+          try { if (sub && typeof sub.close === 'function') sub.close(); } catch (_e) { }
+        }
+        resolve(events);
+      };
+      const timer = setTimeout(finish, 4000);
+      for (const relay of readRelays) {
+        try {
+          subs.push(state.pool.subscribeMany([relay], [filter], {
+            onevent: (ev) => { if (ev) events.push(ev); },
+            oneose: () => { }
+          }));
+        } catch (_e) { }
+      }
+      if (subs.length === 0) finish();
+    });
+    (async () => {
+      try {
+        const awards = await query({ kinds: [8], '#p': [pk], limit: 100 });
+        const wanted = new Map(); // d -> issuer
+        for (const ev of awards) {
+          for (const tag of ev.tags || []) {
+            if (tag[0] !== 'a' || !tag[1]) continue;
+            const parts = String(tag[1]).split(':');
+            if (parts.length < 3 || parts[0] !== '30009') continue;
+            const d = parts.slice(2).join(':');
+            if (d.startsWith('urouro-') && parts[1] === UROURO_BADGE_ISSUER_PUBKEY) wanted.set(d, parts[1]);
+          }
+        }
+        let badges = [];
+        if (wanted.size > 0) {
+          const defs = await query({
+            kinds: [30009],
+            authors: [...new Set(wanted.values())],
+            '#d': [...wanted.keys()],
+            limit: wanted.size * 2
+          });
+          const latest = new Map();
+          for (const ev of defs) {
+            const dTag = (ev.tags || []).find(t => t[0] === 'd');
+            if (!dTag || !wanted.has(dTag[1])) continue;
+            const prev = latest.get(dTag[1]);
+            if (!prev || (ev.created_at || 0) > (prev.created_at || 0)) latest.set(dTag[1], ev);
+          }
+          badges = [...wanted.keys()].map((d) => {
+            const ev = latest.get(d);
+            const tagVal = (name) => {
+              const t = ev ? (ev.tags || []).find(x => x[0] === name) : null;
+              return t && t[1] ? String(t[1]) : '';
+            };
+            return { d, name: tagVal('name') || d, image: tagVal('thumb') || tagVal('image') };
+          });
+        }
+        this._urouroBadges = { pubkey: pk, badges, fetchedAt: Date.now() };
+        if (this._itemBoxMode === 'achievements') this._renderItemBox();
+      } catch (_e) { } finally {
+        this._urouroBadgesInFlight = false;
+      }
+    })();
   }
 
   _equipFromBox(itemId) {
