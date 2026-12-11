@@ -33,6 +33,8 @@ import {
   sanitizeEquipped,
   sanitizeOwned,
   sanitizeAchievements,
+  sanitizeCounters,
+  mergeCounters,
   parseEquipmentState,
   buildEquipmentContent,
   mergeEquipmentState,
@@ -242,7 +244,7 @@ class UrouroController {
     this._lastPersonSoundAt = new Map();
     this._lastBackfillAt = 0;
     // 装備ドロップ: 自分の所持・装備（ローカル保存）と、他人の装備キャッシュ
-    this._equipment = { equipped: {}, owned: [], uro: { earned: 0, spent: 0 }, achievements: [], updatedAt: 0 };
+    this._equipment = { equipped: {}, owned: [], uro: { earned: 0, spent: 0 }, achievements: [], counters: {}, updatedAt: 0 };
     this._equipmentPubkey = '';
     this._equipmentCache = new Map();
     this._equipmentFetchInFlight = new Set();
@@ -1067,7 +1069,7 @@ class UrouroController {
     const pk = getCurrentPubkey(this.state || getAppState());
     if (pk !== this._equipmentPubkey) {
       this._equipmentPubkey = pk;
-      this._equipment = { equipped: {}, owned: [], uro: { earned: 0, spent: 0 }, achievements: [], updatedAt: 0 };
+      this._equipment = { equipped: {}, owned: [], uro: { earned: 0, spent: 0 }, achievements: [], counters: {}, updatedAt: 0 };
       if (pk) {
         try {
           const raw = localStorage.getItem(`urouro-equipment:${pk}`);
@@ -1078,6 +1080,7 @@ class UrouroController {
               owned: sanitizeOwned(parsed && parsed.owned),
               uro: sanitizeUro(parsed && parsed.uro),
               achievements: sanitizeAchievements(parsed && parsed.achievements),
+              counters: sanitizeCounters(parsed && parsed.counters),
               updatedAt: Number(parsed && parsed.updatedAt) || 0
             };
           }
@@ -1274,6 +1277,11 @@ class UrouroController {
       counters: (data && data.counters) || {}
     };
     this._achievementsPubkey = pk;
+    // 同期済みカウンタを取り込む（すれ違い回数は同期しない）
+    this._achievements.counters = {
+      ...this._achievements.counters,
+      ...mergeCounters(this._achievements.counters, this._equipment.counters)
+    };
     // 初回は既に満たしている分を静かに付ける（お知らせの連打を防ぐ）
     this._checkAchievements({ silent: fresh });
     return this._achievements;
@@ -1287,6 +1295,22 @@ class UrouroController {
         JSON.stringify(this._achievements)
       );
     } catch (_e) { }
+    this._syncCountersFromAchievements();
+  }
+
+  // 実績カウンタ（すれ違い以外）を装備データへ写して端末間同期する。
+  // 増えるだけの数字をキーごと max で統合するので巻き戻らない。
+  _syncCountersFromAchievements() {
+    const ach = this._achievements;
+    if (!ach || !this._equipmentPubkey) return;
+    if (this._achievementsPubkey !== this._equipmentPubkey) return;
+    const merged = mergeCounters(this._equipment.counters, ach.counters);
+    const before = sanitizeCounters(this._equipment.counters);
+    const changed = Object.keys(merged).some(key => merged[key] !== (before[key] || 0));
+    if (!changed) return;
+    this._equipment.counters = merged;
+    this._saveOwnEquipment();
+    this._scheduleEquipmentPublish({ batch: true });
   }
 
   _onBump(pk) {
@@ -1374,7 +1398,7 @@ class UrouroController {
     this._scheduleEquipmentPublish({ batch: true });
   }
 
-  // 同期で届いた解除フラグをローカルの実績帳へ取り込む
+  // 同期で届いた解除フラグとカウンタをローカルの実績帳へ取り込む
   _absorbSyncedAchievements() {
     const ach = this._ensureAchievements();
     if (!ach) return;
@@ -1385,7 +1409,16 @@ class UrouroController {
         changed = true;
       }
     }
-    if (changed) this._saveAchievements();
+    const mergedCounters = mergeCounters(ach.counters, this._equipment.counters);
+    for (const key of Object.keys(mergedCounters)) {
+      if (mergedCounters[key] !== (ach.counters[key] || 0)) changed = true;
+    }
+    ach.counters = { ...ach.counters, ...mergedCounters };
+    if (changed) {
+      this._saveAchievements();
+      // 他端末で進んだ分で解除になるものは静かに付ける
+      this._checkAchievements({ silent: true });
+    }
   }
 
   _toggleItemBox(force) {
@@ -1699,7 +1732,7 @@ class UrouroController {
         kind: UROURO_EQUIPMENT_KIND,
         created_at: Math.floor(Date.now() / 1000),
         tags: [['d', UROURO_EQUIPMENT_D_TAG], ['t', 'nokakoi-urouro']],
-        content: buildEquipmentContent(this._equipment.equipped, this._equipment.owned, this._equipment.uro, this._equipment.achievements),
+        content: buildEquipmentContent(this._equipment.equipped, this._equipment.owned, this._equipment.uro, this._equipment.achievements, this._equipment.counters),
         pubkey: pk
       });
     } catch (_e) {
@@ -1777,6 +1810,7 @@ class UrouroController {
               owned: merged.owned,
               uro: merged.uro,
               achievements: merged.achievements,
+              counters: merged.counters,
               updatedAt: merged.updatedAt
             };
             this._absorbSyncedAchievements();

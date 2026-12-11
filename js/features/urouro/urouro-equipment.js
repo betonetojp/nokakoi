@@ -193,6 +193,38 @@ export function sanitizeAchievements(input) {
   return ids;
 }
 
+// 実績カウンタのうち端末間同期するもの（すれ違い回数は誰と何回かが
+// 公開されてしまうので同期しない）。増えるだけの数字をキーごと max で統合する。
+export const UROURO_COUNTER_KEYS = [
+  'pickups', 'fireworks', 'bonfires', 'crackers',
+  'plazaPosts', 'plazaReacts', 'shootingStars',
+  'rainShelter', 'danceCircle'
+];
+export const UROURO_COUNTER_MAX = 10_000_000;
+
+export function sanitizeCounters(input) {
+  const counters = {};
+  if (!input || typeof input !== 'object') return counters;
+  for (const key of UROURO_COUNTER_KEYS) {
+    const n = Number(input[key]);
+    if (Number.isFinite(n) && n > 0) {
+      counters[key] = Math.min(UROURO_COUNTER_MAX, Math.floor(n));
+    }
+  }
+  return counters;
+}
+
+/** カウンタ同士をキーごと max で統合する（巻き戻らない） */
+export function mergeCounters(a, b) {
+  const left = sanitizeCounters(a);
+  const right = sanitizeCounters(b);
+  const merged = { ...left };
+  for (const key of Object.keys(right)) {
+    merged[key] = Math.max(merged[key] || 0, right[key]);
+  }
+  return merged;
+}
+
 export function sanitizeOwned(input) {
   if (!Array.isArray(input)) return [];
   const owned = [];
@@ -215,7 +247,7 @@ export function parseEquipmentState(content) {
     for (const id of Object.values(equipped)) {
       if (!owned.includes(id)) owned.push(id);
     }
-    return { equipped, owned, uro: sanitizeUro(parsed.uro), achievements: sanitizeAchievements(parsed.achievements) };
+    return { equipped, owned, uro: sanitizeUro(parsed.uro), achievements: sanitizeAchievements(parsed.achievements), counters: sanitizeCounters(parsed.counters) };
   } catch (_e) {
     return null;
   }
@@ -227,18 +259,19 @@ export function parseEquipmentContent(content) {
   return state ? state.equipped : null;
 }
 
-export function buildEquipmentContent(equipped, owned = [], uro = null, achievements = []) {
+export function buildEquipmentContent(equipped, owned = [], uro = null, achievements = [], counters = null) {
   const cleanEquipped = sanitizeEquipped(equipped);
   const cleanOwned = sanitizeOwned(owned);
   for (const id of Object.values(cleanEquipped)) {
     if (!cleanOwned.includes(id)) cleanOwned.push(id);
   }
   return JSON.stringify({
-    v: 3,
+    v: 4,
     equipped: cleanEquipped,
     owned: cleanOwned,
     uro: sanitizeUro(uro),
-    achievements: sanitizeAchievements(achievements)
+    achievements: sanitizeAchievements(achievements),
+    counters: sanitizeCounters(counters)
   });
 }
 
@@ -271,18 +304,25 @@ export function mergeEquipmentState(local, remote, localAt = 0, remoteAt = 0) {
     earned: Math.max(localUro.earned, remoteUro.earned),
     spent: Math.max(localUro.spent, remoteUro.spent)
   });
+  const counters = mergeCounters(local && local.counters, remote && remote.counters);
+  const remoteCounters = sanitizeCounters(remote && remote.counters);
+  const countersDiffer = UROURO_COUNTER_KEYS.some(
+    key => (counters[key] || 0) !== (remoteCounters[key] || 0)
+  );
   const differsFromRemote = owned.length !== remoteOwned.length
     || owned.some(id => !remoteOwned.includes(id))
     || JSON.stringify(equipped) !== JSON.stringify(remoteEquipped)
     || uro.earned !== remoteUro.earned
     || uro.spent !== remoteUro.spent
     || achievements.length !== remoteAchievements.length
-    || achievements.some(id => !remoteAchievements.includes(id));
+    || achievements.some(id => !remoteAchievements.includes(id))
+    || countersDiffer;
   return {
     equipped,
     owned,
     uro,
     achievements,
+    counters,
     updatedAt: Math.max(localAt || 0, remoteAt || 0),
     differsFromRemote
   };

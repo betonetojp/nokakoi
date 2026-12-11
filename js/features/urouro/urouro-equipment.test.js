@@ -12,6 +12,8 @@ import {
   sanitizeEquipped,
   sanitizeOwned,
   sanitizeUro,
+  sanitizeCounters,
+  mergeCounters,
   uroBalance,
   duplicateUroValue
 } from './urouro-equipment.js';
@@ -56,13 +58,13 @@ describe('urouro-equipment', () => {
     expect(parseEquipmentState(content))
       .toEqual({
         equipped: { head: 'cap' }, owned: ['cap', 'flag'],
-        uro: { earned: 0, spent: 0 }, achievements: ['plaza-post']
+        uro: { earned: 0, spent: 0 }, achievements: ['plaza-post'], counters: {}
       });
     // v:1（ownedなし）は装備中を所持として読む
     expect(parseEquipmentState('{"v":1,"equipped":{"hand":"umbrella"}}'))
       .toEqual({
         equipped: { hand: 'umbrella' }, owned: ['umbrella'],
-        uro: { earned: 0, spent: 0 }, achievements: []
+        uro: { earned: 0, spent: 0 }, achievements: [], counters: {}
       });
     // 実績フラグは和集合で統合される
     const merged = mergeEquipmentState(
@@ -100,6 +102,27 @@ describe('urouro-equipment', () => {
     const merged = mergeEquipmentState(local, remote, 1000, 2000);
     expect(merged.uro).toEqual({ earned: 12, spent: 5 });
     expect(merged.differsFromRemote).toBe(true);
+  });
+
+  it('syncs achievement counters by per-key max, excluding bumps', () => {
+    // ホワイトリスト外（すれ違い等）と異常値は落とす
+    expect(sanitizeCounters({ pickups: 3, bumps: { abc: 9 }, fireworks: -1, crackers: 1e30 }))
+      .toEqual({ pickups: 3, crackers: 10_000_000 });
+    expect(sanitizeCounters(null)).toEqual({});
+    expect(mergeCounters({ pickups: 3, fireworks: 1 }, { pickups: 1, shootingStars: 2 }))
+      .toEqual({ pickups: 3, fireworks: 1, shootingStars: 2 });
+
+    const content = buildEquipmentContent({}, [], null, [], { pickups: 3, shootingStars: 1 });
+    expect(parseEquipmentState(content).counters).toEqual({ pickups: 3, shootingStars: 1 });
+
+    const merged = mergeEquipmentState(
+      { counters: { pickups: 5 } }, { counters: { pickups: 2, fireworks: 1 } }, 1000, 2000
+    );
+    expect(merged.counters).toEqual({ pickups: 5, fireworks: 1 });
+    expect(merged.differsFromRemote).toBe(true);
+    expect(mergeEquipmentState(
+      { counters: { pickups: 2 } }, { counters: { pickups: 2 } }, 1000, 2000
+    ).differsFromRemote).toBe(false);
   });
 
   it('caps uro counters so Infinity never propagates', () => {
