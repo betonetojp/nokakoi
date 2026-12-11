@@ -571,7 +571,9 @@ export function startSfxSongPlayback(song, button, options = {}) {
   let masterGain = null;
   try {
     masterGain = ctx.createGain();
-    masterGain.gain.setValueAtTime(1, ctx.currentTime);
+    const volume = options && typeof options.volume === 'number'
+      ? Math.min(1, Math.max(0, options.volume)) : 1;
+    masterGain.gain.setValueAtTime(volume, ctx.currentTime);
     masterGain.connect(ctx.destination);
   } catch (e) { }
 
