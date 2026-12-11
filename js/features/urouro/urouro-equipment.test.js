@@ -52,12 +52,24 @@ describe('urouro-equipment', () => {
   });
 
   it('round-trips owned items and reads v1 content', () => {
-    const content = buildEquipmentContent({ head: 'cap' }, ['cap', 'flag']);
+    const content = buildEquipmentContent({ head: 'cap' }, ['cap', 'flag'], null, ['plaza-post']);
     expect(parseEquipmentState(content))
-      .toEqual({ equipped: { head: 'cap' }, owned: ['cap', 'flag'], uro: { earned: 0, spent: 0 } });
+      .toEqual({
+        equipped: { head: 'cap' }, owned: ['cap', 'flag'],
+        uro: { earned: 0, spent: 0 }, achievements: ['plaza-post']
+      });
     // v:1（ownedなし）は装備中を所持として読む
     expect(parseEquipmentState('{"v":1,"equipped":{"hand":"umbrella"}}'))
-      .toEqual({ equipped: { hand: 'umbrella' }, owned: ['umbrella'], uro: { earned: 0, spent: 0 } });
+      .toEqual({
+        equipped: { hand: 'umbrella' }, owned: ['umbrella'],
+        uro: { earned: 0, spent: 0 }, achievements: []
+      });
+    // 実績フラグは和集合で統合される
+    const merged = mergeEquipmentState(
+      { achievements: ['plaza-post'] }, { achievements: ['plaza-react'] }, 1000, 2000
+    );
+    expect(new Set(merged.achievements)).toEqual(new Set(['plaza-post', 'plaza-react']));
+    expect(merged.differsFromRemote).toBe(true);
   });
 
   it('merges own equipment across devices without losing items', () => {

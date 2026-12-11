@@ -32,6 +32,7 @@ import {
   getUrouroItem,
   sanitizeEquipped,
   sanitizeOwned,
+  sanitizeAchievements,
   parseEquipmentState,
   buildEquipmentContent,
   mergeEquipmentState,
@@ -135,20 +136,21 @@ const FALLBACK_TEXT = {
 };
 
 // 実績帳。hidden は達成するまで存在が見えない
+// 並び順: 同期されるものが先、進捗が端末ローカルのもの（local）は後ろで色味も変える
 const UROURO_ACHIEVEMENTS = [
   { id: 'first-pickup' },
   { id: 'companion' },
   { id: 'zukan-10' },
-  { id: 'firework' },
-  { id: 'bonfire' },
-  { id: 'bump-10' },
-  { id: 'plaza-post' },
-  { id: 'plaza-react' },
-  { id: 'drop-boost' },
-  { id: 'rain-shelter' },
-  { id: 'dance-circle' },
   { id: 'uro-100', hidden: true },
-  { id: 'crown', hidden: true }
+  { id: 'crown', hidden: true },
+  { id: 'plaza-post', local: true },
+  { id: 'plaza-react', local: true },
+  { id: 'drop-boost', local: true },
+  { id: 'firework', local: true },
+  { id: 'bonfire', local: true },
+  { id: 'bump-10', local: true },
+  { id: 'rain-shelter', local: true },
+  { id: 'dance-circle', local: true }
 ];
 
 const UROURO_ACTION_BUTTONS = [
@@ -220,7 +222,7 @@ class UrouroController {
     this._lastPersonSoundAt = new Map();
     this._lastBackfillAt = 0;
     // 装備ドロップ: 自分の所持・装備（ローカル保存）と、他人の装備キャッシュ
-    this._equipment = { equipped: {}, owned: [], uro: { earned: 0, spent: 0 }, updatedAt: 0 };
+    this._equipment = { equipped: {}, owned: [], uro: { earned: 0, spent: 0 }, achievements: [], updatedAt: 0 };
     this._equipmentPubkey = '';
     this._equipmentCache = new Map();
     this._equipmentFetchInFlight = new Set();
@@ -609,6 +611,13 @@ class UrouroController {
     itemBox.appendChild(itemBoxShop);
     itemBox.appendChild(itemBoxBalanceRow);
 
+    // 広場の空きスペースをクリックしたら、メニューとアイテムボックスを閉じる
+    stage.addEventListener('click', (e) => {
+      if (e.target.closest('.urouro-character, button')) return;
+      this._closeActionMenu();
+      this._toggleItemBox(false);
+    });
+
     shell.appendChild(toolbar);
     shell.appendChild(stageWrap);
     shell.appendChild(composeBtn);
@@ -850,7 +859,7 @@ class UrouroController {
     const pk = getCurrentPubkey(this.state || getAppState());
     if (pk !== this._equipmentPubkey) {
       this._equipmentPubkey = pk;
-      this._equipment = { equipped: {}, owned: [], uro: { earned: 0, spent: 0 }, updatedAt: 0 };
+      this._equipment = { equipped: {}, owned: [], uro: { earned: 0, spent: 0 }, achievements: [], updatedAt: 0 };
       if (pk) {
         try {
           const raw = localStorage.getItem(`urouro-equipment:${pk}`);
@@ -860,6 +869,7 @@ class UrouroController {
               equipped: sanitizeEquipped(parsed && parsed.equipped),
               owned: sanitizeOwned(parsed && parsed.owned),
               uro: sanitizeUro(parsed && parsed.uro),
+              achievements: sanitizeAchievements(parsed && parsed.achievements),
               updatedAt: Number(parsed && parsed.updatedAt) || 0
             };
           }
@@ -1131,6 +1141,38 @@ class UrouroController {
         }
       }
     }
+    if (changed) {
+      this._saveAchievements();
+      this._syncAchievementFlags();
+    }
+  }
+
+  // 解除フラグは装備データ（kind:30078）に混ぜて端末間で同期する
+  _syncAchievementFlags() {
+    const ach = this._achievements;
+    if (!ach) return;
+    const ids = sanitizeAchievements([
+      ...(this._equipment.achievements || []),
+      ...Object.keys(ach.unlocked)
+    ]);
+    const before = this._equipment.achievements || [];
+    if (ids.length === before.length && ids.every(id => before.includes(id))) return;
+    this._equipment.achievements = ids;
+    this._saveOwnEquipment();
+    this._scheduleEquipmentPublish({ batch: true });
+  }
+
+  // 同期で届いた解除フラグをローカルの実績帳へ取り込む
+  _absorbSyncedAchievements() {
+    const ach = this._ensureAchievements();
+    if (!ach) return;
+    let changed = false;
+    for (const id of this._equipment.achievements || []) {
+      if (!ach.unlocked[id]) {
+        ach.unlocked[id] = Date.now();
+        changed = true;
+      }
+    }
     if (changed) this._saveAchievements();
   }
 
@@ -1187,8 +1229,8 @@ class UrouroController {
     this._updateUroBalanceUi(balance);
     // 価格を上の段に置く2段表示（スマホ幅ではみ出さないように）
     for (const [btn, price, label] of [
-      [this.fireworkBtn, URO_FIREWORK_PRICE, `🎆 ${tr('urouro.shop.firework')}`],
-      [this.bonfireBtn, URO_BONFIRE_PRICE, `🔥 ${tr('urouro.shop.bonfire')}`]
+      [this.fireworkBtn, URO_FIREWORK_PRICE, tr('urouro.shop.firework')],
+      [this.bonfireBtn, URO_BONFIRE_PRICE, tr('urouro.shop.bonfire')]
     ]) {
       if (!btn) continue;
       btn.replaceChildren();
@@ -1278,7 +1320,7 @@ class UrouroController {
       const done = !!ach.unlocked[def.id];
       if (def.hidden && !done) continue;
       const row = document.createElement('div');
-      row.className = `urouro-ach-row${done ? ' is-done' : ' is-locked'}`;
+      row.className = `urouro-ach-row${done ? ' is-done' : ' is-locked'}${def.local ? ' is-local' : ''}`;
       const check = document.createElement('span');
       check.className = 'urouro-ach-check';
       check.textContent = done ? '✅' : '⬜';
@@ -1393,7 +1435,7 @@ class UrouroController {
         kind: UROURO_EQUIPMENT_KIND,
         created_at: Math.floor(Date.now() / 1000),
         tags: [['d', UROURO_EQUIPMENT_D_TAG], ['t', 'nokakoi-urouro']],
-        content: buildEquipmentContent(this._equipment.equipped, this._equipment.owned, this._equipment.uro),
+        content: buildEquipmentContent(this._equipment.equipped, this._equipment.owned, this._equipment.uro, this._equipment.achievements),
         pubkey: pk
       });
     } catch (_e) {
@@ -1470,8 +1512,10 @@ class UrouroController {
               equipped: merged.equipped,
               owned: merged.owned,
               uro: merged.uro,
+              achievements: merged.achievements,
               updatedAt: merged.updatedAt
             };
+            this._absorbSyncedAchievements();
             this._saveOwnEquipment();
             this._applyOwnEquipment();
             // ローカル分がリモートに無いなら統合結果を公開し直す（急がない）

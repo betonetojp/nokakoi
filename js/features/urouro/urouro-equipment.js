@@ -181,6 +181,17 @@ export function duplicateUroValue(item) {
   return 1;
 }
 
+export function sanitizeAchievements(input) {
+  if (!Array.isArray(input)) return [];
+  const ids = [];
+  for (const id of input) {
+    if (typeof id !== 'string' || !/^[a-z0-9-]{1,40}$/.test(id)) continue;
+    if (!ids.includes(id)) ids.push(id);
+    if (ids.length >= 100) break;
+  }
+  return ids;
+}
+
 export function sanitizeOwned(input) {
   if (!Array.isArray(input)) return [];
   const owned = [];
@@ -203,7 +214,7 @@ export function parseEquipmentState(content) {
     for (const id of Object.values(equipped)) {
       if (!owned.includes(id)) owned.push(id);
     }
-    return { equipped, owned, uro: sanitizeUro(parsed.uro) };
+    return { equipped, owned, uro: sanitizeUro(parsed.uro), achievements: sanitizeAchievements(parsed.achievements) };
   } catch (_e) {
     return null;
   }
@@ -215,7 +226,7 @@ export function parseEquipmentContent(content) {
   return state ? state.equipped : null;
 }
 
-export function buildEquipmentContent(equipped, owned = [], uro = null) {
+export function buildEquipmentContent(equipped, owned = [], uro = null, achievements = []) {
   const cleanEquipped = sanitizeEquipped(equipped);
   const cleanOwned = sanitizeOwned(owned);
   for (const id of Object.values(cleanEquipped)) {
@@ -225,7 +236,8 @@ export function buildEquipmentContent(equipped, owned = [], uro = null) {
     v: 3,
     equipped: cleanEquipped,
     owned: cleanOwned,
-    uro: sanitizeUro(uro)
+    uro: sanitizeUro(uro),
+    achievements: sanitizeAchievements(achievements)
   });
 }
 
@@ -247,6 +259,11 @@ export function mergeEquipmentState(local, remote, localAt = 0, remoteAt = 0) {
     ...sanitizeOwned(remote && remote.owned),
     ...Object.values(remoteEquipped)
   ]);
+  const achievements = sanitizeAchievements([
+    ...sanitizeAchievements(local && local.achievements),
+    ...sanitizeAchievements(remote && remote.achievements)
+  ]);
+  const remoteAchievements = sanitizeAchievements(remote && remote.achievements);
   const localUro = sanitizeUro(local && local.uro);
   const remoteUro = sanitizeUro(remote && remote.uro);
   const uro = sanitizeUro({
@@ -257,11 +274,14 @@ export function mergeEquipmentState(local, remote, localAt = 0, remoteAt = 0) {
     || owned.some(id => !remoteOwned.includes(id))
     || JSON.stringify(equipped) !== JSON.stringify(remoteEquipped)
     || uro.earned !== remoteUro.earned
-    || uro.spent !== remoteUro.spent;
+    || uro.spent !== remoteUro.spent
+    || achievements.length !== remoteAchievements.length
+    || achievements.some(id => !remoteAchievements.includes(id));
   return {
     equipped,
     owned,
     uro,
+    achievements,
     updatedAt: Math.max(localAt || 0, remoteAt || 0),
     differsFromRemote
   };

@@ -737,16 +737,20 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 6px;
   margin-bottom: 10px;
 }
 
 .urouro-item-box-title {
-  font-size: 0.9rem;
+  flex: none;
+  white-space: nowrap;
+  font-size: 0.85rem;
   font-weight: 700;
   color: #334155;
 }
 
 .urouro-item-box-close {
+  flex: none;
   width: 28px;
   height: 28px;
   padding: 0;
@@ -1400,7 +1404,8 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
 }
 
 .urouro-shop-name {
-  font-size: 0.88rem;
+  font-size: 0.85rem;
+  white-space: nowrap;
 }
 
 .urouro-shop-firework:hover:not(:disabled) {
@@ -1500,16 +1505,18 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
 /* --- アイテム／図鑑タブ --- */
 .urouro-item-box-tabs {
   display: flex;
-  gap: 6px;
+  gap: 4px;
   align-items: center;
+  min-width: 0;
 }
 .urouro-item-box-tab {
-  padding: 3px 12px;
+  padding: 3px 9px;
+  white-space: nowrap;
   border-radius: 999px;
   border: 1.5px solid rgba(203, 213, 225, 0.9);
   background: #f8fafc;
   color: #64748b;
-  font-size: 0.82rem;
+  font-size: 0.78rem;
   font-weight: 700;
   cursor: pointer;
 }
@@ -1568,6 +1575,10 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
 }
 .urouro-ach-row.is-locked {
   opacity: 0.55;
+}
+/* 進捗が端末ローカルの実績は色味を変える（説明は出さない） */
+.urouro-ach-row.is-local {
+  background: color-mix(in srgb, #64748b 10%, transparent);
 }
 .urouro-ach-name {
   flex: 1;
