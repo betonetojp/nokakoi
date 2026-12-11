@@ -2141,7 +2141,7 @@ class UrouroController {
     const started = this.jukeboxPlayBtnEl
       ? startSfxSongPlayback(entry.song, this.jukeboxPlayBtnEl, {
         // 広場のBGMとして控えめな音量
-        volume: 0.3,
+        volume: 0.1,
         onEnded: () => {
           if (this._jukeboxCurrent !== entry) return;
           this._jukeboxCurrent = null;
