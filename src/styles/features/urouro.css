@@ -1363,6 +1363,60 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   }
 }
 
+.urouro-wakari-type {
+  margin: 2px 0 10px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(251, 191, 36, 0.12);
+}
+
+.urouro-wakari-type-title {
+  font-weight: 800;
+  color: #92400e;
+}
+
+.urouro-wakari-type-comment {
+  margin: 2px 0 6px;
+  font-size: 0.85em;
+  opacity: 0.85;
+}
+
+.urouro-wakari-part {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 3px;
+  font-size: 0.8em;
+}
+
+.urouro-wakari-part-label {
+  flex: none;
+  width: 3.5em;
+  text-align: right;
+  opacity: 0.8;
+}
+
+.urouro-wakari-part-bar {
+  flex: 1;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.35);
+  overflow: hidden;
+}
+
+.urouro-wakari-part-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: #f59e0b;
+}
+
+.urouro-wakari-level {
+  margin-right: 4px;
+  font-size: 0.85em;
+  opacity: 0.85;
+}
+
 .urouro-uro-balance {
   display: inline-flex;
   align-items: center;

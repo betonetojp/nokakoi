@@ -35,6 +35,9 @@ import {
   sanitizeAchievements,
   sanitizeCounters,
   mergeCounters,
+  computeWakariLevel,
+  computeWakariType,
+  WAKARI_TYPE_KEYS,
   parseEquipmentState,
   buildEquipmentContent,
   mergeEquipmentState,
@@ -110,6 +113,37 @@ const FALLBACK_TEXT = {
   'urouro.item.bell': 'ベル',
   'urouro.item.snowman': '雪だるま',
   'urouro.uroUnit': 'ウーロ',
+  'urouro.level': 'わかり手 Lv.{level}',
+  'urouro.levelShort': 'Lv.{level}',
+  'urouro.levelNext': '次のレベルまであと{count}',
+  'urouro.levelMax': '最高レベル',
+  'urouro.levelUp': 'わかり手 Lv.{level} になった！',
+  'urouro.wakariType': 'タイプ: {type}',
+  'urouro.wakariType.newcomer': '様子見中',
+  'urouro.wakariType.newcomer.comment': 'まだ広場に慣れてるところ。いろいろ試してみてね',
+  'urouro.wakariType.posts': 'おしゃべり上手',
+  'urouro.wakariType.posts.comment': '広場から発信するのが得意みたい',
+  'urouro.wakariType.reacts': 'リアクション名人',
+  'urouro.wakariType.reacts.comment': '人の投稿によく反応してるね',
+  'urouro.wakariType.collect': 'コレクター気質',
+  'urouro.wakariType.collect.comment': '落とし物を集めるのが好きみたい',
+  'urouro.wakariType.festive': 'お祭り好き',
+  'urouro.wakariType.festive.comment': '花火や焚き火で場を盛り上げるタイプ',
+  'urouro.wakariType.night': '夜の広場の住人',
+  'urouro.wakariType.night.comment': '夜の広場によくいるみたい',
+  'urouro.wakariType.balanced': 'バランス感覚の人',
+  'urouro.wakariType.balanced.comment': 'まんべんなく広場を楽しんでるね',
+  'urouro.wakariPart.posts': '発信',
+  'urouro.wakariPart.reacts': '反応',
+  'urouro.wakariPart.collect': '収集',
+  'urouro.wakariPart.festive': '盛り上げ',
+  'urouro.wakariPart.night': '夜',
+  'urouro.ach.drop-boost.hint1': '広場の外でやることらしい',
+  'urouro.ach.drop-boost.hint2': '広場から誰かへの気持ちが関係してるらしい',
+  'urouro.ach.rain-shelter.hint1': '天気と持ち物が関係してるらしい',
+  'urouro.ach.rain-shelter.hint2': '雨か雪の日に傘をさして広場にいると…',
+  'urouro.ach.dance-circle.hint1': 'ダンスは伝わるらしい',
+  'urouro.ach.dance-circle.hint2': '自分のダンスが3人以上に伝わると…',
   'urouro.uroGain': '+{amount}ウーロ',
   'urouro.shop.cracker': 'クラッカーを鳴らす',
   'urouro.shop.firework': '花火を打ち上げる',
@@ -1116,8 +1150,47 @@ class UrouroController {
     }
   }
 
+  // わかり手レベル（同期カウンタ＋所持＋実績数から算出。保存しない）
+  _wakariLevel() {
+    const ach = (this._achievements && this._achievementsPubkey === this._equipmentPubkey)
+      ? this._achievements : null;
+    const counters = mergeCounters(
+      this._equipment.counters, ach ? ach.counters : null
+    );
+    const achievementIds = new Set([
+      ...(this._equipment.achievements || []),
+      ...(ach ? Object.keys(ach.unlocked) : [])
+    ]);
+    return computeWakariLevel(
+      counters,
+      (this._equipment.owned || []).length,
+      achievementIds.size
+    );
+  }
+
+  // レベルが上がったら頭上にポップアップ（初回表示では出さない）
+  _checkLevelUp(level) {
+    if (!this._equipmentPubkey) return;
+    if (this._wakariLevelPubkey !== this._equipmentPubkey) {
+      this._wakariLevelPubkey = this._equipmentPubkey;
+      this._wakariLevelSeen = level;
+      return;
+    }
+    if (level > (this._wakariLevelSeen || 0)) {
+      const self = this.engine ? this.engine.avatars.get(this._equipmentPubkey) : null;
+      if (self && this.renderer && this.active) {
+        this.renderer.showPickup(
+          self.x, self.y, '⭐', tr('urouro.levelUp', { level })
+        );
+      }
+    }
+    this._wakariLevelSeen = Math.max(this._wakariLevelSeen || 0, level);
+  }
+
   // ウーロ残高の表示（アイテムボックス最下行＋広場右上）
   _updateUroBalanceUi(balance) {
+    const wakari = this._equipmentPubkey ? this._wakariLevel() : null;
+    if (wakari) this._checkLevelUp(wakari.level);
     const makeCoin = () => {
       const coinImg = document.createElement('img');
       coinImg.className = 'urouro-uro-coin';
@@ -1129,6 +1202,12 @@ class UrouroController {
       this.uroBalanceEl.replaceChildren();
       const balanceText = document.createElement('span');
       balanceText.textContent = `${balance.toLocaleString()} ${tr('urouro.uroUnit')}`;
+      if (wakari) {
+        const levelText = document.createElement('span');
+        levelText.className = 'urouro-wakari-level';
+        levelText.textContent = tr('urouro.level', { level: wakari.level });
+        this.uroBalanceEl.appendChild(levelText);
+      }
       this.uroBalanceEl.appendChild(makeCoin());
       this.uroBalanceEl.appendChild(balanceText);
     }
@@ -1142,6 +1221,12 @@ class UrouroController {
       );
       if (show) {
         this.plazaBalanceEl.replaceChildren();
+        if (wakari) {
+          const levelText = document.createElement('span');
+          levelText.className = 'urouro-wakari-level';
+          levelText.textContent = tr('urouro.levelShort', { level: wakari.level });
+          this.plazaBalanceEl.appendChild(levelText);
+        }
         const amount = document.createElement('span');
         amount.textContent = balance.toLocaleString();
         this.plazaBalanceEl.appendChild(makeCoin());
@@ -1538,6 +1623,49 @@ class UrouroController {
     const ranking = Object.entries(ach.bumps)
       .sort((a, b) => b[1] - a[1])
       .slice(0, 3);
+    const wakari = this._wakariLevel();
+    const levelHead = document.createElement('div');
+    levelHead.className = 'urouro-ach-head urouro-wakari-head';
+    levelHead.textContent = wakari.nextAt === null
+      ? `${tr('urouro.level', { level: wakari.level })}（${tr('urouro.levelMax')}）`
+      : `${tr('urouro.level', { level: wakari.level })}（${tr('urouro.levelNext', { count: wakari.toNext })}）`;
+    grid.appendChild(levelHead);
+    // わかり手タイプ分析（カウンタ内訳の偏りから）
+    const achForType = (this._achievements
+      && this._achievementsPubkey === this._equipmentPubkey) ? this._achievements : null;
+    const wakariType = computeWakariType(
+      mergeCounters(this._equipment.counters, achForType ? achForType.counters : null),
+      (this._equipment.owned || []).length
+    );
+    const typeBox = document.createElement('div');
+    typeBox.className = 'urouro-wakari-type';
+    const typeTitle = document.createElement('div');
+    typeTitle.className = 'urouro-wakari-type-title';
+    typeTitle.textContent = tr('urouro.wakariType', {
+      type: tr(`urouro.wakariType.${wakariType.type}`)
+    });
+    typeBox.appendChild(typeTitle);
+    const typeComment = document.createElement('div');
+    typeComment.className = 'urouro-wakari-type-comment';
+    typeComment.textContent = tr(`urouro.wakariType.${wakariType.type}.comment`);
+    typeBox.appendChild(typeComment);
+    for (const key of WAKARI_TYPE_KEYS) {
+      const row = document.createElement('div');
+      row.className = 'urouro-wakari-part';
+      const label = document.createElement('span');
+      label.className = 'urouro-wakari-part-label';
+      label.textContent = tr(`urouro.wakariPart.${key}`);
+      const barWrap = document.createElement('span');
+      barWrap.className = 'urouro-wakari-part-bar';
+      const bar = document.createElement('span');
+      bar.className = 'urouro-wakari-part-fill';
+      bar.style.width = `${Math.round((wakariType.shares[key] || 0) * 100)}%`;
+      barWrap.appendChild(bar);
+      row.appendChild(label);
+      row.appendChild(barWrap);
+      typeBox.appendChild(row);
+    }
+    grid.appendChild(typeBox);
     const head = document.createElement('div');
     head.className = 'urouro-ach-head';
     head.textContent = tr('urouro.ach.ranking');
@@ -1580,7 +1708,15 @@ class UrouroController {
       if (!def.hidden) {
         const desc = document.createElement('span');
         desc.className = 'urouro-ach-desc';
-        desc.textContent = tr(`urouro.ach.${def.id}.desc`);
+        // 条件秘密の実績はレベルでヒントが段階的に開く
+        const secret = ['drop-boost', 'rain-shelter', 'dance-circle'].includes(def.id);
+        if (secret && (done || wakari.level >= 7)) {
+          desc.textContent = tr(`urouro.ach.${def.id}.hint2`);
+        } else if (secret && wakari.level >= 4) {
+          desc.textContent = tr(`urouro.ach.${def.id}.hint1`);
+        } else {
+          desc.textContent = tr(`urouro.ach.${def.id}.desc`);
+        }
         texts.appendChild(desc);
       }
       row.appendChild(check);

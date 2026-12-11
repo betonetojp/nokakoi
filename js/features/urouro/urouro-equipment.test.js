@@ -14,6 +14,8 @@ import {
   sanitizeUro,
   sanitizeCounters,
   mergeCounters,
+  computeWakariLevel,
+  computeWakariType,
   uroBalance,
   duplicateUroValue
 } from './urouro-equipment.js';
@@ -123,6 +125,41 @@ describe('urouro-equipment', () => {
     expect(mergeEquipmentState(
       { counters: { pickups: 2 } }, { counters: { pickups: 2 } }, 1000, 2000
     ).differsFromRemote).toBe(false);
+  });
+
+  it('computes wakari level from counters, owned and achievements', () => {
+    expect(computeWakariLevel({}, 0, 0).level).toBe(1);
+    expect(computeWakariLevel({ pickups: 2 }, 2, 1).level).toBe(1);
+    // 1週間カジュアル相当
+    expect(computeWakariLevel(
+      { plazaPosts: 5, plazaReacts: 10, pickups: 15, crackers: 3, shootingStars: 2 }, 6, 5
+    ).level).toBe(4);
+    // 廃人相当
+    expect(computeWakariLevel(
+      { plazaPosts: 100, plazaReacts: 200, pickups: 300, fireworks: 80, shootingStars: 30 }, 22, 13
+    ).level).toBe(8);
+    // 放置拾いだけでは中盤で止まる
+    expect(computeWakariLevel({ pickups: 500 }, 22, 5).level).toBe(5);
+    const maxed = computeWakariLevel({ plazaPosts: 100000 }, 22, 14);
+    expect(maxed.level).toBe(10);
+    expect(maxed.nextAt).toBeNull();
+    expect(maxed.toNext).toBe(0);
+    const start = computeWakariLevel({}, 0, 0);
+    expect(start.toNext).toBe(12);
+  });
+
+  it('classifies wakari type from score composition', () => {
+    expect(computeWakariType({}, 0).type).toBe('newcomer');
+    expect(computeWakariType({ plazaPosts: 100 }, 3).type).toBe('posts');
+    expect(computeWakariType({ plazaReacts: 200 }, 3).type).toBe('reacts');
+    expect(computeWakariType({ pickups: 300 }, 22).type).toBe('collect');
+    expect(computeWakariType({ fireworks: 100, bonfires: 20 }, 5).type).toBe('festive');
+    expect(computeWakariType({ shootingStars: 100 }, 2).type).toBe('night');
+    expect(computeWakariType(
+      { plazaPosts: 30, plazaReacts: 60, pickups: 80, crackers: 20, shootingStars: 10 }, 15
+    ).type).toBe('balanced');
+    const shares = computeWakariType({ plazaPosts: 25 }, 0).shares;
+    expect(shares.posts).toBe(1);
   });
 
   it('caps uro counters so Infinity never propagates', () => {

@@ -14,7 +14,7 @@ import { cacheEvent } from '../../core/state.js';
 import { isValidHex64, parseNostrYoEvent, canReplyNostrYo } from '../../utils/helpers/nostr-yo.js';
 import { getNip07PublicKey, signNip07Event } from '../../core/nip07.js';
 import { playFamicomSfx } from '../../utils/famicom-sfx.js';
-import { recordActivityCount, isUrouroTabActive } from '../urouro/urouro-equipment.js';
+import { recordActivityCount } from '../urouro/urouro-equipment.js';
 
 function reportActionFailure(message, statusEl) {
   if (statusEl) statusEl.textContent = message || '';
@@ -24,18 +24,13 @@ function reportActionFailure(message, statusEl) {
 }
 
 function notifyPublishedEvent(ev) {
-  // わかり手レベルの土台として、自分の活動を端末ローカルで数える
+  // omochat の活動を端末ローカルで数える（将来材料。投稿・リアクションは
+  // うろうろの同期カウンタ側で数える）
   try {
-    if (ev && ev.pubkey) {
-      if (ev.kind === 1 || ev.kind === 42 || ev.kind === 1111) {
-        // 投稿はうろうろタブ経由だけ数える（omochat は別枠）
-        if (isUrouroTabActive()) recordActivityCount(ev.pubkey, 'posts');
-        const content = String(ev.content || '');
-        if (content.startsWith('* 🫂')) recordActivityCount(ev.pubkey, 'omochatHug');
-        if (content.startsWith('* 🐟')) recordActivityCount(ev.pubkey, 'omochatFish');
-      } else if (ev.kind === 7 && isUrouroTabActive()) {
-        recordActivityCount(ev.pubkey, 'reactions');
-      }
+    if (ev && ev.pubkey && (ev.kind === 1 || ev.kind === 42 || ev.kind === 1111)) {
+      const content = String(ev.content || '');
+      if (content.startsWith('* 🫂')) recordActivityCount(ev.pubkey, 'omochatHug');
+      if (content.startsWith('* 🐟')) recordActivityCount(ev.pubkey, 'omochatFish');
     }
   } catch (_e) {}
   try {

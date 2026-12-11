@@ -485,10 +485,73 @@ export function clearLocalActivity(pubkey) {
   } catch (_e) { }
 }
 
-// わかり手レベルの土台: nokakoi でやることを端末ローカルで数える。
-// 表示・レベル計算はまだ無い。公開も同期もしない。
+// わかり手レベル: 同期カウンタ＋所持＋実績数からその場で算出する（保存しない）。
+// 広場でやることほど重く、単一行動の稼ぎは平方根で頭打ちにする。
+export const WAKARI_LEVEL_THRESHOLDS = [0, 12, 30, 55, 85, 125, 175, 240, 320, 420];
+
+export function computeWakariLevel(counters, ownedCount = 0, achievementCount = 0) {
+  const c = sanitizeCounters(counters);
+  const shop = (c.fireworks || 0) + (c.bonfires || 0) + (c.crackers || 0);
+  const owned = Math.max(0, Math.floor(Number(ownedCount) || 0));
+  const ach = Math.max(0, Math.floor(Number(achievementCount) || 0));
+  const score = 6 * Math.sqrt(c.plazaPosts || 0)
+    + 4 * Math.sqrt(c.plazaReacts || 0)
+    + 2 * Math.sqrt(c.pickups || 0)
+    + 3 * Math.sqrt(shop)
+    + 2 * Math.sqrt(c.shootingStars || 0)
+    + 1.5 * owned
+    + 2 * ach;
+  let level = 1;
+  for (let i = 0; i < WAKARI_LEVEL_THRESHOLDS.length; i += 1) {
+    if (score >= WAKARI_LEVEL_THRESHOLDS[i]) level = i + 1;
+  }
+  const nextAt = level < WAKARI_LEVEL_THRESHOLDS.length
+    ? WAKARI_LEVEL_THRESHOLDS[level] : null;
+  return {
+    level,
+    score,
+    nextAt,
+    toNext: nextAt === null ? 0 : Math.max(0, Math.ceil(nextAt - score))
+  };
+}
+
+// わかり手タイプ: スコア内訳の偏りから「どういうタイプか」を判定する。
+// 実績数は結果なので内訳には入れない。
+export const WAKARI_TYPE_KEYS = ['posts', 'reacts', 'collect', 'festive', 'night'];
+
+export function computeWakariType(counters, ownedCount = 0) {
+  const c = sanitizeCounters(counters);
+  const shop = (c.fireworks || 0) + (c.bonfires || 0) + (c.crackers || 0);
+  const owned = Math.max(0, Math.floor(Number(ownedCount) || 0));
+  const parts = {
+    posts: 6 * Math.sqrt(c.plazaPosts || 0),
+    reacts: 4 * Math.sqrt(c.plazaReacts || 0),
+    collect: 2 * Math.sqrt(c.pickups || 0) + 1.5 * owned,
+    festive: 3 * Math.sqrt(shop),
+    night: 2 * Math.sqrt(c.shootingStars || 0)
+  };
+  const total = WAKARI_TYPE_KEYS.reduce((sum, key) => sum + parts[key], 0);
+  const shares = {};
+  for (const key of WAKARI_TYPE_KEYS) {
+    shares[key] = total > 0 ? parts[key] / total : 0;
+  }
+  let type = 'balanced';
+  if (total < 12) {
+    type = 'newcomer';
+  } else {
+    const top = WAKARI_TYPE_KEYS.reduce(
+      (best, key) => (shares[key] > shares[best] ? key : best), 'posts'
+    );
+    if (shares[top] >= 0.38) type = top;
+  }
+  return { type, shares, total };
+}
+
+// 活動カウントの土台: Zap と omochat を端末ローカルで数える（将来材料）。
+// 投稿・リアクションは同期カウンタ（plazaPosts/plazaReacts）に寄せたので数えない。
+// 公開も同期もしない。
 const ACTIVITY_COUNT_KEY_PREFIX = 'urouro-activity-counts:';
-export const UROURO_ACTIVITY_KINDS = ['posts', 'reactions', 'zaps', 'omochatHug', 'omochatFish'];
+export const UROURO_ACTIVITY_KINDS = ['zaps', 'omochatHug', 'omochatFish'];
 
 export function getActivityCounts(pubkey) {
   const counts = {};
