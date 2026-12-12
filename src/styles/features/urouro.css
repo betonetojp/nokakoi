@@ -381,6 +381,8 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   min-height: 0;
 }
 
+/* うろうろ内はライトテーマ固定（スクロールバー等がダークにならないように） */
+.urouro-stage-wrap, .urouro-stage { color-scheme: light; }
 .urouro-stage {
   position: relative;
   width: 100%;
