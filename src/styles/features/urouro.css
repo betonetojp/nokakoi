@@ -2157,3 +2157,14 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
 .urouro-item-box-grid::-webkit-scrollbar-track { background: transparent; }
 .urouro-jukebox-panel > * { flex-shrink: 0; }
 .urouro-jukebox-panel > .urouro-jukebox-lists { flex-shrink: 1; }
+.urouro-companion-arm {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 1;
+}
+.urouro-companion-arm[hidden] { display: none; }

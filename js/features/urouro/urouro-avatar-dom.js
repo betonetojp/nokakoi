@@ -662,6 +662,25 @@ export class UrouroRenderer {
     bodyWrap.appendChild(equipHead);
     bodyWrap.appendChild(equipHand);
 
+    // お供へ伸びる腕（体の色）。近いとたるみ、離れると張る
+    const armSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    armSvg.setAttribute('class', 'urouro-companion-arm');
+    armSvg.setAttribute('aria-hidden', 'true');
+    const armOutline = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    armOutline.setAttribute('fill', 'none');
+    armOutline.setAttribute('stroke', av.palette.bodyStroke);
+    armOutline.setAttribute('stroke-width', '7');
+    armOutline.setAttribute('stroke-linecap', 'round');
+    const armPath = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    armPath.setAttribute('fill', 'none');
+    armPath.setAttribute('stroke', av.palette.bodyBg);
+    armPath.setAttribute('stroke-width', '4.5');
+    armPath.setAttribute('stroke-linecap', 'round');
+    armSvg.appendChild(armOutline);
+    armSvg.appendChild(armPath);
+    armSvg.hidden = true;
+    root.appendChild(armSvg);
+
     // お供は体の揺れとは別に、少し遅れて付いてくる
     const companionEl = document.createElement('span');
     companionEl.className = 'urouro-companion';
@@ -698,6 +717,9 @@ export class UrouroRenderer {
       orbiterEls: new Map(),
       equipEls: { head: equipHead, hand: equipHand },
       companionEl,
+      armSvg,
+      armPath,
+      armOutline,
       companionOffset: { x: 0, y: 0 },
       lastCompanionId: '',
       lastEquipKey: ''
@@ -809,6 +831,7 @@ export class UrouroRenderer {
     const el = entry.companionEl;
     if (!item || item.slot !== 'companion') {
       el.hidden = true;
+      if (entry.armSvg) entry.armSvg.hidden = true;
       entry.lastCompanionId = '';
       return;
     }
@@ -859,6 +882,21 @@ export class UrouroRenderer {
     let flip = nativeFace === 'right' ? av.facing : -av.facing;
     if (mood.kind === 'look') flip = -flip;
     el.style.transform = `translate3d(${off.x.toFixed(1)}px, ${(off.y + bob).toFixed(1)}px, 0) translate(-50%, -100%) scaleX(${flip})`;
+    // 腕: 体の横からお供へ。距離が近いほどたるむ
+    if (entry.armSvg) {
+      const sx = -av.facing * 12;
+      const sy = -40;
+      const ex = off.x;
+      const ey = off.y + bob - 14;
+      const dist = Math.hypot(ex - sx, ey - sy);
+      const sag = Math.max(0, 26 - dist * 0.32);
+      const mx = (sx + ex) / 2;
+      const my = (sy + ey) / 2 + sag;
+      const d = `M ${sx.toFixed(1)} ${sy} Q ${mx.toFixed(1)} ${my.toFixed(1)} ${ex.toFixed(1)} ${ey.toFixed(1)}`;
+      entry.armPath.setAttribute('d', d);
+      entry.armOutline.setAttribute('d', d);
+      entry.armSvg.hidden = false;
+    }
   }
 
   /** 花火を3発、少しずらして打ち上げる */
