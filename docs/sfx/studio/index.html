@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>サウンドスタジオ — nokakoi sfx</title>
-<link rel="stylesheet" href="../studio.css?v=52">
+<link rel="stylesheet" href="../studio.css?v=54">
 <style>
   html[lang="ja"] .en-only { display: none; }
   html[lang="en"] .ja-only { display: none; }
@@ -172,56 +172,60 @@
       <input type="number" id="songBpm" min="40" max="300" value="120" style="width:84px">
       <button id="songNew" data-i18n="newSong">新規作成</button>
     </div>
-    <div class="crow" id="songTrackTabs"></div>
-    <div class="crow"><span class="clbl" data-i18n="octLabel">オクターブ:</span>
-      <button class="accb" id="songOctDown">−</button>
-      <span class="status" id="songOctLabel">C5–C6</span>
-      <button class="accb" id="songOctUp">＋</button>
-    </div>
-    <div class="crow"><span class="clbl" data-i18n="accLabel">半音:</span>
-      <button class="accb" id="songSharp" data-i18n="sharpBtn">♯ 上げる</button>
-      <button class="accb" id="songFlat" data-i18n="flatBtn">♭ 下げる</button>
-      <span class="status" data-i18n="accHint">押してからドレミを打つと、その1音だけ半音上がる／下がる</span>
-    </div>
-    <div class="crow" id="songNotes"></div>
-    <div class="crow"><span class="clbl" data-i18n="lenBeats">長さ（拍）:</span>
-      <button class="sdur" data-sdur="0.25">0.25</button>
-      <button class="sdur" data-sdur="0.5">0.5</button>
-      <button class="sdur" data-sdur="1">1</button>
-      <button class="sdur" data-sdur="2">2</button>
-      <button id="songRest" data-i18n="rest">休符を追加</button>
-    </div>
-    <div class="crow" id="songChips"></div>
-    <div class="crow">
-      <button id="songUndoStep" data-i18n="undoStep">末尾を消す</button>
-      <button id="songClearTrack" data-i18n="clearTrack">トラックをクリア</button>
+    <div class="crow editor-common"><span class="clbl" data-i18n="trackLabel">トラック:</span>
+      <span class="crow editor-inline" id="songTrackTabs"></span>
       <button id="songAddTrack" data-i18n="addTrack">＋ トラック追加</button>
       <button id="songDelTrack" data-i18n="delTrack">このトラックを削除</button>
+      <button id="songClearTrack" data-i18n="clearTrack">トラックをクリア</button>
     </div>
-    <div class="crow"><span class="clbl" data-i18n="rollTitle">ピアノロール</span> <span class="status" data-i18n="rollHint">クリックで音符を置く・消す（長さは拍ボタン、トラック名で選択）</span></div>
-    <div class="crow">
-      <button id="rollUndo" data-i18n="rollUndo">元に戻す</button>
-      <button id="rollCopy" data-i18n="rollCopy">コピー</button>
-      <button id="rollPaste" data-i18n="rollPaste">貼り付け</button>
-      <button id="rollAddTrack" data-i18n="addTrack">＋ トラック追加</button>
-      <span class="clbl" data-i18n="rollZoom">小節の幅:</span>
-      <button class="accb" id="rollZoomOut" type="button">−</button>
-      <span class="status rollzoomval" id="rollZoomVal"></span>
-      <button class="accb" id="rollZoomIn" type="button">＋</button>
-    </div>
-    <div class="crow">
-      <button id="rollShiftLeft" data-i18n="rollShiftLeft">← 1拍ずらす</button>
-      <button id="rollShiftRight" data-i18n="rollShiftRight">1拍ずらす →</button>
-      <button id="rollAddBar" data-i18n="rollAddBar">＋ 空の小節を追加</button>
-      <button id="rollInsertBar" data-i18n="rollInsertBar">空の小節を挿入</button>
-    </div>
-    <div class="crow"><span class="clbl" data-i18n="lenBeats">長さ（拍）:</span>
+    <div class="crow editor-common"><span class="clbl" data-i18n="lenBeats">長さ（拍）:</span>
       <button class="sdur" data-sdur="0.25">0.25</button>
       <button class="sdur" data-sdur="0.5">0.5</button>
       <button class="sdur" data-sdur="1">1</button>
       <button class="sdur" data-sdur="2">2</button>
+      <span class="status" data-i18n="lenBeatsHint">ボタン入力とピアノロール共通</span>
     </div>
-    <div class="rollwrap"><canvas id="songRoll" style="display:none"></canvas></div>
+    <section class="editor-section" aria-labelledby="buttonInputTitle">
+      <h4 id="buttonInputTitle" data-i18n="buttonInputTitle">ボタンで打つ</h4>
+      <div class="crow"><span class="clbl" data-i18n="octLabel">オクターブ:</span>
+        <button class="accb" id="songOctDown">−</button>
+        <span class="status" id="songOctLabel">C5–C6</span>
+        <button class="accb" id="songOctUp">＋</button>
+      </div>
+      <div class="crow"><span class="clbl" data-i18n="accLabel">半音:</span>
+        <button class="accb" id="songSharp" data-i18n="sharpBtn">♯ 上げる</button>
+        <button class="accb" id="songFlat" data-i18n="flatBtn">♭ 下げる</button>
+        <span class="status" data-i18n="accHint">押してからドレミを打つと、その1音だけ半音上がる／下がる</span>
+      </div>
+      <div class="crow" id="songNotes"></div>
+      <div class="crow">
+        <button id="songRest" data-i18n="rest">休符を追加</button>
+        <button id="songUndoStep" data-i18n="undoStep">末尾を消す</button>
+      </div>
+      <div class="crow" id="songChips"></div>
+    </section>
+    <section class="editor-section" aria-labelledby="rollTitle">
+      <h4 id="rollTitle" data-i18n="rollTitle">ピアノロール</h4>
+      <div class="crow"><span class="status" data-i18n="rollHint">クリックで音符を置く・消す（長さは拍ボタン、トラック名で選択）</span></div>
+      <div class="crow">
+        <button id="rollUndo" data-i18n="rollUndo">元に戻す</button>
+        <button id="rollCopy" data-i18n="rollCopy">コピー</button>
+        <button id="rollPaste" data-i18n="rollPaste">貼り付け</button>
+        <button id="rollClearSel" data-i18n="rollClearSel">選択をクリア</button>
+        <button id="rollAddTrack" data-i18n="addTrack">＋ トラック追加</button>
+        <span class="editor-zoom"><span class="clbl" data-i18n="rollZoom">小節の幅:</span>
+        <button class="accb" id="rollZoomOut" type="button">−</button>
+        <span class="status rollzoomval" id="rollZoomVal"></span>
+        <button class="accb" id="rollZoomIn" type="button">＋</button></span>
+      </div>
+      <div class="crow">
+        <button id="rollShiftLeft" data-i18n="rollShiftLeft">← 1拍ずらす</button>
+        <button id="rollShiftRight" data-i18n="rollShiftRight">1拍ずらす →</button>
+        <button id="rollAddBar" data-i18n="rollAddBar">＋ 空の小節を追加</button>
+        <button id="rollInsertBar" data-i18n="rollInsertBar">空の小節を挿入</button>
+      </div>
+      <div class="rollwrap"><canvas id="songRoll" style="display:none"></canvas></div>
+    </section>
     <div class="crow">
       <button class="play" id="songPlay" data-i18n="play">▶ 再生</button>
       <span class="clbl" data-i18n="tempo">テンポ:</span>
@@ -285,6 +289,6 @@
     <div id="helperHintWrap"><div class="crow"><span class="status helperHint" data-i18n="helperHint">スペースキーで再生/停止</span></div></div>
   </div>
 </div>
-<script src="../studio.js?v=52"></script>
+<script src="../studio.js?v=54"></script>
 </body>
 </html>

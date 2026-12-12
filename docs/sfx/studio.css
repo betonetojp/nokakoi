@@ -89,6 +89,12 @@ footer { color: var(--muted); font-size: .8rem; border-top: 1px solid var(--bord
 .composer .nchip small { color: var(--muted); }
 .composer .nchip.rest { background: transparent; border-color: var(--border); color: var(--muted); }
 .composer .nchip:hover { border-style: solid; }
+.editor-common { align-items: center; }
+.editor-inline { margin: 0; }
+.editor-section { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px 8px; margin: 12px 0; }
+.editor-section h4 { font-size: .92rem; margin: 0 0 6px; }
+.editor-section .crow:first-of-type { margin-top: 4px; }
+.editor-zoom { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
 .rollwrap { overflow-x: auto; margin: 6px 0; }
 .rollzoomval { min-width: 62px; text-align: center; font-variant-numeric: tabular-nums; }
 #songRoll { display: block; cursor: pointer; }

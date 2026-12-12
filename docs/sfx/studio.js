@@ -62,9 +62,9 @@
       loadPlayer: 'プレイヤーに読み込む', songMeta: 'BPM {bpm} / {t}トラック / 約{s}秒',
       delSongConfirm: '曲「{n}」を削除します。\n削除リクエスト（kind:5）と空の曲での上書きを全リレーに送信します。\n非対応リレーや保存済みのコピーには残る場合があります。よろしいですか？',
       trackN: 'トラック{n}',
-      editorTitle: '曲エディタ', newSong: '新規作成', bpmLabel: 'BPM:', lenBeats: '長さ（拍）:', rollTitle: 'ピアノロール', rollHint: 'ドラッグで移動・右端で長さ変更、空きをドラッグで範囲選択（コピー／貼り付け）、Ctrl+Z で元に戻す',
+      editorTitle: '曲エディタ', trackLabel: 'トラック:', buttonInputTitle: 'ボタンで打つ', lenBeatsHint: 'ボタン入力とピアノロール共通', newSong: '新規作成', bpmLabel: 'BPM:', lenBeats: '長さ（拍）:', rollTitle: 'ピアノロール', rollHint: 'ドラッグで移動・右端で長さ変更、空きをドラッグで範囲選択（コピー／貼り付け）、Ctrl+Z で元に戻す',
       helperTitle: '編集補助', helperToggle: '編集補助', helperToggleTitle: '編集補助 (H)', helperHelp: 'ショートカット', rangeLoop: '範囲ループ', rangeFrom: '開始小節:', rangeTo: '終了小節:', helperHint: 'スペース:\u00a0再生/停止　H:\u00a0編集補助切替\nL:\u00a0全体ループ　R:\u00a0範囲ループ\n1-4:\u00a0トラック選択　M:\u00a0ミュート切替',
-      rollUndo: '元に戻す', rollCopy: 'コピー', rollPaste: '貼り付け',
+      rollUndo: '元に戻す', rollCopy: 'コピー', rollPaste: '貼り付け', rollClearSel: '選択をクリア',
       rollZoom: '小節の幅:', rollShiftLeft: '← 1拍ずらす', rollShiftRight: '1拍ずらす →',
       rollAddBar: '＋ 空の小節を追加', rollInsertBar: '空の小節を挿入',
       octLabel: 'オクターブ:', accLabel: '半音:', sharpBtn: '♯ 上げる', flatBtn: '♭ 下げる', accHint: '押してからドレミを打つと、その1音だけ半音上がる／下がる',
@@ -130,9 +130,9 @@
       loadPlayer: 'Load into player', songMeta: 'BPM {bpm} / {t} tracks / ~{s}s',
       delSongConfirm: 'Delete song "{n}"?\nA deletion request (kind:5) and an empty-song overwrite will be sent to all relays.\nCopies on non-supporting relays or saved elsewhere may remain. Continue?',
       trackN: 'Track {n}',
-      editorTitle: 'Song editor', newSong: 'New song', bpmLabel: 'BPM:', lenBeats: 'Length (beats):', rollTitle: 'Piano roll', rollHint: 'Drag notes to move, right edge to resize; drag empty space to select (copy/paste); Ctrl+Z undo',
+      editorTitle: 'Song editor', trackLabel: 'Track:', buttonInputTitle: 'Tap notes', lenBeatsHint: 'Shared by tap input and piano roll', newSong: 'New song', bpmLabel: 'BPM:', lenBeats: 'Length (beats):', rollTitle: 'Piano roll', rollHint: 'Drag notes to move, right edge to resize; drag empty space to select (copy/paste); Ctrl+Z undo',
       helperTitle: 'Helper', helperToggle: 'Helper', helperToggleTitle: 'Helper (H)', helperHelp: 'Shortcuts', rangeLoop: 'Range loop', rangeFrom: 'From bar:', rangeTo: 'To bar:', helperHint: 'Space:\u00a0play/stop · H:\u00a0toggle helper\nL:\u00a0loop all · R:\u00a0range loop\n1-4:\u00a0select track · M:\u00a0toggle mute',
-      rollUndo: 'Undo', rollCopy: 'Copy', rollPaste: 'Paste',
+      rollUndo: 'Undo', rollCopy: 'Copy', rollPaste: 'Paste', rollClearSel: 'Clear selection',
       rollZoom: 'Bar width:', rollShiftLeft: '← Shift 1 beat', rollShiftRight: 'Shift 1 beat →',
       rollAddBar: '+ Add empty bar', rollInsertBar: 'Insert empty bar',
       octLabel: 'Octave:', accLabel: 'Semitone:', sharpBtn: '♯ Raise', flatBtn: '♭ Lower', accHint: 'Arm one, then tap a note: that single note shifts by a semitone',
@@ -2630,9 +2630,19 @@
     var p = $('rollPaste'); if (p) p.disabled = !rollClip;
     var sl = $('rollShiftLeft'); if (sl) sl.disabled = !rollSel;
     var sr = $('rollShiftRight'); if (sr) sr.disabled = !rollSel;
+    var cl = $('rollClearSel'); if (cl) cl.disabled = !rollSel && !playRange.on;
     var zv = $('rollZoomVal'); if (zv) zv.textContent = (rollPxPerBeat * 4) + 'px';
     var zo = $('rollZoomOut'); if (zo) zo.disabled = rollPxPerBeat <= ROLL_PX_MIN;
     var zi = $('rollZoomIn'); if (zi) zi.disabled = rollPxPerBeat >= ROLL_PX_MAX;
+  }
+  function rollClearSelection() {
+    if (!rollSel && !playRange.on) return false;
+    rollSel = null;
+    playRange.on = false;
+    syncRangeUI();
+    renderPianoRoll();
+    updateRollButtons();
+    return true;
   }
   function rollCopy() {
     if (!currentSong || !rollSel) return false;
@@ -3078,6 +3088,7 @@
     if ($('rollUndo')) $('rollUndo').onclick = doRollUndo;
     if ($('rollCopy')) $('rollCopy').onclick = function () { rollCopy(); };
     if ($('rollPaste')) $('rollPaste').onclick = function () { rollPaste(); };
+    if ($('rollClearSel')) $('rollClearSel').onclick = function () { rollClearSelection(); };
     if ($('rollZoomOut')) $('rollZoomOut').onclick = function () { setRollZoom(rollPxPerBeat / 1.25); };
     if ($('rollZoomIn')) $('rollZoomIn').onclick = function () { setRollZoom(rollPxPerBeat * 1.25); };
     if ($('rollShiftLeft')) $('rollShiftLeft').onclick = function () { rollShiftSelection(-1); };
@@ -3089,6 +3100,10 @@
       var tag = (document.activeElement && document.activeElement.tagName) || '';
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
       if (!$('songMode') || $('songMode').style.display === 'none') return;
+      if (e.key === 'Escape' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        if (rollClearSelection()) e.preventDefault();
+        return;
+      }
       if (!(e.ctrlKey || e.metaKey)) return;
       var k = (e.key || '').toLowerCase();
       if (k === 'z' && !e.shiftKey) { doRollUndo(); e.preventDefault(); }
@@ -3391,6 +3406,7 @@
     if (on) on.checked = playRange.on;
     if (st) st.value = Math.floor(playRange.start / 4) + 1;
     if (en) en.value = Math.max(1, Math.floor(playRange.end / 4));
+    updateRollButtons();
   }
   function syncTempoUI() {
     var v = $('songTempo') ? $('songTempo').value : '1';
@@ -3496,6 +3512,7 @@
       var to = Math.max(from, parseInt($('helperRangeEnd').value, 10) || from);
       playRange = { on: !!on, start: (from - 1) * 4, end: to * 4 };
       renderPianoRoll();
+      updateRollButtons();
     };
     ['helperRangeOn', 'helperRangeStart', 'helperRangeEnd'].forEach(function (id) {
       var el = $(id);
