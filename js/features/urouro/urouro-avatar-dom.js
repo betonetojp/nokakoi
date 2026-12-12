@@ -793,7 +793,8 @@ export class UrouroRenderer {
         // 雨・雪のときだけ頭上で開く
         el.classList.add('is-open');
         el.style.fontSize = '52px';
-        el.style.transform = 'translate(-50%, 50%)';
+        el.style.setProperty('--umbrella-x', `${av.facing * 9}px`);
+        el.style.transform = 'translate(calc(-50% + var(--umbrella-x, 0px)), 50%)';
       } else {
         const sideX = av.facing * 30 + (r.dx || 0) * av.facing;
         el.style.transform = `translate(calc(-50% + ${sideX}px), calc(50% + ${r.dy || 0}px)) rotate(${(r.rotate || 0) * av.facing}deg) scaleX(${av.facing})`;

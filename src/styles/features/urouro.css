@@ -685,8 +685,8 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
 }
 
 @keyframes urouro-umbrella-sway {
-  0%, 100% { transform: translate(-50%, 50%) rotate(-3deg); }
-  50% { transform: translate(-50%, 48%) rotate(3deg); }
+  0%, 100% { transform: translate(calc(-50% + var(--umbrella-x, 0px)), 50%) rotate(-3deg); }
+  50% { transform: translate(calc(-50% + var(--umbrella-x, 0px)), 48%) rotate(3deg); }
 }
 
 /* お供（遅れて付いてくる） */
