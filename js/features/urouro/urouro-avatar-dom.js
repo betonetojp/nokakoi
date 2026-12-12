@@ -1162,6 +1162,9 @@ export class UrouroRenderer {
       const armR = armOverrideR !== null ? armOverrideR : -armSwing + idleR;
       entry.bodyParts.armL.setAttribute('transform', `rotate(${armL.toFixed(1)} ${entry.bodyParts.armPivotL.toFixed(2)} 9)`);
       entry.bodyParts.armR.setAttribute('transform', `rotate(${armR.toFixed(1)} ${entry.bodyParts.armPivotR.toFixed(2)} 9)`);
+      // 横に開いたときは腕自体を伸ばす（丸く見えないように）
+      entry.bodyParts.armL.setAttribute('height', (10 + Math.abs(Math.sin(armL * Math.PI / 180)) * 13).toFixed(1));
+      entry.bodyParts.armR.setAttribute('height', (10 + Math.abs(Math.sin(armR * Math.PI / 180)) * 13).toFixed(1));
 
       // 頭の周りを回るリアクション
       this._syncOrbiters(entry, av, totalY);
