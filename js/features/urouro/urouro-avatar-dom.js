@@ -1095,7 +1095,10 @@ export class UrouroRenderer {
           armOverrideL = -140;
           armOverrideR = 140;
         } else if (act.type === 'wave') {
-          armOverrideR = 82 + Math.sin(nowMs / 90) * 24;
+          // 空いてる手（お供の紐と反対側）を横に伸ばして揺らす
+          const sway = Math.sin(nowMs / 90) * 24;
+          if (av.facing > 0) armOverrideR = 82 + sway;
+          else armOverrideL = -82 - sway;
         } else if (act.type === 'cracker') {
           armOverrideL = -140;
           armOverrideR = 140;
@@ -1148,7 +1151,9 @@ export class UrouroRenderer {
         if (cycle < 2.4) {
           const lift = Math.sin((cycle / 2.4) * Math.PI);
           const sway = Math.sin(tSec * 5 + seed) * 14 * lift;
-          if (seed % 2 === 0) idleL = -78 * lift + sway;
+          const hasCompanion = !!(av.equipment && av.equipment.companion);
+          const raiseLeft = hasCompanion ? av.facing < 0 : seed % 2 === 0;
+          if (raiseLeft) idleL = -78 * lift + sway;
           else idleR = 78 * lift + sway;
         }
       }
