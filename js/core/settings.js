@@ -32,7 +32,8 @@ export class SettingsManager {
       simpleDisplayMode: true,
       glassEffect: true,
       famicomMode: false,
-      famicomSfx: false,
+      famicomSfx: true,
+      famicomSfxForcedV2: false,
       famicomSfxKinds: {},
       sfxPack: null,
       displayMode: 'normal',
@@ -113,6 +114,18 @@ export class SettingsManager {
   }
 
   /**
+   * v2 公開時に「8-bit 効果音を鳴らす」を最初だけ強制オンにする
+   * （以後オフにした人の設定は尊重する）
+   */
+  _migrateFamicomSfx(settings) {
+    if (settings && settings.famicomSfxForcedV2 !== true) {
+      settings.famicomSfx = true;
+      settings.famicomSfxForcedV2 = true;
+    }
+    return settings;
+  }
+
+  /**
    * localStorageから設定を読み込む
    */
   load() {
@@ -124,7 +137,7 @@ export class SettingsManager {
       if (Array.isArray(merged.tabs_v2)) {
         merged.tabs_v2 = this._migrateTabsV2(merged.tabs_v2);
       }
-      return merged;
+      return this._migrateFamicomSfx(merged);
     } catch {
       return defaults;
     }
@@ -186,7 +199,7 @@ export class SettingsManager {
         if (Array.isArray(merged.tabs_v2)) {
           merged.tabs_v2 = this._migrateTabsV2(merged.tabs_v2);
         }
-        this.settings = merged;
+        this.settings = this._migrateFamicomSfx(merged);
       } else {
         // 新規アカウント（個別保存が存在しない場合）：
         // 前のアカウントの情報が残らないよう、100%デフォルト初期値で構成
