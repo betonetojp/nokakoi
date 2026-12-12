@@ -1057,6 +1057,7 @@
   "urouro.jukebox.saved": "保存した曲",
   "urouro.jukebox.save": "保存",
   "urouro.jukebox.nowPlaying": "♪ {title}（{name}）",
+  "urouro.jukebox.requestBy": "{name}のリクエスト",
   "urouro.jukebox.error.invalid": "naddr が読めなかったよ",
   "urouro.jukebox.error.notFound": "曲が見つからなかったよ",
   "urouro.jukebox.empty": "まだ何もないよ",

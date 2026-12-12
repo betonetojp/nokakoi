@@ -831,7 +831,7 @@ export class UrouroRenderer {
     const el = entry.companionEl;
     if (!item || item.slot !== 'companion') {
       el.hidden = true;
-      if (entry.armSvg) entry.armSvg.hidden = true;
+      if (entry.armSvg) { entry.armSvg.hidden = true; entry.armSvg.style.display = 'none'; }
       if (entry.bodyParts) {
         entry.bodyParts.armL.style.display = '';
         entry.bodyParts.armR.style.display = '';
@@ -922,8 +922,8 @@ export class UrouroRenderer {
     if (entry.armSvg) {
       const tiltRad = ((entry.bodyTilt || 0) * Math.PI) / 180;
       const bodyHalf = ((entry.bodyParts && entry.bodyParts.width) || 24) / 2;
-      const sx = -av.facing * Math.max(2, bodyHalf - 1) + Math.sin(tiltRad) * 17;
-      const sy = -17 + (entry.bodyOffsetY || 0);
+      const sx = -av.facing * Math.max(3, bodyHalf + 1) + Math.sin(tiltRad) * 17;
+      const sy = -15 + (entry.bodyOffsetY || 0);
       const ex = off.x;
       const ey = off.y + bob - 14;
       const dist = Math.hypot(ex - sx, ey - sy);
@@ -934,6 +934,7 @@ export class UrouroRenderer {
       entry.armPath.setAttribute('d', d);
       entry.armOutline.setAttribute('d', d);
       entry.armSvg.hidden = false;
+      entry.armSvg.style.display = '';
     }
   }
 
@@ -1086,29 +1087,29 @@ export class UrouroRenderer {
         } else if (act.type === 'dance') {
           actionY = -Math.abs(Math.sin(t * 6.2)) * 8;
           actionTilt = Math.sin(t * 6.2) * 9;
-          armOverrideL = -120 + Math.sin(t * 6.2) * 45;
-          armOverrideR = 120 - Math.sin(t * 6.2) * 45;
+          armOverrideL = 120 - Math.sin(t * 6.2) * 45;
+          armOverrideR = -120 + Math.sin(t * 6.2) * 45;
         } else if (act.type === 'highfive') {
           // 成立の瞬間にふたりで跳ねて、頂点でハイタッチする
           const progress = Math.min(1, (nowMs - act.startedAt) / 700);
           actionY = -Math.sin(progress * Math.PI) * 36;
-          armOverrideL = -140;
-          armOverrideR = 140;
+          armOverrideL = 140;
+          armOverrideR = -140;
         } else if (act.type === 'wave') {
           // 空いてる手（お供の紐と反対側）を横に伸ばして揺らす
           const sway = Math.sin(nowMs / 90) * 24;
-          if (av.facing > 0) armOverrideR = 82 + sway;
-          else armOverrideL = -82 - sway;
+          if (av.facing > 0) armOverrideR = -82 - sway;
+          else armOverrideL = 82 + sway;
         } else if (act.type === 'cracker') {
-          armOverrideL = -140;
-          armOverrideR = 140;
+          armOverrideL = 140;
+          armOverrideR = -140;
           if (entry.lastCrackerAt !== act.startedAt) {
             entry.lastCrackerAt = act.startedAt;
             this._launchCracker(av.x, av.y);
           }
         } else if (act.type === 'firework') {
-          armOverrideL = -140;
-          armOverrideR = 140;
+          armOverrideL = 140;
+          armOverrideR = -140;
           if (entry.lastFireworkAt !== act.startedAt) {
             entry.lastFireworkAt = act.startedAt;
             this._launchFireworks(av.x, av.y);
@@ -1153,8 +1154,8 @@ export class UrouroRenderer {
           const sway = Math.sin(tSec * 5 + seed) * 14 * lift;
           const hasCompanion = !!(av.equipment && av.equipment.companion);
           const raiseLeft = hasCompanion ? av.facing < 0 : seed % 2 === 0;
-          if (raiseLeft) idleL = -78 * lift + sway;
-          else idleR = 78 * lift + sway;
+          if (raiseLeft) idleL = 78 * lift + sway;
+          else idleR = -78 * lift + sway;
         }
       }
       const armL = armOverrideL !== null ? armOverrideL : armSwing + idleL;

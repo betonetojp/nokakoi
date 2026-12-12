@@ -1057,6 +1057,7 @@
   "urouro.jukebox.saved": "Saved songs",
   "urouro.jukebox.save": "Save",
   "urouro.jukebox.nowPlaying": "♪ {title} ({name})",
+  "urouro.jukebox.requestBy": "Requested by {name}",
   "urouro.jukebox.error.invalid": "Could not read that naddr",
   "urouro.jukebox.error.notFound": "Song not found",
   "urouro.jukebox.empty": "Nothing here yet",

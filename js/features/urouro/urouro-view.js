@@ -204,6 +204,7 @@ const FALLBACK_TEXT = {
   'urouro.jukebox.saved': '保存した曲',
   'urouro.jukebox.save': '保存',
   'urouro.jukebox.nowPlaying': '♪ {title}（{name}）',
+  'urouro.jukebox.requestBy': '{name}のリクエスト',
   'urouro.jukebox.error.invalid': 'naddr が読めなかったよ',
   'urouro.jukebox.error.notFound': '曲が見つからなかったよ',
   'urouro.jukebox.empty': 'まだ何もないよ',
@@ -2297,7 +2298,15 @@ class UrouroController {
     if (this.jukeboxNowLabelEl) {
       const current = this._jukeboxCurrent;
       this.jukeboxNowLabelEl.hidden = !current;
-      this.jukeboxNowLabelEl.textContent = current ? `♪ ${current.title || ''}` : '';
+      if (current) {
+        const reqName = current.by
+          ? this._resolveProfile(current.by).name.replace(/^📛 /, '') : '';
+        this.jukeboxNowLabelEl.textContent = reqName
+          ? `♪ ${current.title || ''}\n${tr('urouro.jukebox.requestBy', { name: reqName })}`
+          : `♪ ${current.title || ''}`;
+      } else {
+        this.jukeboxNowLabelEl.textContent = '';
+      }
     }
     if (!this.jukeboxPanelEl || this.jukeboxPanelEl.hidden) return;
     // 入力中はパネルを作り直さない（フォーカスと入力内容を守る）

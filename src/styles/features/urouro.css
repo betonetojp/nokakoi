@@ -2131,6 +2131,7 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   color: #fff;
   text-shadow: 0 1px 3px rgba(15, 23, 42, 0.65);
   overflow-wrap: anywhere;
+  white-space: pre-line;
   pointer-events: none;
   z-index: 2;
 }
