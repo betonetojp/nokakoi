@@ -1158,15 +1158,38 @@ export class UrouroRenderer {
         const tSec = nowMs / 1000;
         idleL = Math.sin(tSec * 1.7 + seed) * 7;
         idleR = Math.sin(tSec * 1.3 + seed * 1.7) * 7;
-        const cycle = (tSec + seed % 5) % 7;
+        const cyclePos = tSec + seed % 5;
+        const cycle = cyclePos % 7;
+        entry.idleStretchL = 1;
+        entry.idleStretchR = 1;
         if (cycle < 2.4) {
           const lift = Math.sin((cycle / 2.4) * Math.PI);
           const sway = Math.sin(tSec * 5 + seed) * 14 * lift;
           const compId = av.equipment && av.equipment.companion;
           const hasLeash = !!compId && compId !== 'bird' && compId !== 'owl';
-          const raiseLeft = hasLeash ? av.facing < 0 : seed % 2 === 0;
-          if (raiseLeft) idleL = 78 * lift + sway;
-          else idleR = -78 * lift + sway;
+          const freeLeft = av.facing < 0;
+          const pattern = (Math.floor(cyclePos / 7) + seed) % 4;
+          if (pattern === 2 && !hasLeash) {
+            // 両手ウェーブ
+            idleL = 78 * lift + Math.sin(tSec * 5 + seed) * 20 * lift;
+            idleR = -78 * lift - Math.sin(tSec * 5 + seed + Math.PI) * 20 * lift;
+          } else if (pattern === 3 && !hasLeash) {
+            // タコみたいに両手グニャグニャ
+            idleL = 70 * lift + Math.sin(tSec * 3.1 + seed) * 30 * lift;
+            idleR = -70 * lift + Math.sin(tSec * 2.7 + seed * 2) * 30 * lift;
+            entry.idleStretchL = 1 + lift * 1.2;
+            entry.idleStretchR = 1 + lift * 1.2;
+          } else {
+            const raiseLeft = hasLeash ? freeLeft : seed % 2 === 0;
+            const long = pattern === 1;
+            if (raiseLeft) {
+              idleL = 78 * lift + sway * (long ? 1.6 : 1);
+              if (long) entry.idleStretchL = 1 + lift * 2;
+            } else {
+              idleR = -78 * lift + sway * (long ? 1.6 : 1);
+              if (long) entry.idleStretchR = 1 + lift * 2;
+            }
+          }
         }
       }
       const armL = armOverrideL !== null ? armOverrideL : armSwing + idleL;
@@ -1174,8 +1197,8 @@ export class UrouroRenderer {
       entry.bodyParts.armL.setAttribute('transform', `rotate(${armL.toFixed(1)} ${entry.bodyParts.armPivotL.toFixed(2)} 9)`);
       entry.bodyParts.armR.setAttribute('transform', `rotate(${armR.toFixed(1)} ${entry.bodyParts.armPivotR.toFixed(2)} 9)`);
       // 横に開いたときは腕自体を伸ばす（丸く見えないように）
-      entry.bodyParts.armL.setAttribute('height', (10 + Math.abs(Math.sin(armL * Math.PI / 180)) * 13).toFixed(1));
-      entry.bodyParts.armR.setAttribute('height', (10 + Math.abs(Math.sin(armR * Math.PI / 180)) * 13).toFixed(1));
+      entry.bodyParts.armL.setAttribute('height', ((10 + Math.abs(Math.sin(armL * Math.PI / 180)) * 13) * (entry.idleStretchL || 1)).toFixed(1));
+      entry.bodyParts.armR.setAttribute('height', ((10 + Math.abs(Math.sin(armR * Math.PI / 180)) * 13) * (entry.idleStretchR || 1)).toFixed(1));
 
       // 頭の周りを回るリアクション
       this._syncOrbiters(entry, av, totalY);
