@@ -90,6 +90,7 @@ footer { color: var(--muted); font-size: .8rem; border-top: 1px solid var(--bord
 .composer .nchip.rest { background: transparent; border-color: var(--border); color: var(--muted); }
 .composer .nchip:hover { border-style: solid; }
 .rollwrap { overflow-x: auto; margin: 6px 0; }
+.rollzoomval { min-width: 62px; text-align: center; font-variant-numeric: tabular-nums; }
 #songRoll { display: block; cursor: pointer; }
 .composer .play { background: var(--accent); color: var(--bg); border-color: transparent; font-weight: 700; padding: 7px 22px; }
 .composer input[type="text"], .composer input[type="number"] { font: inherit; background: var(--code-bg); color: var(--text);

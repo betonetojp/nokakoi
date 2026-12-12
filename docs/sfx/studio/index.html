@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>サウンドスタジオ — nokakoi sfx</title>
-<link rel="stylesheet" href="../studio.css?v=50">
+<link rel="stylesheet" href="../studio.css?v=51">
 <style>
   html[lang="ja"] .en-only { display: none; }
   html[lang="en"] .ja-only { display: none; }
@@ -203,6 +203,17 @@
       <button id="rollUndo" data-i18n="rollUndo">元に戻す</button>
       <button id="rollCopy" data-i18n="rollCopy">コピー</button>
       <button id="rollPaste" data-i18n="rollPaste">貼り付け</button>
+      <button id="rollAddTrack" data-i18n="addTrack">＋ トラック追加</button>
+      <span class="clbl" data-i18n="rollZoom">小節の幅:</span>
+      <button class="accb" id="rollZoomOut" type="button">−</button>
+      <span class="status rollzoomval" id="rollZoomVal"></span>
+      <button class="accb" id="rollZoomIn" type="button">＋</button>
+    </div>
+    <div class="crow">
+      <button id="rollShiftLeft" data-i18n="rollShiftLeft">← 1拍ずらす</button>
+      <button id="rollShiftRight" data-i18n="rollShiftRight">1拍ずらす →</button>
+      <button id="rollAddBar" data-i18n="rollAddBar">＋ 空の小節を追加</button>
+      <button id="rollInsertBar" data-i18n="rollInsertBar">空の小節を挿入</button>
     </div>
     <div class="crow"><span class="clbl" data-i18n="lenBeats">長さ（拍）:</span>
       <button class="sdur" data-sdur="0.25">0.25</button>
@@ -274,6 +285,6 @@
     <div id="helperHintWrap"><div class="crow"><span class="status helperHint" data-i18n="helperHint">スペースキーで再生/停止</span></div></div>
   </div>
 </div>
-<script src="../studio.js?v=50"></script>
+<script src="../studio.js?v=51"></script>
 </body>
 </html>
