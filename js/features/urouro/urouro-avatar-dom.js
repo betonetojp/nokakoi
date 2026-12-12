@@ -1137,12 +1137,13 @@ export class UrouroRenderer {
       let idleR = 0;
       if (!isWalking) {
         const seed = (av.pubkey || '').split('').reduce((a, c) => a + c.charCodeAt(0), 0);
-        idleL = Math.sin(t * 1.7 + seed) * 7;
-        idleR = Math.sin(t * 1.3 + seed * 1.7) * 7;
-        const cycle = (t + seed % 7) % 11;
+        const tSec = nowMs / 1000;
+        idleL = Math.sin(tSec * 1.7 + seed) * 7;
+        idleR = Math.sin(tSec * 1.3 + seed * 1.7) * 7;
+        const cycle = (tSec + seed % 7) % 11;
         if (cycle < 2.4) {
           const lift = Math.sin((cycle / 2.4) * Math.PI);
-          const sway = Math.sin(t * 5 + seed) * 14 * lift;
+          const sway = Math.sin(tSec * 5 + seed) * 14 * lift;
           if (seed % 2 === 0) idleL = -78 * lift + sway;
           else idleR = 78 * lift + sway;
         }
