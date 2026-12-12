@@ -22,6 +22,7 @@
       pubTo: '公開先:', publish: '署名して公開',
       relayImport: 'kind:10002 からリレーを読み込む', relayImportNeed: '先に NIP-07 で接続してください',
       relayImported: ' 件のリレーを読み込みました（読み {r} / 書き {w}）', relayNotFound: 'kind:10002 が見つかりませんでした（既定のリレーを使います）',
+      relayListLabel: 'リレー:', relayRead: '読', relayWrite: '書', relayAdd: '追加', relayAddPlaceholder: 'wss://…', relayInvalid: 'wss:// で始まるリレーURLを入力してください', relayRemove: 'このリレーを外す',
       cautionTitle: '公開する前に',
       caution: '他人の曲のメロディをそのまま再現したパックや曲を公開すると、作曲者など権利者の著作権を侵害する可能性があります。公開は自己責任で行ってください。カバーを作る場合は短いフレーズに留める、原曲をクレジットするなど、権利者への配慮をお願いします。効果音の音色を寄せることは一般に問題になりにくいとされますが、個別の判断はできません。',
       search: 'パックを検索', searching: '検索中…', notFound: 'パックが見つかりませんでした',
@@ -90,6 +91,7 @@
       pubTo: 'Publish to:', publish: 'Sign & publish',
       relayImport: 'Import relays from kind:10002', relayImportNeed: 'Connect with NIP-07 first',
       relayImported: ' relays imported (read {r} / write {w})', relayNotFound: 'No kind:10002 found (using default relays)',
+      relayListLabel: 'Relays:', relayRead: 'R', relayWrite: 'W', relayAdd: 'Add', relayAddPlaceholder: 'wss://…', relayInvalid: 'Enter a relay URL starting with wss://', relayRemove: 'Remove this relay',
       cautionTitle: 'Before you publish',
       caution: 'Publishing a pack or song that reproduces someone else\'s melody as-is may infringe the composer\'s or rights holder\'s copyright. You publish at your own responsibility. If you make a cover, keep it to a short phrase and credit the original. Imitating the timbre of sound effects is generally considered less problematic, but no guarantee can be made for individual cases.',
       search: 'Search packs', searching: 'Searching…', notFound: 'No packs found',
@@ -195,6 +197,40 @@
   var DEFAULT_RELAYS = ['wss://relay-jp.nostr.wirednet.jp','wss://yabu.me','wss://nos.lol','wss://relay.nostr.net'];
   var readRelays = DEFAULT_RELAYS.slice();
   var writeRelays = DEFAULT_RELAYS.slice();
+  function normalizeRelayUrl(raw) {
+    var u = String(raw || '').trim();
+    if (!u) return '';
+    if (!/^(wss?|https?):\/\//i.test(u)) u = 'wss://' + u;
+    u = u.replace(/^https:\/\//i, 'wss://').replace(/^http:\/\//i, 'ws://');
+    try {
+      var parsed = new URL(u);
+      if (parsed.protocol !== 'wss:' && parsed.protocol !== 'ws:') return '';
+      if (!parsed.hostname || (parsed.hostname.indexOf('.') < 0 && parsed.hostname !== 'localhost')) return '';
+      return (parsed.protocol + '//' + parsed.host + parsed.pathname).replace(/\/+$/, '');
+    } catch (e) { return ''; }
+  }
+  function saveRelays() {
+    try { localStorage.setItem('sfx-relays', JSON.stringify({ read: readRelays, write: writeRelays })); } catch (e) {}
+  }
+  (function loadSavedRelays() {
+    try {
+      var saved = JSON.parse(localStorage.getItem('sfx-relays') || 'null');
+      if (!saved) return;
+      var clean = function (list) {
+        var out = [];
+        (Array.isArray(list) ? list : []).forEach(function (u) {
+          var n = normalizeRelayUrl(u);
+          if (n && out.indexOf(n) < 0) out.push(n);
+        });
+        return out.slice(0, 12);
+      };
+      var r = clean(saved.read), w = clean(saved.write);
+      if (r.length || w.length) {
+        readRelays = r.length ? r : w.slice();
+        writeRelays = w.length ? w : r.slice();
+      }
+    } catch (e) {}
+  })();
   var myPubkey = null;
   var ctx = null;
   var noiseBuf = null;
@@ -565,6 +601,58 @@
       if (el) { el.textContent = text; el.className = cls; }
     });
   }
+  function renderRelayList() {
+    document.querySelectorAll('.relay-list').forEach(function (box) {
+      box.innerHTML = '';
+      var union = [];
+      readRelays.concat(writeRelays).forEach(function (u) { if (union.indexOf(u) < 0) union.push(u); });
+      union.forEach(function (u) {
+        var chip = document.createElement('span');
+        chip.className = 'relaychip';
+        var marks = (readRelays.indexOf(u) >= 0 ? t('relayRead') : '') + (writeRelays.indexOf(u) >= 0 ? t('relayWrite') : '');
+        chip.appendChild(document.createTextNode(u.replace(/^wss?:\/\//, '') + ' '));
+        var badge = document.createElement('span');
+        badge.className = 'relaymarks'; badge.textContent = marks;
+        chip.appendChild(badge);
+        var x = document.createElement('button');
+        x.type = 'button'; x.className = 'relayx'; x.textContent = '×'; x.title = t('relayRemove');
+        x.onclick = function () { removeRelay(u); };
+        chip.appendChild(x);
+        box.appendChild(chip);
+      });
+    });
+  }
+  function applyRelayChange() {
+    if (!readRelays.length && !writeRelays.length) {
+      readRelays = DEFAULT_RELAYS.slice(); writeRelays = DEFAULT_RELAYS.slice();
+    } else {
+      if (!readRelays.length) readRelays = writeRelays.slice();
+      if (!writeRelays.length) writeRelays = readRelays.slice();
+    }
+    saveRelays(); renderRelayChecks(); renderRelayList();
+  }
+  function addRelay(raw) {
+    var u = normalizeRelayUrl(raw);
+    if (!u) { setRelayStatus(t('relayInvalid'), 'status err'); return false; }
+    if (readRelays.indexOf(u) < 0) readRelays.push(u);
+    if (writeRelays.indexOf(u) < 0) writeRelays.push(u);
+    applyRelayChange();
+    return true;
+  }
+  function removeRelay(u) {
+    readRelays = readRelays.filter(function (x) { return x !== u; });
+    writeRelays = writeRelays.filter(function (x) { return x !== u; });
+    applyRelayChange();
+  }
+  function initRelayManage() {
+    document.querySelectorAll('.relay-add-btn').forEach(function (btn) {
+      var input = btn.parentElement.querySelector('.relay-add-input');
+      var submit = function () { if (input && addRelay(input.value)) input.value = ''; };
+      btn.onclick = submit;
+      if (input) input.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); submit(); } });
+    });
+    renderRelayList();
+  }
   function importRelaysFrom10002() {
     if (!myPubkey) { setRelayStatus(t('relayImportNeed'), 'status err'); return; }
     setRelayStatus(t('searching'), 'status');
@@ -574,8 +662,8 @@
       var r = [], w = [];
       (ev.tags || []).forEach(function (tag) {
         if (tag[0] !== 'r' || !tag[1]) return;
-        var url = String(tag[1]);
-        if (url.indexOf('wss://') !== 0 && url.indexOf('ws://') !== 0) return;
+        var url = normalizeRelayUrl(tag[1]);
+        if (!url) return;
         var mark = tag[2] || '';
         if (mark === 'read') { if (r.indexOf(url) < 0) r.push(url); }
         else if (mark === 'write') { if (w.indexOf(url) < 0) w.push(url); }
@@ -583,7 +671,8 @@
       });
       if (r.length) readRelays = r.slice(0, 12);
       if (w.length) writeRelays = w.slice(0, 12);
-      renderRelayChecks();
+      saveRelays();
+      renderRelayChecks(); renderRelayList();
       setRelayStatus((r.length + w.length) + t('relayImported', { r: readRelays.length, w: writeRelays.length }), 'status ok');
     });
   }
@@ -3849,6 +3938,7 @@
   applyTheme();
   applyI18n();
   renderRelayChecks();
+  initRelayManage();
   initChrome();
   initNip07();
   initDrafts();

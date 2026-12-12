@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>サウンドスタジオ — nokakoi sfx</title>
-<link rel="stylesheet" href="../studio.css?v=60">
+<link rel="stylesheet" href="../studio.css?v=61">
 <style>
   html[lang="ja"] .en-only { display: none; }
   html[lang="en"] .ja-only { display: none; }
@@ -127,6 +127,8 @@
       <button id="relayImport" data-i18n="relayImport">kind:10002 からリレーを読み込む</button>
       <span class="status" id="relayStatus"></span>
     </div>
+    <div class="crow relay-manage"><span class="clbl" data-i18n="relayListLabel">リレー:</span><span class="relay-list"></span></div>
+    <div class="crow relay-manage"><input type="text" class="relay-add-input" data-i18n-ph="relayAddPlaceholder" placeholder="wss://…" size="32"><button class="relay-add-btn" data-i18n="relayAdd">追加</button></div>
     <div class="crow">
       <button class="pubbtn" id="publish" data-i18n="publish" disabled>署名して公開</button>
       <span class="status" id="pubHint"></span>
@@ -254,6 +256,8 @@
       <button id="relayImportSong" data-i18n="relayImport">kind:10002 からリレーを読み込む</button>
       <span class="status" id="relayStatusSong"></span>
     </div>
+    <div class="crow relay-manage"><span class="clbl" data-i18n="relayListLabel">リレー:</span><span class="relay-list"></span></div>
+    <div class="crow relay-manage"><input type="text" class="relay-add-input" data-i18n-ph="relayAddPlaceholder" placeholder="wss://…" size="32"><button class="relay-add-btn" data-i18n="relayAdd">追加</button></div>
     <div class="crow">
       <button class="pubbtn" id="songPublish" data-i18n="songPublish" disabled>署名して公開</button>
       <span class="status" id="songPubHint"></span>
@@ -297,6 +301,6 @@
     <div id="helperHintWrap"><div class="crow"><span class="status helperHint" data-i18n="helperHint">スペースキーで再生/停止</span></div></div>
   </div>
 </div>
-<script src="../studio.js?v=60"></script>
+<script src="../studio.js?v=61"></script>
 </body>
 </html>

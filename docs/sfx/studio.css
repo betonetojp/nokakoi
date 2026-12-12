@@ -224,3 +224,8 @@ body.studio-page #toTop { display: none; }
 #helperHintWrap .crow { margin: 0; padding-top: 8px; }
 #helperHintWrap.closed { grid-template-rows: minmax(0, 0fr); opacity: 0; visibility: hidden;
   transition: grid-template-rows .18s ease, opacity .18s ease, visibility 0s linear .18s; }
+
+.relaychip { display: inline-flex; align-items: center; gap: 3px; border: 1px solid var(--border, #ccc); border-radius: 999px; padding: 1px 4px 1px 9px; margin: 0 4px 4px 0; font-size: .82rem; }
+.relaymarks { opacity: .65; font-size: .75rem; }
+.relayx { border: none; background: none; cursor: pointer; padding: 0 3px; font-size: .9rem; line-height: 1; color: inherit; }
+.relay-add-input { max-width: 100%; }
