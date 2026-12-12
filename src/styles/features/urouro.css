@@ -2155,3 +2155,5 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
 }
 .urouro-jukebox-lists::-webkit-scrollbar-track,
 .urouro-item-box-grid::-webkit-scrollbar-track { background: transparent; }
+.urouro-jukebox-panel > * { flex-shrink: 0; }
+.urouro-jukebox-panel > .urouro-jukebox-lists { flex-shrink: 1; }
