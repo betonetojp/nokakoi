@@ -2252,15 +2252,6 @@
             var ry = gy + (lane.max - m) * rowH;
             ctx.strokeStyle = border;
             ctx.beginPath(); ctx.moveTo(visL, ry); ctx.lineTo(visR, ry); ctx.stroke();
-            ctx.fillStyle = muted;
-            var noteNames = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
-            if (ry + rowH - 3 >= gy + 10) {
-              ctx.save();
-              ctx.font = '9px system-ui, sans-serif';
-              ctx.textAlign = 'right';
-              ctx.fillText(noteNames[((m % 12) + 12) % 12] + (Math.floor(m / 12) - 1), labelW - 5, ry + rowH - 3);
-              ctx.restore();
-            }
           }
         }
       }
@@ -2313,51 +2304,63 @@
       }
     }
     rollGeom = { labelW: labelW, rulerH: rulerH, headerH: headerH, pxPerBeat: pxPerBeat, totalBeats: totalBeats, lanes: lanes };
-    // floating labels: when scrolled right, keep lane names + C labels at the viewport's left edge
-    if (wrap && wrap.scrollLeft > 0) {
-      var fx = wrap.scrollLeft;
-      var NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+    // piano keys: always visible at the left edge, even when scrolled right.
+    // Follow the playhead first so the keys land at the post-scroll position.
+    var playPx = (playBeat !== undefined && playBeat !== null)
+      ? labelW + Math.min(playBeat, totalBeats) * pxPerBeat : null;
+    if (playPx !== null && wrap && wrap.clientWidth && w > wrap.clientWidth) {
+      var viewL = wrap.scrollLeft, viewR = viewL + wrap.clientWidth;
+      if (playPx > viewR - 30) wrap.scrollLeft = Math.max(0, playPx - 70);
+      else if (playPx < viewL + labelW) wrap.scrollLeft = Math.max(0, playPx - labelW - 30);
+    }
+    (function drawKeyColumn() {
+      var fx = (wrap && wrap.scrollLeft) || 0;
       ctx.fillStyle = cssVar('--bg', '#ffffff');
-      ctx.globalAlpha = 0.92;
       ctx.fillRect(fx, rulerH, labelW, totalH - rulerH);
-      ctx.globalAlpha = 1;
-      ctx.strokeStyle = border;
-      ctx.beginPath(); ctx.moveTo(fx + labelW - 0.5, rulerH); ctx.lineTo(fx + labelW - 0.5, totalH); ctx.stroke();
       lanes.forEach(function (lane, ti) {
-        ctx.fillStyle = trCols[ti % trCols.length];
+        var trCol = trCols[ti % trCols.length];
+        ctx.fillStyle = trCol;
         ctx.fillRect(fx, lane.y, 3, headerH + lane.h);
         ctx.fillStyle = ti === songEdit.track ? text : muted;
+        ctx.font = '11px system-ui, sans-serif';
         ctx.fillText((ti + 1) + ' ' + lane.tr.wave, fx + 7, lane.y + 11);
-        if (!lane.noise) {
-          for (var m2 = lane.min; m2 <= lane.max; m2++) {
-            if (m2 % 12 === 0) {
-              var ry2 = lane.gy + (lane.max - m2) * lane.rowH;
-              if (ry2 + lane.rowH - 3 >= lane.gy + 10) {
-                ctx.save();
-                ctx.font = '9px system-ui, sans-serif';
-                ctx.textAlign = 'right';
-                ctx.fillStyle = muted;
-                ctx.fillText(NOTE_NAMES[((m2 % 12) + 12) % 12] + (Math.floor(m2 / 12) - 1), fx + labelW - 5, ry2 + lane.rowH - 3);
-                ctx.restore();
-              }
-            }
+        if (lane.noise) return;
+        var kx = fx + 3, kw = labelW - 3;
+        // white keys first (full width), then black keys (shorter, on top)
+        for (var m = lane.min; m <= lane.max; m++) {
+          var pc = ((m % 12) + 12) % 12;
+          if (pc === 1 || pc === 3 || pc === 6 || pc === 8 || pc === 10) continue;
+          var ry = lane.gy + (lane.max - m) * lane.rowH;
+          ctx.fillStyle = '#f7f5f0';
+          ctx.fillRect(kx, ry, kw, lane.rowH);
+          ctx.strokeStyle = border;
+          ctx.beginPath(); ctx.moveTo(kx, ry + lane.rowH - 0.5); ctx.lineTo(kx + kw, ry + lane.rowH - 0.5); ctx.stroke();
+          if (pc === 0 && lane.rowH >= 8) {
+            ctx.save();
+            ctx.font = '8px system-ui, sans-serif';
+            ctx.textAlign = 'right';
+            ctx.fillStyle = muted;
+            ctx.fillText('C' + (Math.floor(m / 12) - 1), kx + kw - 2, ry + lane.rowH - 2);
+            ctx.restore();
           }
         }
+        for (var m2 = lane.min; m2 <= lane.max; m2++) {
+          var pc2 = ((m2 % 12) + 12) % 12;
+          if (!(pc2 === 1 || pc2 === 3 || pc2 === 6 || pc2 === 8 || pc2 === 10)) continue;
+          var ry2 = lane.gy + (lane.max - m2) * lane.rowH;
+          ctx.fillStyle = '#2b2733';
+          ctx.fillRect(kx, ry2 + 0.5, kw * 0.62, Math.max(1, lane.rowH - 1));
+        }
       });
-    }
-    // playhead
-    if (playBeat !== undefined && playBeat !== null) {
-      var px = labelW + Math.min(playBeat, totalBeats) * pxPerBeat;
+      ctx.strokeStyle = border;
+      ctx.beginPath(); ctx.moveTo(fx + labelW - 0.5, rulerH); ctx.lineTo(fx + labelW - 0.5, totalH); ctx.stroke();
+    })();
+    // playhead (drawn over the keys so it stays readable)
+    if (playPx !== null) {
       ctx.strokeStyle = text;
       ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.moveTo(px, 0); ctx.lineTo(px, totalH); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(playPx, 0); ctx.lineTo(playPx, totalH); ctx.stroke();
       ctx.lineWidth = 1;
-      // follow the playhead when the roll is wider than the visible area
-      if (wrap && wrap.clientWidth && w > wrap.clientWidth) {
-        var viewL = wrap.scrollLeft, viewR = viewL + wrap.clientWidth;
-        if (px > viewR - 30) wrap.scrollLeft = Math.max(0, px - 70);
-        else if (px < viewL + labelW) wrap.scrollLeft = Math.max(0, px - labelW - 30);
-      }
     }
     rollDirty = false;
   }
