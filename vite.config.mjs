@@ -1,5 +1,5 @@
 import { defineConfig } from 'vite';
-import { copyFile, readFile } from 'node:fs/promises';
+import { copyFile, cp, readFile } from 'node:fs/promises';
 import path from 'node:path';
 
 const htmlPartials = {
@@ -37,6 +37,21 @@ function htmlPartialsPlugin() {
   };
 }
 
+function docsCopyPlugin() {
+  let outDir = 'dist';
+  return {
+    name: 'nokakoi-docs-copy',
+    configResolved(config) {
+      outDir = path.resolve(config.root, config.build.outDir);
+    },
+    async closeBundle() {
+      // テスト環境でもスタジオ・リレー健康診断を開けるよう docs を同梱する
+      await cp(path.resolve('docs/sfx'), path.join(outDir, 'docs/sfx'), { recursive: true });
+      await cp(path.resolve('docs/relays'), path.join(outDir, 'docs/relays'), { recursive: true });
+    }
+  };
+}
+
 function githubPages404Plugin() {
   let outDir = 'dist';
   return {
@@ -51,7 +66,7 @@ function githubPages404Plugin() {
 }
 
 export default defineConfig({
-  plugins: [htmlPartialsPlugin(), githubPages404Plugin()],
+  plugins: [htmlPartialsPlugin(), docsCopyPlugin(), githubPages404Plugin()],
   base: './',
   root: '.',
   publicDir: 'public',
