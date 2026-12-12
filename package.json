@@ -1,6 +1,6 @@
 {
   "name": "nokakoi-app",
-  "version": "1.165.142",
+  "version": "1.165.143",
   "description": "Nostr Web Client",
   "scripts": {
     "start": "vite",

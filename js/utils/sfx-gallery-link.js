@@ -149,10 +149,23 @@ function resolveI18nText(key, fallback, params) {
   return out;
 }
 
+function sanitizeRelayHints(relays) {
+  const out = [];
+  if (!Array.isArray(relays)) return out;
+  for (const r of relays) {
+    const url = typeof r === 'string' ? r.trim() : (r && typeof r === 'object' ? String(r.url || r.relay || '').trim() : '');
+    if (/^wss?:\/\//i.test(url) && url.length <= 255 && !out.includes(url)) out.push(url);
+    if (out.length >= 3) break;
+  }
+  return out;
+}
+
 /**
- * kind:30078 の sfx-song / sfx-pack イベントから NIP-19 naddr (relays: []) を生成する
+ * kind:30078 の sfx-song / sfx-pack イベントから NIP-19 naddr を生成する。
+ * リレーヒントは options.relays、無ければ event.seenOn（実際に見えたリレー）から最大3つ。
+ * ヒントなしだと作者リレーにしかない曲が解決できないことがある。
  */
-export function encodeSfxNaddr(event) {
+export function encodeSfxNaddr(event, options = {}) {
   const tagInfo = inspectSfxTypeFromTag(event);
   if (!tagInfo) return '';
   const pubkeyBytes = hexToBytes(event.pubkey);
@@ -164,6 +177,15 @@ export function encodeSfxNaddr(event) {
   const tlv = [];
   tlv.push(0, idBytes.length);
   for (let i = 0; i < idBytes.length; i++) tlv.push(idBytes[i]);
+  const hints = sanitizeRelayHints(
+    (options && Array.isArray(options.relays) && options.relays.length) ? options.relays : (event && event.seenOn)
+  );
+  for (const hint of hints) {
+    const rb = encodeUtf8Bytes(hint);
+    if (rb.length > 255) continue;
+    tlv.push(1, rb.length);
+    for (let i = 0; i < rb.length; i++) tlv.push(rb[i]);
+  }
   tlv.push(2, 32);
   for (let i = 0; i < 32; i++) tlv.push(pubkeyBytes[i]);
   tlv.push(3, 4, (kind >>> 24) & 0xff, (kind >>> 16) & 0xff, (kind >>> 8) & 0xff, kind & 0xff);
@@ -187,7 +209,7 @@ export function buildSfxGalleryUrl(event, options = {}) {
   } else if (!hasPlayableContent(event, tagInfo.type)) {
     return '';
   }
-  const naddr = encodeSfxNaddr(event);
+  const naddr = encodeSfxNaddr(event, options);
   if (!naddr) return '';
   const paramName = tagInfo.type === 'pack' ? 'pack' : 'song';
   const sep = baseUrl.includes('?') ? '&' : '?';

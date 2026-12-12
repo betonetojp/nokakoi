@@ -356,6 +356,17 @@
     try { idBytes = Array.prototype.slice.call(new TextEncoder().encode(identifier)); }
     catch (e) { for (var i = 0; i < identifier.length; i++) idBytes.push(identifier.charCodeAt(i) & 255); }
     var tlv = [0, idBytes.length].concat(idBytes);
+    // リレーヒント (TLV type 1): 取得に使っている readRelays から最大3つ。
+    // ヒントなしだと作者リレーにしかない曲が解決できないことがある。
+    var hints = [];
+    (readRelays || []).forEach(function (u) {
+      if (typeof u === 'string' && /^wss?:\/\//i.test(u) && u.length <= 255 && hints.indexOf(u) < 0) hints.push(u);
+    });
+    hints.slice(0, 3).forEach(function (u) {
+      var rb = [];
+      for (var j = 0; j < u.length; j++) rb.push(u.charCodeAt(j) & 255);
+      tlv = tlv.concat([1, rb.length]).concat(rb);
+    });
     tlv = tlv.concat([2, 32]).concat(hexToBytes(pubkeyHex));
     tlv = tlv.concat([3, 4, (kind >>> 24) & 255, (kind >>> 16) & 255, (kind >>> 8) & 255, kind & 255]);
     return bech32Encode('naddr', convertBits(tlv, 8, 5, true));
@@ -400,7 +411,12 @@
       if (t === 0) {
         try { out.identifier = new TextDecoder().decode(new Uint8Array(val)); }
         catch (e) { out.identifier = ''; val.forEach(function (c) { out.identifier += String.fromCharCode(c); }); }
-      } else if ((t === 2 && len === 32) || (t === 1 && len === 32)) {
+      } else if (t === 1) {
+        // リレーヒント。長さ32でもpubkeyではない
+        var relay = '';
+        val.forEach(function (c) { relay += String.fromCharCode(c); });
+        if (/^wss?:\/\//i.test(relay)) (out.relays = out.relays || []).push(relay);
+      } else if (t === 2 && len === 32) {
         out.pubkey = val.map(function (c) { return ('0' + c.toString(16)).slice(-2); }).join('');
       } else if ((t === 3 || t === 2) && len === 4) {
         out.kind = ((val[0] << 24) | (val[1] << 16) | (val[2] << 8) | val[3]) >>> 0;
@@ -1211,7 +1227,9 @@
       if (st) st.textContent = '';
       showSingleNote(true, type);
     }
-    queryRelaysProgressive(readRelays, { kinds: [30078], authors: [ref.pubkey], '#d': [ref.identifier], limit: 5 }, function (evs, isFinal) {
+    queryRelaysProgressive(
+      (ref.relays && ref.relays.length ? ref.relays.concat(readRelays.filter(function (u) { return ref.relays.indexOf(u) < 0; })) : readRelays),
+      { kinds: [30078], authors: [ref.pubkey], '#d': [ref.identifier], limit: 5 }, function (evs, isFinal) {
       if (token !== singleSearchToken) return;
       var items = buildGalleryItems(evs, prefix, isSong);
       if (items.length) {
