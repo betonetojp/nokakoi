@@ -843,8 +843,16 @@ export class UrouroRenderer {
     }
     el.hidden = false;
     const flying = item.id === 'bird' || item.id === 'owl';
-    const targetX = -av.facing * 36;
-    const targetY = flying ? -34 : 0;
+    // お供自身もうろうろする: 数秒ごとに目標位置を少しずらす
+    let wander = entry.companionWander;
+    if (!wander) wander = entry.companionWander = { x: 0, y: 0, nextAt: 0 };
+    if (Date.now() >= wander.nextAt) {
+      wander.x = (Math.random() * 2 - 1) * 22;
+      wander.y = flying ? (Math.random() * 2 - 1) * 10 : (Math.random() * 2 - 1) * 5;
+      wander.nextAt = Date.now() + 2600 + Math.random() * 3600;
+    }
+    const targetX = -av.facing * 42 + wander.x;
+    const targetY = (flying ? -36 : 0) + wander.y;
     const off = entry.companionOffset;
     const speed = Math.hypot(av.vx, av.vy);
     const now = Date.now();
@@ -869,7 +877,7 @@ export class UrouroRenderer {
     } else if (mood.kind === 'dash' && Math.hypot(targetX - off.x, targetY - off.y) < 8) {
       mood.kind = 'follow';
     }
-    const lerp = mood.kind === 'pause' ? 0 : mood.kind === 'dash' ? 0.22 : 0.07;
+    const lerp = mood.kind === 'pause' ? 0 : mood.kind === 'dash' ? 0.22 : 0.045;
     off.x += (targetX - off.x) * lerp;
     off.y += (targetY - off.y) * lerp;
     const bob = flying
@@ -884,8 +892,8 @@ export class UrouroRenderer {
     el.style.transform = `translate3d(${off.x.toFixed(1)}px, ${(off.y + bob).toFixed(1)}px, 0) translate(-50%, -100%) scaleX(${flip})`;
     // 腕: 体の横からお供へ。距離が近いほどたるむ
     if (entry.armSvg) {
-      const sx = -av.facing * 12;
-      const sy = -40;
+      const sx = -av.facing * 14;
+      const sy = -26;
       const ex = off.x;
       const ey = off.y + bob - 14;
       const dist = Math.hypot(ex - sx, ey - sy);
