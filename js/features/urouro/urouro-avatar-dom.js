@@ -1159,8 +1159,9 @@ export class UrouroRenderer {
         if (cycle < 2.4) {
           const lift = Math.sin((cycle / 2.4) * Math.PI);
           const sway = Math.sin(tSec * 5 + seed) * 14 * lift;
-          const hasCompanion = !!(av.equipment && av.equipment.companion);
-          const raiseLeft = hasCompanion ? av.facing < 0 : seed % 2 === 0;
+          const compId = av.equipment && av.equipment.companion;
+          const hasLeash = !!compId && compId !== 'bird' && compId !== 'owl';
+          const raiseLeft = hasLeash ? av.facing < 0 : seed % 2 === 0;
           if (raiseLeft) idleL = 78 * lift + sway;
           else idleR = -78 * lift + sway;
         }
