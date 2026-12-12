@@ -920,8 +920,9 @@ export class UrouroRenderer {
     el.style.transform = `translate3d(${off.x.toFixed(1)}px, ${(off.y + bob).toFixed(1)}px, 0) translate(-50%, -100%) scaleX(${flip})`;
     // 腕: 体の横からお供へ。距離が近いほどたるむ
     if (entry.armSvg) {
-      const sx = -av.facing * 10;
-      const sy = -17;
+      const tiltRad = ((entry.bodyTilt || 0) * Math.PI) / 180;
+      const sx = -av.facing * 10 + Math.sin(tiltRad) * 17;
+      const sy = -17 + (entry.bodyOffsetY || 0);
       const ex = off.x;
       const ey = off.y + bob - 14;
       const dist = Math.hypot(ex - sx, ey - sy);
@@ -1115,6 +1116,8 @@ export class UrouroRenderer {
       this._spawnEatSymbol(av, entry, nowMs);
 
       entry.bodyWrap.style.transform = `translate3d(0, ${totalY.toFixed(1)}px, 0) rotate(${(walkTilt + actionTilt).toFixed(2)}deg)`;
+      entry.bodyOffsetY = totalY;
+      entry.bodyTilt = walkTilt + actionTilt;
       // アクション後30秒、名前の背景色が変わる（最後の10秒で戻っていく）
       if (entry.nameEl) {
         const remain = (av.touchedUntil || 0) - nowMs;
