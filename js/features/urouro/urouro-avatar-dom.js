@@ -1132,8 +1132,23 @@ export class UrouroRenderer {
       entry.bodyParts.footL.setAttribute('transform', `translate(0 ${footLiftL.toFixed(2)})`);
       entry.bodyParts.footR.setAttribute('transform', `translate(0 ${footLiftR.toFixed(2)})`);
       applyBodyWidth(entry.bodyParts, av.bodyWidth);
-      const armL = armOverrideL !== null ? armOverrideL : armSwing;
-      const armR = armOverrideR !== null ? armOverrideR : -armSwing;
+      // 待機中は左右別々にゆらゆら。たまに片手を伸ばして揺らす
+      let idleL = 0;
+      let idleR = 0;
+      if (!isWalking) {
+        const seed = (av.pubkey || '').split('').reduce((a, c) => a + c.charCodeAt(0), 0);
+        idleL = Math.sin(t * 1.7 + seed) * 7;
+        idleR = Math.sin(t * 1.3 + seed * 1.7) * 7;
+        const cycle = (t + seed % 7) % 11;
+        if (cycle < 2.4) {
+          const lift = Math.sin((cycle / 2.4) * Math.PI);
+          const sway = Math.sin(t * 5 + seed) * 14 * lift;
+          if (seed % 2 === 0) idleL = -78 * lift + sway;
+          else idleR = 78 * lift + sway;
+        }
+      }
+      const armL = armOverrideL !== null ? armOverrideL : armSwing + idleL;
+      const armR = armOverrideR !== null ? armOverrideR : -armSwing + idleR;
       entry.bodyParts.armL.setAttribute('transform', `rotate(${armL.toFixed(1)} ${entry.bodyParts.armPivotL.toFixed(2)} 9)`);
       entry.bodyParts.armR.setAttribute('transform', `rotate(${armR.toFixed(1)} ${entry.bodyParts.armPivotR.toFixed(2)} 9)`);
 
