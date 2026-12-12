@@ -63,18 +63,16 @@
       loadPlayer: 'プレイヤーに読み込む', songMeta: 'BPM {bpm} / {t}トラック / 約{s}秒',
       delSongConfirm: '曲「{n}」を削除します。\n削除リクエスト（kind:5）と空の曲での上書きを全リレーに送信します。\n非対応リレーや保存済みのコピーには残る場合があります。よろしいですか？',
       trackN: 'トラック{n}',
-      editorTitle: '曲エディタ', trackLabel: 'トラック:', buttonInputTitle: 'ボタンで打つ', lenBeatsHint: 'ボタン入力とピアノロール共通', newSong: '新規作成', bpmLabel: 'BPM:', lenBeats: '長さ（拍）:', rollTitle: 'ピアノロール', rollHint: 'ドラッグで移動・右端で長さ変更、空きをドラッグで範囲選択（中をドラッグでまとめて移動）、ルーラーでループ範囲（中をドラッグで移動）、Esc で選択クリア、Ctrl+Z で元に戻す',
+      editorTitle: '曲エディタ', trackLabel: 'トラック:', newSong: '新規作成', bpmLabel: 'BPM:', lenBeats: '長さ（拍）:', rollTitle: 'ピアノロール', rollHint: 'ドラッグで移動・右端で長さ変更、空きをドラッグで範囲選択（中をドラッグでまとめて移動）、ルーラーでループ範囲（中をドラッグで移動）、Esc で選択クリア、Ctrl+Z で元に戻す',
       helperTitle: '編集補助', helperToggle: '編集補助', helperToggleTitle: '編集補助 (H)', helperHelp: 'ショートカット', rangeLoop: '範囲ループ', rangeFrom: '開始小節:', rangeTo: '終了小節:', helperHint: 'スペース:\u00a0再生/停止　H:\u00a0編集補助切替\nL:\u00a0全体ループ　R:\u00a0範囲ループ\n1-4:\u00a0トラック選択　M:\u00a0ミュート切替',
       rollUndo: '元に戻す', rollCopy: 'コピー', rollPaste: '貼り付け', rollClearSel: '選択をクリア',
       rollZoom: '小節の幅:', rollShiftLeft: '← 1拍ずらす', rollShiftRight: '1拍ずらす →',
       rollAddBar: '＋ 空の小節を追加', rollInsertBar: '空の小節を挿入', rollRemoveBar: '末尾の小節を消す', rollDeleteBars: '選択した小節を削除',
       rollOneBar: '1小節表示', rollBarPrev: '← 前', rollBarNext: '次 →', rollBarLabel: '{n}/{total} 小節',
-      rollMoreOps: 'その他の操作', trackSettings: 'トラック設定（波形・音量・ミュート）', songOtherFeatures: 'その他の機能（JSON・MML読み込み）',
+      rollMoreOps: 'その他の操作', songOtherFeatures: 'その他の機能（JSON・MML読み込み）',
       octLabel: 'オクターブ:', accLabel: '半音:', sharpBtn: '♯ 上げる', flatBtn: '♭ 下げる', accHint: '押してからドレミを打つと、その1音だけ半音上がる／下がる',
       addTrack: '＋ トラック追加', delTrack: 'このトラックを削除', clearTrack: 'トラックをクリア',
-      undoStep: '末尾を消す', hitBtn: '打つ',
-      editorEmpty: '曲がありません。「新規作成」か JSON の読み込みで用意してください',
-      editingScore: '楽譜（編集中）', packContentComment: 'サウンドパックの content', songContentComment: '曲の content',
+                  editingScore: '楽譜（編集中）', packContentComment: 'サウンドパックの content', songContentComment: '曲の content',
       draftAuto: '進捗はこのブラウザに自動保存されます', draftSaved: '進捗を保存しました（{time}）', draftRestored: '保存した進捗を復元しました（{time}）', draftClear: '保存した進捗を消す', draftCleared: '保存した進捗を消しました'
     },
     en: {
@@ -134,18 +132,16 @@
       loadPlayer: 'Load into player', songMeta: 'BPM {bpm} / {t} tracks / ~{s}s',
       delSongConfirm: 'Delete song "{n}"?\nA deletion request (kind:5) and an empty-song overwrite will be sent to all relays.\nCopies on non-supporting relays or saved elsewhere may remain. Continue?',
       trackN: 'Track {n}',
-      editorTitle: 'Song editor', trackLabel: 'Track:', buttonInputTitle: 'Tap notes', lenBeatsHint: 'Shared by tap input and piano roll', newSong: 'New song', bpmLabel: 'BPM:', lenBeats: 'Length (beats):', rollTitle: 'Piano roll', rollHint: 'Drag notes to move, right edge to resize; drag empty space to select (drag inside to move together); ruler sets loop range (drag inside to move); Esc clears selection; Ctrl+Z undo',
+      editorTitle: 'Song editor', trackLabel: 'Track:', newSong: 'New song', bpmLabel: 'BPM:', lenBeats: 'Length (beats):', rollTitle: 'Piano roll', rollHint: 'Drag notes to move, right edge to resize; drag empty space to select (drag inside to move together); ruler sets loop range (drag inside to move); Esc clears selection; Ctrl+Z undo',
       helperTitle: 'Helper', helperToggle: 'Helper', helperToggleTitle: 'Helper (H)', helperHelp: 'Shortcuts', rangeLoop: 'Range loop', rangeFrom: 'From bar:', rangeTo: 'To bar:', helperHint: 'Space:\u00a0play/stop · H:\u00a0toggle helper\nL:\u00a0loop all · R:\u00a0range loop\n1-4:\u00a0select track · M:\u00a0toggle mute',
       rollUndo: 'Undo', rollCopy: 'Copy', rollPaste: 'Paste', rollClearSel: 'Clear selection',
       rollZoom: 'Bar width:', rollShiftLeft: '← Shift 1 beat', rollShiftRight: 'Shift 1 beat →',
       rollAddBar: '+ Add empty bar', rollInsertBar: 'Insert empty bar', rollRemoveBar: 'Remove last bar', rollDeleteBars: 'Delete selected bars',
       rollOneBar: 'One bar', rollBarPrev: '← Prev', rollBarNext: 'Next →', rollBarLabel: 'Bar {n}/{total}',
-      rollMoreOps: 'More operations', trackSettings: 'Track settings (wave, volume, mute)', songOtherFeatures: 'Other features (JSON / MML import)',
+      rollMoreOps: 'More operations', songOtherFeatures: 'Other features (JSON / MML import)',
       octLabel: 'Octave:', accLabel: 'Semitone:', sharpBtn: '♯ Raise', flatBtn: '♭ Lower', accHint: 'Arm one, then tap a note: that single note shifts by a semitone',
       addTrack: '+ Add track', delTrack: 'Delete this track', clearTrack: 'Clear track',
-      undoStep: 'Remove last', hitBtn: 'Hit',
-      editorEmpty: 'No song yet. Create a new one or load a JSON.',
-      editingScore: 'Score (editing)', packContentComment: 'Sound pack content', songContentComment: 'Song content',
+                  editingScore: 'Score (editing)', packContentComment: 'Sound pack content', songContentComment: 'Song content',
       draftAuto: 'Progress is auto-saved in this browser', draftSaved: 'Progress saved ({time})', draftRestored: 'Restored saved progress ({time})', draftClear: 'Clear saved progress', draftCleared: 'Saved progress cleared'
     }
   };
@@ -1541,6 +1537,7 @@
 
   /* ================= song player ================= */
   var currentSong = null;
+  var trackMutes = []; // per-track mute, UI-only (not part of song data)
   var songNameVal = '';
   var songPlaying = null; // {nodes:[], trackGains:[], timer:null, btn, singleRoll, song, eventId}
   var playRange = { on: false, start: 0, end: 0 }; // beats, helper window range loop
@@ -1579,15 +1576,10 @@
     syncPlayLabels();
   }
   function trackUiState() {
-    var out = [];
-    document.querySelectorAll('.trackctl').forEach(function (row) {
-      out.push({
-        wave: row.querySelector('.twave') ? row.querySelector('.twave').value : null,
-        vol: row.querySelector('.tvol') ? parseFloat(row.querySelector('.tvol').value) : null,
-        mute: row.querySelector('.tmute') ? row.querySelector('.tmute').checked : false
-      });
+    if (!currentSong) return [];
+    return currentSong.tracks.map(function (tr, i) {
+      return { wave: tr.wave, vol: tr.volume, mute: !!trackMutes[i] };
     });
-    return out;
   }
   function playSong(song, btn, opts) {
     stopSong();
@@ -1720,51 +1712,53 @@
     var box = $('trackControls');
     if (!box) return;
     box.innerHTML = '';
-    if (!currentSong) return;
-    currentSong.tracks.forEach(function (tr, i) {
-      var trVar = 'var(' + TRACK_COLOR_VARS[i % TRACK_COLOR_VARS.length] + ')';
-      var row = document.createElement('div');
-      row.className = 'trackctl';
-      var nm = document.createElement('span');
-      nm.className = 'tnm';
-      nm.style.color = trVar;
-      nm.textContent = t('trackN', { n: i + 1 });
-      row.appendChild(nm);
-      if (tr.wave !== 'noise') {
-        var sel = document.createElement('select');
-        sel.className = 'twave';
-        ['square', 'triangle', 'sine', 'sawtooth'].forEach(function (w) {
-          var op = document.createElement('option');
-          op.value = w; op.textContent = w;
-          if (w === tr.wave) op.selected = true;
-          sel.appendChild(op);
-        });
-        sel.onchange = function () { tr.wave = sel.value; renderSongPreview(); renderSongEditor(); };
-        row.appendChild(sel);
-      } else {
-        var wv = document.createElement('span');
-        wv.textContent = 'noise';
-        row.appendChild(wv);
-      }
-      var vl = document.createElement('span');
-      vl.className = 'clbl';
-      vl.textContent = t('volume');
-      var rng = document.createElement('input');
-      rng.type = 'range'; rng.className = 'tvol';
-      rng.min = '0.01'; rng.max = '0.3'; rng.step = '0.01'; rng.value = tr.volume;
-      rng.style.accentColor = trVar;
-      rng.oninput = function () { tr.volume = parseFloat(rng.value); renderSongPreview(); };
-      var ml = document.createElement('label');
-      ml.className = 'relaylbl';
-      var mc = document.createElement('input');
-      mc.type = 'checkbox'; mc.className = 'tmute';
-      mc.style.accentColor = trVar;
-      mc.onchange = function () { renderHelperMutes(); };
-      ml.appendChild(mc);
-      ml.appendChild(document.createTextNode(' ' + t('mute')));
-      row.appendChild(vl); row.appendChild(rng); row.appendChild(ml);
-      box.appendChild(row);
-    });
+    if (!currentSong || !currentSong.tracks.length) return;
+    if (songEdit.track >= currentSong.tracks.length) songEdit.track = 0;
+    var i = songEdit.track, tr = currentSong.tracks[i];
+    var trVar = 'var(' + TRACK_COLOR_VARS[i % TRACK_COLOR_VARS.length] + ')';
+    var row = document.createElement('div');
+    row.className = 'trackctl';
+    var nm = document.createElement('span');
+    nm.className = 'tnm';
+    nm.style.color = trVar;
+    nm.textContent = t('trackN', { n: i + 1 });
+    row.appendChild(nm);
+    if (tr.wave !== 'noise') {
+      var sel = document.createElement('select');
+      sel.className = 'twave';
+      ['square', 'triangle', 'sine', 'sawtooth'].forEach(function (w) {
+        var op = document.createElement('option');
+        op.value = w; op.textContent = w;
+        if (w === tr.wave) op.selected = true;
+        sel.appendChild(op);
+      });
+      sel.onchange = function () { tr.wave = sel.value; renderSongPreview(); renderSongEditor(); renderPianoRoll(); };
+      row.appendChild(sel);
+    } else {
+      var wv = document.createElement('span');
+      wv.textContent = 'noise';
+      row.appendChild(wv);
+    }
+    var vl = document.createElement('span');
+    vl.className = 'clbl';
+    vl.textContent = t('volume');
+    var rng = document.createElement('input');
+    rng.type = 'range'; rng.className = 'tvol';
+    rng.min = '0.01'; rng.max = '0.3'; rng.step = '0.01'; rng.value = tr.volume;
+    rng.style.accentColor = trVar;
+    rng.oninput = function () { tr.volume = parseFloat(rng.value); renderSongPreview(); };
+    var ml = document.createElement('label');
+    ml.className = 'relaylbl';
+    var mc = document.createElement('input');
+    mc.type = 'checkbox'; mc.className = 'tmute';
+    mc.checked = !!trackMutes[i];
+    mc.style.accentColor = trVar;
+    mc.onchange = function () { trackMutes[i] = mc.checked; renderHelperMutes(); };
+    ml.appendChild(mc);
+    ml.appendChild(document.createTextNode(' ' + t('mute')));
+    row.appendChild(vl); row.appendChild(rng); row.appendChild(ml);
+    box.appendChild(row);
+    var del = $('songDelTrack'); if (del) del.disabled = currentSong.tracks.length <= 1;
     renderHelperMutes();
   }
   function renderSongPreview() {
@@ -1919,6 +1913,7 @@
   }
   function loadSong(name, song, scroll) {
     currentSong = song;
+    trackMutes = [];
     songNameVal = slugify(name) || '';
     if ($('songName')) $('songName').value = songNameVal;
     if ($('songTitle')) $('songTitle').value = song.title || '';
@@ -2159,6 +2154,7 @@
           return;
         }
         currentSong = song;
+        trackMutes = [];
         renderTrackControls();
         playSong(song, pb);
       };
@@ -2288,7 +2284,6 @@
       lbl.textContent = t('rollBarLabel', { n: rollBarIndex + 1, total: totalBars });
     }
     var prev = $('rollBarPrev'); if (prev) prev.disabled = rollBarIndex <= 0;
-    var sec = $('buttonInputSection'); if (sec) sec.style.display = rollOneBar ? 'none' : '';
     var zoom = document.querySelector('.editor-zoom');
     if (zoom) zoom.style.display = rollOneBar ? 'none' : '';
   }
@@ -2341,14 +2336,18 @@
     }
     function bx(beat) { return labelW + (beat - viewStart) * pxPerBeat; }
     cv.style.touchAction = rollOneBar ? 'none' : '';
-    var lanes = currentSong.tracks.map(function (tr) {
-      if (tr.wave === 'noise') return { tr: tr, noise: true, h: rollOneBar ? 44 : 30, min: 0, max: 0 };
+    if (songEdit.track >= currentSong.tracks.length) songEdit.track = 0;
+    var lanes = currentSong.tracks.map(function (tr, ti) { return { tr: tr, ti: ti }; })
+      .filter(function (x) { return !rollOneBar || x.ti === songEdit.track; })
+      .map(function (x) {
+      var tr = x.tr;
+      if (tr.wave === 'noise') return { tr: tr, ti: x.ti, noise: true, h: rollOneBar ? 44 : 30, min: 0, max: 0 };
       var midis = [];
       tr.steps.forEach(function (n) { if (n[0] > 0) midis.push(freqToMidi(n[0])); });
       var lo = midis.length ? Math.floor(Math.min.apply(null, midis)) - 2 : 60;
       var hi = midis.length ? Math.ceil(Math.max.apply(null, midis)) + 2 : 72;
       if (hi - lo < 12) { var mid = Math.round((lo + hi) / 2); lo = mid - 6; hi = mid + 6; }
-      return { tr: tr, noise: false, h: Math.min(rollOneBar ? 360 : 264, (hi - lo + 1) * (rollOneBar ? 15 : 11)), min: lo, max: hi };
+      return { tr: tr, ti: x.ti, noise: false, h: Math.min(rollOneBar ? 360 : 264, (hi - lo + 1) * (rollOneBar ? 15 : 11)), min: lo, max: hi };
     });
     var totalH = rulerH + lanes.reduce(function (a, l) { return a + headerH + l.h + 4; }, 0);
     var w = Math.ceil(labelW + viewBeats * pxPerBeat) + 4;
@@ -2382,7 +2381,8 @@
       ctx.fillText('' + (b / 4 + 1), x + 3, 12);
     }
     var y = rulerH;
-    lanes.forEach(function (lane, ti) {
+    lanes.forEach(function (lane) {
+      var ti = lane.ti;
       var trCol = trCols[ti % trCols.length];
       // lane background (header band + grid)
       if (ti === songEdit.track) {
@@ -2496,7 +2496,8 @@
       var fx = (wrap && wrap.scrollLeft) || 0;
       ctx.fillStyle = cssVar('--bg', '#ffffff');
       ctx.fillRect(fx, rulerH, labelW, totalH - rulerH);
-      lanes.forEach(function (lane, ti) {
+      lanes.forEach(function (lane) {
+        var ti = lane.ti;
         var trCol = trCols[ti % trCols.length];
         ctx.fillStyle = trCol;
         ctx.fillRect(fx, lane.y, 3, headerH + lane.h);
@@ -3048,8 +3049,8 @@
     var x = e.clientX - r.left, y = e.clientY - r.top;
     var beat = (rollGeom.viewStart || 0) + (x - rollGeom.labelW) / rollGeom.pxPerBeat;
     var lane = null, ti = -1;
-    rollGeom.lanes.forEach(function (l, i) {
-      if (y >= l.y && y < l.y + rollGeom.headerH + l.h) { lane = l; ti = i; }
+    rollGeom.lanes.forEach(function (l) {
+      if (y >= l.y && y < l.y + rollGeom.headerH + l.h) { lane = l; ti = l.ti; }
     });
     return { x: x, y: y, beat: beat, lane: lane, ti: ti };
   }
@@ -3145,7 +3146,7 @@
     songEdit.track = p.ti;
     if (p.y < p.lane.gy) { // header band: select the track
       rollSel = null;
-      renderSongEditor(); renderPianoRoll(); updateRollButtons();
+      renderSongEditor(); renderTrackControls(); renderPianoRoll(); updateRollButtons();
       return;
     }
     var beat = Math.max(0, Math.floor(p.beat * 4) / 4);
@@ -3348,7 +3349,7 @@
   }
 
   /* ================= song editor ================= */
-  var songEdit = { track: 0, dur: 0.5, acc: 0, oct: 5 };
+  var songEdit = { track: 0, dur: 0.5 };
   function ensureSong() {
     if (currentSong) return currentSong;
     currentSong = { title: '', bpm: 120, loop: false, tracks: [{ wave: 'square', volume: 0.2, steps: [] }] };
@@ -3364,29 +3365,11 @@
     renderPianoRoll();
     updateRollButtons();
   }
-  function appendSongStep(f) {
-    var song = ensureSong();
-    var trk = song.tracks[songEdit.track];
-    if (f > 0 && songEdit.acc !== 0 && trk.wave !== 'noise') {
-      f = Math.round(f * Math.pow(2, songEdit.acc / 12) * 100) / 100;
-      songEdit.acc = 0; // one-shot: applies to a single note
-    }
-    trk.steps.push([f, songEdit.dur]);
-    if (trk.wave === 'noise') {
-      if (f > 0) noiseHit(Math.max(songEdit.dur * songBeatSec(), 0.03), ac().currentTime + 0.02, Math.min(trk.volume, 0.3));
-    } else if (f > 0) {
-      playSeq([[f, Math.min(songEdit.dur * songBeatSec(), 0.5)]], trk.wave, Math.min(trk.volume, 0.3));
-    }
-    syncSongAfterEdit();
-  }
   function renderSongEditor() {
-    var tabs = $('songTrackTabs'), notesRow = $('songNotes'), chips = $('songChips');
-    if (!tabs || !notesRow || !chips) return;
-    tabs.innerHTML = ''; notesRow.innerHTML = ''; chips.innerHTML = '';
-    if (!currentSong) {
-      chips.innerHTML = '<span class="empty">' + t('editorEmpty') + '</span>';
-      return;
-    }
+    var tabs = $('songTrackTabs');
+    if (!tabs) return;
+    tabs.innerHTML = '';
+    if (!currentSong) return;
     if (songEdit.track >= currentSong.tracks.length) songEdit.track = 0;
     currentSong.tracks.forEach(function (tr, i) {
       var b = document.createElement('button');
@@ -3396,57 +3379,23 @@
       dot.className = 'gdot';
       b.appendChild(dot);
       b.appendChild(document.createTextNode(t('trackN', { n: i + 1 }) + ' (' + tr.wave + ', ' + tr.steps.length + ')'));
-      b.onclick = function () { songEdit.track = i; renderSongEditor(); renderPianoRoll(); renderHelperMutes(); };
+      b.onclick = function () {
+        songEdit.track = i;
+        if (rollSel && rollSel.lane !== i) rollSel = null;
+        renderSongEditor(); renderTrackControls(); renderPianoRoll(); updateRollButtons();
+      };
       tabs.appendChild(b);
     });
-    var trk = currentSong.tracks[songEdit.track];
-    if (trk.wave === 'noise') {
-      var hb = document.createElement('button');
-      hb.className = 'note';
-      hb.textContent = t('hitBtn');
-      hb.onclick = function () { appendSongStep(1); };
-      notesRow.appendChild(hb);
-    } else {
-      KEY_SEMIS.forEach(function (semi, i) {
-        var f = keyFreq(songEdit.oct, semi);
-        var b = document.createElement('button');
-        b.className = 'note' + (semi === 12 ? ' hi' : '');
-        b.innerHTML = KEY_DOREMI[i] + '<small>' + KEY_NAMES[i] + (songEdit.oct + (semi === 12 ? 1 : 0)) + '</small>';
-        b.onclick = function () { appendSongStep(f); };
-        notesRow.appendChild(b);
-      });
-    }
+    var add = $('songAddTrack');
+    if (add) add.disabled = currentSong.tracks.length >= 4;
     document.querySelectorAll('.sdur').forEach(function (b) {
       b.classList.toggle('on', Math.abs(parseFloat(b.dataset.sdur) - songEdit.dur) < 0.001);
     });
-    var shB = $('songSharp'), flB = $('songFlat');
-    var trkNow = currentSong && currentSong.tracks[songEdit.track];
-    if (shB && flB) {
-      shB.classList.toggle('on', songEdit.acc === 1);
-      flB.classList.toggle('on', songEdit.acc === -1);
-      shB.disabled = flB.disabled = !!(trkNow && trkNow.wave === 'noise');
-    }
-    var oLbl = $('songOctLabel'), oDn = $('songOctDown'), oUp = $('songOctUp');
-    if (oLbl) oLbl.textContent = 'C' + songEdit.oct + '\u2013C' + (songEdit.oct + 1);
-    if (oDn && oUp) {
-      var noiseNow = !!(trkNow && trkNow.wave === 'noise');
-      oDn.disabled = noiseNow || songEdit.oct <= 3;
-      oUp.disabled = noiseNow || songEdit.oct >= 6;
-    }
     updateRollButtons();
-    if (!trk.steps.length) chips.innerHTML = '<span class="empty">' + t('emptyMelody') + '</span>';
-    trk.steps.forEach(function (n, i) {
-      var sp = document.createElement('span');
-      sp.className = 'nchip' + (n[0] ? '' : ' rest');
-      var label = trk.wave === 'noise' ? (n[0] > 0 ? '●' : t('restName')) : nameOf(n[0]);
-      sp.innerHTML = label + ' <small>' + n[1] + '</small>';
-      sp.onclick = function () { trk.steps.splice(i, 1); syncSongAfterEdit(); };
-      chips.appendChild(sp);
-    });
     saveSongDraft();
   }
   function initSongEditor() {
-    if (!$('songChips')) return;
+    if (!$('songTrackTabs')) return;
     // Rarely-used groups fold away on narrow screens; keep them open on PC.
     if (window.innerWidth > 640) {
       document.querySelectorAll('details.wide-open').forEach(function (d) { d.open = true; });
@@ -3492,6 +3441,7 @@
     if ($('songRoll') && $('songRoll').parentElement) $('songRoll').parentElement.addEventListener('scroll', function () { if (!songPlaying) renderPianoRoll(); });
     if ($('songNew')) $('songNew').onclick = function () {
       currentSong = null;
+      trackMutes = [];
       ensureSong();
       if ($('songTitle')) currentSong.title = $('songTitle').value.trim();
       songNameVal = slugify($('songName') ? $('songName').value : '');
@@ -3506,16 +3456,6 @@
     document.querySelectorAll('.sdur').forEach(function (b) {
       b.onclick = function () { songEdit.dur = parseFloat(b.dataset.sdur); renderSongEditor(); };
     });
-    if ($('songOctDown')) $('songOctDown').onclick = function () { if (songEdit.oct > 3) { songEdit.oct--; renderSongEditor(); } };
-    if ($('songOctUp')) $('songOctUp').onclick = function () { if (songEdit.oct < 6) { songEdit.oct++; renderSongEditor(); } };
-    if ($('songSharp')) $('songSharp').onclick = function () { songEdit.acc = songEdit.acc === 1 ? 0 : 1; renderSongEditor(); };
-    if ($('songFlat')) $('songFlat').onclick = function () { songEdit.acc = songEdit.acc === -1 ? 0 : -1; renderSongEditor(); };
-    if ($('songRest')) $('songRest').onclick = function () { appendSongStep(0); };
-    if ($('songUndoStep')) $('songUndoStep').onclick = function () {
-      if (!currentSong) return;
-      currentSong.tracks[songEdit.track].steps.pop();
-      syncSongAfterEdit();
-    };
     if ($('songClearTrack')) $('songClearTrack').onclick = function () {
       if (!currentSong) return;
       currentSong.tracks[songEdit.track].steps = [];
@@ -3530,10 +3470,10 @@
       syncSongAfterEdit();
     };
     if ($('songAddTrack')) $('songAddTrack').onclick = addSongTrack;
-    if ($('rollAddTrack')) $('rollAddTrack').onclick = addSongTrack;
     if ($('songDelTrack')) $('songDelTrack').onclick = function () {
       if (!currentSong || currentSong.tracks.length <= 1) return;
       currentSong.tracks.splice(songEdit.track, 1);
+      trackMutes.splice(songEdit.track, 1);
       songEdit.track = 0;
       syncSongAfterEdit();
     };
@@ -3821,17 +3761,14 @@
     try { localStorage.setItem('sfx-helper', JSON.stringify(st)); } catch (e) {}
   }
   function toggleTrackMute(i) {
-    var rows = document.querySelectorAll('.trackctl');
-    var mc = rows[i] ? rows[i].querySelector('.tmute') : null;
-    if (mc) mc.checked = !mc.checked;
-    renderHelperMutes();
+    trackMutes[i] = !trackMutes[i];
+    renderTrackControls();
   }
   function renderHelperMutes() {
     var box = $('helperMutes');
     if (!box) return;
     box.innerHTML = '';
     if (!currentSong) return;
-    var rows = document.querySelectorAll('.trackctl');
     currentSong.tracks.forEach(function (tr, i) {
       var b = document.createElement('button');
       b.type = 'button';
@@ -3841,8 +3778,7 @@
       dot.className = 'gdot';
       b.appendChild(dot);
       b.appendChild(document.createTextNode((i + 1) + ' ' + tr.wave.slice(0, 3)));
-      var mc = rows[i] ? rows[i].querySelector('.tmute') : null;
-      if (mc && mc.checked) b.classList.add('muted');
+      if (trackMutes[i]) b.classList.add('muted');
       if (i === songEdit.track) b.classList.add('sel');
       b.onclick = function () { toggleTrackMute(i); };
       box.appendChild(b);
@@ -3948,7 +3884,7 @@
       else if (k >= '1' && k <= '4') {
         var i = parseInt(k, 10) - 1;
         if (currentSong && currentSong.tracks[i]) {
-          songEdit.track = i; renderSongEditor(); renderPianoRoll(); renderHelperMutes();
+          songEdit.track = i; renderSongEditor(); renderTrackControls(); renderPianoRoll();
         }
       }
     });

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>サウンドスタジオ — nokakoi sfx</title>
-<link rel="stylesheet" href="../studio.css?v=65">
+<link rel="stylesheet" href="../studio.css?v=66">
 <style>
   html[lang="ja"] .en-only { display: none; }
   html[lang="en"] .ja-only { display: none; }
@@ -162,7 +162,11 @@
     </div>
     <div class="crow editor-common track-row"><span class="clbl" data-i18n="trackLabel">トラック:</span>
       <span class="crow editor-inline" id="songTrackTabs"></span>
-      <button id="songAddTrack" data-i18n="addTrack">＋ トラック追加</button>
+      <button id="songAddTrack" type="button" data-i18n-title="addTrack" data-i18n-aria="addTrack" title="＋ トラック追加" aria-label="＋ トラック追加">＋</button>
+    </div>
+    <div class="crow track-settings-row"><span id="trackControls"></span>
+      <button id="songDelTrack" data-i18n="delTrack">このトラックを削除</button>
+      <button id="songClearTrack" data-i18n="clearTrack">トラックをクリア</button>
     </div>
     <section class="editor-section" aria-labelledby="rollTitle">
       <div class="crow roll-head-row">
@@ -196,9 +200,6 @@
           <button id="rollInsertBar" data-i18n="rollInsertBar">空の小節を挿入</button>
           <button id="rollRemoveBar" data-i18n="rollRemoveBar">末尾の小節を消す</button>
           <button id="rollDeleteBars" data-i18n="rollDeleteBars">選択した小節を削除</button>
-          <button id="rollAddTrack" data-i18n="addTrack">＋ トラック追加</button>
-          <button id="songDelTrack" data-i18n="delTrack">このトラックを削除</button>
-          <button id="songClearTrack" data-i18n="clearTrack">トラックをクリア</button>
           <span class="editor-zoom"><span class="clbl" data-i18n="rollZoom">小節の幅:</span>
           <button class="accb" id="rollZoomOut" type="button">−</button>
           <span class="status rollzoomval" id="rollZoomVal"></span>
@@ -207,36 +208,6 @@
       </details>
       <div class="crow"><span class="status" data-i18n="rollHint">クリックで音符を置く・消す（長さは拍ボタン、トラック名で選択）</span></div>
     </section>
-    <section class="editor-section" id="buttonInputSection" aria-labelledby="buttonInputTitle">
-      <h4 id="buttonInputTitle" data-i18n="buttonInputTitle">ボタンで打つ</h4>
-      <div class="crow editor-common"><span class="clbl" data-i18n="lenBeats">長さ（拍）:</span>
-        <button class="sdur" data-sdur="0.25">0.25</button>
-        <button class="sdur" data-sdur="0.5">0.5</button>
-        <button class="sdur" data-sdur="1">1</button>
-        <button class="sdur" data-sdur="2">2</button>
-        <span class="status" data-i18n="lenBeatsHint">ボタン入力とピアノロール共通</span>
-      </div>
-      <div class="crow"><span class="clbl" data-i18n="octLabel">オクターブ:</span>
-        <button class="accb" id="songOctDown">−</button>
-        <span class="status" id="songOctLabel">C5–C6</span>
-        <button class="accb" id="songOctUp">＋</button>
-      </div>
-      <div class="crow"><span class="clbl" data-i18n="accLabel">半音:</span>
-        <button class="accb" id="songSharp" data-i18n="sharpBtn">♯ 上げる</button>
-        <button class="accb" id="songFlat" data-i18n="flatBtn">♭ 下げる</button>
-        <span class="status" data-i18n="accHint">押してからドレミを打つと、その1音だけ半音上がる／下がる</span>
-      </div>
-      <div class="crow" id="songNotes"></div>
-      <div class="crow">
-        <button id="songRest" data-i18n="rest">休符を追加</button>
-        <button id="songUndoStep" data-i18n="undoStep">末尾を消す</button>
-      </div>
-      <div class="crow" id="songChips"></div>
-    </section>
-    <details class="editor-details wide-open" id="trackSettings">
-      <summary data-i18n="trackSettings">トラック設定（波形・音量・ミュート）</summary>
-      <div id="trackControls"></div>
-    </details>
     <details class="editor-details" id="songOtherFeatures">
       <summary data-i18n="songOtherFeatures">その他の機能（JSON・MML読み込み）</summary>
       <div class="crow"><span class="clbl" data-i18n="songPasteLabel">曲 JSON を貼り付け:</span></div>
@@ -320,6 +291,6 @@
     <div id="helperHintWrap"><div class="crow"><span class="status helperHint" data-i18n="helperHint">スペースキーで再生/停止</span></div></div>
   </div>
 </div>
-<script src="../studio.js?v=65"></script>
+<script src="../studio.js?v=66"></script>
 </body>
 </html>
