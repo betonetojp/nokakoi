@@ -2169,4 +2169,4 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   z-index: 1;
 }
 .urouro-companion-arm[hidden] { display: none; }
-.urouro-companion-arm { filter: brightness(0.93); }
+.urouro-companion-arm { opacity: 0.93; }
