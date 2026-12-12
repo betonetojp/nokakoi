@@ -832,6 +832,10 @@ export class UrouroRenderer {
     if (!item || item.slot !== 'companion') {
       el.hidden = true;
       if (entry.armSvg) entry.armSvg.hidden = true;
+      if (entry.bodyParts) {
+        entry.bodyParts.armL.style.display = '';
+        entry.bodyParts.armR.style.display = '';
+      }
       entry.lastCompanionId = '';
       return;
     }
@@ -842,6 +846,11 @@ export class UrouroRenderer {
       entry.companionOffset = { x: -av.facing * 36, y: 0 };
     }
     el.hidden = false;
+    if (entry.bodyParts) {
+      // 紐が出てる側の腕は消す（手が3本に見えないように）
+      entry.bodyParts.armL.style.display = av.facing > 0 ? 'none' : '';
+      entry.bodyParts.armR.style.display = av.facing > 0 ? '' : 'none';
+    }
     const flying = item.id === 'bird' || item.id === 'owl';
     // お供自身もうろうろする: 数秒ごとに目標位置を少しずらす
     let wander = entry.companionWander;
@@ -877,9 +886,28 @@ export class UrouroRenderer {
     } else if (mood.kind === 'dash' && Math.hypot(targetX - off.x, targetY - off.y) < 8) {
       mood.kind = 'follow';
     }
-    const lerp = mood.kind === 'pause' ? 0 : mood.kind === 'dash' ? 0.22 : 0.045;
-    off.x += (targetX - off.x) * lerp;
-    off.y += (targetY - off.y) * lerp;
+    // ゴムバンド: ワールド座標のバネで引っ張られる。速度上限があるので
+    // 走るとスタートが遅れて、紐に引っ張られて付いてくる感じになる
+    let world = entry.companionWorld;
+    if (!world) {
+      world = entry.companionWorld = { x: av.x + off.x, y: av.y + off.y, vx: 0, vy: 0 };
+    }
+    const tx = av.x + targetX;
+    const ty = av.y + targetY;
+    const spring = mood.kind === 'pause' ? 0.004 : mood.kind === 'dash' ? 0.05 : 0.016;
+    world.vx = (world.vx + (tx - world.x) * spring) * 0.86;
+    world.vy = (world.vy + (ty - world.y) * spring) * 0.86;
+    const maxSpeed = mood.kind === 'dash' ? 150 : 64;
+    const wsp = Math.hypot(world.vx, world.vy);
+    const frameCap = maxSpeed / 30;
+    if (wsp > frameCap) {
+      world.vx *= frameCap / wsp;
+      world.vy *= frameCap / wsp;
+    }
+    world.x += world.vx;
+    world.y += world.vy;
+    off.x = world.x - av.x;
+    off.y = world.y - av.y;
     const bob = flying
       ? Math.sin(now / 280) * 3
       : ((speed > 6 || mood.kind === 'dash') ? -Math.abs(Math.sin(av.walkPhase * 1.4)) * 3.5 : 0);
@@ -892,8 +920,8 @@ export class UrouroRenderer {
     el.style.transform = `translate3d(${off.x.toFixed(1)}px, ${(off.y + bob).toFixed(1)}px, 0) translate(-50%, -100%) scaleX(${flip})`;
     // 腕: 体の横からお供へ。距離が近いほどたるむ
     if (entry.armSvg) {
-      const sx = -av.facing * 14;
-      const sy = -26;
+      const sx = -av.facing * 10;
+      const sy = -17;
       const ex = off.x;
       const ey = off.y + bob - 14;
       const dist = Math.hypot(ex - sx, ey - sy);
