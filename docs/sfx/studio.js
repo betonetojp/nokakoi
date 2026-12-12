@@ -20,7 +20,7 @@
       pasteLoad: '貼り付けた JSON を読み込む',
       nip07: 'NIP-07 で公開', connect: 'NIP-07 で接続', notConnected: '未接続',
       pubTo: '公開先:', publish: '署名して公開',
-      relayImport: 'kind:10002 からリレーを読み込む', relayImportNeed: '先に NIP-07 で接続してください',
+      relayImport: 'kind:10002 からリレーを読み込む', relayReset: 'デフォルトに戻す', relayResetDone: 'デフォルトのリレーに戻しました', relayImportNeed: '先に NIP-07 で接続してください',
       relayImported: ' 件のリレーを読み込みました（読み {r} / 書き {w}）', relayNotFound: 'kind:10002 が見つかりませんでした（既定のリレーを使います）',
       relayListLabel: 'リレー:', relayRead: '読', relayWrite: '書', relayAdd: '追加', relayAddPlaceholder: 'wss://…', relayInvalid: 'wss:// で始まるリレーURLを入力してください', relayRemove: 'このリレーを外す',
       cautionTitle: '公開する前に',
@@ -89,7 +89,7 @@
       pasteLoad: 'Load pasted JSON',
       nip07: 'Publish with NIP-07', connect: 'Connect with NIP-07', notConnected: 'Not connected',
       pubTo: 'Publish to:', publish: 'Sign & publish',
-      relayImport: 'Import relays from kind:10002', relayImportNeed: 'Connect with NIP-07 first',
+      relayImport: 'Import relays from kind:10002', relayReset: 'Reset to defaults', relayResetDone: 'Relays reset to defaults', relayImportNeed: 'Connect with NIP-07 first',
       relayImported: ' relays imported (read {r} / write {w})', relayNotFound: 'No kind:10002 found (using default relays)',
       relayListLabel: 'Relays:', relayRead: 'R', relayWrite: 'W', relayAdd: 'Add', relayAddPlaceholder: 'wss://…', relayInvalid: 'Enter a relay URL starting with wss://', relayRemove: 'Remove this relay',
       cautionTitle: 'Before you publish',
@@ -1074,6 +1074,14 @@
     ['relayImport', 'relayImportSong'].forEach(function (id) {
       var ri = $(id);
       if (ri) { ri.disabled = !myPubkey; ri.onclick = importRelaysFrom10002; }
+    });
+    ['relayReset', 'relayResetSong'].forEach(function (id) {
+      var rb = $(id);
+      if (rb) rb.onclick = function () {
+        readRelays = DEFAULT_RELAYS.slice(); writeRelays = DEFAULT_RELAYS.slice();
+        applyRelayChange();
+        setRelayStatus(t('relayResetDone'), 'status ok');
+      };
     });
   }
 
