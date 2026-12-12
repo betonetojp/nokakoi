@@ -236,6 +236,8 @@ body.studio-page #toTop { display: none; }
 .relay-add-input { max-width: 100%; }
 
 /* ===== song editor layout (frequent controls near the roll) ===== */
+.song-play-row { margin: 4px 0 8px; }
+.song-play-row .play { min-height: 44px; padding: 6px 22px; white-space: nowrap; }
 .song-play-row input[type="range"] { flex: 1; min-width: 80px; max-width: 220px; }
 .roll-head-row { justify-content: space-between; margin-top: 0; }
 .roll-head-row h4 { margin: 0; }
@@ -255,7 +257,10 @@ body.studio-page #toTop { display: none; }
   .composer .crow { gap: 6px; }
   .roll-barnav button { padding: 6px 26px; }
   .song-play-row { flex-wrap: nowrap; }
-  .song-play-row input[type="range"] { min-width: 50px; }
+  .song-play-row input[type="range"] { min-width: 40px; }
+  .song-play-row .tempo-lbl { display: none; }
+  .song-play-row input[type="number"] { width: 68px !important; padding: 4px 6px; }
+  .song-play-row .play { padding: 6px 14px; }
   .track-row { flex-wrap: nowrap; }
   .track-row > .clbl { display: none; }
   .track-row button { white-space: nowrap; padding: 4px 10px; }

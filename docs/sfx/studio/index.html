@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>サウンドスタジオ — nokakoi sfx</title>
-<link rel="stylesheet" href="../studio.css?v=66">
+<link rel="stylesheet" href="../studio.css?v=67">
 <style>
   html[lang="ja"] .en-only { display: none; }
   html[lang="en"] .ja-only { display: none; }
@@ -149,14 +149,7 @@
   <div class="composer" id="songStudio">
     <div class="crow"><span class="status" id="songDraftStatus"></span><button id="songDraftClear" data-i18n="draftClear" disabled>保存した進捗を消す</button></div>
     <h3 data-i18n="editorTitle">曲エディタ</h3>
-    <div class="crow song-play-row">
-      <button class="play" id="songPlay" data-i18n="play">▶ 再生</button>
-      <span class="clbl" data-i18n="tempo">テンポ:</span>
-      <input type="range" id="songTempo" min="0.5" max="1.5" step="0.05" value="1">
-      <span class="clbl" id="songTempoVal">100%</span>
-    </div>
-    <div class="crow"><span class="clbl" data-i18n="bpmLabel">BPM:</span>
-      <input type="number" id="songBpm" min="40" max="300" value="120" style="width:84px">
+    <div class="crow">
       <button id="songNew" data-i18n="newSong">新規作成</button>
       <label class="relaylbl"><input type="checkbox" id="songLoop"> <span data-i18n="loop">全体ループ</span></label>
     </div>
@@ -184,6 +177,14 @@
         <button id="rollBarPrev" type="button" data-i18n="rollBarPrev">← 前</button>
         <span class="status roll-barlabel" id="rollBarLabel"></span>
         <button id="rollBarNext" type="button" data-i18n="rollBarNext">次 →</button>
+      </div>
+      <div class="crow song-play-row">
+        <button class="play" id="songPlay" data-i18n="play">▶ 再生</button>
+        <span class="clbl" data-i18n="bpmLabel">BPM:</span>
+        <input type="number" id="songBpm" min="40" max="300" value="120" style="width:64px">
+        <span class="clbl tempo-lbl" data-i18n="tempo">テンポ:</span>
+        <input type="range" id="songTempo" min="0.5" max="1.5" step="0.05" value="1">
+        <span class="clbl" id="songTempoVal">100%</span>
       </div>
       <div class="crow">
         <button id="rollUndo" data-i18n="rollUndo">元に戻す</button>
@@ -291,6 +292,6 @@
     <div id="helperHintWrap"><div class="crow"><span class="status helperHint" data-i18n="helperHint">スペースキーで再生/停止</span></div></div>
   </div>
 </div>
-<script src="../studio.js?v=66"></script>
+<script src="../studio.js?v=67"></script>
 </body>
 </html>
