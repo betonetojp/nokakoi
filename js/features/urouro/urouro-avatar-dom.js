@@ -918,11 +918,18 @@ export class UrouroRenderer {
     let flip = nativeFace === 'right' ? av.facing : -av.facing;
     if (mood.kind === 'look') flip = -flip;
     el.style.transform = `translate3d(${off.x.toFixed(1)}px, ${(off.y + bob).toFixed(1)}px, 0) translate(-50%, -100%) scaleX(${flip})`;
-    // 腕: 体の横からお供へ。距離が近いほどたるむ
-    if (entry.armSvg) {
+    // 腕: 体の横からお供へ。距離が近いほどたるむ。浮遊系は引っ張らない
+    if (entry.armSvg && flying) {
+      entry.armSvg.hidden = true;
+      entry.armSvg.style.display = 'none';
+      if (entry.bodyParts) {
+        entry.bodyParts.armL.style.display = '';
+        entry.bodyParts.armR.style.display = '';
+      }
+    } else if (entry.armSvg) {
       const tiltRad = ((entry.bodyTilt || 0) * Math.PI) / 180;
       const bodyHalf = ((entry.bodyParts && entry.bodyParts.width) || 24) / 2;
-      const sx = -av.facing * Math.max(3, bodyHalf + 1) + Math.sin(tiltRad) * 17;
+      const sx = -av.facing * Math.max(4, bodyHalf + 3) + Math.sin(tiltRad) * 17;
       const sy = -15 + (entry.bodyOffsetY || 0);
       const ex = off.x;
       const ey = off.y + bob - 14;
