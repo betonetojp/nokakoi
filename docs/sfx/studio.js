@@ -68,7 +68,8 @@
       rollUndo: '元に戻す', rollCopy: 'コピー', rollPaste: '貼り付け', rollClearSel: '選択をクリア',
       rollZoom: '小節の幅:', rollShiftLeft: '← 1拍ずらす', rollShiftRight: '1拍ずらす →',
       rollAddBar: '＋ 空の小節を追加', rollInsertBar: '空の小節を挿入', rollRemoveBar: '末尾の小節を消す', rollDeleteBars: '選択した小節を削除',
-      rollOneBar: '1小節表示', rollBarPrev: '← 前の小節', rollBarNext: '次の小節 →', rollBarLabel: '{n} 小節目（全{total}小節）',
+      rollOneBar: '1小節表示', rollBarPrev: '← 前', rollBarNext: '次 →', rollBarLabel: '{n}/{total} 小節',
+      rollMoreOps: 'その他の操作', trackSettings: 'トラック設定（波形・音量・ミュート）', songOtherFeatures: 'その他の機能（JSON・MML読み込み）',
       octLabel: 'オクターブ:', accLabel: '半音:', sharpBtn: '♯ 上げる', flatBtn: '♭ 下げる', accHint: '押してからドレミを打つと、その1音だけ半音上がる／下がる',
       addTrack: '＋ トラック追加', delTrack: 'このトラックを削除', clearTrack: 'トラックをクリア',
       undoStep: '末尾を消す', hitBtn: '打つ',
@@ -138,7 +139,8 @@
       rollUndo: 'Undo', rollCopy: 'Copy', rollPaste: 'Paste', rollClearSel: 'Clear selection',
       rollZoom: 'Bar width:', rollShiftLeft: '← Shift 1 beat', rollShiftRight: 'Shift 1 beat →',
       rollAddBar: '+ Add empty bar', rollInsertBar: 'Insert empty bar', rollRemoveBar: 'Remove last bar', rollDeleteBars: 'Delete selected bars',
-      rollOneBar: 'One bar', rollBarPrev: '← Prev bar', rollBarNext: 'Next bar →', rollBarLabel: 'Bar {n} of {total}',
+      rollOneBar: 'One bar', rollBarPrev: '← Prev', rollBarNext: 'Next →', rollBarLabel: 'Bar {n}/{total}',
+      rollMoreOps: 'More operations', trackSettings: 'Track settings (wave, volume, mute)', songOtherFeatures: 'Other features (JSON / MML import)',
       octLabel: 'Octave:', accLabel: 'Semitone:', sharpBtn: '♯ Raise', flatBtn: '♭ Lower', accHint: 'Arm one, then tap a note: that single note shifts by a semitone',
       addTrack: '+ Add track', delTrack: 'Delete this track', clearTrack: 'Clear track',
       undoStep: 'Remove last', hitBtn: 'Hit',
@@ -3445,6 +3447,10 @@
   }
   function initSongEditor() {
     if (!$('songChips')) return;
+    // Rarely-used groups fold away on narrow screens; keep them open on PC.
+    if (window.innerWidth > 640) {
+      document.querySelectorAll('details.wide-open').forEach(function (d) { d.open = true; });
+    }
     var cv = $('songRoll');
     if (cv) {
       cv.addEventListener('pointerdown', onRollPointerDown);

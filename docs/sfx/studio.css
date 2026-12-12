@@ -234,3 +234,29 @@ body.studio-page #toTop { display: none; }
 .relaymarks { opacity: .65; font-size: .75rem; }
 .relayx { border: none; background: none; cursor: pointer; padding: 0 3px; font-size: .9rem; line-height: 1; color: inherit; }
 .relay-add-input { max-width: 100%; }
+
+/* ===== song editor layout (frequent controls near the roll) ===== */
+.song-play-row input[type="range"] { flex: 1; min-width: 80px; max-width: 220px; }
+.roll-head-row { justify-content: space-between; margin-top: 0; }
+.roll-head-row h4 { margin: 0; }
+.roll-length-row { margin: 4px 0; }
+.roll-barnav { display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  margin: 4px 0 8px; padding: 4px;
+  background: var(--panel); border: 1px solid var(--border); border-radius: 999px; }
+.roll-barnav[hidden] { display: none; }
+.roll-barnav button { min-height: 44px; padding: 6px 22px; white-space: nowrap; flex: none; }
+.roll-barlabel { flex: 1; text-align: center; }
+.editor-details { border: 1px solid var(--border); border-radius: 10px; padding: 6px 12px; margin: 10px 0; }
+.editor-section .editor-details { margin: 8px 0 4px; }
+.editor-details > summary { cursor: pointer; font-size: .88rem; font-weight: 600; padding: 4px 0; }
+.editor-details > summary::marker { color: var(--muted); }
+@media (max-width: 640px) {
+  .editor-section { padding: 8px 10px 6px; margin: 8px 0; }
+  .composer .crow { gap: 6px; }
+  .roll-barnav button { padding: 6px 26px; }
+  .song-play-row { flex-wrap: nowrap; }
+  .song-play-row input[type="range"] { min-width: 50px; }
+  .track-row { flex-wrap: nowrap; }
+  .track-row > .clbl { display: none; }
+  .track-row button { white-space: nowrap; padding: 4px 10px; }
+}
