@@ -921,7 +921,8 @@ export class UrouroRenderer {
     // 腕: 体の横からお供へ。距離が近いほどたるむ
     if (entry.armSvg) {
       const tiltRad = ((entry.bodyTilt || 0) * Math.PI) / 180;
-      const sx = -av.facing * 10 + Math.sin(tiltRad) * 17;
+      const bodyHalf = ((entry.bodyParts && entry.bodyParts.width) || 24) / 2;
+      const sx = -av.facing * Math.max(2, bodyHalf - 1) + Math.sin(tiltRad) * 17;
       const sy = -17 + (entry.bodyOffsetY || 0);
       const ex = off.x;
       const ey = off.y + bob - 14;
