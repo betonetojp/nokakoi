@@ -1095,7 +1095,7 @@ export class UrouroRenderer {
           armOverrideL = -140;
           armOverrideR = 140;
         } else if (act.type === 'wave') {
-          armOverrideR = -150 + Math.sin(t * 11) * 28;
+          armOverrideR = 82 + Math.sin(nowMs / 90) * 24;
         } else if (act.type === 'cracker') {
           armOverrideL = -140;
           armOverrideR = 140;
@@ -1144,7 +1144,7 @@ export class UrouroRenderer {
         const tSec = nowMs / 1000;
         idleL = Math.sin(tSec * 1.7 + seed) * 7;
         idleR = Math.sin(tSec * 1.3 + seed * 1.7) * 7;
-        const cycle = (tSec + seed % 7) % 11;
+        const cycle = (tSec + seed % 5) % 7;
         if (cycle < 2.4) {
           const lift = Math.sin((cycle / 2.4) * Math.PI);
           const sway = Math.sin(tSec * 5 + seed) * 14 * lift;
