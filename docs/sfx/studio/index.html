@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>サウンドスタジオ — nokakoi sfx</title>
-<link rel="stylesheet" href="../studio.css?v=63">
+<link rel="stylesheet" href="../studio.css?v=64">
 <style>
   html[lang="ja"] .en-only { display: none; }
   html[lang="en"] .ja-only { display: none; }
@@ -188,7 +188,7 @@
       <button class="sdur" data-sdur="2">2</button>
       <span class="status" data-i18n="lenBeatsHint">ボタン入力とピアノロール共通</span>
     </div>
-    <section class="editor-section" aria-labelledby="buttonInputTitle">
+    <section class="editor-section" id="buttonInputSection" aria-labelledby="buttonInputTitle">
       <h4 id="buttonInputTitle" data-i18n="buttonInputTitle">ボタンで打つ</h4>
       <div class="crow"><span class="clbl" data-i18n="octLabel">オクターブ:</span>
         <button class="accb" id="songOctDown">−</button>
@@ -210,6 +210,14 @@
     <section class="editor-section" aria-labelledby="rollTitle">
       <h4 id="rollTitle" data-i18n="rollTitle">ピアノロール</h4>
       <div class="crow"><span class="status" data-i18n="rollHint">クリックで音符を置く・消す（長さは拍ボタン、トラック名で選択）</span></div>
+      <div class="crow roll-onebar-row">
+        <label class="relaylbl"><input type="checkbox" id="rollOneBar"> <span data-i18n="rollOneBar">1小節表示</span></label>
+        <span class="roll-barnav" id="rollBarNav" hidden>
+          <button id="rollBarPrev" type="button" data-i18n="rollBarPrev">← 前の小節</button>
+          <span class="status roll-barlabel" id="rollBarLabel"></span>
+          <button id="rollBarNext" type="button" data-i18n="rollBarNext">次の小節 →</button>
+        </span>
+      </div>
       <div class="crow">
         <button id="rollUndo" data-i18n="rollUndo">元に戻す</button>
         <button id="rollCopy" data-i18n="rollCopy">コピー</button>
@@ -303,6 +311,6 @@
     <div id="helperHintWrap"><div class="crow"><span class="status helperHint" data-i18n="helperHint">スペースキーで再生/停止</span></div></div>
   </div>
 </div>
-<script src="../studio.js?v=63"></script>
+<script src="../studio.js?v=64"></script>
 </body>
 </html>

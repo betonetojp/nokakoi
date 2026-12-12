@@ -96,6 +96,11 @@ footer { color: var(--muted); font-size: .8rem; border-top: 1px solid var(--bord
 .editor-section .crow:first-of-type { margin-top: 4px; }
 .editor-zoom { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
 .rollwrap { overflow-x: auto; margin: 6px 0; }
+.roll-onebar-row { align-items: center; }
+.roll-barnav { display: inline-flex; align-items: center; gap: 8px; }
+.roll-barnav[hidden] { display: none; }
+.roll-barnav button { min-height: 36px; padding: 6px 16px; }
+.roll-barlabel { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .rollzoomval { min-width: 62px; text-align: center; font-variant-numeric: tabular-nums; }
 #songRoll { display: block; cursor: pointer; }
 .composer .play { background: var(--accent); color: var(--bg); border-color: transparent; font-weight: 700; padding: 7px 22px; }
