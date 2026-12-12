@@ -121,6 +121,12 @@ export class SettingsManager {
     if (settings && settings.famicomSfxForcedV2 !== true) {
       settings.famicomSfx = true;
       settings.famicomSfxForcedV2 = true;
+      // localStorage を直接読む経路にも効くよう、その場で保存する
+      try {
+        const toSave = { ...settings };
+        delete toSave.nip46LocalSecretKey;
+        localStorage.setItem('appSettings', JSON.stringify(toSave));
+      } catch (e) { }
     }
     return settings;
   }
