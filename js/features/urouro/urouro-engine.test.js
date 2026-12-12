@@ -405,7 +405,7 @@ describe('UrouroEngine', () => {
     for (let i = 0; i < 30; i++) { now += 50; engine.step(50, now); }
     const target = engine.avatars.get(authorPk);
     expect(target.orbiters.length).toBe(0);
-    expect(target.postCount).toBeCloseTo(before + 0.5);
+    expect(target.postCount).toBeCloseTo(before + 2);
     expect(target.eating.emoji).toBe('🍙');
   });
 
@@ -596,8 +596,8 @@ describe('UrouroEngine', () => {
     // 走ると痩せる。無言で走り続けるとデフォルトより細くなる
     const before = avC.postCount;
     engine.handleAction(pkC, 'run', BASE_MS + 3000);
-    expect(avC.postCount).toBe(before - 1);
-    for (let i = 0; i < 8; i++) {
+    expect(avC.postCount).toBe(before - 0.5);
+    for (let i = 0; i < 20; i++) {
       engine.handleAction(pkC, 'run', BASE_MS + 4000 + i * 1000);
     }
     expect(avC.postCount).toBe(-6);
@@ -606,11 +606,11 @@ describe('UrouroEngine', () => {
     // ジャンプとダンスでも少し痩せる
     avC.postCount = 2;
     engine.handleAction(pkC, 'jump', BASE_MS + 20000);
-    expect(avC.postCount).toBeCloseTo(1.8);
+    expect(avC.postCount).toBeCloseTo(1.9);
     engine.handleAction(pkC, 'dance', BASE_MS + 21000, { spread: false });
-    expect(avC.postCount).toBeCloseTo(1.3);
+    expect(avC.postCount).toBeCloseTo(1.65);
     engine.handleAction(pkC, 'wave', BASE_MS + 22000);
-    expect(avC.postCount).toBeCloseTo(1.3);
+    expect(avC.postCount).toBeCloseTo(1.65);
   });
 
   it('jukebox action passes a validated naddr to onRemoteJukebox', () => {

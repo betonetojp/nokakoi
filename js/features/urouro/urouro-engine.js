@@ -26,7 +26,7 @@ export const BODY_MAX_WIDTH = 46;
 /** 走って痩せたときの胴体の最小幅（デフォルトより細い） */
 export const BODY_SLIM_MIN_WIDTH = 6;
 /** 胴体が太っていく速さ（大きいほどゆっくり） */
-const BODY_GROWTH_SCALE = 7;
+const BODY_GROWTH_SCALE = 4.5;
 /** 退場後もこの時間内に戻ってきたら投稿数（太さ）を引き継ぐ */
 export const RETURN_GRACE_MS = 5 * 60_000;
 const MAX_DEPARTED_STATS = 500;
@@ -747,7 +747,7 @@ export class UrouroEngine {
     av.action = { type: action, startedAt: now, until: now + def.durationMs };
     av.pendingDanceAt = 0;
     // 運動したら痩せる。無言で動き続けるとデフォルトより細くなる
-    const SLIM_AMOUNT = { run: 1, dance: 0.5, jump: 0.2 };
+    const SLIM_AMOUNT = { run: 0.5, dance: 0.25, jump: 0.1 };
     if (SLIM_AMOUNT[action]) {
       av.postCount = Math.max(-6, (av.postCount || 0) - SLIM_AMOUNT[action]);
     }
@@ -1118,7 +1118,7 @@ export class UrouroEngine {
         av.pendingDanceAt = 0;
         if (av.state !== 'leaving') {
           av.action = { type: 'dance', startedAt: now, until: now + UROURO_ACTIONS.dance.durationMs };
-          av.postCount = Math.max(-6, (av.postCount || 0) - 0.5);
+          av.postCount = Math.max(-6, (av.postCount || 0) - 0.25);
           av.lastActiveAt = Math.max(av.lastActiveAt, now - av.stayDurationMs + UROURO_ACTIONS.dance.durationMs + 5_000);
         }
       }
@@ -1335,7 +1335,7 @@ export class UrouroEngine {
           target.hopTimer = Math.max(target.hopTimer, 380);
           if (p.visual && p.visual.type === 'emoji' && isFoodEmoji(p.visual.text)) {
             // 食べ物のリアクションは周回せず、食べて少し太る
-            target.postCount = (target.postCount || 0) + 0.5;
+            target.postCount = (target.postCount || 0) + 2;
             target.eating = { emoji: p.visual.text, startedAt: now, until: now + 1100 };
             this._emitSound('urouroGrow', p.toPubkey, { fromPubkey: p.fromPubkey });
           } else {
