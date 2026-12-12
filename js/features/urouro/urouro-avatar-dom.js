@@ -819,7 +819,9 @@ export class UrouroRenderer {
         el.style.transform = 'translate(calc(-50% + var(--umbrella-x, 0px)), 50%)';
       } else {
         const sideX = av.facing * 30 + (r.dx || 0) * av.facing;
-        el.style.transform = `translate(calc(-50% + ${sideX}px), calc(50% + ${r.dy || 0}px)) rotate(${(r.rotate || 0) * av.facing}deg) scaleX(${av.facing})`;
+        // 風船は紐が体側に来るよう反転する
+        const flipX = item.id === 'balloon' ? -av.facing : av.facing;
+        el.style.transform = `translate(calc(-50% + ${sideX}px), calc(50% + ${r.dy || 0}px)) rotate(${(r.rotate || 0) * av.facing}deg) scaleX(${flipX})`;
       }
     }
   }
