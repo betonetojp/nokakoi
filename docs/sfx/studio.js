@@ -66,7 +66,7 @@
       helperTitle: '編集補助', helperToggle: '編集補助', helperToggleTitle: '編集補助 (H)', helperHelp: 'ショートカット', rangeLoop: '範囲ループ', rangeFrom: '開始小節:', rangeTo: '終了小節:', helperHint: 'スペース:\u00a0再生/停止　H:\u00a0編集補助切替\nL:\u00a0全体ループ　R:\u00a0範囲ループ\n1-4:\u00a0トラック選択　M:\u00a0ミュート切替',
       rollUndo: '元に戻す', rollCopy: 'コピー', rollPaste: '貼り付け', rollClearSel: '選択をクリア',
       rollZoom: '小節の幅:', rollShiftLeft: '← 1拍ずらす', rollShiftRight: '1拍ずらす →',
-      rollAddBar: '＋ 空の小節を追加', rollInsertBar: '空の小節を挿入', rollRemoveBar: '末尾の小節を消す',
+      rollAddBar: '＋ 空の小節を追加', rollInsertBar: '空の小節を挿入', rollRemoveBar: '末尾の小節を消す', rollDeleteBars: '選択した小節を削除',
       octLabel: 'オクターブ:', accLabel: '半音:', sharpBtn: '♯ 上げる', flatBtn: '♭ 下げる', accHint: '押してからドレミを打つと、その1音だけ半音上がる／下がる',
       addTrack: '＋ トラック追加', delTrack: 'このトラックを削除', clearTrack: 'トラックをクリア',
       undoStep: '末尾を消す', hitBtn: '打つ',
@@ -134,7 +134,7 @@
       helperTitle: 'Helper', helperToggle: 'Helper', helperToggleTitle: 'Helper (H)', helperHelp: 'Shortcuts', rangeLoop: 'Range loop', rangeFrom: 'From bar:', rangeTo: 'To bar:', helperHint: 'Space:\u00a0play/stop · H:\u00a0toggle helper\nL:\u00a0loop all · R:\u00a0range loop\n1-4:\u00a0select track · M:\u00a0toggle mute',
       rollUndo: 'Undo', rollCopy: 'Copy', rollPaste: 'Paste', rollClearSel: 'Clear selection',
       rollZoom: 'Bar width:', rollShiftLeft: '← Shift 1 beat', rollShiftRight: 'Shift 1 beat →',
-      rollAddBar: '+ Add empty bar', rollInsertBar: 'Insert empty bar', rollRemoveBar: 'Remove last bar',
+      rollAddBar: '+ Add empty bar', rollInsertBar: 'Insert empty bar', rollRemoveBar: 'Remove last bar', rollDeleteBars: 'Delete selected bars',
       octLabel: 'Octave:', accLabel: 'Semitone:', sharpBtn: '♯ Raise', flatBtn: '♭ Lower', accHint: 'Arm one, then tap a note: that single note shifts by a semitone',
       addTrack: '+ Add track', delTrack: 'Delete this track', clearTrack: 'Clear track',
       undoStep: 'Remove last', hitBtn: 'Hit',
@@ -2632,6 +2632,7 @@
     var sr = $('rollShiftRight'); if (sr) sr.disabled = !rollSel;
     var cl = $('rollClearSel'); if (cl) cl.disabled = !rollSel && !playRange.on;
     var rb = $('rollRemoveBar'); if (rb) rb.disabled = !currentSong || songBeats(currentSong) <= 4;
+    var db = $('rollDeleteBars'); if (db) { var br = selectedBarRange(); db.disabled = !currentSong || !br || br.start >= songBeats(currentSong); }
     var zv = $('rollZoomVal'); if (zv) zv.textContent = (rollPxPerBeat * 4) + 'px';
     var zo = $('rollZoomOut'); if (zo) zo.disabled = rollPxPerBeat <= ROLL_PX_MIN;
     var zi = $('rollZoomIn'); if (zi) zi.disabled = rollPxPerBeat >= ROLL_PX_MAX;
@@ -2775,6 +2776,41 @@
       else if (playRange.end > target) playRange.end = target;
       syncRangeUI();
     }
+    syncSongAfterEdit();
+    return true;
+  }
+  // Bar range targeted by "delete selected bars": the loop range if set,
+  // else the bars the range selection spans. Null when nothing is selected.
+  function selectedBarRange() {
+    var a = null, b = null;
+    if (playRange.on && playRange.end > playRange.start) { a = playRange.start; b = playRange.end; }
+    else if (rollSel && rollSel.end > rollSel.start) { a = rollSel.start; b = rollSel.end; }
+    else return null;
+    return { start: Math.max(0, Math.floor(a / 4) * 4), end: Math.ceil(b / 4) * 4 };
+  }
+  // Delete the selected bars from every track and close the gap. A note
+  // crossing the range is truncated before it and re-attacks after it
+  // (the counterpart of the split on empty-bar insert). Shorter tracks
+  // only lose what falls inside the range.
+  function rollDeleteSelectedBars() {
+    if (!currentSong) return false;
+    var range = selectedBarRange();
+    if (!range || range.start >= songBeats(currentSong)) return false;
+    pushRollUndo();
+    currentSong.tracks.forEach(function (trk) {
+      var out = [], t = 0;
+      trk.steps.forEach(function (n) {
+        var s0 = t, e0 = t + n[1];
+        t = e0;
+        if (e0 <= range.start || s0 >= range.end) { out.push([n[0], n[1]]); return; }
+        if (s0 < range.start) out.push([n[0], Math.round((range.start - s0) * 1000) / 1000]);
+        if (e0 > range.end) out.push([n[0], Math.round((e0 - range.end) * 1000) / 1000]);
+      });
+      trk.steps = out;
+    });
+    rollSel = null;
+    playRange.on = false;
+    syncRangeUI();
     syncSongAfterEdit();
     return true;
   }
@@ -3249,6 +3285,7 @@
     if ($('rollAddBar')) $('rollAddBar').onclick = function () { rollAddBar(); };
     if ($('rollInsertBar')) $('rollInsertBar').onclick = function () { rollInsertBar(); };
     if ($('rollRemoveBar')) $('rollRemoveBar').onclick = function () { rollRemoveLastBar(); };
+    if ($('rollDeleteBars')) $('rollDeleteBars').onclick = function () { rollDeleteSelectedBars(); };
     document.addEventListener('keydown', function (e) {
       if (!currentSong) return;
       var tag = (document.activeElement && document.activeElement.tagName) || '';
