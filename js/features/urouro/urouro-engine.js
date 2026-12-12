@@ -747,7 +747,7 @@ export class UrouroEngine {
     av.action = { type: action, startedAt: now, until: now + def.durationMs };
     av.pendingDanceAt = 0;
     // 運動したら痩せる。無言で動き続けるとデフォルトより細くなる
-    const SLIM_AMOUNT = { run: 0.5, dance: 0.25, jump: 0.1 };
+    const SLIM_AMOUNT = { run: 0.75, dance: 0.4, jump: 0.15 };
     if (SLIM_AMOUNT[action]) {
       av.postCount = Math.max(-6, (av.postCount || 0) - SLIM_AMOUNT[action]);
     }
@@ -1118,7 +1118,7 @@ export class UrouroEngine {
         av.pendingDanceAt = 0;
         if (av.state !== 'leaving') {
           av.action = { type: 'dance', startedAt: now, until: now + UROURO_ACTIONS.dance.durationMs };
-          av.postCount = Math.max(-6, (av.postCount || 0) - 0.25);
+          av.postCount = Math.max(-6, (av.postCount || 0) - 0.4);
           av.lastActiveAt = Math.max(av.lastActiveAt, now - av.stayDurationMs + UROURO_ACTIONS.dance.durationMs + 5_000);
         }
       }

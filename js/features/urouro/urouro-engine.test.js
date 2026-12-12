@@ -596,7 +596,7 @@ describe('UrouroEngine', () => {
     // 走ると痩せる。無言で走り続けるとデフォルトより細くなる
     const before = avC.postCount;
     engine.handleAction(pkC, 'run', BASE_MS + 3000);
-    expect(avC.postCount).toBe(before - 0.5);
+    expect(avC.postCount).toBe(before - 0.75);
     for (let i = 0; i < 20; i++) {
       engine.handleAction(pkC, 'run', BASE_MS + 4000 + i * 1000);
     }
@@ -606,11 +606,11 @@ describe('UrouroEngine', () => {
     // ジャンプとダンスでも少し痩せる
     avC.postCount = 2;
     engine.handleAction(pkC, 'jump', BASE_MS + 20000);
-    expect(avC.postCount).toBeCloseTo(1.9);
+    expect(avC.postCount).toBeCloseTo(1.85);
     engine.handleAction(pkC, 'dance', BASE_MS + 21000, { spread: false });
-    expect(avC.postCount).toBeCloseTo(1.65);
+    expect(avC.postCount).toBeCloseTo(1.45);
     engine.handleAction(pkC, 'wave', BASE_MS + 22000);
-    expect(avC.postCount).toBeCloseTo(1.65);
+    expect(avC.postCount).toBeCloseTo(1.45);
   });
 
   it('jukebox action passes a validated naddr to onRemoteJukebox', () => {
