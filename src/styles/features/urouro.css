@@ -2141,3 +2141,17 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   flex: 1;
 }
 .urouro-jukebox-panel[hidden] { display: none; }
+/* Android Chrome 等でダークテーマのスクロールバーにならないよう明示 */
+.urouro-jukebox-lists, .urouro-item-box-grid {
+  scrollbar-color: color-mix(in srgb, var(--accent) 45%, #fff) transparent;
+  scrollbar-width: thin;
+}
+.urouro-jukebox-lists::-webkit-scrollbar,
+.urouro-item-box-grid::-webkit-scrollbar { width: 6px; }
+.urouro-jukebox-lists::-webkit-scrollbar-thumb,
+.urouro-item-box-grid::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--accent) 45%, #fff);
+  border-radius: 999px;
+}
+.urouro-jukebox-lists::-webkit-scrollbar-track,
+.urouro-item-box-grid::-webkit-scrollbar-track { background: transparent; }
