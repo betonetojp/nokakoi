@@ -66,7 +66,7 @@
       helperTitle: '編集補助', helperToggle: '編集補助', helperToggleTitle: '編集補助 (H)', helperHelp: 'ショートカット', rangeLoop: '範囲ループ', rangeFrom: '開始小節:', rangeTo: '終了小節:', helperHint: 'スペース:\u00a0再生/停止　H:\u00a0編集補助切替\nL:\u00a0全体ループ　R:\u00a0範囲ループ\n1-4:\u00a0トラック選択　M:\u00a0ミュート切替',
       rollUndo: '元に戻す', rollCopy: 'コピー', rollPaste: '貼り付け', rollClearSel: '選択をクリア',
       rollZoom: '小節の幅:', rollShiftLeft: '← 1拍ずらす', rollShiftRight: '1拍ずらす →',
-      rollAddBar: '＋ 空の小節を追加', rollInsertBar: '空の小節を挿入',
+      rollAddBar: '＋ 空の小節を追加', rollInsertBar: '空の小節を挿入', rollRemoveBar: '末尾の小節を消す',
       octLabel: 'オクターブ:', accLabel: '半音:', sharpBtn: '♯ 上げる', flatBtn: '♭ 下げる', accHint: '押してからドレミを打つと、その1音だけ半音上がる／下がる',
       addTrack: '＋ トラック追加', delTrack: 'このトラックを削除', clearTrack: 'トラックをクリア',
       undoStep: '末尾を消す', hitBtn: '打つ',
@@ -134,7 +134,7 @@
       helperTitle: 'Helper', helperToggle: 'Helper', helperToggleTitle: 'Helper (H)', helperHelp: 'Shortcuts', rangeLoop: 'Range loop', rangeFrom: 'From bar:', rangeTo: 'To bar:', helperHint: 'Space:\u00a0play/stop · H:\u00a0toggle helper\nL:\u00a0loop all · R:\u00a0range loop\n1-4:\u00a0select track · M:\u00a0toggle mute',
       rollUndo: 'Undo', rollCopy: 'Copy', rollPaste: 'Paste', rollClearSel: 'Clear selection',
       rollZoom: 'Bar width:', rollShiftLeft: '← Shift 1 beat', rollShiftRight: 'Shift 1 beat →',
-      rollAddBar: '+ Add empty bar', rollInsertBar: 'Insert empty bar',
+      rollAddBar: '+ Add empty bar', rollInsertBar: 'Insert empty bar', rollRemoveBar: 'Remove last bar',
       octLabel: 'Octave:', accLabel: 'Semitone:', sharpBtn: '♯ Raise', flatBtn: '♭ Lower', accHint: 'Arm one, then tap a note: that single note shifts by a semitone',
       addTrack: '+ Add track', delTrack: 'Delete this track', clearTrack: 'Clear track',
       undoStep: 'Remove last', hitBtn: 'Hit',
@@ -2631,6 +2631,7 @@
     var sl = $('rollShiftLeft'); if (sl) sl.disabled = !rollSel;
     var sr = $('rollShiftRight'); if (sr) sr.disabled = !rollSel;
     var cl = $('rollClearSel'); if (cl) cl.disabled = !rollSel && !playRange.on;
+    var rb = $('rollRemoveBar'); if (rb) rb.disabled = !currentSong || songBeats(currentSong) <= 4;
     var zv = $('rollZoomVal'); if (zv) zv.textContent = (rollPxPerBeat * 4) + 'px';
     var zo = $('rollZoomOut'); if (zo) zo.disabled = rollPxPerBeat <= ROLL_PX_MIN;
     var zi = $('rollZoomIn'); if (zi) zi.disabled = rollPxPerBeat >= ROLL_PX_MAX;
@@ -2731,9 +2732,16 @@
     return true;
   }
   // Append one empty bar (4 beats of rest) to every track, aligned to the longest track.
+  // On an empty song the roll already shows bar 1, so materialize that bar's rest
+  // first and then add bar 2 (result: 2 bars, not a still-1-bar song).
   function rollAddBar() {
     var song = ensureSong();
     pushRollUndo();
+    if (songBeats(song) === 0) {
+      song.tracks.forEach(function (trk) { trk.steps.push([0, 4], [0, 4]); });
+      syncSongAfterEdit();
+      return;
+    }
     var target = songBeats(song) + 4;
     song.tracks.forEach(function (trk) {
       var cur = trk.steps.reduce(function (a, n) { return a + n[1]; }, 0);
@@ -2741,11 +2749,54 @@
     });
     syncSongAfterEdit();
   }
+  // Remove the last bar (4 beats) from every track, aligned to the longest track.
+  // Shorter tracks only lose what falls in that region; notes crossing the cut
+  // are truncated. Disabled when the song is empty or one bar or less.
+  function rollRemoveLastBar() {
+    if (!currentSong || songBeats(currentSong) <= 4) return false;
+    pushRollUndo();
+    var target = Math.round((songBeats(currentSong) - 4) * 1000) / 1000;
+    currentSong.tracks.forEach(function (trk) {
+      var out = [], t = 0;
+      trk.steps.forEach(function (n) {
+        if (t >= target) return;
+        if (t + n[1] > target) out.push([n[0], Math.round((target - t) * 1000) / 1000]);
+        else out.push([n[0], n[1]]);
+        t += n[1];
+      });
+      trk.steps = out;
+    });
+    if (rollSel) {
+      if (rollSel.start >= target) rollSel = null;
+      else if (rollSel.end > target) rollSel.end = target;
+    }
+    if (playRange.on) {
+      if (playRange.start >= target) { playRange.on = false; }
+      else if (playRange.end > target) playRange.end = target;
+      syncRangeUI();
+    }
+    syncSongAfterEdit();
+    return true;
+  }
   // Insert one empty bar at the selection start (or range-loop start; else append).
   function rollInsertBar() {
     var song = ensureSong();
     var pos = rollSel ? rollSel.start : (playRange.on ? playRange.start : null);
     if (pos === null || pos === undefined) { rollAddBar(); return; }
+    if (songBeats(song) === 0) {
+      // Empty song: the visible bar 1 is not materialized yet, so inserting
+      // gives bar 1's rest plus the inserted bar (2 bars), like rollAddBar.
+      pushRollUndo();
+      song.tracks.forEach(function (trk) { trk.steps.push([0, 4], [0, 4]); });
+      if (rollSel && rollSel.start >= pos) { rollSel.start += 4; rollSel.end += 4; }
+      if (playRange.on) {
+        if (playRange.start >= pos) { playRange.start += 4; playRange.end += 4; }
+        else if (playRange.end > pos) playRange.end += 4;
+        syncRangeUI();
+      }
+      syncSongAfterEdit();
+      return;
+    }
     pushRollUndo();
     song.tracks.forEach(function (trk) {
       var out = [], t = 0, inserted = false;
@@ -3094,6 +3145,7 @@
     renderTrackControls();
     renderSongPreview();
     renderPianoRoll();
+    updateRollButtons();
   }
   function appendSongStep(f) {
     var song = ensureSong();
@@ -3196,6 +3248,7 @@
     if ($('rollShiftRight')) $('rollShiftRight').onclick = function () { rollShiftSelection(1); };
     if ($('rollAddBar')) $('rollAddBar').onclick = function () { rollAddBar(); };
     if ($('rollInsertBar')) $('rollInsertBar').onclick = function () { rollInsertBar(); };
+    if ($('rollRemoveBar')) $('rollRemoveBar').onclick = function () { rollRemoveLastBar(); };
     document.addEventListener('keydown', function (e) {
       if (!currentSong) return;
       var tag = (document.activeElement && document.activeElement.tagName) || '';
