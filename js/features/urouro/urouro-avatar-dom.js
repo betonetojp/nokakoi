@@ -52,28 +52,22 @@ function createBodySvg(palette) {
     fill: palette.bodyStroke
   });
 
-  const armL = createSvgEl('rect', {
-    class: 'urouro-arm-l',
-    x: '5',
-    y: '7',
-    width: '6.5',
-    height: '10',
-    rx: '3.25',
-    fill: palette.bodyBg,
-    stroke: palette.bodyStroke,
-    'stroke-width': '1.4'
-  });
-  const armR = createSvgEl('rect', {
-    class: 'urouro-arm-r',
-    x: '32.5',
-    y: '7',
-    width: '6.5',
-    height: '10',
-    rx: '3.25',
-    fill: palette.bodyBg,
-    stroke: palette.bodyStroke,
-    'stroke-width': '1.4'
-  });
+  const makeArm = (cls) => {
+    const g = createSvgEl('g', { class: cls });
+    const outline = createSvgEl('path', {
+      fill: 'none', stroke: palette.bodyStroke, 'stroke-width': '8', 'stroke-linecap': 'round'
+    });
+    const inner = createSvgEl('path', {
+      fill: 'none', stroke: palette.bodyBg, 'stroke-width': '5.4', 'stroke-linecap': 'round'
+    });
+    g.appendChild(outline);
+    g.appendChild(inner);
+    return { g, outline, inner };
+  };
+  const armLParts = makeArm('urouro-arm-l');
+  const armRParts = makeArm('urouro-arm-r');
+  const armL = armLParts.g;
+  const armR = armRParts.g;
 
   // ちっちゃな 1.5 頭身胴体
   const torso = createSvgEl('rect', {
@@ -102,9 +96,31 @@ function createBodySvg(palette) {
   svg.appendChild(torso);
   svg.appendChild(highlight);
 
-  const parts = { svg, armL, armR, footL, footR, torso, highlight, width: 0 };
+  const parts = { svg, armL, armR, armLParts, armRParts, footL, footR, torso, highlight, width: 0 };
   applyBodyWidth(parts, 24);
   return parts;
+}
+
+
+/** 腕を波打つパスで描く（伸びるほど波が大きくなる） */
+function setArmPath(armParts, pivotX, angleDeg, length, waveAmp, phase) {
+  const a = angleDeg * Math.PI / 180;
+  const dx = -Math.sin(a);
+  const dy = Math.cos(a);
+  const px = -dy;
+  const py = dx;
+  const seg = 10;
+  let d = '';
+  for (let i = 0; i <= seg; i++) {
+    const t = i / seg;
+    const wave = Math.sin(t * Math.PI * 2.2 - phase) * waveAmp * t;
+    const sag = Math.sin(t * Math.PI) * Math.abs(dx) * 2.2;
+    const x = pivotX + dx * length * t + px * wave;
+    const y = 9 + dy * length * t + py * wave + sag;
+    d += `${i === 0 ? 'M' : 'L'}${x.toFixed(1)} ${y.toFixed(1)}`;
+  }
+  armParts.outline.setAttribute('d', d);
+  armParts.inner.setAttribute('d', d);
 }
 
 /**
@@ -123,8 +139,6 @@ function applyBodyWidth(parts, width) {
   parts.highlight.setAttribute('rx', Math.max(3, w * 0.31).toFixed(2));
   const armLX = 32 - half - 5;
   const armRX = 32 + half - 1.5;
-  parts.armL.setAttribute('x', armLX.toFixed(2));
-  parts.armR.setAttribute('x', armRX.toFixed(2));
   parts.armPivotL = armLX + 3;
   parts.armPivotR = armRX + 3.5;
   const footOffset = Math.max(3.5, half - 5.5);
@@ -1194,11 +1208,12 @@ export class UrouroRenderer {
       }
       const armL = armOverrideL !== null ? armOverrideL : armSwing + idleL;
       const armR = armOverrideR !== null ? armOverrideR : -armSwing + idleR;
-      entry.bodyParts.armL.setAttribute('transform', `rotate(${armL.toFixed(1)} ${entry.bodyParts.armPivotL.toFixed(2)} 9)`);
-      entry.bodyParts.armR.setAttribute('transform', `rotate(${armR.toFixed(1)} ${entry.bodyParts.armPivotR.toFixed(2)} 9)`);
-      // 横に開いたときは腕自体を伸ばす（丸く見えないように）
-      entry.bodyParts.armL.setAttribute('height', ((10 + Math.abs(Math.sin(armL * Math.PI / 180)) * 13) * (entry.idleStretchL || 1)).toFixed(1));
-      entry.bodyParts.armR.setAttribute('height', ((10 + Math.abs(Math.sin(armR * Math.PI / 180)) * 13) * (entry.idleStretchR || 1)).toFixed(1));
+      const armLenL = (11 + Math.abs(Math.sin(armL * Math.PI / 180)) * 12) * (entry.idleStretchL || 1);
+      const armLenR = (11 + Math.abs(Math.sin(armR * Math.PI / 180)) * 12) * (entry.idleStretchR || 1);
+      const waveL = Math.min(4.5, Math.max(0, (armLenL - 14) * 0.16));
+      const waveR = Math.min(4.5, Math.max(0, (armLenR - 14) * 0.16));
+      setArmPath(entry.bodyParts.armLParts, entry.bodyParts.armPivotL, armL, armLenL, waveL, nowMs / 130);
+      setArmPath(entry.bodyParts.armRParts, entry.bodyParts.armPivotR, armR, armLenR, waveR, nowMs / 130 + 2);
 
       // 頭の周りを回るリアクション
       this._syncOrbiters(entry, av, totalY);
