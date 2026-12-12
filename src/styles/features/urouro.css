@@ -1882,7 +1882,8 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   top: 54px;
   width: min(300px, calc(100% - 20px));
   max-height: min(70%, 420px);
-  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
   padding: 10px 12px;
   border-radius: 10px;
   background: rgba(255, 255, 255, 0.97);
@@ -2062,7 +2063,7 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   display: block;
   background: none;
   border: none;
-  padding: 8px 0 6px;
+  padding: 8px 14px 6px;
   margin-top: 2px;
   border-top: 1px solid #e2e8f0;
   width: 100%;
@@ -2132,3 +2133,9 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   z-index: 2;
 }
 .urouro-jukebox-now-label[hidden] { display: none; }
+.urouro-jukebox-lists {
+  overflow-y: auto;
+  min-height: 0;
+  flex: 1;
+}
+.urouro-jukebox-panel[hidden] { display: none; }

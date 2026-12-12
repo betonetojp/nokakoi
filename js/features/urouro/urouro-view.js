@@ -2468,16 +2468,19 @@ class UrouroController {
     // 設定（モード）の下に「曲を入れる」アコーディオンを置く
     panel.insertBefore(modeRow, formToggle);
 
+    const listsWrap = document.createElement('div');
+    listsWrap.className = 'urouro-jukebox-lists';
+    panel.appendChild(listsWrap);
     const renderList = (headingKey, items, isSaved) => {
       const head = document.createElement('div');
       head.className = 'urouro-jukebox-head';
       head.textContent = tr(headingKey);
-      panel.appendChild(head);
+      listsWrap.appendChild(head);
       if (items.length === 0) {
         const empty = document.createElement('div');
         empty.className = 'urouro-jukebox-empty';
         empty.textContent = tr('urouro.jukebox.empty');
-        panel.appendChild(empty);
+        listsWrap.appendChild(empty);
         return;
       }
       for (const item of items) {
@@ -2530,7 +2533,7 @@ class UrouroController {
           });
           row.appendChild(save);
         }
-        panel.appendChild(row);
+        listsWrap.appendChild(row);
       }
     };
     renderList('urouro.jukebox.saved', state.saved, true);
