@@ -2170,3 +2170,119 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
 }
 .urouro-companion-arm[hidden] { display: none; }
 .urouro-companion-arm { opacity: 0.93; }
+
+/* --- 通知（右上のレベル・ウーロ表示の下。パネルは看板と同じ白地固定） --- */
+.urouro-notif-btn {
+  position: absolute;
+  right: 6px;
+  top: 38px;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  background: none;
+  border: none;
+  cursor: pointer;
+  z-index: 2;
+  filter: drop-shadow(0 2px 3px rgb(0 0 0 / 25%));
+}
+.urouro-notif-btn[hidden] { display: none; }
+.urouro-notif-icon {
+  font-size: 26px;
+  line-height: 1;
+}
+.urouro-notif-badge {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #dc2626;
+  color: #fff;
+  font-size: 0.68rem;
+  font-weight: 800;
+  line-height: 18px;
+  text-align: center;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 30%);
+}
+.urouro-notif-badge[hidden] { display: none; }
+.urouro-notif-panel {
+  /* 中の .event はテーマ変数で描かれるので、ライトテーマの値で固定する */
+  --text: #0f172a;
+  --muted: #64748b;
+  --text-muted: #64748b;
+  --text-secondary: #64748b;
+  --border: #e2e8f0;
+  --panel: #ffffff;
+  --panel-hover: #f1f5f9;
+  --bg: #f8fafc;
+  --bg-secondary: rgba(15, 23, 42, 0.04);
+  --bg-hover: #f1f5f9;
+  --button-text: #ffffff;
+  --scrollbar-track: #f0f0f4;
+  --scrollbar-thumb: #cfcfd6;
+  position: absolute;
+  right: 10px;
+  top: 86px;
+  width: min(420px, calc(100% - 20px));
+  max-height: min(72%, 560px);
+  display: flex;
+  flex-direction: column;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.97);
+  border: 1px solid rgba(203, 213, 225, 0.9);
+  color: #2f3542;
+  box-shadow: 0 14px 34px rgba(71, 85, 105, 0.22);
+  font-size: 0.9rem;
+  z-index: 4;
+  color-scheme: light;
+}
+.urouro-notif-panel[hidden] { display: none; }
+.urouro-notif-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 6px;
+  flex-shrink: 0;
+}
+.urouro-notif-title {
+  font-weight: 700;
+}
+.urouro-notif-close {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font-size: 1.1rem;
+  line-height: 1;
+  cursor: pointer;
+  border-radius: 999px;
+}
+.urouro-notif-close:hover {
+  background: rgba(100, 116, 139, 0.12);
+}
+.urouro-notif-list {
+  overflow-y: auto;
+  min-height: 0;
+  flex: 1;
+  scrollbar-color: color-mix(in srgb, var(--accent) 45%, #fff) transparent;
+  scrollbar-width: thin;
+}
+.urouro-notif-list::-webkit-scrollbar { width: 6px; }
+.urouro-notif-list::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--accent) 45%, #fff);
+  border-radius: 999px;
+}
+.urouro-notif-list::-webkit-scrollbar-track { background: transparent; }
+.urouro-notif-empty {
+  margin: 12px 4px;
+  color: #64748b;
+  text-align: center;
+}

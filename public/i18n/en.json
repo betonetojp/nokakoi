@@ -1072,5 +1072,8 @@
   "urouro.jukebox.error.sfxOff": "\"Play 8-bit sound effects\" is off",
   "urouro.jukebox.addSong": "Add a song",
   "urouro.jukebox.loading": "Loading…",
-  "urouro.jukebox.clearQueue": "Clear queue"
+  "urouro.jukebox.clearQueue": "Clear queue",
+  "urouro.notifications.title": "Notifications",
+  "urouro.notifications.empty": "No notifications yet",
+  "urouro.notifications.loading": "Loading…"
 }

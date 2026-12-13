@@ -10,7 +10,11 @@ import { isReadOnlyAccount } from '../../core/account-manager.js';
 import { loadProfile, nameFromMeta, npubShort } from '../profile/profile.js';
 import { evaluateMuteState } from '../../ui/renderers/render-helpers.js';
 import { shouldDisplayGlobalEvent } from '../timeline/lang-filter.js';
-import { resolveGlobalRelays } from '../timeline/feed-manager.js';
+import { resolveGlobalRelays, setupSingleFeed, getRenderSettingsWithUiState } from '../timeline/feed-manager.js';
+import { feedLoadState } from '../timeline/feed-renderer.js';
+import { renderEvent } from '../../ui/renderer.js';
+import { readMentionLastViewed, writeMentionLastViewed } from '../../utils/mention-last-viewed.js';
+import { shouldLightForMentionEvent } from '../../utils/mention-notification-policy.js';
 import { getGlobalButtonDisplayText, showGlobalRelaySelector } from '../relay/global-relay.js';
 import { showEventModal } from '../../ui/modals/event-modal.js';
 import { reactToEvent, repostEvent, signEventWithMode } from '../post/actions.js';
@@ -213,7 +217,10 @@ const FALLBACK_TEXT = {
   'urouro.jukebox.gallery': '曲ギャラリー',
   'urouro.jukebox.addSong': '曲を入れる',
   'urouro.jukebox.loading': '読み込み中…',
-  'urouro.jukebox.error.sfxOff': '「8-bit 効果音を鳴らす」がオフだよ'
+  'urouro.jukebox.error.sfxOff': '「8-bit 効果音を鳴らす」がオフだよ',
+  'urouro.notifications.title': '通知',
+  'urouro.notifications.empty': '通知はまだないよ',
+  'urouro.notifications.loading': '読み込み中…'
 };
 
 // 実績帳。hidden は達成するまで存在が見えない
@@ -336,6 +343,16 @@ class UrouroController {
     this._jukeboxLastRemoteAt = new Map();
     this._jukeboxError = '';
     this._jukeboxInputValue = '';
+    // 通知パネル（mentions フィードの流用。新規常時購読は張らない）
+    this.notifBtnEl = null;
+    this.notifBadgeEl = null;
+    this.notifPanelEl = null;
+    this.notifTitleEl = null;
+    this.notifListEl = null;
+    this._notifHistRequestedAt = 0;
+    this._notifHistRequestedFor = '';
+    this._notifPanelTopId = '';
+    this._lastNotifCheckAt = 0;
 
     this._onResize = () => this._measureStage();
     this._onKeyDown = (e) => {
@@ -370,6 +387,10 @@ class UrouroController {
         closeComposerForUrouro();
         const ni = document.getElementById('noteInput');
         if (ni && document.activeElement === ni) ni.blur();
+        return;
+      }
+      if (this.active && this.notifPanelEl && !this.notifPanelEl.hidden) {
+        this._toggleNotifPanel(false);
         return;
       }
       if (this.active && this.itemBoxEl && !this.itemBoxEl.hidden) {
@@ -871,6 +892,7 @@ class UrouroController {
       this._toggleItemBox(false);
       if (this.signPanelEl) this.signPanelEl.hidden = true;
       if (this.jukeboxPanelEl) this.jukeboxPanelEl.hidden = true;
+      if (this.notifPanelEl) this.notifPanelEl.hidden = true;
       if (this.seasonalGuideEl) this.seasonalGuideEl.hidden = true;
     });
 
@@ -889,6 +911,7 @@ class UrouroController {
     signBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       if (this.jukeboxPanelEl) this.jukeboxPanelEl.hidden = true;
+      if (this.notifPanelEl) this.notifPanelEl.hidden = true;
       if (this.signPanelEl) {
         this.signPanelEl.hidden = !this.signPanelEl.hidden;
         if (!this.signPanelEl.hidden) this._renderSignPanel();
@@ -911,6 +934,7 @@ class UrouroController {
     jukeboxBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       if (this.signPanelEl) this.signPanelEl.hidden = true;
+      if (this.notifPanelEl) this.notifPanelEl.hidden = true;
       if (this.jukeboxPanelEl) {
         this.jukeboxPanelEl.hidden = !this.jukeboxPanelEl.hidden;
         if (!this.jukeboxPanelEl.hidden) this._renderJukeboxPanel();
@@ -973,6 +997,53 @@ class UrouroController {
     seasonalGuide.hidden = true;
     stage.appendChild(seasonalGuide);
     this.seasonalGuideEl = seasonalGuide;
+
+    // 通知（右上のレベル・ウーロ表示の下。mentions フィードをそのまま出す）
+    const notifBtn = document.createElement('button');
+    notifBtn.type = 'button';
+    notifBtn.className = 'urouro-notif-btn';
+    notifBtn.hidden = true;
+    const notifIcon = document.createElement('span');
+    notifIcon.className = 'urouro-notif-icon';
+    notifIcon.textContent = '🔔';
+    notifIcon.setAttribute('aria-hidden', 'true');
+    const notifBadge = document.createElement('span');
+    notifBadge.className = 'urouro-notif-badge';
+    notifBadge.hidden = true;
+    notifBtn.appendChild(notifIcon);
+    notifBtn.appendChild(notifBadge);
+    notifBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this._toggleNotifPanel();
+    });
+    stage.appendChild(notifBtn);
+    this.notifBtnEl = notifBtn;
+    this.notifBadgeEl = notifBadge;
+    const notifPanel = document.createElement('div');
+    notifPanel.className = 'urouro-notif-panel';
+    notifPanel.hidden = true;
+    // パネル内の操作で広場の空きスペース扱いにしない
+    notifPanel.addEventListener('click', (e) => e.stopPropagation());
+    const notifHeader = document.createElement('div');
+    notifHeader.className = 'urouro-notif-header';
+    const notifTitle = document.createElement('span');
+    notifTitle.className = 'urouro-notif-title';
+    const notifClose = document.createElement('button');
+    notifClose.type = 'button';
+    notifClose.className = 'urouro-notif-close';
+    notifClose.textContent = '×';
+    notifClose.addEventListener('click', () => this._toggleNotifPanel(false));
+    notifHeader.appendChild(notifTitle);
+    notifHeader.appendChild(notifClose);
+    const notifList = document.createElement('div');
+    notifList.className = 'urouro-notif-list';
+    notifPanel.appendChild(notifHeader);
+    notifPanel.appendChild(notifList);
+    stage.appendChild(notifPanel);
+    this.notifPanelEl = notifPanel;
+    this.notifTitleEl = notifTitle;
+    this.notifListEl = notifList;
+    this._syncNotifUi();
 
     const highfiveRange = document.createElement('div');
     highfiveRange.className = 'urouro-highfive-range';
@@ -2825,6 +2896,12 @@ class UrouroController {
     }
     if (this.itemBoxBtn) this.itemBoxBtn.textContent = tr('urouro.itemBox');
     if (this.jukeboxBtnEl) this.jukeboxBtnEl.title = tr('urouro.jukebox.title');
+    if (this.notifBtnEl) {
+      this.notifBtnEl.title = tr('urouro.notifications.title');
+      this.notifBtnEl.setAttribute('aria-label', tr('urouro.notifications.title'));
+    }
+    if (this.notifTitleEl) this.notifTitleEl.textContent = tr('urouro.notifications.title');
+    if (this.notifPanelEl && !this.notifPanelEl.hidden) this._renderNotifPanel();
     if (this.jukeboxPanelEl && !this.jukeboxPanelEl.hidden) this._renderJukeboxPanel();
     if (this.itemBoxEl && !this.itemBoxEl.hidden) this._renderItemBox();
     if (this.emptySwitchBtn) this.emptySwitchBtn.textContent = tr('urouro.switchToGlobal');
@@ -2854,6 +2931,7 @@ class UrouroController {
       this._updateGlobalButtonLabel();
     }
     this._syncComposeButtonState();
+    this._syncNotifUi();
     if (this.fullscreenBtn) {
       this.fullscreenBtn.textContent = this.isFullscreen ? tr('urouro.exitFullscreen') : tr('urouro.fullscreen');
       this.fullscreenBtn.setAttribute('aria-pressed', this.isFullscreen ? 'true' : 'false');
@@ -2954,6 +3032,217 @@ class UrouroController {
       });
   }
 
+  // --- 通知パネル ---
+  // 通知の正体は mentions フィード。home の live/hist 購読に #p フィルタが
+  // 統合されていてマルチキャストで mentions にも入るため、ここでは新規の
+  // 常時購読を張らない。履歴が未取得のときだけ、通知タブを開いたときと
+  // 同じ setupSingleFeed('mentions') の oneshot 履歴取得を一度走らせる。
+
+  _mentionsList() {
+    const state = this.state || getAppState();
+    const list = state && state.feeds && state.feeds.mentions
+      ? state.feeds.mentions.list
+      : null;
+    if (!Array.isArray(list)) return [];
+    const seen = new Map();
+    for (const ev of list) {
+      if (ev && ev.id && !seen.has(ev.id)) seen.set(ev.id, ev);
+    }
+    return Array.from(seen.values())
+      .sort((a, b) => (b.created_at || 0) - (a.created_at || 0));
+  }
+
+  _unreadMentionCount(list) {
+    const pk = getCurrentPubkey(this.state || getAppState());
+    if (!pk) return 0;
+    const { at, id } = readMentionLastViewed(pk);
+    const state = this.state || getAppState();
+    let count = 0;
+    for (const ev of list) {
+      if (!ev || !ev.created_at || ev.created_at <= at) continue;
+      if (id && ev.id === id) continue;
+      // 実効 hide のミュート対象は通知タブの点灯判定と同じく数えない
+      const lightable = shouldLightForMentionEvent(ev, (target) =>
+        evaluateMuteState(state, target.pubkey, target.content || '', null, target));
+      if (lightable) count += 1;
+    }
+    return count;
+  }
+
+  _syncNotifUi() {
+    if (!this.notifBtnEl) return;
+    const pk = getCurrentPubkey(this.state || getAppState());
+    const show = !!pk && !this._isReadOnly();
+    this.notifBtnEl.hidden = !show;
+    if (!show) {
+      if (this.notifPanelEl) this.notifPanelEl.hidden = true;
+      return;
+    }
+    const list = this._mentionsList();
+    // 通知タブのドットを切っている人にはバッジも出さない
+    let badgeCount = this._unreadMentionCount(list);
+    try {
+      const sm = this.settingsManager || getSettingsManager();
+      const tabsCfg = sm && typeof sm.get === 'function' ? sm.get('tabs_v2') : null;
+      const tabCfg = Array.isArray(tabsCfg) ? tabsCfg.find(tc => tc.id === 'mentions') : null;
+      if (tabCfg && tabCfg.notifyDot === false) badgeCount = 0;
+    } catch (_e) { }
+    if (this.notifBadgeEl) {
+      this.notifBadgeEl.hidden = badgeCount <= 0;
+      this.notifBadgeEl.textContent = badgeCount > 99 ? '99+' : String(badgeCount);
+    }
+    // パネルを開いている間に新着が来たら、先頭付近を見ているときだけ追従する
+    if (this.notifPanelEl && !this.notifPanelEl.hidden && this.notifListEl) {
+      const topId = list.length ? list[0].id : '';
+      if (topId !== this._notifPanelTopId && this.notifListEl.scrollTop < 40) {
+        this._renderNotifPanel();
+        this._markMentionsRead(list);
+      }
+    }
+  }
+
+  _toggleNotifPanel(force) {
+    if (!this.notifPanelEl) return;
+    const open = typeof force === 'boolean' ? force : this.notifPanelEl.hidden;
+    if (!open) {
+      this.notifPanelEl.hidden = true;
+      return;
+    }
+    if (this.signPanelEl) this.signPanelEl.hidden = true;
+    if (this.jukeboxPanelEl) this.jukeboxPanelEl.hidden = true;
+    if (this.seasonalGuideEl) this.seasonalGuideEl.hidden = true;
+    this.notifPanelEl.hidden = false;
+    this._ensureMentionsHist();
+    this._renderNotifPanel();
+    this._markMentionsRead(this._mentionsList());
+    this._syncNotifUi();
+  }
+
+  _ensureMentionsHist() {
+    const pk = getCurrentPubkey(this.state || getAppState());
+    if (!pk) return;
+    if (feedLoadState.mentions && feedLoadState.mentions.histLoaded === true) return;
+    const now = Date.now();
+    if (this._notifHistRequestedFor === pk && now - this._notifHistRequestedAt < 60_000) return;
+    this._notifHistRequestedFor = pk;
+    this._notifHistRequestedAt = now;
+    // 履歴の到着で点滅・ブラウザ通知が暴発しないよう、起動時と同じガードを張る
+    try { window.__mentionsInitialLoading = true; } catch (_e) { }
+    try {
+      setupSingleFeed('mentions');
+    } catch (_e) { }
+    setTimeout(() => {
+      try { window.__mentionsInitialLoading = false; } catch (_e) { }
+      if (this.notifPanelEl && !this.notifPanelEl.hidden) {
+        this._renderNotifPanel();
+        this._markMentionsRead(this._mentionsList());
+      }
+      this._syncNotifUi();
+      // 既読位置と点滅表示を通常判定に戻す
+      import('../../ui/setup/mention-blink.js')
+        .then(m => { if (m && typeof m.checkMentionBlink === 'function') m.checkMentionBlink(); })
+        .catch(() => { });
+    }, 3000);
+  }
+
+  _markMentionsRead(list) {
+    const pk = getCurrentPubkey(this.state || getAppState());
+    if (!pk || !Array.isArray(list) || list.length === 0) return;
+    const top = list[0];
+    if (!top || !top.created_at) return;
+    const stored = readMentionLastViewed(pk);
+    if (top.created_at <= stored.at) return;
+    const value = { at: top.created_at, id: top.id || '' };
+    writeMentionLastViewed(value, pk);
+    try {
+      const tab = document.querySelector('.tab[data-tab="mentions"]');
+      if (tab) tab.classList.remove('has-new-dot');
+    } catch (_e) { }
+    import('../../ui/setup/mention-blink.js')
+      .then(m => { if (m && typeof m.setMentionBlink === 'function') m.setMentionBlink(false); })
+      .catch(() => { });
+    // 既読位置を kind:30078 で他端末へ同期する（通知タブと同じ経路）
+    try {
+      const appState = this.state || getAppState();
+      if (appState) {
+        import('../notifications/notification-sync.js')
+          .then(m => {
+            if (m && typeof m.scheduleMentionLastViewedPublish === 'function') {
+              m.scheduleMentionLastViewedPublish(appState, value);
+            }
+          })
+          .catch(() => { });
+      }
+    } catch (_e) { }
+  }
+
+  _renderNotifPanel() {
+    if (!this.notifListEl) return;
+    const state = this.state || getAppState();
+    const sm = this.settingsManager || getSettingsManager();
+    const list = this._mentionsList();
+    this._notifPanelTopId = list.length ? list[0].id : '';
+    this.notifListEl.replaceChildren();
+    if (list.length === 0) {
+      const empty = document.createElement('p');
+      empty.className = 'urouro-notif-empty';
+      const loading = !(feedLoadState.mentions && feedLoadState.mentions.histLoaded === true);
+      empty.textContent = tr(loading ? 'urouro.notifications.loading' : 'urouro.notifications.empty');
+      this.notifListEl.appendChild(empty);
+      return;
+    }
+    const settings = getRenderSettingsWithUiState('mentions');
+    const nip19 = getNip19();
+    for (const ev of list.slice(0, 30)) {
+      try {
+        const node = renderEvent(
+          state,
+          ev,
+          nip19,
+          settings,
+          sm,
+          (targetEv, sym) => this._reactFromPlaza(targetEv, sym),
+          (targetEv) => this._replyFromPlaza(targetEv),
+          (targetEv) => repostEvent(state, targetEv),
+          'mentions'
+        );
+        if (node) this.notifListEl.appendChild(node);
+      } catch (_e) { }
+    }
+  }
+
+  // 広場からリアクションした扱い（実績・アクション・モーダルを閉じて飛翔を見せる）
+  async _reactFromPlaza(targetEv, sym) {
+    const state = this.state || getAppState();
+    const ok = await reactToEvent(state, targetEv, sym);
+    if (ok) {
+      const ach = this._ensureAchievements();
+      if (ach) {
+        ach.counters.plazaReacts = (ach.counters.plazaReacts || 0) + 1;
+        this._saveAchievements();
+      }
+      this._performAction('react');
+      this._checkAchievements();
+      // うろうろから開いたときだけ、リアクションが飛んでいく動きを
+      // 見られるようモーダルを閉じる（失敗時は開いたまま）
+      const modal = document.getElementById('eventModal');
+      if (modal && !modal.hidden) {
+        const closeBtn = modal.querySelector('#eventModalClose');
+        if (closeBtn) closeBtn.click();
+        else modal.hidden = true;
+      }
+    }
+    return ok;
+  }
+
+  _replyFromPlaza(targetEv) {
+    const state = this.state || getAppState();
+    const modal = document.getElementById('eventModal');
+    if (modal) modal.hidden = true;
+    if (this.notifPanelEl) this.notifPanelEl.hidden = true;
+    setReplyTarget(state, targetEv, getNip19());
+  }
+
   _openEvent(ev) {
     if (!ev) return;
     const state = this.state || getAppState();
@@ -2964,30 +3253,8 @@ class UrouroController {
         ev,
         state,
         nip19,
-        async (targetEv, sym) => {
-          const ok = await reactToEvent(state, targetEv, sym);
-          if (ok) {
-            const ach = this._ensureAchievements();
-            if (ach) {
-              ach.counters.plazaReacts = (ach.counters.plazaReacts || 0) + 1;
-              this._saveAchievements();
-            }
-            this._performAction('react');
-            this._checkAchievements();
-            // うろうろから開いたときだけ、リアクションが飛んでいく動きを
-            // 見られるようモーダルを閉じる（失敗時は開いたまま）
-            const modal = document.getElementById('eventModal');
-            const closeBtn = modal ? modal.querySelector('#eventModalClose') : null;
-            if (closeBtn) closeBtn.click();
-            else if (modal) modal.hidden = true;
-          }
-          return ok;
-        },
-        (targetEv) => {
-          const modal = document.getElementById('eventModal');
-          if (modal) modal.hidden = true;
-          setReplyTarget(state, targetEv, nip19);
-        },
+        (targetEv, sym) => this._reactFromPlaza(targetEv, sym),
+        (targetEv) => this._replyFromPlaza(targetEv),
         (targetEv) => repostEvent(state, targetEv),
         (sm && sm.settings) || {},
         sm
@@ -3386,6 +3653,10 @@ class UrouroController {
         this._lastEquipmentCheckAt = ts;
         this._requestEquipmentForAvatars();
       }
+      if (!this._lastNotifCheckAt || ts - this._lastNotifCheckAt >= 1000) {
+        this._lastNotifCheckAt = ts;
+        this._syncNotifUi();
+      }
       if (this.engine) {
         this.engine.step(dt, Date.now());
         this._syncUiAfterStep();
@@ -3444,6 +3715,7 @@ class UrouroController {
     this.active = false;
     this._stopJukebox();
     if (this.jukeboxPanelEl) this.jukeboxPanelEl.hidden = true;
+    if (this.notifPanelEl) this.notifPanelEl.hidden = true;
     this._closeActionMenu();
     this._toggleItemBox(false);
     this._unsubscribe();

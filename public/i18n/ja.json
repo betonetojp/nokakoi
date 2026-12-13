@@ -1072,5 +1072,8 @@
   "urouro.jukebox.error.sfxOff": "「8-bit 効果音を鳴らす」がオフだよ",
   "urouro.jukebox.addSong": "曲を入れる",
   "urouro.jukebox.loading": "読み込み中…",
-  "urouro.jukebox.clearQueue": "キューをクリア"
+  "urouro.jukebox.clearQueue": "キューをクリア",
+  "urouro.notifications.title": "通知",
+  "urouro.notifications.empty": "通知はまだないよ",
+  "urouro.notifications.loading": "読み込み中…"
 }

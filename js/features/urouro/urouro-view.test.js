@@ -10,12 +10,24 @@ const mocks = vi.hoisted(() => ({
   evaluateMuteState: vi.fn(() => ({ isMuted: false, muteApply: false })),
   shouldDisplayGlobalEvent: vi.fn(() => true),
   resolveGlobalRelays: vi.fn(() => ['wss://relay-jp.nostr.wirednet.jp/']),
+  setupSingleFeed: vi.fn(),
+  getRenderSettingsWithUiState: vi.fn(() => ({})),
+  feedLoadState: {},
+  renderEvent: vi.fn((state, ev) => {
+    const el = document.createElement('div');
+    el.className = 'event';
+    el.dataset.eventId = ev.id;
+    el.textContent = ev.content || '';
+    return el;
+  }),
   getGlobalButtonDisplayText: vi.fn(() => '日本リレー'),
   showGlobalRelaySelector: vi.fn(),
   isReadOnlyAccount: vi.fn(() => false),
   showEventModal: vi.fn(),
   cacheEvent: vi.fn(),
   setReplyTarget: vi.fn(),
+  reactToEvent: vi.fn(async () => true),
+  repostEvent: vi.fn(),
   composerOpen: false,
   openComposerForUrouro: vi.fn(() => {
     mocks.composerOpen = true;
@@ -23,6 +35,7 @@ const mocks = vi.hoisted(() => ({
   }),
   closeComposerForUrouro: vi.fn(() => {
     mocks.composerOpen = false;
+    for (const k of Object.keys(mocks.feedLoadState)) delete mocks.feedLoadState[k];
     window.dispatchEvent(new CustomEvent('urouro:composerStateChanged', { detail: { open: false } }));
   }),
   isUrouroComposerOpen: vi.fn(() => mocks.composerOpen)
@@ -70,7 +83,17 @@ vi.mock('../timeline/lang-filter.js', () => ({
 }));
 
 vi.mock('../timeline/feed-manager.js', () => ({
-  resolveGlobalRelays: mocks.resolveGlobalRelays
+  resolveGlobalRelays: mocks.resolveGlobalRelays,
+  setupSingleFeed: mocks.setupSingleFeed,
+  getRenderSettingsWithUiState: mocks.getRenderSettingsWithUiState
+}));
+
+vi.mock('../timeline/feed-renderer.js', () => ({
+  feedLoadState: mocks.feedLoadState
+}));
+
+vi.mock('../../ui/renderer.js', () => ({
+  renderEvent: mocks.renderEvent
 }));
 
 vi.mock('../relay/global-relay.js', () => ({
@@ -83,8 +106,8 @@ vi.mock('../../ui/modals/event-modal.js', () => ({
 }));
 
 vi.mock('../post/actions.js', () => ({
-  reactToEvent: vi.fn(),
-  repostEvent: vi.fn(),
+  reactToEvent: mocks.reactToEvent,
+  repostEvent: mocks.repostEvent,
   signEventWithMode: vi.fn(async (_state, draft) => ({
     ...draft,
     id: 'signed-action-id',
@@ -145,6 +168,7 @@ describe('urouro-view', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.composerOpen = false;
+    for (const k of Object.keys(mocks.feedLoadState)) delete mocks.feedLoadState[k];
     mocks.isReadOnlyAccount.mockReturnValue(false);
     mocks.shouldDisplayGlobalEvent.mockReturnValue(true);
     mocks.getGlobalButtonDisplayText.mockReturnValue('日本リレー');
@@ -529,5 +553,161 @@ describe('urouro-view', () => {
     const after = computeNextShootingStar(next);
     expect(after.getTime()).toBeGreaterThan(next.getTime());
     expect(computeSky(after).sky).toBe('night');
+  });
+
+  it('shows notification bell with unread badge and opens panel from mentions feed', () => {
+    const myPk = 'a'.repeat(64);
+    localStorage.setItem('pubkey', myPk);
+    const nowSec = Math.floor(Date.now() / 1000);
+    const mentions = [
+      { id: 'n2', pubkey: 'b'.repeat(64), kind: 7, created_at: nowSec - 10, content: '🧸', tags: [['p', myPk]] },
+      { id: 'n1', pubkey: 'c'.repeat(64), kind: 1, created_at: nowSec - 100, content: 'こんにちは', tags: [['p', myPk]] },
+      { id: 'n0', pubkey: 'c'.repeat(64), kind: 1, created_at: nowSec - 1000, content: '既読分', tags: [['p', myPk]] }
+    ];
+    localStorage.setItem(`mentions_last_viewed_at.${myPk}`, String(nowSec - 500));
+    mocks.feedLoadState.mentions = { histLoaded: true };
+    const state = makeState({
+      pubkey: myPk,
+      feeds: {
+        home: { follows: ['b'.repeat(64)] },
+        mentions: { list: mentions, map: new Map(mentions.map(ev => [ev.id, ev])) }
+      }
+    });
+    const sm = makeSettingsManager();
+    getAppState.mockReturnValue(state);
+    getSettingsManager.mockReturnValue(sm);
+
+    const container = document.getElementById('feed-urouro');
+    initUrouroView(container, state, sm);
+    resumeUrouroView();
+
+    const bell = container.querySelector('.urouro-notif-btn');
+    const badge = container.querySelector('.urouro-notif-badge');
+    const panel = container.querySelector('.urouro-notif-panel');
+    expect(bell.hidden).toBe(false);
+    expect(badge.hidden).toBe(false);
+    expect(badge.textContent).toBe('2');
+    expect(panel.hidden).toBe(true);
+
+    bell.click();
+    expect(panel.hidden).toBe(false);
+    // 履歴取得済みなら新規購読・履歴取得はしない
+    expect(mocks.setupSingleFeed).not.toHaveBeenCalled();
+    const rows = panel.querySelectorAll('.urouro-notif-list .event');
+    expect(rows.length).toBe(3);
+    expect(rows[0].dataset.eventId).toBe('n2');
+    expect(mocks.renderEvent).toHaveBeenCalledWith(
+      state, mentions[0], expect.anything(), expect.anything(), sm,
+      expect.any(Function), expect.any(Function), expect.any(Function), 'mentions'
+    );
+    // 開いたら既読になりバッジが消える
+    expect(localStorage.getItem(`mentions_last_viewed_at.${myPk}`)).toBe(String(nowSec - 10));
+    expect(badge.hidden).toBe(true);
+
+    // Esc で閉じる
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(panel.hidden).toBe(true);
+
+    pauseUrouroView();
+  });
+
+  it('fetches mentions history once on first panel open when not loaded', () => {
+    const myPk = 'a'.repeat(64);
+    localStorage.setItem('pubkey', myPk);
+    const state = makeState({
+      pubkey: myPk,
+      feeds: {
+        home: { follows: ['b'.repeat(64)] },
+        mentions: { list: [], map: new Map() }
+      }
+    });
+    const sm = makeSettingsManager();
+    getAppState.mockReturnValue(state);
+    getSettingsManager.mockReturnValue(sm);
+
+    const container = document.getElementById('feed-urouro');
+    initUrouroView(container, state, sm);
+    resumeUrouroView();
+
+    const bell = container.querySelector('.urouro-notif-btn');
+    const panel = container.querySelector('.urouro-notif-panel');
+    bell.click();
+    expect(panel.hidden).toBe(false);
+    expect(mocks.setupSingleFeed).toHaveBeenCalledTimes(1);
+    expect(mocks.setupSingleFeed).toHaveBeenCalledWith('mentions');
+    expect(window.__mentionsInitialLoading).toBe(true);
+    expect(panel.querySelector('.urouro-notif-empty')?.textContent).toBe('読み込み中…');
+
+    // 閉じて開き直しても60秒以内は再取得しない
+    bell.click();
+    bell.click();
+    expect(mocks.setupSingleFeed).toHaveBeenCalledTimes(1);
+
+    pauseUrouroView();
+    expect(panel.hidden).toBe(true);
+    delete window.__mentionsInitialLoading;
+  });
+
+  it('hides notification bell when logged out or read-only', () => {
+    const state = makeState({ pubkey: null });
+    const sm = makeSettingsManager();
+    getAppState.mockReturnValue(state);
+    getSettingsManager.mockReturnValue(sm);
+
+    const container = document.getElementById('feed-urouro');
+    initUrouroView(container, state, sm);
+    resumeUrouroView();
+    expect(container.querySelector('.urouro-notif-btn').hidden).toBe(true);
+    pauseUrouroView();
+
+    const myPk = 'a'.repeat(64);
+    localStorage.setItem('pubkey', myPk);
+    mocks.isReadOnlyAccount.mockReturnValue(true);
+    const state2 = makeState({ pubkey: myPk });
+    getAppState.mockReturnValue(state2);
+    initUrouroView(container, state2, sm);
+    resumeUrouroView();
+    expect(container.querySelector('.urouro-notif-btn').hidden).toBe(true);
+    pauseUrouroView();
+  });
+
+  it('reacts from notification panel as plaza reaction and closes open event modal', async () => {
+    const myPk = 'a'.repeat(64);
+    localStorage.setItem('pubkey', myPk);
+    const nowSec = Math.floor(Date.now() / 1000);
+    const target = { id: 'n1', pubkey: 'b'.repeat(64), kind: 1, created_at: nowSec, content: 'hi', tags: [['p', myPk]] };
+    mocks.feedLoadState.mentions = { histLoaded: true };
+    const state = makeState({
+      pubkey: myPk,
+      feeds: {
+        home: { follows: ['b'.repeat(64)] },
+        mentions: { list: [target], map: new Map([[target.id, target]]) }
+      }
+    });
+    const sm = makeSettingsManager();
+    getAppState.mockReturnValue(state);
+    getSettingsManager.mockReturnValue(sm);
+
+    const container = document.getElementById('feed-urouro');
+    initUrouroView(container, state, sm);
+    resumeUrouroView();
+    container.querySelector('.urouro-notif-btn').click();
+
+    const modal = document.createElement('div');
+    modal.id = 'eventModal';
+    const closeBtn = document.createElement('button');
+    closeBtn.id = 'eventModalClose';
+    let closed = false;
+    closeBtn.addEventListener('click', () => { closed = true; modal.hidden = true; });
+    modal.appendChild(closeBtn);
+    document.body.appendChild(modal);
+
+    const reactFn = mocks.renderEvent.mock.calls[0][5];
+    const ok = await reactFn(target, '🧸');
+    expect(ok).toBe(true);
+    expect(mocks.reactToEvent).toHaveBeenCalledWith(state, target, '🧸');
+    expect(closed).toBe(true);
+
+    pauseUrouroView();
   });
 });
