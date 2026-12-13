@@ -30,7 +30,7 @@
 }
 .modal .modal-body {
   width: 100%;
-  max-width: 920px;
+  max-width: 860px;
   max-height: calc(var(--vh, 1vh) * 100 - 40px);
   overflow: auto;
 }
@@ -195,6 +195,7 @@ body.theme-light #mediaContainer::-webkit-scrollbar-track {
 }
 
 #eventModal .modal-body {
+  max-width: 640px;
   display: flex;
   flex-direction: column;
   overflow: hidden;
