@@ -25,7 +25,7 @@ import {
 } from '../post/composer.js';
 import { t } from '../../utils/i18n.js';
 import { playFamicomSfx, sfxPitchForPubkey, isFamicomSfxKindEnabled, isFamicomSfxEnabled } from '../../utils/famicom-sfx.js';
-import { UrouroEngine, UROURO_ACTION_KIND, UROURO_ACTIONS, RETURN_GRACE_MS } from './urouro-engine.js';
+import { UrouroEngine, UROURO_ACTION_KIND, UROURO_ACTIONS, RETURN_GRACE_MS, pubkeyToPastelColor } from './urouro-engine.js';
 import { UrouroRenderer, computeSky, computeNextShootingStar } from './urouro-avatar-dom.js';
 import {
   UROURO_ITEMS,
@@ -356,7 +356,6 @@ class UrouroController {
     // 新規購読・履歴取得はしない。タブを離れても保持する）
     this.historyBtnEl = null;
     this.historyPanelEl = null;
-    this.historyTitleEl = null;
     this.historyListEl = null;
     this._plazaHistory = [];
     this._plazaHistoryIds = new Set();
@@ -1052,7 +1051,8 @@ class UrouroController {
     this.notifListEl = notifList;
     this._syncNotifUi();
 
-    // 広場の履歴（通知ベルの下。広場で表示した kind:1 の蓄積を出す）
+    // 広場の履歴（通知ベルの左。広場で表示した kind:1 の蓄積を、
+    // 薄い黒地に投稿者ごとの色で1行ずつ出すだけのオーバーレイ）
     const historyBtn = document.createElement('button');
     historyBtn.type = 'button';
     historyBtn.className = 'urouro-history-btn';
@@ -1067,40 +1067,25 @@ class UrouroController {
     const historyPanel = document.createElement('div');
     historyPanel.className = 'urouro-history-panel';
     historyPanel.hidden = true;
-    // オーバーレイも余白扱い: 余白（パネル自体・ヘッダー・一覧の空き部分）
+    // オーバーレイも地面扱い: 余白（パネル自体・一覧の空き部分）
     // クリックは広場の空きスペースクリックと同じキャンセル
     // （他のパネル類を閉じる・ハイタッチ範囲選択のキャンセル等）にする。
-    // 履歴自体は余白クリックでは閉じず、トグル／×／Escで閉じる。
-    // 投稿自体のクリックは従来どおり（イベント詳細等）で、ここでは止めるだけ
+    // 履歴自体は余白クリックでは閉じず、トグル／Escで閉じる。
+    // 1行自体のクリックはイベント詳細を開く
     historyPanel.addEventListener('click', (e) => {
       e.stopPropagation();
       const t = e.target;
       if (t === historyPanel
-        || t.classList.contains('urouro-history-header')
-        || t.classList.contains('urouro-history-title')
         || t.classList.contains('urouro-history-list')
         || t.classList.contains('urouro-history-empty')) {
         this._cancelPlazaTransientUi();
       }
     });
-    const historyHeader = document.createElement('div');
-    historyHeader.className = 'urouro-history-header';
-    const historyTitle = document.createElement('span');
-    historyTitle.className = 'urouro-history-title';
-    const historyClose = document.createElement('button');
-    historyClose.type = 'button';
-    historyClose.className = 'urouro-history-close';
-    historyClose.textContent = '×';
-    historyClose.addEventListener('click', () => this._toggleHistoryPanel(false));
-    historyHeader.appendChild(historyTitle);
-    historyHeader.appendChild(historyClose);
     const historyList = document.createElement('div');
     historyList.className = 'urouro-history-list';
-    historyPanel.appendChild(historyHeader);
     historyPanel.appendChild(historyList);
     stage.appendChild(historyPanel);
     this.historyPanelEl = historyPanel;
-    this.historyTitleEl = historyTitle;
     this.historyListEl = historyList;
     this._syncHistoryBtnPosition();
 
@@ -2977,7 +2962,6 @@ class UrouroController {
       this.historyBtnEl.title = tr('urouro.history.title');
       this.historyBtnEl.setAttribute('aria-label', tr('urouro.history.title'));
     }
-    if (this.historyTitleEl) this.historyTitleEl.textContent = tr('urouro.history.title');
     if (this.historyPanelEl && !this.historyPanelEl.hidden) this._renderHistoryPanel();
     this._notifRenderedKey = null;
     if (this.notifPanelEl) this._renderNotifPanel();
@@ -3341,7 +3325,7 @@ class UrouroController {
   }
 
   // 通知ベルが出ていないとき（未ログイン・閲覧専用）は履歴ボタンを
-  // ベルの位置まで上げる
+  // ベルの位置（右端）へ寄せる
   _syncHistoryBtnPosition() {
     if (!this.historyBtnEl) return;
     const bellHidden = !this.notifBtnEl || this.notifBtnEl.hidden;
@@ -3366,8 +3350,6 @@ class UrouroController {
 
   _renderHistoryPanel() {
     if (!this.historyListEl) return;
-    const state = this.state || getAppState();
-    const sm = this.settingsManager || getSettingsManager();
     this.historyListEl.replaceChildren();
     if (this._plazaHistory.length === 0) {
       const empty = document.createElement('p');
@@ -3376,23 +3358,26 @@ class UrouroController {
       this.historyListEl.appendChild(empty);
       return;
     }
-    const settings = getRenderSettingsWithUiState('home');
-    const nip19 = getNip19();
     for (const ev of this._plazaHistory) {
-      try {
-        const node = renderEvent(
-          state,
-          ev,
-          nip19,
-          settings,
-          sm,
-          (targetEv, sym) => this._reactFromPlaza(targetEv, sym),
-          (targetEv) => this._replyFromPlaza(targetEv),
-          (targetEv) => repostEvent(state, targetEv),
-          'home'
-        );
-        if (node) this.historyListEl.appendChild(node);
-      } catch (_e) { }
+      const row = document.createElement('button');
+      row.type = 'button';
+      row.className = 'urouro-history-row';
+      row.dataset.eventId = ev.id;
+      // 投稿者ごとの色（アバターの体の色と同じ生成）
+      row.style.color = pubkeyToPastelColor(ev.pubkey).bodyBg;
+      const time = document.createElement('span');
+      time.className = 'urouro-history-time';
+      const d = new Date((ev.created_at || 0) * 1000);
+      time.textContent = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+      const text = document.createElement('span');
+      text.className = 'urouro-history-text';
+      const name = this._resolveProfile(ev.pubkey).name.replace(/^📛 /, '');
+      const body = String(ev.content || '').replace(/\s+/g, ' ').trim();
+      text.textContent = `${name}: ${body}`;
+      row.appendChild(time);
+      row.appendChild(text);
+      row.addEventListener('click', () => this._openEvent(ev));
+      this.historyListEl.appendChild(row);
     }
   }
 

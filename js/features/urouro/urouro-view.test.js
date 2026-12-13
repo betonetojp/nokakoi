@@ -808,19 +808,19 @@ describe('urouro-view', () => {
 
     btn.click();
     expect(panel.hidden).toBe(false);
-    let rows = panel.querySelectorAll('.urouro-history-list .event');
+    let rows = panel.querySelectorAll('.urouro-history-row');
     expect(rows.length).toBe(2);
     expect(rows[0].dataset.eventId).toBe('h2');
     expect(rows[1].dataset.eventId).toBe('h1');
-    expect(mocks.renderEvent).toHaveBeenCalledWith(
-      state, expect.objectContaining({ id: 'h2' }), expect.anything(),
-      expect.anything(), sm, expect.any(Function), expect.any(Function),
-      expect.any(Function), 'home'
-    );
+    // 1行表示（名前: 本文）で、投稿者ごとの色が付く。枠・ヘッダーはない
+    expect(rows[0].textContent).toContain(': ふたつめ');
+    expect(rows[0].style.color).not.toBe('');
+    expect(panel.querySelector('.urouro-history-header')).toBeNull();
+    expect(panel.querySelector('.urouro-history-close')).toBeNull();
 
     // 開いている間に新着が来たら先頭に追従する
     onEvent(post('h3', nowSec, 'みっつめ'));
-    rows = panel.querySelectorAll('.urouro-history-list .event');
+    rows = panel.querySelectorAll('.urouro-history-row');
     expect(rows.length).toBe(3);
     expect(rows[0].dataset.eventId).toBe('h3');
 
@@ -843,7 +843,12 @@ describe('urouro-view', () => {
     // 余白（一覧の空き部分）クリックでは閉じない。投稿自体のクリックでも閉じない
     btn.click();
     expect(panel.hidden).toBe(false);
-    panel.querySelector('.urouro-history-list .event').click();
+    panel.querySelector('.urouro-history-row').click();
+    expect(mocks.showEventModal).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'h3' }), state, expect.anything(),
+      expect.any(Function), expect.any(Function), expect.any(Function),
+      expect.anything(), sm
+    );
     expect(panel.hidden).toBe(false);
     panel.querySelector('.urouro-history-list').click();
     expect(panel.hidden).toBe(false);
@@ -857,7 +862,7 @@ describe('urouro-view', () => {
     pauseUrouroView();
     resumeUrouroView();
     btn.click();
-    rows = panel.querySelectorAll('.urouro-history-list .event');
+    rows = panel.querySelectorAll('.urouro-history-row');
     expect(rows.length).toBe(3);
     expect(rows[0].dataset.eventId).toBe('h3');
 
@@ -865,7 +870,7 @@ describe('urouro-view', () => {
     expect(panel.hidden).toBe(true);
   });
 
-  it('shows empty history message and raises button when bell is hidden', () => {
+  it('shows empty history message and moves button to bell position when bell is hidden', () => {
     const state = makeState({ pubkey: null });
     const sm = makeSettingsManager();
     getAppState.mockReturnValue(state);
@@ -877,7 +882,7 @@ describe('urouro-view', () => {
 
     const btn = container.querySelector('.urouro-history-btn');
     const panel = container.querySelector('.urouro-history-panel');
-    // 未ログインでは通知ベルが出ないので履歴ボタンがベルの位置まで上がる
+    // 未ログインでは通知ベルが出ないので履歴ボタンがベルの位置（右端）へ寄る
     expect(container.querySelector('.urouro-notif-btn').hidden).toBe(true);
     expect(btn.classList.contains('is-raised')).toBe(true);
 
@@ -885,7 +890,9 @@ describe('urouro-view', () => {
     expect(panel.hidden).toBe(false);
     expect(panel.querySelector('.urouro-history-empty')?.textContent).toBe('まだ投稿がないよ');
 
-    panel.querySelector('.urouro-history-close').click();
+    // 閉じる×はなく、トグル再押しで閉じる
+    expect(panel.querySelector('.urouro-history-close')).toBeNull();
+    btn.click();
     expect(panel.hidden).toBe(true);
 
     pauseUrouroView();
@@ -917,7 +924,7 @@ describe('urouro-view', () => {
     }
 
     container.querySelector('.urouro-history-btn').click();
-    const rows = container.querySelectorAll('.urouro-history-list .event');
+    const rows = container.querySelectorAll('.urouro-history-row');
     expect(rows.length).toBe(50);
     expect(rows[0].dataset.eventId).toBe('cap54');
     expect(rows[49].dataset.eventId).toBe('cap5');
@@ -961,7 +968,7 @@ describe('urouro-view', () => {
     // 履歴自体は開いたまま
     container.querySelector('.urouro-itembox-item').click();
     expect(itemBox.hidden).toBe(false);
-    panel.querySelector('.urouro-history-title').click();
+    panel.click();
     expect(panel.hidden).toBe(false);
     expect(itemBox.hidden).toBe(true);
 
