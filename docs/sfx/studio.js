@@ -75,7 +75,14 @@
       octLabel: 'オクターブ:', accLabel: '半音:', sharpBtn: '♯ 上げる', flatBtn: '♭ 下げる', accHint: '押してからドレミを打つと、その1音だけ半音上がる／下がる',
       addTrack: '＋ トラック追加', delTrack: 'このトラックを削除', clearTrack: 'トラックをクリア',
                   editingScore: '楽譜（編集中）', packContentComment: 'サウンドパックの content', songContentComment: '曲の content',
-      draftAuto: '進捗はこのブラウザに自動保存されます', draftSaved: '進捗を保存しました（{time}）', draftRestored: '保存した進捗を復元しました（{time}）', draftClear: '保存した進捗を消す', draftCleared: '保存した進捗を消しました'
+      draftAuto: '進捗はこのブラウザに自動保存されます', draftSaved: '進捗を保存しました（{time}）', draftRestored: '保存した進捗を復元しました（{time}）', draftClear: '保存した進捗を消す', draftCleared: '保存した進捗を消しました',
+      bgMode: 'かんたん作曲', bgDesc: 'コード進行を選ぶとベースとノイズが自動で入ります。色の付いた行にメロディを置くだけで曲になります。',
+      bgTitlePh: 'はじめての曲（任意・日本語OK）', bgKey: 'キー:', bgProg: 'コード進行:',
+      bgProg0: '王道進行 IV–V–iii–vi', bgProg1: '小室進行 vi–IV–V–I', bgProg2: '定番進行 I–V–vi–IV',
+      bgProg3: 'カノン進行 I–V–vi–iii–IV–I–IV–V', bgProg4: 'ii–V–I–vi',
+      bgDice: '🎲 ベースとノイズを振り直す', bgSnap: 'コードの音に寄せる', bgClearMelody: 'メロディを消す',
+      bgHint: 'クリックで音符を置く・消す、ドラッグで移動、右端で長さ変更。濃い色の行がその場所のコードの音です',
+      bgLoopNote: '16拍ループ再生', bgGraduate: '通常モードで開く', bgGraduateHint: '小節のコピペや公開は通常モードでできます'
     },
     en: {
       preset: 'Presets:', len: 'Length:', durS: 'Short 0.045', durM: 'Mid 0.09', durL: 'Long 0.18', rest: 'Add rest',
@@ -146,7 +153,14 @@
       octLabel: 'Octave:', accLabel: 'Semitone:', sharpBtn: '♯ Raise', flatBtn: '♭ Lower', accHint: 'Arm one, then tap a note: that single note shifts by a semitone',
       addTrack: '+ Add track', delTrack: 'Delete this track', clearTrack: 'Clear track',
                   editingScore: 'Score (editing)', packContentComment: 'Sound pack content', songContentComment: 'Song content',
-      draftAuto: 'Progress is auto-saved in this browser', draftSaved: 'Progress saved ({time})', draftRestored: 'Restored saved progress ({time})', draftClear: 'Clear saved progress', draftCleared: 'Saved progress cleared'
+      draftAuto: 'Progress is auto-saved in this browser', draftSaved: 'Progress saved ({time})', draftRestored: 'Restored saved progress ({time})', draftClear: 'Clear saved progress', draftCleared: 'Saved progress cleared',
+      bgMode: 'Easy compose', bgDesc: 'Pick a chord progression and the bass and noise fill in automatically. Just place melody notes on the colored rows.',
+      bgTitlePh: 'My first song (optional)', bgKey: 'Key:', bgProg: 'Chords:',
+      bgProg0: 'Royal road IV–V–iii–vi', bgProg1: 'Komuro vi–IV–V–I', bgProg2: 'Pop standard I–V–vi–IV',
+      bgProg3: 'Canon I–V–vi–iii–IV–I–IV–V', bgProg4: 'ii–V–I–vi',
+      bgDice: '🎲 Re-roll bass & noise', bgSnap: 'Snap to chord tones', bgClearMelody: 'Clear melody',
+      bgHint: 'Click to place/remove notes, drag to move, right edge to resize. Darker rows are the chord tones at that spot',
+      bgLoopNote: '16-beat loop', bgGraduate: 'Open in normal mode', bgGraduateHint: 'Bar copy/paste and publishing live in normal mode'
     }
   };
   var lang = 'ja';
@@ -4257,6 +4271,499 @@
     }
   }
 
+  /* ================= beginner mode =================
+     Empty-start sketchpad: pick a key + chord progression, bass (triangle)
+     and noise are generated, the user places a square-wave melody on a
+     chord-tone-guided roll. 16-beat loop; "graduate" hands the song to the
+     normal editor via loadSong. Entry: ?mode=beginner or the mode tab. */
+  var BG_KEYS = [
+    { name: 'C', semi: 0 }, { name: 'G', semi: 7 }, { name: 'F', semi: 5 },
+    { name: 'D', semi: 2 }, { name: 'A', semi: 9 }
+  ];
+  var BG_PROGS = [
+    { degrees: [3, 4, 2, 5], beats: 4 },          // IV–V–iii–vi
+    { degrees: [5, 3, 4, 0], beats: 4 },          // vi–IV–V–I
+    { degrees: [0, 4, 5, 3], beats: 4 },          // I–V–vi–IV
+    { degrees: [0, 4, 5, 2, 3, 0, 3, 4], beats: 2 }, // canon
+    { degrees: [1, 4, 0, 5], beats: 4 }           // ii–V–I–vi
+  ];
+  var BG_DEG_SEMI = [0, 2, 4, 5, 7, 9, 11];
+  var BG_DEG_MINOR = [false, true, true, false, false, true, false];
+  var BG_PC_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+  var BG_BEATS = 16, BG_TOP_MIDI = 84, BG_ROWS = 25; // C6 down to C4
+  var bg = {
+    active: false, keyIdx: 0, progIdx: 0, bassPattern: 0, noisePattern: 0,
+    notes: [], dur: 0.5, snap: true, bpm: 120
+  };
+  var bgLoopRef = { on: true };
+  var bgGeom = null, bgDrag = null, bgRafId = null;
+
+  function bgChords() {
+    var keySemi = BG_KEYS[bg.keyIdx].semi;
+    var prog = BG_PROGS[bg.progIdx];
+    return prog.degrees.map(function (deg, i) {
+      var rootPc = (keySemi + BG_DEG_SEMI[deg]) % 12;
+      var minor = BG_DEG_MINOR[deg];
+      return {
+        start: i * prog.beats, beats: prog.beats, degree: deg, minor: minor,
+        rootPc: rootPc,
+        name: BG_PC_NAMES[rootPc] + (minor ? 'm' : ''),
+        tones: [rootPc, (rootPc + (minor ? 3 : 4)) % 12, (rootPc + 7) % 12]
+      };
+    });
+  }
+  function bgChordAt(beat) {
+    var chords = bgChords();
+    for (var i = chords.length - 1; i >= 0; i--) {
+      if (beat >= chords[i].start) return chords[i];
+    }
+    return chords[0];
+  }
+  function bgSnapPitch(midi, beat) {
+    midi = Math.max(BG_TOP_MIDI - BG_ROWS + 1, Math.min(BG_TOP_MIDI, midi));
+    if (!bg.snap) return midi;
+    var tones = bgChordAt(beat).tones;
+    if (tones.indexOf(((midi % 12) + 12) % 12) >= 0) return midi;
+    for (var d = 1; d <= 6; d++) {
+      var lo = midi - d, hi = midi + d;
+      if (lo >= BG_TOP_MIDI - BG_ROWS + 1 && tones.indexOf(((lo % 12) + 12) % 12) >= 0) return lo;
+      if (hi <= BG_TOP_MIDI && tones.indexOf(((hi % 12) + 12) % 12) >= 0) return hi;
+    }
+    return midi;
+  }
+  function bgBassSteps() {
+    var keySemi = BG_KEYS[bg.keyIdx].semi;
+    var tonicMidi = 36 + keySemi; // C2..A2 area
+    var steps = [];
+    bgChords().forEach(function (ch) {
+      var root = tonicMidi + BG_DEG_SEMI[ch.degree];
+      while (root > 50) root -= 12;
+      var third = root + (ch.minor ? 3 : 4), fifth = root + 7, oct = root + 12;
+      var seq = [], i;
+      if (bg.bassPattern === 0) {          // eighth-note roots
+        for (i = 0; i < ch.beats * 2; i++) seq.push([root, 0.5]);
+      } else if (bg.bassPattern === 1) {   // root / fifth alternating eighths
+        for (i = 0; i < ch.beats * 2; i++) seq.push([i % 2 ? fifth : root, 0.5]);
+      } else if (bg.bassPattern === 2) {   // octave bounce eighths
+        for (i = 0; i < ch.beats * 2; i++) seq.push([i % 2 ? oct : root, 0.5]);
+      } else if (ch.beats >= 4) {          // quarter-note arpeggio up
+        seq = [[root, 1], [third, 1], [fifth, 1], [oct, 1]];
+      } else {                             // eighth-note arpeggio up
+        seq = [[root, 0.5], [third, 0.5], [fifth, 0.5], [oct, 0.5]];
+      }
+      seq.forEach(function (n) {
+        steps.push([Math.round(midiToFreq(n[0]) * 100) / 100, n[1]]);
+      });
+    });
+    return steps;
+  }
+  function bgNoiseSteps() {
+    var perBeat = [
+      [[0, 0.5], [1, 0.25], [0, 0.25]],                    // offbeat hat
+      [[1, 0.25], [0, 0.25], [1, 0.25], [0, 0.25]],        // eighth hats
+      [[1, 0.25], [0, 0.75]],                               // on the beat
+      [[0, 0.25], [1, 0.25], [0, 0.25], [1, 0.25]]         // 16th offbeats
+    ][bg.noisePattern];
+    var steps = [];
+    for (var b = 0; b < BG_BEATS; b++) {
+      perBeat.forEach(function (n) { steps.push([n[0], n[1]]); });
+    }
+    return steps;
+  }
+  function bgMelodySteps() {
+    var steps = [], cursor = 0;
+    bg.notes.slice().sort(function (a, b) { return a.beat - b.beat; }).forEach(function (n) {
+      if (n.beat > cursor) steps.push([0, Math.round((n.beat - cursor) * 1000) / 1000]);
+      steps.push([Math.round(midiToFreq(n.midi) * 100) / 100, n.len]);
+      cursor = n.beat + n.len;
+    });
+    if (cursor < BG_BEATS) steps.push([0, Math.round((BG_BEATS - cursor) * 1000) / 1000]);
+    return steps;
+  }
+  function bgSong() {
+    return {
+      title: sanitizeTitle($('bgSongTitle') ? $('bgSongTitle').value : ''),
+      bpm: bg.bpm, loop: true,
+      tracks: [
+        { wave: 'square', volume: 0.16, steps: bgMelodySteps() },
+        { wave: 'triangle', volume: 0.2, steps: bgBassSteps() },
+        { wave: 'noise', volume: 0.07, steps: bgNoiseSteps() }
+      ]
+    };
+  }
+  function bgIsPlaying() {
+    return !!(songPlaying && songPlaying.btn && songPlaying.btn === $('bgPlay'));
+  }
+  function bgRestartIfPlaying() {
+    if (!bgIsPlaying()) return;
+    // mutes given explicitly so the normal editor's track UI state
+    // (wave/volume/mute overrides in playSong) cannot leak in.
+    playSong(bgSong(), $('bgPlay'), { loopRef: bgLoopRef, mutes: [false, false, false] });
+    bgStartTick();
+  }
+  function bgStartTick() {
+    if (bgRafId || !window.requestAnimationFrame) return;
+    var tick = function () {
+      bgRafId = null;
+      if (!bg.active || !bgIsPlaying()) { bgRender(); return; }
+      bgRender(currentPlayBeat());
+      bgRafId = requestAnimationFrame(tick);
+    };
+    bgRafId = requestAnimationFrame(tick);
+  }
+
+  function bgRender(playBeat) {
+    var cv = $('bgRoll');
+    if (!cv || !bg.active) return;
+    var w = cv.clientWidth;
+    if (w < 80) return;
+    var keysW = 38, headerH = 22, rowH = 17;
+    var h = headerH + BG_ROWS * rowH;
+    var dpr = window.devicePixelRatio || 1;
+    if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) {
+      cv.width = Math.round(w * dpr);
+      cv.height = Math.round(h * dpr);
+      cv.style.height = h + 'px';
+    }
+    var pxPerBeat = (w - keysW) / BG_BEATS;
+    bgGeom = { keysW: keysW, headerH: headerH, rowH: rowH, pxPerBeat: pxPerBeat, w: w, h: h };
+    var g = cv.getContext('2d');
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    var accent = cssVar('--accent', '#e287b2');
+    var border = cssVar('--border', '#262a3a');
+    var muted = cssVar('--muted', '#8492a6');
+    var text = cssVar('--text', '#e2e8f0');
+    var panel2 = cssVar('--panel2', '#1a1d29');
+    var keySemi = BG_KEYS[bg.keyIdx].semi;
+    var scalePcs = BG_DEG_SEMI.map(function (s) { return (keySemi + s) % 12; });
+    var chords = bgChords();
+    var rowY = function (midi) { return headerH + (BG_TOP_MIDI - midi) * rowH; };
+    var beatX = function (beat) { return keysW + beat * pxPerBeat; };
+
+    g.fillStyle = panel2;
+    g.fillRect(0, 0, w, h);
+    // chord-tone guide: per segment, tint rows by role
+    chords.forEach(function (ch) {
+      var x0 = beatX(ch.start), x1 = beatX(ch.start + ch.beats);
+      for (var midi = BG_TOP_MIDI - BG_ROWS + 1; midi <= BG_TOP_MIDI; midi++) {
+        var pc = ((midi % 12) + 12) % 12;
+        var alpha = ch.tones.indexOf(pc) >= 0 ? 0.26 : (scalePcs.indexOf(pc) >= 0 ? 0.07 : 0);
+        if (!alpha) continue;
+        g.globalAlpha = alpha;
+        g.fillStyle = accent;
+        g.fillRect(x0, rowY(midi), x1 - x0, rowH);
+      }
+      g.globalAlpha = 1;
+      // header: chord name, highlighted while playing through it
+      var isCurrent = playBeat !== null && playBeat !== undefined &&
+        playBeat >= ch.start && playBeat < ch.start + ch.beats;
+      if (isCurrent) {
+        g.globalAlpha = 0.35;
+        g.fillStyle = accent;
+        g.fillRect(x0, 0, x1 - x0, headerH);
+        g.globalAlpha = 1;
+      }
+      g.fillStyle = isCurrent ? text : muted;
+      g.font = 'bold 11px sans-serif';
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.fillText(ch.name, (x0 + x1) / 2, headerH / 2);
+    });
+    // grid
+    g.strokeStyle = border;
+    g.lineWidth = 1;
+    for (var b = 0; b <= BG_BEATS; b++) {
+      g.globalAlpha = b % 4 === 0 ? 0.9 : 0.4;
+      g.beginPath();
+      g.moveTo(beatX(b) + 0.5, headerH);
+      g.lineTo(beatX(b) + 0.5, h);
+      g.stroke();
+    }
+    for (var m2 = BG_TOP_MIDI - BG_ROWS + 1; m2 <= BG_TOP_MIDI; m2++) {
+      g.globalAlpha = m2 % 12 === 0 ? 0.8 : 0.3;
+      g.beginPath();
+      g.moveTo(keysW, rowY(m2) + rowH + 0.5);
+      g.lineTo(w, rowY(m2) + rowH + 0.5);
+      g.stroke();
+    }
+    g.globalAlpha = 1;
+    // keys column
+    for (var m3 = BG_TOP_MIDI - BG_ROWS + 1; m3 <= BG_TOP_MIDI; m3++) {
+      var pc3 = ((m3 % 12) + 12) % 12;
+      var black = [1, 3, 6, 8, 10].indexOf(pc3) >= 0;
+      g.fillStyle = black ? 'rgba(0,0,0,0.45)' : 'rgba(255,255,255,0.08)';
+      g.fillRect(0, rowY(m3), keysW, rowH);
+      if (pc3 === 0 || pc3 === keySemi) {
+        g.fillStyle = pc3 === keySemi ? accent : muted;
+        g.font = '10px sans-serif';
+        g.textAlign = 'center';
+        g.textBaseline = 'middle';
+        g.fillText(BG_PC_NAMES[pc3] + (Math.floor(m3 / 12) - 1), keysW / 2, rowY(m3) + rowH / 2);
+      }
+    }
+    // notes
+    var noteColor = trackColors()[0];
+    bg.notes.forEach(function (n) {
+      var x = beatX(n.beat), y = rowY(n.midi);
+      var nw = Math.max(n.len * pxPerBeat - 2, 4);
+      var sounding = playBeat !== null && playBeat !== undefined &&
+        playBeat >= n.beat && playBeat < n.beat + n.len;
+      g.fillStyle = noteColor;
+      g.globalAlpha = sounding ? 1 : 0.85;
+      g.beginPath();
+      if (g.roundRect) g.roundRect(x + 1, y + 1.5, nw, rowH - 3, 4);
+      else g.rect(x + 1, y + 1.5, nw, rowH - 3);
+      g.fill();
+      g.globalAlpha = 1;
+      if (sounding) {
+        g.strokeStyle = text;
+        g.lineWidth = 1.5;
+        g.stroke();
+      }
+    });
+    // playhead
+    if (playBeat !== null && playBeat !== undefined) {
+      g.strokeStyle = accent;
+      g.lineWidth = 2;
+      g.beginPath();
+      g.moveTo(beatX(playBeat), headerH);
+      g.lineTo(beatX(playBeat), h);
+      g.stroke();
+    }
+  }
+
+  function bgResolveOverlaps(note) {
+    bg.notes = bg.notes.filter(function (o) {
+      if (o === note) return true;
+      if (o.beat + o.len <= note.beat || o.beat >= note.beat + note.len) return true;
+      if (o.beat < note.beat) { // truncate the earlier note
+        o.len = Math.round((note.beat - o.beat) * 4) / 4;
+        return o.len >= 0.25;
+      }
+      return false; // starts inside the new note: drop it
+    });
+    bg.notes.sort(function (a, b) { return a.beat - b.beat; });
+  }
+  function bgPreview(midi) {
+    tone(midiToFreq(midi), 0.25, ac().currentTime + 0.01, 'square', 0.16);
+  }
+  function bgPointerPos(e) {
+    var cv = $('bgRoll');
+    var rect = cv.getBoundingClientRect();
+    var x = e.clientX - rect.left, y = e.clientY - rect.top;
+    var beat = (x - bgGeom.keysW) / bgGeom.pxPerBeat;
+    var midi = BG_TOP_MIDI - Math.floor((y - bgGeom.headerH) / bgGeom.rowH);
+    return { x: x, y: y, beat: beat, midi: midi };
+  }
+  function bgOnPointerDown(e) {
+    if (!bgGeom) return;
+    e.preventDefault();
+    var cv = $('bgRoll');
+    if (cv.setPointerCapture) { try { cv.setPointerCapture(e.pointerId); } catch (err) {} }
+    var p = bgPointerPos(e);
+    if (p.x < bgGeom.keysW || p.y < bgGeom.headerH) {
+      if (p.y >= bgGeom.headerH) bgPreview(Math.max(BG_TOP_MIDI - BG_ROWS + 1, Math.min(BG_TOP_MIDI, p.midi)));
+      return;
+    }
+    var beat = Math.max(0, Math.min(BG_BEATS - 0.25, Math.floor(p.beat * 4) / 4));
+    var hit = null;
+    bg.notes.forEach(function (n) {
+      if (n.midi === p.midi && p.beat >= n.beat && p.beat < n.beat + n.len) hit = n;
+    });
+    if (hit) {
+      var endX = bgGeom.keysW + (hit.beat + hit.len) * bgGeom.pxPerBeat;
+      var mode = (endX - p.x <= 8) ? 'resize' : 'move';
+      bgDrag = {
+        note: hit, mode: mode, isNew: false, moved: false,
+        startX: p.x, startY: p.y, grabBeat: p.beat - hit.beat, origMidi: hit.midi
+      };
+    } else {
+      var note = {
+        beat: beat,
+        midi: bgSnapPitch(p.midi, beat),
+        len: Math.min(bg.dur, BG_BEATS - beat)
+      };
+      bg.notes.push(note);
+      bgResolveOverlaps(note);
+      bgPreview(note.midi);
+      bgDrag = { note: note, mode: 'resize', isNew: true, moved: true, startX: p.x, startY: p.y };
+      bgRender(bgIsPlaying() ? currentPlayBeat() : null);
+    }
+  }
+  function bgOnPointerMove(e) {
+    if (!bgDrag || !bgGeom) return;
+    var p = bgPointerPos(e);
+    var n = bgDrag.note;
+    if (Math.abs(p.x - bgDrag.startX) + Math.abs(p.y - bgDrag.startY) > 4) bgDrag.moved = true;
+    if (bgDrag.mode === 'resize') {
+      var len = Math.round((p.beat - n.beat) * 4) / 4;
+      n.len = Math.max(0.25, Math.min(BG_BEATS - n.beat, len));
+    } else {
+      var beat = Math.round((p.beat - bgDrag.grabBeat) * 4) / 4;
+      n.beat = Math.max(0, Math.min(BG_BEATS - n.len, beat));
+      var midi = bgSnapPitch(p.midi, n.beat);
+      if (midi !== n.midi) { n.midi = midi; bgPreview(midi); }
+    }
+    bgRender(bgIsPlaying() ? currentPlayBeat() : null);
+  }
+  function bgOnPointerUp() {
+    if (!bgDrag) return;
+    var d = bgDrag;
+    bgDrag = null;
+    if (d.mode === 'move' && !d.moved && !d.isNew) {
+      bg.notes = bg.notes.filter(function (n) { return n !== d.note; }); // click deletes
+    } else {
+      bgResolveOverlaps(d.note);
+    }
+    bgRender(bgIsPlaying() ? currentPlayBeat() : null);
+    bgRestartIfPlaying();
+  }
+
+  function bgRenderChoiceButtons() {
+    var keyBox = $('bgKeyBtns'), progBox = $('bgProgBtns');
+    if (keyBox) {
+      keyBox.innerHTML = '';
+      BG_KEYS.forEach(function (k, i) {
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'chip' + (i === bg.keyIdx ? ' on' : '');
+        b.textContent = k.name;
+        b.onclick = function () {
+          bg.keyIdx = i;
+          bgRenderChoiceButtons();
+          bgRender(bgIsPlaying() ? currentPlayBeat() : null);
+          bgRestartIfPlaying();
+        };
+        keyBox.appendChild(b);
+      });
+    }
+    if (progBox) {
+      progBox.innerHTML = '';
+      BG_PROGS.forEach(function (prog, i) {
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'chip' + (i === bg.progIdx ? ' on' : '');
+        b.textContent = t('bgProg' + i);
+        b.onclick = function () {
+          bg.progIdx = i;
+          bgRenderChoiceButtons();
+          bgRender(bgIsPlaying() ? currentPlayBeat() : null);
+          bgRestartIfPlaying();
+        };
+        progBox.appendChild(b);
+      });
+    }
+  }
+  function bgSetUrlMode(mode) {
+    try {
+      var u = new URL(window.location.href);
+      u.searchParams.set('mode', mode);
+      u.hash = '';
+      window.history.replaceState(null, '', u.toString());
+    } catch (e) {}
+  }
+  function bgEnter() {
+    stopSong();
+    bg.active = true;
+    if ($('packMode')) $('packMode').style.display = 'none';
+    if ($('songMode')) $('songMode').style.display = 'none';
+    if ($('beginnerMode')) $('beginnerMode').style.display = '';
+    if ($('modePackBtn')) $('modePackBtn').classList.remove('on');
+    if ($('modeSongBtn')) $('modeSongBtn').classList.remove('on');
+    if ($('modeBeginnerBtn')) $('modeBeginnerBtn').classList.add('on');
+    bgSetUrlMode('beginner');
+    bgRenderChoiceButtons();
+    bgRender();
+  }
+  function bgLeave() {
+    if (bgIsPlaying()) stopSong();
+    bg.active = false;
+    if ($('beginnerMode')) $('beginnerMode').style.display = 'none';
+    if ($('modeBeginnerBtn')) $('modeBeginnerBtn').classList.remove('on');
+  }
+  function initBeginner() {
+    if (!$('beginnerMode') || !$('modeBeginnerBtn')) return;
+    $('modeBeginnerBtn').onclick = bgEnter;
+    ['modePackBtn', 'modeSongBtn'].forEach(function (id) {
+      var b = $(id);
+      if (b) b.addEventListener('click', function () { if (bg.active) bgLeave(); });
+    });
+    var cv = $('bgRoll');
+    if (cv) {
+      cv.addEventListener('pointerdown', bgOnPointerDown);
+      cv.addEventListener('pointermove', bgOnPointerMove);
+      cv.addEventListener('pointerup', bgOnPointerUp);
+      cv.addEventListener('pointercancel', bgOnPointerUp);
+    }
+    document.querySelectorAll('.bgdur').forEach(function (b) {
+      b.onclick = function () {
+        bg.dur = parseFloat(b.dataset.bgdur);
+        document.querySelectorAll('.bgdur').forEach(function (x) {
+          x.classList.toggle('on', x === b);
+        });
+      };
+    });
+    if ($('bgSnap')) $('bgSnap').onchange = function () { bg.snap = $('bgSnap').checked; };
+    if ($('bgDice')) $('bgDice').onclick = function () {
+      var pick = function (cur) {
+        var next = cur;
+        while (next === cur) next = Math.floor(Math.random() * 4);
+        return next;
+      };
+      bg.bassPattern = pick(bg.bassPattern);
+      bg.noisePattern = pick(bg.noisePattern);
+      bgRestartIfPlaying();
+    };
+    if ($('bgClearMelody')) $('bgClearMelody').onclick = function () {
+      bg.notes = [];
+      bgRender(bgIsPlaying() ? currentPlayBeat() : null);
+      bgRestartIfPlaying();
+    };
+    var bpmRange = $('bgBpmRange'), bpmNum = $('bgBpm');
+    var applyBpm = function (v, restart) {
+      bg.bpm = Math.max(40, Math.min(300, Math.round(v) || 120));
+      if (bpmRange) bpmRange.value = Math.max(60, Math.min(180, bg.bpm));
+      if (bpmNum) bpmNum.value = bg.bpm;
+      if (restart) bgRestartIfPlaying();
+    };
+    if (bpmRange) {
+      bpmRange.addEventListener('input', function () { applyBpm(parseFloat(bpmRange.value), false); });
+      bpmRange.addEventListener('change', function () { applyBpm(parseFloat(bpmRange.value), true); });
+    }
+    if (bpmNum) bpmNum.addEventListener('change', function () { applyBpm(parseFloat(bpmNum.value), true); });
+    if ($('bgPlay')) $('bgPlay').onclick = function () {
+      if (bgIsPlaying()) { stopSong(); bgRender(); return; }
+      playSong(bgSong(), $('bgPlay'), { loopRef: bgLoopRef, mutes: [false, false, false] });
+      bgStartTick();
+    };
+    if ($('bgGraduate')) $('bgGraduate').onclick = function () {
+      var song = bgSong();
+      bgLeave();
+      if ($('packMode')) $('packMode').style.display = 'none';
+      if ($('songMode')) $('songMode').style.display = '';
+      if ($('modePackBtn')) $('modePackBtn').classList.remove('on');
+      if ($('modeSongBtn')) $('modeSongBtn').classList.add('on');
+      bgSetUrlMode('song');
+      loadSong('', song, true);
+    };
+    ['langToggle', 'themeToggle'].forEach(function (id) {
+      var b = $(id);
+      if (b) b.addEventListener('click', function () {
+        if (!bg.active) return;
+        if (bgIsPlaying() && $('bgPlay')) $('bgPlay').textContent = t('stop');
+        bgRenderChoiceButtons();
+        bgRender(bgIsPlaying() ? currentPlayBeat() : null);
+      });
+    });
+    window.addEventListener('resize', function () {
+      if (bg.active) bgRender(bgIsPlaying() ? currentPlayBeat() : null);
+    });
+    bgRenderChoiceButtons();
+    var q = null;
+    try { q = new URLSearchParams(window.location.search).get('mode'); } catch (e) {}
+    if (q === 'beginner') bgEnter();
+  }
+
   applyTheme();
   applyI18n();
   renderRelayChecks();
@@ -4268,6 +4775,7 @@
   initPackStudio();
   initSongStudio();
   initSongEditor();
+  initBeginner();
   initGalleryPage();
   initHandoff();
   initHelper();

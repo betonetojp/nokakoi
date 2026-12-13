@@ -8,6 +8,9 @@
 <style>
   html[lang="ja"] .en-only { display: none; }
   html[lang="en"] .ja-only { display: none; }
+  /* beginner mode (prototype; styles live here until studio.css catches up) */
+  #bgRoll { display: block; width: 100%; touch-action: none; cursor: pointer; border: 1px solid var(--border); border-radius: 8px; background: var(--panel2); }
+  .composer .bgdur.on { background: var(--accent); color: var(--bg); border-color: transparent; font-weight: 600; }
 </style>
 </head>
 <body class="studio-page">
@@ -46,6 +49,7 @@
 <div class="modetabs">
   <button id="modePackBtn" type="button" class="on"><span class="ja-only">効果音パック</span><span class="en-only">SFX Pack</span></button>
   <button id="modeSongBtn" type="button"><span class="ja-only">曲</span><span class="en-only">Song</span></button>
+  <button id="modeBeginnerBtn" type="button"><span class="ja-only">かんたん作曲</span><span class="en-only">Easy compose</span></button>
   <button id="helperToggle" type="button" data-i18n="helperToggle" data-i18n-title="helperToggleTitle" aria-keyshortcuts="H">編集補助</button>
 </div>
 
@@ -284,6 +288,42 @@
     <span class="status" id="songGStatus"></span>
   </div>
   <div id="songGalleryList"></div>
+</div>
+
+<div id="beginnerMode" style="display:none">
+  <div class="composer" id="beginnerStudio">
+    <h3 data-i18n="bgMode">かんたん作曲</h3>
+    <div class="crow"><span class="status" data-i18n="bgDesc">コード進行を選ぶとベースとノイズが自動で入ります。色の付いた行にメロディを置くだけで曲になります。</span></div>
+    <div class="crow"><span class="clbl" data-i18n="packTitle">表示名:</span>
+      <input type="text" id="bgSongTitle" data-i18n-ph="bgTitlePh" placeholder="">
+    </div>
+    <div class="crow"><span class="clbl" data-i18n="bgKey">キー:</span><span id="bgKeyBtns"></span></div>
+    <div class="crow"><span class="clbl" data-i18n="bgProg">コード進行:</span><span id="bgProgBtns"></span></div>
+    <div class="crow">
+      <button id="bgDice" type="button" data-i18n="bgDice">🎲 ベースとノイズを振り直す</button>
+      <label class="relaylbl"><input type="checkbox" id="bgSnap" checked> <span data-i18n="bgSnap">コードの音に寄せる</span></label>
+    </div>
+    <div class="crow"><span class="clbl" data-i18n="lenBeats">長さ（拍）:</span>
+      <button class="bgdur" data-bgdur="0.25">0.25</button>
+      <button class="bgdur on" data-bgdur="0.5">0.5</button>
+      <button class="bgdur" data-bgdur="1">1</button>
+      <button class="bgdur" data-bgdur="2">2</button>
+      <button id="bgClearMelody" type="button" data-i18n="bgClearMelody">メロディを消す</button>
+    </div>
+    <div class="rollwrap"><canvas id="bgRoll"></canvas></div>
+    <div class="crow"><span class="status" data-i18n="bgHint">クリックで音符を置く・消す、ドラッグで移動、右端で長さ変更。濃い色の行がその場所のコードの音です</span></div>
+    <div class="crow">
+      <button class="play" id="bgPlay" type="button" data-i18n="play">▶ 再生</button>
+      <span class="clbl" data-i18n="bpmLabel">BPM:</span>
+      <input type="range" id="bgBpmRange" min="60" max="180" step="1" value="120">
+      <input type="number" id="bgBpm" min="40" max="300" value="120" style="width:64px">
+      <span class="status" data-i18n="bgLoopNote">16拍ループ再生</span>
+    </div>
+    <div class="crow">
+      <button id="bgGraduate" type="button" class="pubbtn" data-i18n="bgGraduate">通常モードで開く</button>
+      <span class="status" data-i18n="bgGraduateHint">小節のコピペや公開は通常モードでできます</span>
+    </div>
+  </div>
 </div>
 
 <div class="warn">
