@@ -354,9 +354,9 @@ describe('famicom 8-bit sound effects', () => {
     expect(playFamicomSfx('urouroJump')).toBe(true);
     expect(oscs.length).toBe(12);
     expect(playFamicomSfx('urouroWave')).toBe(true);
-    expect(oscs.length).toBe(14);
+    expect(oscs.length).toBe(16);
     expect(playFamicomSfx('urouroHighfive')).toBe(true);
-    expect(oscs.length).toBe(17);
+    expect(oscs.length).toBe(19);
 
     // pitch multiplies frequencies, volumeScale scales the gain
     oscs.length = 0;
