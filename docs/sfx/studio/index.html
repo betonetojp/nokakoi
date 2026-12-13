@@ -12,12 +12,9 @@
   #bgRoll { display: block; width: 100%; touch-action: none; cursor: pointer; border: 1px solid var(--border); border-radius: 8px; background: var(--panel2); }
   .composer .bgdur.on, .composer .bgsnap.on { background: var(--accent); color: var(--bg); border-color: transparent; font-weight: 600; }
   #beginnerMode { padding-bottom: 76px; }
-  #bgFloatBar { position: fixed; left: 50%; transform: translateX(-50%); bottom: 14px; z-index: 60;
-    display: flex; align-items: center; gap: 8px; padding: 8px 12px;
-    background: var(--panel2); border: 1px solid var(--border); border-radius: 999px;
-    box-shadow: 0 6px 24px rgba(0,0,0,.25); }
-  #bgFloatBar .bgdur.on { background: var(--accent); color: var(--bg); border-color: transparent; font-weight: 600; }
-  #bgUndo:disabled { opacity: .45; }
+  /* float bar reuses the song-mode .roll-floatbar design (studio.css);
+     only the duration selected state needs a bgdur equivalent of .sdur.on */
+  .roll-floatbar .bgdur.on { background: var(--accent); color: var(--bg); border-color: transparent; font-weight: 600; }
 </style>
 </head>
 <body class="studio-page">
@@ -315,7 +312,8 @@
       <button class="bgdur on" data-bgdur="0.5">0.5</button>
       <button class="bgdur" data-bgdur="1">1</button>
       <button class="bgdur" data-bgdur="2">2</button>
-      <span class="clbl" data-i18n="bgSnapLabel">寄せる:</span>
+    </div>
+    <div class="crow"><span class="clbl" data-i18n="bgSnapLabel">置ける音:</span>
       <button class="bgsnap on" type="button" data-bgsnap="chord" data-i18n="bgSnapChord">コード</button>
       <button class="bgsnap" type="button" data-bgsnap="penta" data-i18n="bgSnapPenta">ペンタ</button>
       <button class="bgsnap" type="button" data-bgsnap="free" data-i18n="bgSnapFree">自由</button>
@@ -338,14 +336,15 @@
       <span class="status" data-i18n="bgGraduateHint">小節のコピペや公開は通常モードでできます</span>
     </div>
   </div>
-  <div id="bgFloatBar">
-    <button class="play" id="bgFloatPlay" type="button" data-i18n="play">▶ 再生</button>
-    <button id="bgUndo" type="button" data-i18n="bgUndo" disabled>やり直し</button>
-    <span class="clbl" data-i18n="lenBeats">長さ（拍）:</span>
-    <button class="bgdur" type="button" data-bgdur="0.25">0.25</button>
-    <button class="bgdur on" type="button" data-bgdur="0.5">0.5</button>
-    <button class="bgdur" type="button" data-bgdur="1">1</button>
-    <button class="bgdur" type="button" data-bgdur="2">2</button>
+  <div class="roll-floatbar show" id="bgFloatBar" role="toolbar" data-i18n-aria="rollFloatBar" aria-label="編集ツールバー">
+    <span class="float-row">
+      <button class="play float-play" id="bgFloatPlay" type="button" data-i18n-title="play" data-i18n-aria="play" title="▶ 再生" aria-label="▶ 再生">▶</button>
+      <button class="bgdur" type="button" data-bgdur="0.25">0.25</button>
+      <button class="bgdur on" type="button" data-bgdur="0.5">0.5</button>
+      <button class="bgdur" type="button" data-bgdur="1">1</button>
+      <button class="bgdur" type="button" data-bgdur="2">2</button>
+      <button class="float-undo" id="bgUndo" type="button" data-i18n-title="bgUndo" data-i18n-aria="bgUndo" title="やり直し" aria-label="やり直し" disabled>↩</button>
+    </span>
   </div>
 </div>
 

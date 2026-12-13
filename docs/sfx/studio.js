@@ -80,7 +80,7 @@
       bgTitlePh: 'はじめての曲（任意・日本語OK）', bgKey: 'キー:', bgProg: 'コード進行:',
       bgProg0: '王道進行 IV–V–iii–vi', bgProg1: '小室進行 vi–IV–V–I', bgProg2: '定番進行 I–V–vi–IV',
       bgProg3: 'カノン進行 I–V–vi–iii–IV–I–IV–V', bgProg4: 'ii–V–I–vi',
-      bgDice: '🎲 ベースとノイズを振り直す', bgSnapLabel: '寄せる:', bgSnapChord: 'コード', bgSnapPenta: 'ペンタ', bgSnapFree: '自由',
+      bgDice: '🎲 ベースとノイズを振り直す', bgSnapLabel: '置ける音:', bgSnapChord: 'コード', bgSnapPenta: 'ペンタ', bgSnapFree: '自由',
       bgUndo: 'やり直し', bgClearMelody: '編集中のメロディを消す',
       bgEditTrack: '編集:', bgMelody1: 'メロディ1', bgMelody2: 'メロディ2',
       bgHint: 'メロディ1・2ボタンで編集中のトラックを切り替えられます。クリックで音符を置く・消す、ドラッグで移動、右端で長さ変更。濃い色の行がその場所のコードの音、薄い色の行はスケールの音（外れにくい音）です',
@@ -160,7 +160,7 @@
       bgTitlePh: 'My first song (optional)', bgKey: 'Key:', bgProg: 'Chords:',
       bgProg0: 'Royal road IV–V–iii–vi', bgProg1: 'Komuro vi–IV–V–I', bgProg2: 'Pop standard I–V–vi–IV',
       bgProg3: 'Canon I–V–vi–iii–IV–I–IV–V', bgProg4: 'ii–V–I–vi',
-      bgDice: '🎲 Re-roll bass & noise', bgSnapLabel: 'Snap:', bgSnapChord: 'Chord', bgSnapPenta: 'Penta', bgSnapFree: 'Free',
+      bgDice: '🎲 Re-roll bass & noise', bgSnapLabel: 'Notes:', bgSnapChord: 'Chord', bgSnapPenta: 'Penta', bgSnapFree: 'Free',
       bgUndo: 'Undo', bgClearMelody: 'Clear current melody',
       bgEditTrack: 'Edit:', bgMelody1: 'Melody 1', bgMelody2: 'Melody 2',
       bgHint: 'Use the Melody 1/2 buttons to switch the track you are editing. Click to place/remove notes, drag to move, right edge to resize. Darker rows are the chord tones at that spot; lighter rows are scale tones (safe notes)',
@@ -4692,7 +4692,12 @@
     bgRestartIfPlaying();
   }
   function bgSyncFloatPlay() {
-    if ($('bgFloatPlay')) $('bgFloatPlay').textContent = bgIsPlaying() ? t('stop') : t('play');
+    var fb = $('bgFloatPlay');
+    if (!fb) return;
+    var lbl = bgIsPlaying() ? t('stop') : t('play');
+    fb.textContent = bgIsPlaying() ? '⏹' : '▶';
+    fb.setAttribute('title', lbl);
+    fb.setAttribute('aria-label', lbl);
   }
   function bgTogglePlay() {
     if (bgIsPlaying()) { stopSong(); bgRender(); bgSyncFloatPlay(); return; }
