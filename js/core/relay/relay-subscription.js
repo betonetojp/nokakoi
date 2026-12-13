@@ -699,12 +699,21 @@ export function subOnce(state, key, filters, onEvent, relays = null, options = n
   const pending = pendingLogicalSubscriptions.get(logicalIdentity);
   if (pending && pending.state === state && pending.pool === state.pool &&
       pending.type === inferredType && pending.queuedReq && !pending.queuedReq.cancelled) {
+    pending.listeners.add(onEvent);
     if (explicitPriority && !pending.queuedReq.explicitPriority) {
       pending.queuedReq.explicitPriority = true;
       pending.queuedReq.priority = true;
+      const idx = subscribeQueue.indexOf(pending.queuedReq);
+      if (idx > 0) {
+        subscribeQueue.splice(idx, 1);
+        let insertAt = 0;
+        while (insertAt < subscribeQueue.length && subscribeQueue[insertAt].priority) {
+          insertAt++;
+        }
+        subscribeQueue.splice(insertAt, 0, pending.queuedReq);
+      }
       try { processSubscribeQueue(); } catch (e) { }
     }
-    pending.listeners.add(onEvent);
     let removed = false;
     return function () {
       if (removed) return;

@@ -1620,6 +1620,15 @@ export function restartFeeds(fullReset = false) {
             }
           }).catch(() => {});
         }
+      } else if (activeTabId === 'urouro') {
+        const targetFeed = document.getElementById('feed-urouro');
+        if (targetFeed) {
+          import('../../ui/setup/tab-manager.js').then(m => {
+            if (m && typeof m.ensureUrouroViewForTab === 'function') {
+              m.ensureUrouroViewForTab(targetFeed, settingsManager);
+            }
+          }).catch(() => {});
+        }
       }
     } catch (_e) { }
     window.__nokakoiFeedsReady = false;

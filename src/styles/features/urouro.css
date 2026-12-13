@@ -263,7 +263,12 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   transition: transform 0.18s ease, opacity 0.18s ease, background-color 0.16s ease;
 }
 
-.urouro-shell button.urouro-action-btn:hover:not(:disabled),
+.urouro-shell button.urouro-action-btn:hover:not(:disabled) {
+  filter: brightness(1.04);
+  opacity: 1;
+  transform: translateY(-2px);
+}
+
 /* 機能カテゴリの色分け: 動き=空色 / 交流=ピンク（既定） / 持ち物・記録=金色 */
 .urouro-action-item.is-move {
   border-color: rgba(125, 211, 252, 0.95);
@@ -1059,7 +1064,9 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   line-height: 1.35;
   color: #475569;
   /* アクション後30秒は --urouro-touch が1になり、アクセント色に寄る */
+  background: rgba(255, 255, 255, 0.88);
   background: color-mix(in srgb, var(--accent) calc(var(--urouro-touch, 0) * 32%), rgba(255, 255, 255, 0.88));
+  border: 1px solid rgba(226, 232, 240, 0.85);
   border: 1px solid color-mix(in srgb, var(--accent) calc(var(--urouro-touch, 0) * 55%), rgba(226, 232, 240, 0.85));
   padding: 1px 7px;
   border-radius: 999px;
@@ -1332,6 +1339,7 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   }
   .urouro-drop-ring,
   .urouro-drop-emoji,
+  .urouro-drop-coin,
   .urouro-drop-sparkle,
   .urouro-drop.is-expiring {
     animation: none;
@@ -1340,6 +1348,9 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
 
 /* --- ウーロコイン・お店・花火 --- */
 .urouro-drop-coin {
+  position: absolute;
+  left: 0;
+  top: 0;
   width: 34px;
   height: 34px;
   animation: urouro-drop-bob 1.8s ease-in-out infinite;
@@ -1642,7 +1653,7 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   font-size: 10px;
   line-height: 1.25;
   text-align: center;
-  color: var(--text-secondary, #64748b);
+  color: #64748b;
   overflow-wrap: anywhere;
 }
 
@@ -1761,7 +1772,9 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   position: absolute;
   width: 480px;
   height: 480px;
+  border: 2px dashed rgba(99, 102, 241, 0.45);
   border: 2px dashed color-mix(in srgb, var(--accent) 45%, transparent);
+  background: rgba(99, 102, 241, 0.06);
   background: color-mix(in srgb, var(--accent) 6%, transparent);
   border-radius: 50%;
   transform: translate(-50%, -50%) scaleY(0.55);
@@ -1773,7 +1786,7 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
 .urouro-seasonal-decor {
   position: absolute;
   right: 10px;
-  bottom: 64px;
+  bottom: calc(64px + env(safe-area-inset-bottom, 0px));
   font-size: 44px;
   line-height: 1;
   background: none;
@@ -2161,7 +2174,7 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   overflow-wrap: anywhere;
   white-space: pre-line;
   pointer-events: none;
-  z-index: 5;
+  z-index: 2;
 }
 .urouro-jukebox-now-label[hidden] { display: none; }
 .urouro-jukebox-lists {
@@ -2471,27 +2484,11 @@ body.color-theme-okramodoki:not(.theme-light) .urouro-notif-panel .reply-to-cont
   margin: 8px 2px;
   color: rgba(255, 255, 255, 0.75);
 }
-/* ハイタッチ対象選択中は人を目立たせる */
-.urouro-stage.is-highfive-targeting .urouro-character.is-highfive-near {
-  outline: 2px dashed var(--accent);
-  outline-offset: 2px;
-  border-radius: 50%;
-}
-.urouro-action-item.is-active {
-  background: color-mix(in srgb, var(--accent) 25%, transparent);
-}
 
-/* ハイタッチの対象範囲（半径240px）を地面に薄く表示 */
-.urouro-highfive-range {
-  position: absolute;
-  width: 480px;
-  height: 480px;
-  border: 2px dashed color-mix(in srgb, var(--accent) 45%, transparent);
-  background: color-mix(in srgb, var(--accent) 6%, transparent);
-  border-radius: 50%;
-  transform: translate(-50%, -50%) scaleY(0.55);
-  pointer-events: none;
-  z-index: 5;
+/* 通知パネル内はライト固定のため、ファミコンモードの .event 暗色上書きを防ぐ */
+body.famicom-mode .urouro-notif-panel .event {
+  background: #ffffff !important;
+  color: #0f172a !important;
 }
 
 /* ハイタッチ対象選択中は、相手選択だけ履歴オーバーレイより上のZ位置に置く。
@@ -2531,6 +2528,9 @@ body.color-theme-okramodoki:not(.theme-light) .urouro-notif-panel .reply-to-cont
 .urouro-shell.urouro-fullscreen .urouro-jukebox-stop-btn {
   left: calc(var(--urouro-plaza-edge) + 106px);
 }
+.urouro-shell.urouro-fullscreen .urouro-jukebox-now-label {
+  left: calc(var(--urouro-plaza-edge) + 52px);
+}
 .urouro-shell.urouro-fullscreen .urouro-sign-btn {
   right: calc(var(--urouro-plaza-edge) + 60px);
 }
@@ -2558,4 +2558,19 @@ body.color-theme-okramodoki:not(.theme-light) .urouro-notif-panel .reply-to-cont
 }
 .urouro-shell.urouro-fullscreen .urouro-seasonal-guide {
   right: calc(var(--urouro-plaza-edge) + 10px);
+}
+
+@media (max-width: 640px) {
+  .urouro-action-wrap {
+    bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+  }
+  .urouro-action-btn {
+    height: 42px;
+  }
+  .urouro-history-panel {
+    bottom: calc(74px + env(safe-area-inset-bottom, 0px));
+  }
+  .urouro-jukebox-panel input.urouro-jukebox-input {
+    font-size: 16px;
+  }
 }

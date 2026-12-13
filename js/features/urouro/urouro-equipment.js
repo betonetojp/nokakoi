@@ -404,17 +404,20 @@ export function dropWeight(item, context = {}) {
 /** 重み付き抽選でドロップアイテムを1つ選ぶ */
 export function pickDropItem(context = {}, random = Math.random) {
   let total = 0;
+  let lastPositive = null;
   const weights = UROURO_ITEMS.map(item => {
     const w = dropWeight(item, context);
+    if (w > 0) lastPositive = item;
     total += w;
     return w;
   });
   let roll = random() * total;
   for (let i = 0; i < UROURO_ITEMS.length; i++) {
+    if (weights[i] <= 0) continue;
     roll -= weights[i];
     if (roll <= 0) return UROURO_ITEMS[i];
   }
-  return UROURO_ITEMS[UROURO_ITEMS.length - 1];
+  return lastPositive || UROURO_ITEMS[0];
 }
 
 const ACTIVITY_KEY_PREFIX = 'urouro-activity:';

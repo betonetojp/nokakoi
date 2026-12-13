@@ -174,7 +174,19 @@ function formatBubbleText(content) {
     .replace(/\s+/g, ' ')
     .trim();
   if (!text) return '…';
-  return truncateByGraphemeVisible(text, 74);
+  let truncated = truncateByGraphemeVisible(text, 74);
+  // 内部アイコン用センチネル (\uE000camera\uE000 / \uE000link\uE000) の途中で切れた場合、
+  // 閉じられていない末尾の \uE000... を除去して豆腐文字を防ぐ
+  const openSentinelIdx = truncated.lastIndexOf('\uE000');
+  if (openSentinelIdx >= 0) {
+    const tokens = truncated.match(/\uE000/g);
+    if (tokens && tokens.length % 2 === 1) {
+      truncated = truncated.slice(0, openSentinelIdx).trimEnd();
+      if (!truncated) return '…';
+      if (!truncated.endsWith('…')) truncated += '…';
+    }
+  }
+  return truncated;
 }
 
 function buildEmojiTagMap(tags) {
@@ -415,6 +427,8 @@ export class UrouroRenderer {
     this.projectileEls = new Map();
     this.popEls = new Map();
     this.footprintEls = [];
+    this.symbolEls = [];
+    this._fxTimers = new Set();
     this._skySeason = 'none';
   }
 
@@ -459,6 +473,7 @@ export class UrouroRenderer {
   /** アクションの漫符（🎵🎶✨💨👋）を頭の上あたりにふわっと出す */
   /** 食べ物リアクションを食べたときの😋漫符 */
   _spawnEatSymbol(av, entry, nowMs) {
+    if (this.reducedMotion) return;
     const eating = av.eating;
     if (!eating || eating.until <= nowMs) return;
     if (entry.lastEatStartedAt === eating.startedAt) return;
@@ -486,6 +501,7 @@ export class UrouroRenderer {
   }
 
   _spawnActionSymbol(av, entry, act, nowMs) {
+    if (this.reducedMotion) return;
     if (!act) {
       entry.lastActionStartedAt = 0;
       return;
@@ -585,6 +601,11 @@ export class UrouroRenderer {
   }
 
   clear() {
+    for (const tid of this._fxTimers) {
+      clearTimeout(tid);
+    }
+    this._fxTimers.clear();
+
     for (const entry of this.avatarEntries.values()) {
       try { entry.root.remove(); } catch (_e) { }
     }
@@ -595,6 +616,11 @@ export class UrouroRenderer {
     }
     this.dropEls.clear();
 
+    for (const el of this.bonfireEls.values()) {
+      try { el.remove(); } catch (_e) { }
+    }
+    this.bonfireEls.clear();
+
     for (const el of this.projectileEls.values()) {
       try { el.remove(); } catch (_e) { }
     }
@@ -604,6 +630,20 @@ export class UrouroRenderer {
       try { el.remove(); } catch (_e) { }
     }
     this.popEls.clear();
+
+    for (const el of this.footprintEls) {
+      try { el.remove(); } catch (_e) { }
+    }
+    this.footprintEls = [];
+
+    for (const el of this.symbolEls) {
+      try { el.remove(); } catch (_e) { }
+    }
+    this.symbolEls = [];
+
+    if (this.fxLayer && typeof this.fxLayer.replaceChildren === 'function') {
+      try { this.fxLayer.replaceChildren(); } catch (_e) { }
+    }
   }
 
   _resolveProfileInfo(pubkey) {
@@ -930,6 +970,7 @@ export class UrouroRenderer {
         entry.bodyParts.armR.style.display = '';
       }
       entry.lastCompanionId = '';
+      entry.companionWorld = null;
       entry.companionLift = { height: 0, velocity: 0 };
       return;
     }
@@ -938,6 +979,7 @@ export class UrouroRenderer {
       el.textContent = item.emoji;
       el.style.fontSize = `${(item.render && item.render.size) || 26}px`;
       entry.companionOffset = { x: -av.facing * 36, y: 0 };
+      entry.companionWorld = null;
       entry.companionLift = { height: 0, velocity: 0 };
     }
     el.hidden = false;
@@ -1078,7 +1120,8 @@ export class UrouroRenderer {
       const bx = x + (burst - 1) * 70 + (Math.random() * 30 - 15);
       const by = Math.max(70, y - 190 - burst * 26 + (Math.random() * 24 - 12));
       const color = colors[Math.floor(Math.random() * colors.length)];
-      setTimeout(() => {
+      const tid = setTimeout(() => {
+        this._fxTimers.delete(tid);
         if (!this.fxLayer) return;
         const wrap = document.createElement('div');
         wrap.className = 'urouro-firework';
@@ -1094,11 +1137,13 @@ export class UrouroRenderer {
           p.style.background = i % 4 === 0 ? '#fff7ed' : color;
           wrap.appendChild(p);
         }
-        wrap.addEventListener('animationend', () => {
+        wrap.addEventListener('animationend', (e) => {
+          if (e.target !== wrap) return;
           try { wrap.remove(); } catch (_e) { }
         });
         this.fxLayer.appendChild(wrap);
       }, burst * 420);
+      this._fxTimers.add(tid);
     }
   }
 
@@ -1122,7 +1167,8 @@ export class UrouroRenderer {
       p.style.animationDelay = `${(Math.random() * 0.12).toFixed(2)}s`;
       wrap.appendChild(p);
     }
-    wrap.addEventListener('animationend', () => {
+    wrap.addEventListener('animationend', (e) => {
+      if (e.target !== wrap) return;
       try { wrap.remove(); } catch (_e) { }
     });
     this.fxLayer.appendChild(wrap);
@@ -1157,6 +1203,10 @@ export class UrouroRenderer {
     });
     this.fxLayer.appendChild(el);
     this.symbolEls.push(el);
+    while (this.symbolEls.length > 60) {
+      const old = this.symbolEls.shift();
+      try { old.remove(); } catch (_e) { }
+    }
   }
 
   /**
@@ -1276,6 +1326,8 @@ export class UrouroRenderer {
       // 待機中は左右別々にゆらゆら。たまに片手を伸ばして揺らす
       let idleL = 0;
       let idleR = 0;
+      entry.idleStretchL = 1;
+      entry.idleStretchR = 1;
       if (!isWalking) {
         const seed = (av.pubkey || '').split('').reduce((a, c) => a + c.charCodeAt(0), 0);
         const tSec = nowMs / 1000;
@@ -1283,8 +1335,6 @@ export class UrouroRenderer {
         idleR = Math.sin(tSec * 1.3 + seed * 1.7) * 7;
         const cyclePos = tSec + seed % 5;
         const cycle = cyclePos % 7;
-        entry.idleStretchL = 1;
-        entry.idleStretchR = 1;
         if (cycle < 2.4) {
           const lift = Math.sin((cycle / 2.4) * Math.PI);
           const sway = Math.sin(tSec * 5 + seed) * 14 * lift;

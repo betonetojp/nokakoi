@@ -437,4 +437,32 @@ describe('sfx song playback', () => {
     expect(withdrawnHtml).not.toContain('sfx-gallery-link');
     expect(buildSfxGalleryUrl(validEvent, { baseUrl: 'javascript:alert(1)' })).toBe('');
   });
+
+  it('clears onEnded during fadeOutSfxSongPlayback and sets initial gain value', () => {
+    vi.useFakeTimers();
+    try {
+      const song = sanitizeSfxSong(JSON.parse(songEvent({
+        content: JSON.stringify({
+          version: 1,
+          title: '短曲',
+          bpm: 120,
+          loop: false,
+          tracks: [{ wave: 'square', volume: 0.12, steps: [['C5', 1]] }]
+        })
+      }).content));
+      const button = makeButton();
+      const onEnded = vi.fn();
+      expect(startSfxSongPlayback(song, button, { volume: 0.1, onEnded })).toBe(true);
+      const ctx = FakeAudioContext.instances[0];
+      expect(ctx.createGain).toHaveBeenCalled();
+
+      expect(fadeOutSfxSongPlayback(500)).toBe(true);
+      ctx.currentTime = 10;
+      vi.advanceTimersByTime(600);
+      expect(onEnded).not.toHaveBeenCalled();
+    } finally {
+      stopSfxSongPlayback();
+      vi.useRealTimers();
+    }
+  });
 });

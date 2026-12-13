@@ -350,9 +350,6 @@ export function setReplyTarget(state, event, nip19) {
   // プレースホルダー更新
   try { noteInput.placeholder = t('composer.reply_placeholder', { name: authorName }); } catch (e) { noteInput.placeholder = 'Reply to ' + authorName + '...'; }
 
-  // テキストエリアにフォーカス
-  noteInput.focus();
-
   // 返信先通知トグルUIをセットアップ
   try {
     const recipientsMgr = getReplyRecipientsManager();
@@ -363,11 +360,14 @@ export function setReplyTarget(state, event, nip19) {
     console.warn('[Composer] setReplyTarget recipients error:', e);
   }
 
-  // 投稿欄が隠れていれば表示
+  // 投稿欄が隠れていれば先に表示してからフォーカスする（display:none 中は focus() が効かないため）
   if (isUrouroTabActive()) {
-    openComposerForUrouro(state, { focus: false });
+    openComposerForUrouro(state, { focus: true });
   }
   revealComposer();
+  if (typeof noteInput.focus === 'function') {
+    try { noteInput.focus(); } catch (_e) {}
+  }
 }
 
 /**

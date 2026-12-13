@@ -413,17 +413,21 @@
     var idBytes = [];
     try { idBytes = Array.prototype.slice.call(new TextEncoder().encode(identifier)); }
     catch (e) { for (var i = 0; i < identifier.length; i++) idBytes.push(identifier.charCodeAt(i) & 255); }
+    if (idBytes.length > 255) idBytes = idBytes.slice(0, 255);
     var tlv = [0, idBytes.length].concat(idBytes);
     // リレーヒント (TLV type 1): 取得に使っている readRelays から最大3つ。
     // ヒントなしだと作者リレーにしかない曲が解決できないことがある。
     var hints = [];
     (readRelays || []).forEach(function (u) {
-      if (typeof u === 'string' && /^wss?:\/\//i.test(u) && u.length <= 255 && hints.indexOf(u) < 0) hints.push(u);
+      if (typeof u === 'string' && /^wss?:\/\//i.test(u) && hints.indexOf(u) < 0) hints.push(u);
     });
     hints.slice(0, 3).forEach(function (u) {
       var rb = [];
-      for (var j = 0; j < u.length; j++) rb.push(u.charCodeAt(j) & 255);
-      tlv = tlv.concat([1, rb.length]).concat(rb);
+      try { rb = Array.prototype.slice.call(new TextEncoder().encode(u)); }
+      catch (e) { for (var j = 0; j < u.length; j++) rb.push(u.charCodeAt(j) & 255); }
+      if (rb.length > 0 && rb.length <= 255) {
+        tlv = tlv.concat([1, rb.length]).concat(rb);
+      }
     });
     tlv = tlv.concat([2, 32]).concat(hexToBytes(pubkeyHex));
     tlv = tlv.concat([3, 4, (kind >>> 24) & 255, (kind >>> 16) & 255, (kind >>> 8) & 255, kind & 255]);
@@ -472,8 +476,17 @@
       } else if (t === 1) {
         // リレーヒント。長さ32でもpubkeyではない
         var relay = '';
-        val.forEach(function (c) { relay += String.fromCharCode(c); });
-        if (/^wss?:\/\//i.test(relay)) (out.relays = out.relays || []).push(relay);
+        try { relay = new TextDecoder().decode(new Uint8Array(val)); }
+        catch (e) { val.forEach(function (c) { relay += String.fromCharCode(c); }); }
+        if (/^wss:\/\//i.test(relay)) {
+          var normRelay = normalizeRelayUrl(relay);
+          if (normRelay) {
+            out.relays = out.relays || [];
+            if (out.relays.indexOf(normRelay) < 0 && out.relays.length < 5) {
+              out.relays.push(normRelay);
+            }
+          }
+        }
       } else if (t === 2 && len === 32) {
         out.pubkey = val.map(function (c) { return ('0' + c.toString(16)).slice(-2); }).join('');
       } else if ((t === 3 || t === 2) && len === 4) {
@@ -595,6 +608,7 @@
       ws.onerror = function () { finish(false, '接続エラー'); };
     });
   }
+  var manualCheckedRelays = {};
   function renderRelayChecks() {
     [['pubRelayList', 'pubRelay'], ['songPubRelayList', 'songPubRelay']].forEach(function (pair) {
       var box = $(pair[0]);
@@ -605,12 +619,23 @@
         lbl.className = 'relaylbl';
         var cb = document.createElement('input');
         cb.type = 'checkbox'; cb.className = pair[1]; cb.value = u;
-        if (DEFAULT_RELAYS.indexOf(u) >= 0 || writeRelays.length <= 4) cb.checked = true;
+        if (DEFAULT_RELAYS.indexOf(u) >= 0 || writeRelays.length <= 4 || manualCheckedRelays[u]) cb.checked = true;
         lbl.appendChild(cb);
         lbl.appendChild(document.createTextNode(' ' + u.replace('wss://', '')));
         box.appendChild(lbl);
       });
     });
+  }
+  function renderPublishResult(st, rs) {
+    var okCount = 0;
+    st.textContent = '';
+    rs.forEach(function (r, idx) {
+      if (r.ok) okCount++;
+      if (idx > 0) st.appendChild(document.createElement('br'));
+      var line = (r.ok ? '✅ ' : '❌ ') + String(r.url || '').replace('wss://', '') + (r.msg ? ' — ' + r.msg : '');
+      st.appendChild(document.createTextNode(line));
+    });
+    return okCount;
   }
   function checkedUrls(cls) {
     var urls = [];
@@ -658,6 +683,7 @@
     if (!u) { setRelayStatus(t('relayInvalid'), 'status err'); return false; }
     if (readRelays.indexOf(u) < 0) readRelays.push(u);
     if (writeRelays.indexOf(u) < 0) writeRelays.push(u);
+    manualCheckedRelays[u] = true;
     applyRelayChange();
     return true;
   }
@@ -681,28 +707,34 @@
     queryRelays(DEFAULT_RELAYS, { kinds: [10002], authors: [myPubkey], limit: 1 }).then(function (evs) {
       if (!evs.length) { setRelayStatus(t('relayNotFound'), 'status'); return; }
       var ev = evs.sort(function (a, b) { return b.created_at - a.created_at; })[0];
-      var r = [], w = [];
+      var r = [], w = [], uniq = {};
       (ev.tags || []).forEach(function (tag) {
         if (tag[0] !== 'r' || !tag[1]) return;
         var url = normalizeRelayUrl(tag[1]);
         if (!url) return;
+        uniq[url] = true;
         var mark = tag[2] || '';
         if (mark === 'read') { if (r.indexOf(url) < 0) r.push(url); }
         else if (mark === 'write') { if (w.indexOf(url) < 0) w.push(url); }
         else { if (r.indexOf(url) < 0) r.push(url); if (w.indexOf(url) < 0) w.push(url); }
       });
+      var uniqueCount = Object.keys(uniq).length;
+      if (!uniqueCount) { setRelayStatus(t('relayNotFound'), 'status'); return; }
       if (r.length) readRelays = r.slice(0, 12);
       if (w.length) writeRelays = w.slice(0, 12);
       saveRelays();
       renderRelayChecks(); renderRelayList();
-      setRelayStatus((r.length + w.length) + t('relayImported', { r: readRelays.length, w: writeRelays.length }), 'status ok');
+      setRelayStatus(uniqueCount + t('relayImported', { r: readRelays.length, w: writeRelays.length }), 'status ok');
     });
   }
 
   /* ================= pack sanitize ================= */
   function sanitizeTitle(v) {
     if (typeof v !== 'string') return '';
-    return v.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 64);
+    return Array.from(v).filter(function (ch) {
+      var code = ch.charCodeAt(0);
+      return code >= 32 && code !== 127;
+    }).join('').trim().slice(0, 64);
   }
   function sanitizePack(obj) {
     if (!obj || typeof obj !== 'object') return null;
@@ -711,7 +743,7 @@
     var vol = typeof obj.volume === 'number' ? Math.min(Math.max(obj.volume, 0.01), 0.3) : 0.06;
     var sounds = {};
     if (obj.sounds && typeof obj.sounds === 'object') {
-      Object.keys(obj.sounds).slice(0, 16).forEach(function (k) {
+      Object.keys(obj.sounds).slice(0, 32).forEach(function (k) {
         var seq = obj.sounds[k];
         if (!Array.isArray(seq)) return;
         var clean = [], total = 0;
@@ -1009,11 +1041,7 @@
         if (!signed) return;
         st.textContent = t('publishing');
         return Promise.all(urls.map(function (u) { return publishOne(u, signed); })).then(function (rs) {
-          var okCount = 0;
-          st.innerHTML = rs.map(function (r) {
-            if (r.ok) okCount++;
-            return (r.ok ? '✅ ' : '❌ ') + r.url.replace('wss://', '') + (r.msg ? ' — ' + r.msg : '');
-          }).join('<br>');
+          var okCount = renderPublishResult(st, rs);
           st.className = 'status ' + (okCount ? 'ok' : 'err');
           if (okCount) runPackSearch();
         });
@@ -1141,10 +1169,14 @@
     };
     btn.disabled = true;
     btn.textContent = t('deleting');
+    var targets = [];
+    readRelays.concat(writeRelays).forEach(function (u) {
+      if (targets.indexOf(u) < 0) targets.push(u);
+    });
     window.nostr.signEvent(delEv).then(function (signedDel) {
       return window.nostr.signEvent(emptyEv).then(function (signedEmpty) {
-        return Promise.all(readRelays.map(function (u) { return publishOne(u, signedDel); }))
-          .then(function () { return Promise.all(readRelays.map(function (u) { return publishOne(u, signedEmpty); })); });
+        return Promise.all(targets.map(function (u) { return publishOne(u, signedDel); }))
+          .then(function () { return Promise.all(targets.map(function (u) { return publishOne(u, signedEmpty); })); });
       });
     }).then(function () {
       btn.textContent = t('delSent');
@@ -1205,9 +1237,17 @@
     var d = dTagOf(item);
     if (!d) return '';
     var param = d.indexOf('sfx-song/') === 0 ? 'song' : 'pack';
-    var inSub = /\/(studio|song|gallery)\/?$/.test(window.location.pathname) || /\/(studio|song|gallery)\/index\.html$/.test(window.location.pathname);
+    var pn = window.location.pathname;
+    var relPath;
+    if (/\/(studio|song|gallery)\/$/i.test(pn) || /\/(studio|song|gallery)\/index\.html$/i.test(pn)) {
+      relPath = '../gallery/';
+    } else if (/\/(studio|song|gallery)$/i.test(pn)) {
+      relPath = 'gallery/';
+    } else {
+      relPath = 'gallery/';
+    }
     var u;
-    try { u = new URL(inSub ? '../gallery/' : 'gallery/', window.location.href); } catch (e) { return ''; }
+    try { u = new URL(relPath, window.location.href); } catch (e) { return ''; }
     u.search = ''; u.hash = '';
     u.searchParams.set(param, naddrOf(ev.kind, ev.pubkey, d));
     return u.toString();
@@ -1244,7 +1284,7 @@
     arow.appendChild(sb);
   }
   function fmtSize(str) {
-    var n = 0;
+    var n;
     try { n = new TextEncoder().encode(str).length; } catch (e) { n = str.length; }
     return n < 1024 ? n + ' B' : (n / 1024).toFixed(1) + ' KB';
   }
@@ -1261,7 +1301,7 @@
     var raw = null;
     try { raw = localStorage.getItem('sfx-handoff'); if (raw) localStorage.removeItem('sfx-handoff'); } catch (e) {}
     if (!raw) return;
-    var h = null;
+    var h;
     try { h = JSON.parse(raw); } catch (e) { return; }
     if (!h) return;
     if (h.type === 'pack' && $('composer')) {
@@ -1601,7 +1641,8 @@
     stopSong();
     if (!song) return;
     var c = ac();
-    var tempoScale = $('songTempo') ? parseFloat($('songTempo').value) : 1;
+    var tempoScale = (!useLiveMutes && song === currentSong && !(bg && bg.active) && $('songTempo'))
+      ? parseFloat($('songTempo').value) : 1;
     var beatSec = 60 / (song.bpm * tempoScale);
     var useLiveMutes = !!(opts && Array.isArray(opts.mutes));
     var ui = useLiveMutes ? [] : trackUiState();
@@ -1718,8 +1759,9 @@
     songPlaying = st;
     rollPlay = { beatSec: beatSec, totalBeats: rEnd, startBeat: rStart };
     scheduleTick();
-    if (($('songRoll') || (singleRollState && singleRollState.canvas && singleRollState.canvas.isConnected)) && window.requestAnimationFrame) {
-      st.rafId = requestAnimationFrame(rollTick);
+    if (((!bg || !bg.active) && $('songMode') && $('songMode').style.display !== 'none' && $('songRoll'))
+        || (singleRollState && singleRollState.canvas && singleRollState.canvas.isConnected)) {
+      if (window.requestAnimationFrame) st.rafId = requestAnimationFrame(rollTick);
     }
     if (btn) btn.textContent = t('stop');
     syncPlayLabels();
@@ -1930,6 +1972,8 @@
   function loadSong(name, song, scroll) {
     currentSong = song;
     trackMutes = [];
+    rollSel = null;
+    rollUndoStack = [];
     songNameVal = slugify(name) || '';
     if ($('songName')) $('songName').value = songNameVal;
     if ($('songTitle')) $('songTitle').value = song.title || '';
@@ -1941,6 +1985,8 @@
     renderSongEditor();
     renderSongPreview();
     renderPianoRoll();
+    updateRollButtons();
+    songFloatClamp();
     var st = $('songEditStatus');
     if (st) {
       var beats = songBeats(song);
@@ -1988,18 +2034,6 @@
     }
     loadPackIntoEditor(parsed.name, pack, noScroll);
     mirrorStatus(st, $('editStatus'));
-    return true;
-  }
-  function loadSongFromJsonText(rawText, st) {
-    var parsed = parseJsonImport(rawText, st);
-    if (!parsed) return false;
-    var song = sanitizeSong(parsed.obj);
-    if (!song) {
-      if (st) { st.textContent = t('songBad'); st.className = 'status err'; }
-      return false;
-    }
-    loadSong(parsed.name, song, false);
-    mirrorStatus(st, $('songEditStatus'));
     return true;
   }
   // Common import box above the mode tabs: detect pack vs song from the
@@ -2100,11 +2134,7 @@
         if (!signed) return;
         st.textContent = t('publishing');
         return Promise.all(urls.map(function (u) { return publishOne(u, signed); })).then(function (rs) {
-          var okCount = 0;
-          st.innerHTML = rs.map(function (r) {
-            if (r.ok) okCount++;
-            return (r.ok ? '✅ ' : '❌ ') + r.url.replace('wss://', '') + (r.msg ? ' — ' + r.msg : '');
-          }).join('<br>');
+          var okCount = renderPublishResult(st, rs);
           st.className = 'status ' + (okCount ? 'ok' : 'err');
           if (okCount) runSongSearch();
         });
@@ -2243,10 +2273,7 @@
           playSong(song, pb, { mutes: muted, loopRef: loopRef, singleRoll: true, eventId: ev.id });
           return;
         }
-        currentSong = song;
-        trackMutes = [];
-        renderTrackControls();
-        playSong(song, pb);
+        playSong(song, pb, { mutes: [] });
       };
       var cb = document.createElement('button');
       cb.textContent = t('copyJson');
@@ -2330,7 +2357,7 @@
 
   /* ================= piano roll (Phase 1: display only) ================= */
   var rollPlay = null; // {startMs, beatSec, totalBeats}
-  var rollDirty = false;
+  var songFloatClamp = function () {};
   function cssVar(name, fallback) {
     var v = '';
     try { v = getComputedStyle(document.documentElement).getPropertyValue(name) || ''; } catch (e) {}
@@ -2651,7 +2678,6 @@
       ctx.beginPath(); ctx.moveTo(playPx, 0); ctx.lineTo(playPx, totalH); ctx.stroke();
       ctx.lineWidth = 1;
     }
-    rollDirty = false;
   }
   function currentPlayBeat() {
     if (!songPlaying) return null;
@@ -2985,6 +3011,7 @@
   function rollCopy() {
     if (!currentSong || !rollSel) return false;
     var trk = currentSong.tracks[rollSel.lane];
+    if (!trk) return false;
     var conv = stepsToEvents(trk.steps);
     var evs = conv.evs.filter(function (ev) {
       if (ev.start >= rollSel.end || ev.start + ev.len <= rollSel.start) return false;
@@ -3001,13 +3028,14 @@
     if (!currentSong || !rollClip) return false;
     var ti = rollSel ? rollSel.lane : songEdit.track;
     var trk = currentSong.tracks[ti];
+    if (!trk) return false;
     var anchorBeat = rollSel ? rollSel.start : 0;
     var anchorMidi = rollSel ? rollSel.minMidi : rollClip.baseMidi;
     pushRollUndo();
     var conv = stepsToEvents(trk.steps);
     var total = conv.total;
     rollClip.evs.forEach(function (ce) {
-      var freq = ce.freq;
+      var freq;
       if (trk.wave === 'noise') freq = 1;
       else if (rollClip.wave === 'noise') freq = 523.25;
       else {
@@ -3102,13 +3130,15 @@
       else if (playRange.end > target) playRange.end = target;
       syncRangeUI();
     }
+    var maxBarIdx = Math.max(0, Math.ceil(target / 4) - 1);
+    if (rollBarIndex > maxBarIdx) rollBarIndex = maxBarIdx;
     syncSongAfterEdit();
     return true;
   }
   // Bar range targeted by "delete selected bars": the loop range if set,
   // else the bars the range selection spans. Null when nothing is selected.
   function selectedBarRange() {
-    var a = null, b = null;
+    var a, b;
     if (playRange.on && playRange.end > playRange.start) { a = playRange.start; b = playRange.end; }
     else if (rollSel && rollSel.end > rollSel.start) { a = rollSel.start; b = rollSel.end; }
     else return null;
@@ -3136,6 +3166,8 @@
     });
     rollSel = null;
     playRange.on = false;
+    var maxBarAfterDel = Math.max(0, Math.ceil(songBeats(currentSong) / 4) - 1);
+    if (rollBarIndex > maxBarAfterDel) rollBarIndex = maxBarAfterDel;
     syncRangeUI();
     syncSongAfterEdit();
     return true;
@@ -3206,7 +3238,7 @@
   function rollMidiAt(lane, y) {
     if (lane.noise) return 0;
     var row = Math.floor((y - lane.gy) / lane.rowH);
-    return Math.max(0, Math.min(127, lane.max - row));
+    return Math.max(lane.min, Math.min(lane.max, lane.max - row));
   }
   function findNoteAt(trk, lane, beat, midi) {
     var conv = stepsToEvents(trk.steps);
@@ -3283,7 +3315,7 @@
     if (cv.style.cursor !== cur) cv.style.cursor = cur;
   }
   function onRollPointerDown(e) {
-    if (!currentSong || !rollGeom) return;
+    if (e.button !== 0 || !currentSong || !rollGeom) return;
     var p = rollPos(e);
     if (!p) return;
     if (p.inKeys && p.y < rollGeom.rulerH) return;
@@ -3407,7 +3439,6 @@
       renderPianoRoll();
       return;
     }
-    if (!p.lane) return;
     if (Math.abs(p.x - rollDrag.startX) > 4 || Math.abs(p.y - rollDrag.startY) > 4) rollDrag.moved = true;
     if (!rollDrag.moved) return;
     var trk = currentSong.tracks[rollDrag.ti];
@@ -3470,14 +3501,14 @@
       renderPianoRoll();
       updateRollButtons();
     } else if (rollDrag.mode === 'marquee') {
-      var a = rollDrag.anchor;
-      var b0 = Math.min(a.beat, beat), b1 = Math.max(a.beat, beat) + rollSnapUnit();
+      var anchor = rollDrag.anchor;
+      var b0 = Math.min(anchor.beat, beat), b1 = Math.max(anchor.beat, beat) + rollSnapUnit();
       var m2 = rollDrag.lane.noise ? 0 : rollMidiAt(rollDrag.lane, p.y);
       var nextSel = { lane: rollDrag.ti,
         start: Math.floor(b0 / 4) * 4,
         end: Math.min(Math.ceil(b1 / 4) * 4, Math.max(rollGeom.totalBeats, (rollGeom.viewStart || 0) + (rollGeom.viewBeats || 0))),
-        minMidi: rollDrag.lane.noise ? 0 : Math.min(a.midi, m2),
-        maxMidi: rollDrag.lane.noise ? 0 : Math.max(a.midi, m2) };
+        minMidi: rollDrag.lane.noise ? 0 : Math.min(anchor.midi, m2),
+        maxMidi: rollDrag.lane.noise ? 0 : Math.max(anchor.midi, m2) };
       if (!rollDrag.selUndoPushed) {
         // one undo step per marquee gesture, pushed at its first change
         var before = rollUndoStack.length;
@@ -3490,7 +3521,7 @@
       updateRollButtons();
     }
   }
-  function onRollPointerUp(e) {
+  function onRollPointerUp() {
     if (!rollDrag) return;
     var d = rollDrag;
     rollDrag = null;
@@ -3655,6 +3686,7 @@
     window.addEventListener('resize', clamp);
     var dragState = null;
     bar.addEventListener('pointerdown', function (e) {
+      if (e.button !== 0) return;
       if (e.target.closest && e.target.closest('button')) return;
       var r = bar.getBoundingClientRect();
       dragState = { dx: e.clientX - r.left, dy: e.clientY - r.top };
@@ -3685,12 +3717,14 @@
       try { localStorage.removeItem(storageKey); } catch (err) {}
     });
     var scrollTimer = null;
-    window.addEventListener('scroll', function () {
+    var onAnyScroll = function () {
       if (dragState) return;
       bar.classList.add('scrolling');
       clearTimeout(scrollTimer);
       scrollTimer = setTimeout(function () { bar.classList.remove('scrolling'); }, 300);
-    }, { passive: true });
+    };
+    window.addEventListener('scroll', onAnyScroll, { passive: true });
+    document.addEventListener('scroll', onAnyScroll, { passive: true, capture: true });
     bar.addEventListener('pointerenter', function () { bar.classList.remove('scrolling'); });
     return clamp;
   }
@@ -3745,7 +3779,7 @@
     } else if (floatBar) {
       floatBar.classList.add('show');
     }
-    makeFloatBarDraggable(floatBar, 'sfx-floatbar-pos');
+    songFloatClamp = makeFloatBarDraggable(floatBar, 'sfx-floatbar-pos');
     syncPlayLabels();
     document.addEventListener('keydown', function (e) {
       if (!currentSong) return;
@@ -3766,11 +3800,14 @@
     if ($('songNew')) $('songNew').onclick = function () {
       currentSong = null;
       trackMutes = [];
+      rollSel = null;
+      rollUndoStack = [];
       ensureSong();
       if ($('songTitle')) currentSong.title = $('songTitle').value.trim();
       songNameVal = slugify($('songName') ? $('songName').value : '');
       if ($('dvalSong')) $('dvalSong').textContent = 'sfx-song/' + songNameVal;
       syncSongAfterEdit();
+      updateRollButtons();
     };
     if ($('songBpm')) $('songBpm').oninput = function () {
       var v = parseFloat($('songBpm').value);
@@ -3782,6 +3819,7 @@
     });
     if ($('songClearTrack')) $('songClearTrack').onclick = function () {
       if (!currentSong) return;
+      pushRollUndo();
       currentSong.tracks[songEdit.track].steps = [];
       syncSongAfterEdit();
     };
@@ -3796,10 +3834,13 @@
     if ($('songAddTrack')) $('songAddTrack').onclick = addSongTrack;
     if ($('songDelTrack')) $('songDelTrack').onclick = function () {
       if (!currentSong || currentSong.tracks.length <= 1) return;
+      pushRollUndo();
       currentSong.tracks.splice(songEdit.track, 1);
       trackMutes.splice(songEdit.track, 1);
+      rollSel = null;
       songEdit.track = 0;
       syncSongAfterEdit();
+      updateRollButtons();
     };
     if (!currentSong) {
       ensureSong();
@@ -4195,7 +4236,7 @@
       var songMode = $('songMode') && $('songMode').style.display !== 'none';
       if (e.code === 'Space' || e.key === ' ') {
         e.preventDefault();
-        var btn = songMode ? $('songPlay') : $('play');
+        var btn = (bg && bg.active) ? $('bgPlay') : (songMode ? $('songPlay') : $('play'));
         if (btn) btn.click();
         return;
       }
@@ -4228,6 +4269,7 @@
       refreshDraftStatuses();
       if (galleryCache) renderPackGallery(galleryCache.packs, galleryCache.names);
       if (currentSong) { renderTrackControls(); renderSongPreview(); renderSongEditor(); }
+      syncPlayLabels();
       if (songGalleryCache) renderSongGallery(songGalleryCache.songs, songGalleryCache.names, !!songGalleryCache.single);
     };
     var tt = $('themeToggle');
@@ -4258,6 +4300,7 @@
       ms.onclick = function () {
         showMode(true);
         renderPianoRoll();
+        songFloatClamp();
         if (singleRollState) renderSingleSongRoll(currentSingleRollBeat());
       };
       var initSong = false;
@@ -4317,7 +4360,7 @@
     bg.noisePattern = BG_PROGS[bg.progIdx].noise;
   }
   var bgLoopRef = { on: true };
-  var bgGeom = null, bgDrag = null, bgRafId = null;
+  var bgGeom = null, bgDrag = null, bgRafId = null, bgInited = false;
 
   function bgChords() {
     var keySemi = BG_KEYS[bg.keyIdx].semi;
@@ -4611,7 +4654,7 @@
     return { x: x, y: y, beat: beat, midi: midi };
   }
   function bgOnPointerDown(e) {
-    if (!bgGeom) return;
+    if (e.button !== 0 || !bgGeom) return;
     e.preventDefault();
     var cv = $('bgRoll');
     if (cv.setPointerCapture) { try { cv.setPointerCapture(e.pointerId); } catch (err) {} }
@@ -4622,7 +4665,6 @@
     }
     var beat = Math.max(0, Math.min(BG_BEATS - 0.25, Math.floor(p.beat * 4) / 4));
     var beforeEdit = bgSnapshot();
-    if (bg.editTrack === 1) bg.track2Edited = true;
     var hit = null;
     bg[bgNotesKey()].forEach(function (n) {
       if (n.midi === p.midi && p.beat >= n.beat && p.beat < n.beat + n.len) hit = n;
@@ -4641,9 +4683,8 @@
         len: Math.min(bg.dur, BG_BEATS - beat)
       };
       bg[bgNotesKey()].push(note);
-      bgResolveOverlaps(note);
       bgPreview(note.midi);
-      bgDrag = { note: note, mode: 'resize', isNew: true, moved: true, startX: p.x, startY: p.y, before: beforeEdit };
+      bgDrag = { note: note, mode: 'resize', isNew: true, moved: false, startX: p.x, startY: p.y, before: beforeEdit };
       bgRender(bgIsPlaying() ? currentPlayBeat() : null);
     }
   }
@@ -4652,6 +4693,7 @@
     var p = bgPointerPos(e);
     var n = bgDrag.note;
     if (Math.abs(p.x - bgDrag.startX) + Math.abs(p.y - bgDrag.startY) > 4) bgDrag.moved = true;
+    if (!bgDrag.moved) return;
     if (bgDrag.mode === 'resize') {
       var len = Math.round((p.beat - n.beat) * 4) / 4;
       n.len = Math.max(0.25, Math.min(BG_BEATS - n.beat, len));
@@ -4660,6 +4702,17 @@
       n.beat = Math.max(0, Math.min(BG_BEATS - n.len, beat));
       var midi = bgSnapPitch(p.midi, n.beat);
       if (midi !== n.midi) { n.midi = midi; bgPreview(midi); }
+    }
+    bgRender(bgIsPlaying() ? currentPlayBeat() : null);
+  }
+  function bgOnPointerCancel() {
+    if (!bgDrag) return;
+    var d = bgDrag;
+    bgDrag = null;
+    if (d.before) {
+      bg.notes = d.before.notes;
+      bg.notes2 = d.before.notes2;
+      bg.track2Edited = d.before.track2Edited;
     }
     bgRender(bgIsPlaying() ? currentPlayBeat() : null);
   }
@@ -4675,6 +4728,7 @@
     }
     if (d.before && JSON.stringify([d.before.notes, d.before.notes2]) !==
         JSON.stringify([bg.notes, bg.notes2])) {
+      if (bg.editTrack === 1) bg.track2Edited = true;
       bgPushUndo(d.before);
     }
     bgRender(bgIsPlaying() ? currentPlayBeat() : null);
@@ -4783,7 +4837,10 @@
     if ($('helperWin')) $('helperWin').style.display = 'none';
     bgSetUrlMode('beginner');
     bgFloatClamp();
-    bgApplyProgDefaults();
+    if (!bgInited) {
+      bgInited = true;
+      bgApplyProgDefaults();
+    }
     bgRenderChoiceButtons();
     bgRender();
     bgSyncFloatPlay();
@@ -4808,7 +4865,7 @@
       cv.addEventListener('pointerdown', bgOnPointerDown);
       cv.addEventListener('pointermove', bgOnPointerMove);
       cv.addEventListener('pointerup', bgOnPointerUp);
-      cv.addEventListener('pointercancel', bgOnPointerUp);
+      cv.addEventListener('pointercancel', bgOnPointerCancel);
     }
     document.querySelectorAll('.bgdur').forEach(function (b) {
       b.onclick = function () {
@@ -4881,6 +4938,7 @@
       if ($('songMode')) $('songMode').style.display = '';
       if ($('modePackBtn')) $('modePackBtn').classList.remove('on');
       if ($('modeSongBtn')) $('modeSongBtn').classList.add('on');
+      updateHelperVisibility();
       bgSetUrlMode('song');
       loadSong('', song, true);
     };

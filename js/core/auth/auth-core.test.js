@@ -43,15 +43,13 @@ vi.mock('../../features/profile/profile.js', () => ({
 // 動的 import の依存連鎖（composer → zap-modal → nwc）がテスト終了後に
 // 解決されて EnvironmentTeardownError になるのを防ぐ
 vi.mock('../../features/post/composer.js', () => ({
+  hideComposerForUnselectedChannel: vi.fn(),
   syncComposerAuthState: vi.fn()
 }));
 vi.mock('../../features/channel/channel-ui.js', () => ({
   reloadChannelView: vi.fn(),
   resetChannelViewForAccount: vi.fn()
 }));
-vi.mock('../../features/mute/mute.js', () => ({ updateMuteListCountsUI: vi.fn() }));
-vi.mock('../../ui/renderers/render-helpers.js', () => ({ refreshEventsMuteState: vi.fn() }));
-vi.mock('../../ui/setup/display-settings.js', () => ({ refreshAllDisplaySettingsUI: vi.fn() }));
 vi.mock('../../ui/modals/modals.js', () => ({ showAlertModal: vi.fn() }));
 vi.mock('../../features/relay/relay-settings.js', () => ({
   fetchAndApplyKind10002ForAccount: vi.fn(async () => false)
@@ -106,10 +104,13 @@ vi.mock('../../features/mute/mute.js', () => ({
   updateMuteListCountsUI: vi.fn()
 }));
 vi.mock('../state.js', () => ({ clearFullState: mocks.clearFullState }));
-vi.mock('../../ui/renderers/render-helpers.js', () => ({ refreshEventsMuteState: vi.fn() }));
+vi.mock('../../ui/renderers/render-helpers.js', () => ({
+  invalidateMuteConfigCache: vi.fn(),
+  refreshEventsMuteState: vi.fn()
+}));
 vi.mock('../../ui/setup/display-settings.js', () => ({ refreshAllDisplaySettingsUI: vi.fn() }));
 
-import { autoLogin, login, loginWithPubkey, logout } from './auth-core.js';
+import { autoLogin, login, loginWithPubkey, logout, syncAccountUI } from './auth-core.js';
 
 function createStorage() {
   const values = new Map();
@@ -402,5 +403,28 @@ describe('auth core', () => {
     });
     expect(window.__nokakoiDeepLinkChannelTab).toBeUndefined();
     vi.clearAllTimers();
+  });
+
+  it('keeps #composer hidden on syncAccountUI and logout when urouro tab is active', async () => {
+    const urouroTabEl = { dataset: { tab: 'urouro' } };
+    globalThis.document.querySelector = vi.fn(sel => (sel === '.tabs .tab.active' ? urouroTabEl : null));
+    globalThis.document.body = { classList: { contains: vi.fn(() => false) } };
+    const state = {
+      nip46: { client: null, connected: false, remotePubkey: null },
+      pubkey: 'a'.repeat(64),
+      relays: [],
+      signer: 'nsec'
+    };
+    const settingsManager = createSettings();
+
+    syncAccountUI(state, settingsManager, { reload: false });
+    expect(document.getElementById('composer').hidden).toBe(true);
+
+    logout(state, {}, settingsManager, vi.fn());
+    await vi.waitFor(() => {
+      expect(mocks.clearFullState).toHaveBeenCalledWith(state);
+    });
+    expect(document.getElementById('composer').hidden).toBe(true);
+    await vi.dynamicImportSettled();
   });
 });

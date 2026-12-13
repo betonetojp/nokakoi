@@ -468,7 +468,7 @@ export function getGlobalButtonDisplayText(settingsManager, targetPubkey) {
 /**
  * グローバルボタンのラベルをリレー/ホーム設定で更新
  */
-export function updateGlobalButtonLabel(settingsManager, targetPubkey) {
+export function updateGlobalButtonLabel(settingsManager, targetPubkey, options = {}) {
   const btn = document.querySelector('.tab[data-tab="global"]');
 
   const setPlainLabel = (text) => {
@@ -494,11 +494,13 @@ export function updateGlobalButtonLabel(settingsManager, targetPubkey) {
     }
   }
 
-  try {
-    if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
-      window.dispatchEvent(new CustomEvent('nokakoi:globalRelayUpdated'));
-    }
-  } catch (_e) { }
+  if (!options || options.notify !== false) {
+    try {
+      if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+        window.dispatchEvent(new CustomEvent('nokakoi:globalRelayUpdated'));
+      }
+    } catch (_e) { }
+  }
 }
 
 /**
@@ -552,6 +554,6 @@ export function setupGlobalTabSelector(state, settingsManager, onSelect) {
     return false;
   });
 
-  // ボタンラベル初期化
-  updateGlobalButtonLabel(settingsManager);
+  // ボタンラベル初期化（起動時の初期反映なので変更通知は出さない）
+  updateGlobalButtonLabel(settingsManager, undefined, { notify: false });
 }

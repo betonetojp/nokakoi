@@ -67,7 +67,7 @@ export function setupOmochatSettingsListener({
     try {
       setupTabs(true);
       setupGlobalTabSelector(state, settingsManager, clearGlobalFeed);
-      try { updateGlobalButtonLabel(settingsManager); } catch (_e) { }
+      try { updateGlobalButtonLabel(settingsManager, undefined, { notify: false }); } catch (_e) { }
 
       if (settingsManager.get('omochatAutoRelays') !== false) {
         showToast(t('omochat.relays.updating') || '位置情報リレーを更新中...', { type: 'info' });

@@ -226,8 +226,8 @@ describe('urouro-equipment', () => {
       .toBeLessThan(dropWeight(getUrouroItem('cap'), inWindow) / 10);
     expect(dropWeight(snowman, { ...inWindow, activityBoost: true }))
       .toBeGreaterThan(dropWeight(snowman, inWindow) * 10);
-    // 期間外の抽選では限定アイテムが選ばれない
-    for (let i = 0; i < 50; i++) {
+    // 期間外の抽選では限定アイテムが選ばれない（roll=0 や roll=1 の境界でも落ちない）
+    for (let i = 0; i <= 50; i++) {
       const picked = pickDropItem({ date: new Date(2026, 11, 10) }, () => i / 50);
       expect(picked.event).toBeUndefined();
     }

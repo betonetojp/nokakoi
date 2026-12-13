@@ -27,7 +27,7 @@ function notifyPublishedEvent(ev) {
   // omochat の活動を端末ローカルで数える（将来材料。投稿・リアクションは
   // うろうろの同期カウンタ側で数える）
   try {
-    if (ev && ev.pubkey && (ev.kind === 1 || ev.kind === 42 || ev.kind === 1111)) {
+    if (ev && ev.pubkey && (ev.kind === 1 || ev.kind === 42 || ev.kind === 1111 || ev.kind === 20000)) {
       const content = String(ev.content || '');
       if (content.startsWith('* 🫂')) recordActivityCount(ev.pubkey, 'omochatHug');
       if (content.startsWith('* 🐟')) recordActivityCount(ev.pubkey, 'omochatFish');

@@ -880,4 +880,35 @@ describe('UrouroEngine', () => {
     engine.step(16, BASE_MS + 400);
     expect(bumps).toEqual([other, other]);
   });
+
+  it('rejects self-highfive and clamps future timestamps while preserving departed postCount on backfill', () => {
+    const sounds = [];
+    const engine = new UrouroEngine({
+      width: 900,
+      height: 600,
+      now: BASE_MS,
+      random: makeDeterministicRandom(),
+      onSound: (kind) => sounds.push(kind)
+    });
+    const pk = 'a'.repeat(64);
+    engine.handleAction(pk, 'highfive', BASE_MS, { targetPubkey: pk });
+    expect(sounds).not.toContain('urouroHighfive');
+
+    // 退場済みの投稿数を記憶させてからバックフィル再登場＋未来時刻をテスト
+    engine.departedStats.set(pk, { postCount: 4, leftAt: BASE_MS - 1000 });
+    engine.avatars.delete(pk);
+    engine.beginBackfill(BASE_MS, 90);
+    engine.handleEvent({
+      id: 'future-backfill',
+      pubkey: pk,
+      kind: 1,
+      created_at: Math.floor(BASE_MS / 1000) + 3600,
+      tags: [],
+      content: 'hello',
+      __backfill: true
+    }, BASE_MS);
+    const av = engine.avatars.get(pk);
+    expect(av.postCount).toBe(4);
+    expect(av.lastActiveAt).toBe(BASE_MS);
+  });
 });

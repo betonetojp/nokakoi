@@ -145,7 +145,7 @@ export class SettingsManager {
       }
       return this._migrateFamicomSfx(merged);
     } catch {
-      return defaults;
+      return { ...defaults, famicomSfxForcedV2: true };
     }
   }
 
@@ -191,7 +191,7 @@ export class SettingsManager {
     const defaults = this.getDefaultSettings();
     if (!pubkey) {
       this.activePubkey = null;
-      this.settings = defaults;
+      this.settings = { ...defaults, famicomSfxForcedV2: true };
       this.save();
       return;
     }
@@ -209,13 +209,13 @@ export class SettingsManager {
       } else {
         // 新規アカウント（個別保存が存在しない場合）：
         // 前のアカウントの情報が残らないよう、100%デフォルト初期値で構成
-        this.settings = { ...defaults };
+        this.settings = { ...defaults, famicomSfxForcedV2: true };
       }
       this.save();
       localStorage.setItem(`appSettings.${pk}`, JSON.stringify(this.settings));
     } catch (e) {
       console.warn('[Settings] アカウント別設定読み込み失敗:', e);
-      this.settings = defaults;
+      this.settings = { ...defaults, famicomSfxForcedV2: true };
     }
   }
 

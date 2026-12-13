@@ -410,6 +410,10 @@ export function stopSfxSongPlayback() {
   if (!state) return false;
   _currentPlayback = null;
   if (state.timer) clearTimeout(state.timer);
+  if (state.fadeTimer) {
+    clearTimeout(state.fadeTimer);
+    state.fadeTimer = null;
+  }
   if (state.rafId && typeof window !== 'undefined' && typeof window.cancelAnimationFrame === 'function') {
     window.cancelAnimationFrame(state.rafId);
   }
@@ -569,10 +573,11 @@ export function startSfxSongPlayback(song, button, options = {}) {
 
   // マスターゲイン経由にして、フェードアウトできるようにする
   let masterGain = null;
+  const volume = options && typeof options.volume === 'number'
+    ? Math.min(1, Math.max(0, options.volume)) : 1;
   try {
     masterGain = ctx.createGain();
-    const volume = options && typeof options.volume === 'number'
-      ? Math.min(1, Math.max(0, options.volume)) : 1;
+    masterGain.gain.value = volume;
     masterGain.gain.setValueAtTime(volume, ctx.currentTime);
     masterGain.connect(ctx.destination);
   } catch (e) { }
@@ -583,6 +588,8 @@ export function startSfxSongPlayback(song, button, options = {}) {
     title,
     ctx,
     masterGain,
+    volume,
+    fadeTimer: null,
     onEnded: options && typeof options.onEnded === 'function' ? options.onEnded : null,
     notes: flattenSongNotes(song),
     durationSec: Math.max(song.durationSec || 0, 0.01),
@@ -619,6 +626,11 @@ export function toggleSfxSongPlayback(song, button) {
 export function fadeOutSfxSongPlayback(fadeMs = 2000) {
   const state = _currentPlayback;
   if (!state) return false;
+  state.onEnded = null;
+  if (state.fadeTimer) {
+    clearTimeout(state.fadeTimer);
+    state.fadeTimer = null;
+  }
   const ms = Math.max(0, Number(fadeMs) || 0);
   if (ms === 0 || !state.masterGain) {
     stopSfxSongPlayback();
@@ -628,10 +640,12 @@ export function fadeOutSfxSongPlayback(fadeMs = 2000) {
     const param = state.masterGain.gain;
     const now = state.ctx.currentTime;
     if (typeof param.cancelScheduledValues === 'function') param.cancelScheduledValues(now);
-    param.setValueAtTime(typeof param.value === 'number' ? param.value : 1, now);
+    const startVol = typeof param.value === 'number' ? param.value : (typeof state.volume === 'number' ? state.volume : 1);
+    param.setValueAtTime(startVol, now);
     param.linearRampToValueAtTime(0.0001, now + ms / 1000);
   } catch (e) { }
-  setTimeout(() => {
+  state.fadeTimer = setTimeout(() => {
+    state.fadeTimer = null;
     if (_currentPlayback === state) stopSfxSongPlayback();
   }, ms);
   return true;

@@ -385,7 +385,11 @@ export class UrouroEngine {
 
   /** 拾える人（ログイン中・署名できる自分）を設定する。空なら誰も拾えない */
   setSelfPubkey(pubkey) {
-    this.selfPubkey = normalizePubkey(pubkey) || '';
+    const next = normalizePubkey(pubkey) || '';
+    if (next !== this.selfPubkey) {
+      this._nearSelf.clear();
+    }
+    this.selfPubkey = next;
   }
 
   /** 空・季節・天気をドロップ抽選へ渡す */
@@ -454,6 +458,8 @@ export class UrouroEngine {
     this.departedStats.clear();
     this.drops = [];
     this.bonfires = [];
+    this._nearSelf.clear();
+    this._waveChain = null;
     this._nextDropAt = now + 20_000;
     this._backfillSinceSec = null;
     this._backfillUntilMs = 0;
@@ -493,7 +499,7 @@ export class UrouroEngine {
     const fire = this.bonfires.find(f => f.until > now);
     if (fire) {
       const sky = this._dropContext.sky;
-      const pull = sky === 'night' ? 0.85 : sky === 'evening' ? 0.7 : 0.5;
+      const pull = sky === 'night' ? 0.85 : sky === 'dusk' ? 0.7 : 0.5;
       if (this.random() < pull) {
         const angle = this.random() * Math.PI * 2;
         const radius = 62 + this.random() * 55;
@@ -612,7 +618,7 @@ export class UrouroEngine {
       action: null,
       pendingDanceAt: 0
     };
-    this._pickWanderTarget(av);
+    this._pickWanderTarget(av, now);
     this.avatars.set(pubkey, av);
     return av;
   }
@@ -710,7 +716,7 @@ export class UrouroEngine {
     if (av.state === 'leaving') {
       av.state = 'wander';
       av.opacity = 1;
-      this._pickWanderTarget(av);
+      this._pickWanderTarget(av, now);
     }
     // 20777 を送った本人だけ記録する（伝播・連鎖で巻き込まれた人は数えない）。
     // 「うろうろ中」の人数表示に使う
@@ -726,7 +732,8 @@ export class UrouroEngine {
     }
     let highfiveEstablished = false;
     if (action === 'highfive') {
-      const target = options.targetPubkey ? this.avatars.get(options.targetPubkey) : null;
+      const target = options.targetPubkey && options.targetPubkey !== pk
+        ? this.avatars.get(options.targetPubkey) : null;
       if (target && target.state !== 'leaving'
         && Math.hypot(av.x - target.x, av.y - target.y) > 56) {
         // 相手の画面では離れていることがある。歩いて近寄ってから成立させる
@@ -735,7 +742,10 @@ export class UrouroEngine {
         av.approachDesiredDist = 44;
         av.action = null;
         av.lastActiveAt = now;
+        av.stayDurationMs = DEFAULT_STAY_MS;
+        av.pendingDanceAt = 0;
         av.touchedUntil = now + 30_000;
+        this._enforceAvatarCapacity(new Set([pk, target.pubkey]));
         return true;
       }
       if (target && target.state !== 'leaving') {
@@ -784,7 +794,7 @@ export class UrouroEngine {
     if (action === 'run') {
       if (av.state === 'idle') {
         av.state = 'wander';
-        this._pickWanderTarget(av);
+        this._pickWanderTarget(av, now);
       }
     }
     if (action === 'bonfire') {
@@ -842,14 +852,15 @@ export class UrouroEngine {
     if (isBackfill) {
       // 直近の投稿から「今ここにいるはずの人」を復元する。
       // 滞在時間は投稿時刻から数え、吹き出し・音・接近行動は付けない。
-      const evMs = typeof ev.created_at === 'number' ? ev.created_at * 1000 : now;
+      const rawEvMs = typeof ev.created_at === 'number' ? ev.created_at * 1000 : now;
+      const evMs = Math.min(rawEvMs, now);
       let av = this.avatars.get(pk);
       if (!av) {
         const pt = this._pickSpawnPoint(pk);
         av = this._createAvatar(pk, pt.x, pt.y, now, DEFAULT_STAY_MS);
         av.lastActiveAt = evMs;
         av.lastSpokenAt = evMs;
-        av.postCount = 1;
+        av.postCount = Math.max(1, av.postCount || 0);
         av.recentTokens = tokens;
         av.lastEvent = ev;
       } else {
@@ -858,7 +869,7 @@ export class UrouroEngine {
           if (av.state === 'leaving') {
             av.state = 'wander';
             av.opacity = 1;
-            this._pickWanderTarget(av);
+            this._pickWanderTarget(av, now);
           }
           av.lastActiveAt = evMs;
           av.stayDurationMs = DEFAULT_STAY_MS;
@@ -882,7 +893,7 @@ export class UrouroEngine {
       if (av.state === 'leaving') {
         av.state = 'wander';
         av.opacity = 1;
-        this._pickWanderTarget(av);
+        this._pickWanderTarget(av, now);
       }
       av.lastActiveAt = now;
       av.stayDurationMs = DEFAULT_STAY_MS;
@@ -957,11 +968,11 @@ export class UrouroEngine {
         protectedPks.add(match.pubkey);
       } else if (av.state === 'idle') {
         av.state = 'wander';
-        this._pickWanderTarget(av);
+        this._pickWanderTarget(av, now);
       }
     } else if (av.state === 'idle') {
       av.state = 'wander';
-      this._pickWanderTarget(av);
+      this._pickWanderTarget(av, now);
     }
 
     this._enforceAvatarCapacity(protectedPks);
@@ -1160,7 +1171,7 @@ export class UrouroEngine {
         if (!target || target.state === 'leaving') {
           av.state = 'wander';
           av.approachTargetPubkey = null;
-          this._pickWanderTarget(av);
+          this._pickWanderTarget(av, now);
         } else {
           let dx = av.x - target.x;
           let dy = av.y - target.y;
@@ -1212,7 +1223,7 @@ export class UrouroEngine {
         const dist = Math.hypot(dx, dy);
         if (dist <= 8) {
           if (isRunning) {
-            this._pickWanderTarget(av);
+            this._pickWanderTarget(av, now);
           } else {
             av.state = 'idle';
             av.idleTimer = 1400 + this.random() * 2200;
@@ -1226,7 +1237,7 @@ export class UrouroEngine {
         av.idleTimer -= safeDtMs;
         if (isRunning || av.idleTimer <= 0) {
           av.state = 'wander';
-          this._pickWanderTarget(av);
+          this._pickWanderTarget(av, now);
         }
       } else if (av.state === 'leaving') {
         const dx = av.targetX - av.x;
@@ -1271,6 +1282,7 @@ export class UrouroEngine {
 
     // 2.5 焚き火の当たり判定（火の中に入らないよう押し返す）
     for (const av of avatarList) {
+      if (av.state === 'leaving') continue;
       for (const fire of this.bonfires) {
         const dx = av.x - fire.x;
         const dy = av.y - fire.y;
@@ -1322,6 +1334,7 @@ export class UrouroEngine {
           av.y >= this.height + LEAVE_OFFSCREEN_MARGIN - 6
         ) {
           this._rememberDeparted(av, now);
+          this._nearSelf.delete(av.pubkey);
           this.avatars.delete(av.pubkey);
         }
       } else {

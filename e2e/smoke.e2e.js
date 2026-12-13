@@ -11,7 +11,7 @@ function isNetworkNoise(text) {
 }
 
 test.beforeEach(async ({ page }) => {
-  page.context().clearCookies();
+  await page.context().clearCookies();
 });
 
 test('アプリが起動し、フッターにバージョンが出て、ログイン導線が見える', async ({ page }) => {

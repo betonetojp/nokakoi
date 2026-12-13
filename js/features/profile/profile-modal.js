@@ -742,8 +742,8 @@ export function showProfileModal(state, pubkey, nip19, settings, settingsManager
         }
       }
 
-      // さらに表示可能な場合のみ「もっと読む」バーを追加（枯渇後は再生成しない）
-      if (!noMoreEvents && toDisplay.length > 0 && toDisplay.length < EVENTS_MAX) {
+      // さらに表示可能な場合のみ「もっと読む」バーを追加（初回取得中および枯渇後は生成しない）
+      if (!initialLoading && !noMoreEvents && toDisplay.length > 0 && toDisplay.length < EVENTS_MAX) {
         const bar = document.createElement('button');
         bar.type = 'button';
         bar.className = 'feed-bar feed-bar-bottom accent-center load-more-btn secondary';
@@ -956,7 +956,7 @@ export function showProfileModal(state, pubkey, nip19, settings, settingsManager
         // 安全用タイムアウト。空のままなら購読キュー待ちの可能性があるので一度だけ延長する
         let extended = false;
         const safetyTimeout = () => {
-          if (settled) return;
+          if (settled || !isCurrentSession()) return;
           if (eventsMap.size === 0 && !extended) {
             extended = true;
             setTimeout(safetyTimeout, timeout);
@@ -970,11 +970,18 @@ export function showProfileModal(state, pubkey, nip19, settings, settingsManager
       });
     }
 
+    let initialLoading = true;
+
     // 初回取得（共通ヘルパーを使用）
     function fetchProfileEvents() {
       const relays = getReadRelays(state.relays) || [];
       const perRelayTimeout = EVENTS_TIMEOUT; // ミリ秒（共通定数）
       fetchAndMergePerRelays({ relays, limit: EVENTS_FETCH_LIMIT, until: null, timeout: perRelayTimeout }).then(() => {
+        initialLoading = false;
+        if (incrementalRenderTimer) {
+          clearTimeout(incrementalRenderTimer);
+          incrementalRenderTimer = null;
+        }
         if (!isCurrentSession()) return;
         if (eventsMap.size === 0) {
           noMoreEvents = true;

@@ -493,4 +493,13 @@ describe('urouro tab placement, first-tab boot selection, and lifecycle', () => 
     expect(isGuestVisibleTab('me')).toBe(false);
     expect(isGuestVisibleTab('mentions')).toBe(false);
   });
+
+  it('falls back to urouro and initializes it when guest opens ?tab=home', async () => {
+    window.history.replaceState({}, '', '/?tab=home');
+    setupTabs(settingsManagerFor(['urouro', 'home', 'global', 'channels']));
+
+    expect(document.querySelector('.tab.active')?.dataset.tab).toBe('urouro');
+    expect(document.querySelector('.feed.active')?.id).toBe('feed-urouro');
+    await vi.waitFor(() => expect(mocks.resumeUrouroView).toHaveBeenCalledTimes(1));
+  });
 });

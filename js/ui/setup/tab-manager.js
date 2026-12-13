@@ -59,6 +59,11 @@ function activateUrouroView(feedEl, settingsManager) {
     .catch(() => { });
 }
 
+export function ensureUrouroViewForTab(feedEl, settingsManager) {
+  if (!feedEl) return;
+  activateUrouroView(feedEl, settingsManager);
+}
+
 function deactivateUrouroView() {
   _urouroActivationSeq += 1;
   try {
@@ -783,7 +788,7 @@ export function setupTabs(settingsManager, preserveActive = false, options = {})
   try {
     import('../../features/relay/global-relay.js').then(m => {
       if (m && typeof m.updateGlobalButtonLabel === 'function') {
-        m.updateGlobalButtonLabel(settingsManager);
+        m.updateGlobalButtonLabel(settingsManager, undefined, { notify: false });
         scheduleActiveTabAlign(tabsContainer);
       }
     });
@@ -795,11 +800,17 @@ export function setupTabs(settingsManager, preserveActive = false, options = {})
     if (activeId) {
       target = Array.from(allBtns).find(b => b.dataset.tab === activeId);
     }
+    let loggedIn = false;
+    try {
+      const currentState = getAppState();
+      loggedIn = !!((currentState && currentState.pubkey)
+        || (typeof localStorage !== 'undefined' && localStorage.getItem('pubkey')));
+    } catch (_e) { }
     if (!target && !preserveActive) {
       try {
         if (typeof window !== 'undefined' && window.location) {
           const requestedTab = new URLSearchParams(window.location.search || '').get('tab');
-          if (requestedTab) {
+          if (requestedTab && (loggedIn || isGuestVisibleTab(requestedTab))) {
             const requestedBtn = Array.from(allBtns).find(b => b.dataset.tab === requestedTab);
             if (requestedBtn) target = requestedBtn;
           }
@@ -810,12 +821,6 @@ export function setupTabs(settingsManager, preserveActive = false, options = {})
       // 起動タブはタブ設定の一番上（うろうろも特別扱いしない）。
       // 未ログイン時は、未ログインでも見えるタブのうち一番上を開く
       // （ホームが一番上の設定でも、非表示のホームを開こうとしない）。
-      let loggedIn = false;
-      try {
-        const currentState = getAppState();
-        loggedIn = !!((currentState && currentState.pubkey)
-          || (typeof localStorage !== 'undefined' && localStorage.getItem('pubkey')));
-      } catch (_e) { }
       target = loggedIn
         ? allBtns[0]
         : (Array.from(allBtns).find(b => isGuestVisibleTab(b.dataset.tab)) || allBtns[0]);

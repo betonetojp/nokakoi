@@ -359,6 +359,7 @@ export function playFamicomSfx(kind = 'tab', options = {}) {
     const scaleRaw = options && typeof options.volumeScale === 'number' ? options.volumeScale : 1;
     const scale = Number.isFinite(scaleRaw) ? Math.min(Math.max(scaleRaw, 0), 1.5) : 1;
     vol = Math.min(vol * scale, 0.3);
+    if (vol <= 0) return false;
     return scheduleSfxNotes(notes, wave, vol);
   } catch (e) {
     return false;

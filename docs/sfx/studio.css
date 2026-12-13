@@ -160,7 +160,7 @@ footer { color: var(--muted); font-size: .8rem; border-top: 1px solid var(--bord
   font-size: .8rem; color: var(--muted); cursor: pointer; user-select: none; }
 .gcard .gloop.on { color: var(--text); }
 .gcard .gloop input { accent-color: var(--accent); margin: 0; cursor: pointer; }
-.modetabs { display: flex; gap: 8px; margin: 18px 0 4px; }
+.modetabs { display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0 4px; }
 .modetabs button { font: inherit; cursor: pointer; border: 1px solid var(--border); background: var(--panel2);
   color: var(--text); border-radius: 999px; padding: 6px 20px; font-size: .9rem; }
 .modetabs button.on { background: var(--accent); color: var(--bg); border-color: transparent; font-weight: 700; }

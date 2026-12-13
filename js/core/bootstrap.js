@@ -27,6 +27,7 @@ import { setupScrollToTopButton, resetScrollToTopButtonPosition } from '../ui/sc
 import { setupPullToRefresh } from '../ui/pull-to-refresh.js';
 import { setupMuteListUI } from '../features/mute/mute.js';
 import { setupTabs as uiSetupTabs, setupDisplaySettings as uiSetupDisplaySettings, bringModalToFront as uiBringModalToFront } from '../ui/ui-setup.js';
+import { activateTab } from '../ui/setup/tab-manager.js';
 import { setupPostLinkUI, updatePostLinkButtonAndModal } from '../features/post/postlink.js';
 import { setupEhagakiPublicChatsPicker } from '../ui/ehagaki-public-chats-picker.js';
 import { t, detectBrowserLang, initI18n, applyTranslations } from '../utils/i18n.js';
@@ -418,10 +419,16 @@ export async function initApp() {
         const targetTabName = isGuestVisible(currentTabName)
           ? currentTabName
           : (firstGuestTab ? firstGuestTab.dataset.tab : 'global');
-        const tabs = document.querySelectorAll('.tabs .tab');
-        tabs.forEach(t => t.classList.toggle('active', t.dataset && t.dataset.tab === targetTabName));
-        const feeds = document.querySelectorAll('.feed');
-        feeds.forEach(f => f.classList.toggle('active', f.id === `feed-${targetTabName}`));
+        const targetTabBtn = Array.from(document.querySelectorAll('.tabs .tab'))
+          .find(t => t.dataset && t.dataset.tab === targetTabName);
+        if (targetTabName !== currentTabName && targetTabBtn) {
+          activateTab(targetTabBtn, settingsManager, { scroll: false, emitChange: false });
+        } else {
+          const allTabs = document.querySelectorAll('.tabs .tab');
+          allTabs.forEach(t => t.classList.toggle('active', t.dataset && t.dataset.tab === targetTabName));
+          const feeds = document.querySelectorAll('.feed');
+          feeds.forEach(f => f.classList.toggle('active', f.id === `feed-${targetTabName}`));
+        }
       }
     } catch (e) { }
   }

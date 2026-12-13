@@ -22,6 +22,22 @@ import {
 
 let isPasskeyAuthPending = false;
 
+function shouldHideComposerForActiveTab() {
+  try {
+    if (typeof document === 'undefined' || typeof document.querySelector !== 'function') return false;
+    const activeTab = document.querySelector('.tabs .tab.active');
+    const tabId = activeTab && activeTab.dataset ? activeTab.dataset.tab : null;
+    if (tabId === 'urouro') {
+      return !(document.body && document.body.classList && document.body.classList.contains('urouro-composer-open'));
+    }
+    if (tabId === 'channels') {
+      const listView = typeof document.getElementById === 'function' ? document.getElementById('channelListView') : null;
+      return !!(listView && !listView.hidden);
+    }
+  } catch (_e) {}
+  return false;
+}
+
 function storedAccountFor(pubkey) {
   try {
     const data = getAccountList();
@@ -297,7 +313,7 @@ export async function login(state, settings, settingsManager, restartFeeds, setu
       if (composer.classList && typeof composer.classList.remove === 'function') {
         composer.classList.remove('composer--login-prompt');
       }
-      composer.hidden = isReadOnly;
+      composer.hidden = isReadOnly || shouldHideComposerForActiveTab();
     }
     // うろうろタブ等、タブ状態に応じた投稿窓の表示判定を再適用する
     // （?tab=urouro で開いた直後の自動ログインで窓が開きっぱなしになるのを防ぐ。
@@ -357,7 +373,7 @@ export async function login(state, settings, settingsManager, restartFeeds, setu
             if (composer2.classList && typeof composer2.classList.remove === 'function') {
               composer2.classList.remove('composer--login-prompt');
             }
-            composer2.hidden = (state.signer === 'read-only');
+            composer2.hidden = (state.signer === 'read-only') || shouldHideComposerForActiveTab();
           }
           // うろうろタブ等、タブ状態に応じた投稿窓の表示判定を再適用する
           import('../../features/post/composer.js')
@@ -531,7 +547,7 @@ export function logout(state, settings, settingsManager, restartFeeds) {
     if (composer.classList && typeof composer.classList.add === 'function') {
       composer.classList.add('composer--login-prompt');
     }
-    composer.hidden = false;
+    composer.hidden = shouldHideComposerForActiveTab();
   }
 
   // デフォルトタブ構成でタブバーを再構築
@@ -820,7 +836,7 @@ export function syncAccountUI(state, settingsManager, options = {}) {
         if (composerEl.classList && typeof composerEl.classList.add === 'function') {
           composerEl.classList.add('composer--login-prompt');
         }
-        composerEl.hidden = false;
+        composerEl.hidden = shouldHideComposerForActiveTab();
       } else if (state.signer === 'read-only') {
         if (composerFormBodyEl) composerFormBodyEl.hidden = false;
         if (composerLoginPromptEl) composerLoginPromptEl.hidden = true;
@@ -834,8 +850,11 @@ export function syncAccountUI(state, settingsManager, options = {}) {
         if (composerEl.classList && typeof composerEl.classList.remove === 'function') {
           composerEl.classList.remove('composer--login-prompt');
         }
-        composerEl.hidden = false;
+        composerEl.hidden = shouldHideComposerForActiveTab();
       }
+      import('../../features/post/composer.js')
+        .then(m => { try { if (m && typeof m.syncComposerAuthState === 'function') m.syncComposerAuthState(state); } catch (_e) {} })
+        .catch(() => {});
     }
   } catch (e) {}
 

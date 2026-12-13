@@ -66,6 +66,7 @@ import {
   stopSfxSongPlayback,
   fadeOutSfxSongPlayback
 } from '../../utils/sfx-song.js';
+import { sanitizeUrlCandidate } from '../../utils/sanitize-url.js';
 
 const FALLBACK_TEXT = {
   'urouro.source.home': 'ホーム',
@@ -453,6 +454,22 @@ class UrouroController {
         this.jukeboxPanelEl.hidden = true;
         return;
       }
+      if (this.active && this.signPanelEl && !this.signPanelEl.hidden) {
+        this.signPanelEl.hidden = true;
+        return;
+      }
+      if (this.active && this.seasonalGuideEl && !this.seasonalGuideEl.hidden) {
+        this.seasonalGuideEl.hidden = true;
+        return;
+      }
+      if (this.active && this.actionMenu && !this.actionMenu.hidden) {
+        this._closeActionMenu();
+        return;
+      }
+      if (this.active && this._highfiveTargeting) {
+        this._setHighfiveTargeting(false);
+        return;
+      }
       if (this.isFullscreen) {
         this.setFullscreen(false);
       }
@@ -484,7 +501,7 @@ class UrouroController {
       if (!this.active) return;
       this._syncToolbarState();
       if (this.source === 'home') {
-        this._resubscribe();
+        this._resubscribe({ backfill: true });
       }
     };
     this._onEventPublished = (e) => {
@@ -827,6 +844,7 @@ class UrouroController {
       this._itemBoxMode = 'achievements';
       this._toggleItemBox(true);
     });
+    this.achievementsBtn = achievementsBtn;
     actionMenu.appendChild(achievementsBtn);
     const actionBtn = document.createElement('button');
     actionBtn.type = 'button';
@@ -961,6 +979,7 @@ class UrouroController {
     signBtn.textContent = '🪧';
     signBtn.addEventListener('click', (e) => {
       e.stopPropagation();
+      this._setHighfiveTargeting(false);
       if (this.jukeboxPanelEl) this.jukeboxPanelEl.hidden = true;
       if (this.notifPanelEl) this.notifPanelEl.hidden = true;
       if (this.historyPanelEl) this.historyPanelEl.hidden = true;
@@ -988,6 +1007,7 @@ class UrouroController {
     jukeboxBtn.textContent = '🎵';
     jukeboxBtn.addEventListener('click', (e) => {
       e.stopPropagation();
+      this._setHighfiveTargeting(false);
       if (this.signPanelEl) this.signPanelEl.hidden = true;
       if (this.notifPanelEl) this.notifPanelEl.hidden = true;
       if (this.historyPanelEl) this.historyPanelEl.hidden = true;
@@ -1404,6 +1424,15 @@ class UrouroController {
   _ensureOwnEquipment() {
     const pk = getCurrentPubkey(this.state || getAppState());
     if (pk !== this._equipmentPubkey) {
+      if (this._equipmentPublishTimer) {
+        clearTimeout(this._equipmentPublishTimer);
+        this._equipmentPublishTimer = null;
+      }
+      if (this._equipmentBatchTimer) {
+        clearTimeout(this._equipmentBatchTimer);
+        this._equipmentBatchTimer = null;
+      }
+      this._equipmentPublishDirty = false;
       this._equipmentPubkey = pk;
       this._equipment = { equipped: {}, owned: [], uro: { earned: 0, spent: 0 }, achievements: [], counters: {}, updatedAt: 0 };
       if (pk) {
@@ -1626,7 +1655,9 @@ class UrouroController {
 
   /** ウーロで消費アイテムを買って使う（周りにも見える） */
   _buyShopItem(price, action) {
-    if (!this._equipmentPubkey || this._isReadOnly()) return;
+    if (!this._equipmentPubkey || this._isReadOnly() || !UROURO_ACTIONS[action]) return;
+    const now = Date.now();
+    if (this._actionCooldownUntil && (this._actionCooldownUntil.get(action) || 0) > now) return;
     const uro = sanitizeUro(this._equipment.uro);
     if (uro.earned - uro.spent < price) return;
     this._equipment.uro = { earned: uro.earned, spent: uro.spent + price };
@@ -2013,12 +2044,14 @@ class UrouroController {
       for (const badge of badgeData.badges) {
         const cell = document.createElement('div');
         cell.className = 'urouro-badge-cell';
-        if (badge.image) {
+        const safeBadgeImg = badge.image ? sanitizeUrlCandidate(badge.image) : '';
+        if (safeBadgeImg) {
           const img = document.createElement('img');
           img.className = 'urouro-badge-img';
-          img.src = badge.image;
+          img.src = safeBadgeImg;
           img.alt = badge.name || badge.d;
           img.loading = 'lazy';
+          img.referrerPolicy = 'no-referrer';
           cell.appendChild(img);
         }
         const label = document.createElement('div');
@@ -2116,21 +2149,35 @@ class UrouroController {
         resolve(events);
       };
       const timer = setTimeout(finish, 4000);
+      const settledRelays = new Set();
+      const markSettled = (relay) => {
+        if (settledRelays.has(relay)) return;
+        settledRelays.add(relay);
+        if (settledRelays.size >= readRelays.length) finish();
+      };
       for (const relay of readRelays) {
         try {
           subs.push(state.pool.subscribeMany([relay], [filter], {
             onevent: (ev) => { if (ev) events.push(ev); },
-            oneose: () => { }
+            oneose: () => { markSettled(relay); }
           }));
-        } catch (_e) { }
+        } catch (_e) {
+          markSettled(relay);
+        }
       }
       if (subs.length === 0) finish();
     });
     (async () => {
       try {
-        const awards = await query({ kinds: [8], '#p': [pk], limit: 100 });
+        const awards = await query({
+          kinds: [8],
+          authors: [UROURO_BADGE_ISSUER_PUBKEY],
+          '#p': [pk],
+          limit: 100
+        });
         const wanted = new Map(); // d -> issuer
         for (const ev of awards) {
+          if (!ev || String(ev.pubkey || '').toLowerCase() !== UROURO_BADGE_ISSUER_PUBKEY) continue;
           for (const tag of ev.tags || []) {
             if (tag[0] !== 'a' || !tag[1]) continue;
             const parts = String(tag[1]).split(':');
@@ -2149,6 +2196,7 @@ class UrouroController {
           });
           const latest = new Map();
           for (const ev of defs) {
+            if (!ev || String(ev.pubkey || '').toLowerCase() !== UROURO_BADGE_ISSUER_PUBKEY) continue;
             const dTag = (ev.tags || []).find(t => t[0] === 'd');
             if (!dTag || !wanted.has(dTag[1])) continue;
             const prev = latest.get(dTag[1]);
@@ -2164,7 +2212,9 @@ class UrouroController {
           });
         }
         this._urouroBadges = { pubkey: pk, badges, fetchedAt: Date.now() };
-        if (this._itemBoxMode === 'achievements') this._renderItemBox();
+        if (this.itemBoxEl && !this.itemBoxEl.hidden && this._itemBoxMode === 'achievements' && pk === this._equipmentPubkey) {
+          this._renderItemBox();
+        }
       } catch (_e) { } finally {
         this._urouroBadgesInFlight = false;
       }
@@ -2347,13 +2397,21 @@ class UrouroController {
         '#d': [parsed.identifier],
         limit: 2
       };
+      const settledRelays = new Set();
+      const markSettled = (relay) => {
+        if (settledRelays.has(relay)) return;
+        settledRelays.add(relay);
+        if (settledRelays.size >= readRelays.length) finish();
+      };
       for (const relay of readRelays) {
         try {
           subs.push(state.pool.subscribeMany([relay], [filter], {
             onevent: (ev) => { if (ev) events.push(ev); },
-            oneose: () => { }
+            oneose: () => { markSettled(relay); }
           }));
-        } catch (_e) { }
+        } catch (_e) {
+          markSettled(relay);
+        }
       }
       if (subs.length === 0) finish();
     });
@@ -2395,7 +2453,9 @@ class UrouroController {
   _startNextJukebox() {
     if (this._jukeboxCurrent) return;
     if (this._jukeboxAdvanceTimer) clearTimeout(this._jukeboxAdvanceTimer);
+    if (this._jukeboxFadeTimer) clearTimeout(this._jukeboxFadeTimer);
     this._jukeboxAdvanceTimer = null;
+    this._jukeboxFadeTimer = null;
     const entry = this._jukeboxQueue.shift();
     if (!entry) {
       this._syncJukeboxUi();
@@ -2475,6 +2535,7 @@ class UrouroController {
     this._syncJukeboxUi();
     const found = await this._fetchJukeboxSong(parsed);
     if (this._jukeboxLoadingNaddr === parsed.naddr) this._jukeboxLoadingNaddr = null;
+    if (!this.active) return;
     if (!found) {
       this._jukeboxError = tr('urouro.jukebox.error.notFound');
       this._renderJukeboxPanel();
@@ -2672,7 +2733,9 @@ class UrouroController {
           e.stopPropagation();
           this._jukeboxQueue = [];
           if (this._jukeboxAdvanceTimer) clearTimeout(this._jukeboxAdvanceTimer);
+          if (this._jukeboxFadeTimer) clearTimeout(this._jukeboxFadeTimer);
           this._jukeboxAdvanceTimer = null;
+          this._jukeboxFadeTimer = null;
           this._syncJukeboxUi();
         });
         panel.appendChild(clearBtn);
@@ -2871,11 +2934,12 @@ class UrouroController {
   _scheduleEquipmentPublish(options = {}) {
     if (!this._equipmentPubkey || this._isReadOnly()) return;
     this._equipmentPublishDirty = true;
+    const pk = this._equipmentPubkey;
     if (options.batch) {
       if (!this._equipmentPublishTimer && !this._equipmentBatchTimer) {
         this._equipmentBatchTimer = setTimeout(() => {
           this._equipmentBatchTimer = null;
-          this._flushEquipmentPublish();
+          this._flushEquipmentPublish(pk);
         }, 5 * 60_000);
       }
       return;
@@ -2885,7 +2949,6 @@ class UrouroController {
       this._equipmentBatchTimer = null;
     }
     if (this._equipmentPublishTimer) clearTimeout(this._equipmentPublishTimer);
-    const pk = this._equipmentPubkey;
     this._equipmentPublishTimer = setTimeout(() => {
       this._equipmentPublishTimer = null;
       this._flushEquipmentPublish(pk);
@@ -2912,12 +2975,21 @@ class UrouroController {
   _syncOwnEquipment(options = {}) {
     const pk = this._equipmentPubkey;
     if (!pk) return Promise.resolve({ responded: false });
-    if (this._ownEquipmentSyncPromise) return this._ownEquipmentSyncPromise;
+    if (this._ownEquipmentSyncPromise && this._ownEquipmentSyncPubkey === pk) {
+      return this._ownEquipmentSyncPromise;
+    }
     const schedulePublish = options.schedulePublish !== false;
-    this._ownEquipmentSyncPromise = this._fetchEquipment([pk], { schedulePublish })
+    this._ownEquipmentSyncPubkey = pk;
+    const promise = this._fetchEquipment([pk], { schedulePublish })
       .catch(() => ({ responded: false }))
-      .finally(() => { this._ownEquipmentSyncPromise = null; });
-    return this._ownEquipmentSyncPromise;
+      .finally(() => {
+        if (this._ownEquipmentSyncPromise === promise) {
+          this._ownEquipmentSyncPromise = null;
+          this._ownEquipmentSyncPubkey = null;
+        }
+      });
+    this._ownEquipmentSyncPromise = promise;
+    return promise;
   }
 
   async _publishEquipment(pk) {
@@ -3105,7 +3177,14 @@ class UrouroController {
       }
     }
     if (this.itemBoxBtn) this.itemBoxBtn.textContent = tr('urouro.itemBox');
+    if (this.achievementsBtn) this.achievementsBtn.textContent = tr('urouro.achievements');
     if (this.jukeboxBtnEl) this.jukeboxBtnEl.title = tr('urouro.jukebox.title');
+    if (this.signBtnEl) {
+      const signTitle = tr('urouro.sign.news');
+      this.signBtnEl.title = signTitle;
+      this.signBtnEl.setAttribute('aria-label', signTitle);
+    }
+    if (this.signPanelEl && !this.signPanelEl.hidden) this._renderSignPanel();
     if (this.notifBtnEl) {
       this.notifBtnEl.title = tr('urouro.notifications.title');
       this.notifBtnEl.setAttribute('aria-label', tr('urouro.notifications.title'));
@@ -3115,9 +3194,13 @@ class UrouroController {
       this.historyBtnEl.title = tr('urouro.history.title');
       this.historyBtnEl.setAttribute('aria-label', tr('urouro.history.title'));
     }
+    if (this.historyHandleEl) {
+      this.historyHandleEl.setAttribute('aria-label', tr('urouro.history.title'));
+    }
     if (this.historyPanelEl && !this.historyPanelEl.hidden) this._renderHistoryPanel();
     this._notifRenderedKey = null;
     if (this.notifPanelEl) this._renderNotifPanel();
+    this._syncJukeboxUi();
     if (this.jukeboxPanelEl && !this.jukeboxPanelEl.hidden) this._renderJukeboxPanel();
     if (this.itemBoxEl && !this.itemBoxEl.hidden) this._renderItemBox();
     if (this.emptySwitchBtn) this.emptySwitchBtn.textContent = tr('urouro.switchToGlobal');
@@ -3169,13 +3252,15 @@ class UrouroController {
   }
 
   _measureStage() {
-    if (!this.stageEl || !this.engine) return;
+    if (!this.active || !this.stageEl || !this.engine) return;
     // 広場の枠の下端がウィンドウ下端に届くよう高さを合わせる（全画面時はCSS任せ）
     if (!this.isFullscreen && !isUrouroComposerOpen() && typeof window !== 'undefined' && window.innerHeight > 0) {
       const rect = this.stageEl.getBoundingClientRect();
       // タブ切替でタブバーが上端に来るようスクロールするので、文書座標ではなく
       // 現在の表示位置（rect.top）基準で下端をウィンドウ下端に合わせる
-      const target = Math.max(420, Math.min(window.innerHeight - 100, Math.round(window.innerHeight - rect.top - 10)));
+      const maxH = Math.max(240, window.innerHeight - 100);
+      const minH = Math.min(420, maxH);
+      const target = Math.max(minH, Math.min(maxH, Math.round(window.innerHeight - rect.top - 10)));
       if (Math.abs(target - rect.height) > 1) {
         this.stageEl.style.height = `${target}px`;
       }
@@ -3197,7 +3282,9 @@ class UrouroController {
       document.body.classList.toggle('urouro-fullscreen-open', this.isFullscreen);
     }
     this._syncToolbarState();
-    setTimeout(() => this._measureStage(), 20);
+    if (this.active) {
+      setTimeout(() => this._measureStage(), 20);
+    }
   }
 
   _resolveProfile(pubkey) {
@@ -3344,6 +3431,7 @@ class UrouroController {
       this.notifPanelEl.hidden = true;
       return;
     }
+    this._setHighfiveTargeting(false);
     if (this.signPanelEl) this.signPanelEl.hidden = true;
     if (this.jukeboxPanelEl) this.jukeboxPanelEl.hidden = true;
     if (this.historyPanelEl) this.historyPanelEl.hidden = true;
@@ -3662,6 +3750,7 @@ class UrouroController {
       this.historyPanelEl.hidden = true;
       return;
     }
+    this._setHighfiveTargeting(false);
     if (this.signPanelEl) this.signPanelEl.hidden = true;
     if (this.jukeboxPanelEl) this.jukeboxPanelEl.hidden = true;
     if (this.notifPanelEl) this.notifPanelEl.hidden = true;
@@ -3697,7 +3786,14 @@ class UrouroController {
       const text = document.createElement('span');
       text.className = 'urouro-history-text';
       const name = this._resolveProfile(ev.pubkey).name.replace(/^📛 /, '');
-      const body = String(ev.content || '').replace(/\s+/g, ' ').trim();
+      const cwTag = Array.isArray(ev.tags) ? ev.tags.find(tag => Array.isArray(tag) && tag[0] === 'content-warning') : null;
+      let body;
+      if (cwTag) {
+        const cwReason = cwTag[1] ? String(cwTag[1]).trim() : '';
+        body = cwReason ? `⚠️ CW: ${cwReason.slice(0, 32)}` : '⚠️ CW';
+      } else {
+        body = String(ev.content || '').replace(/\s+/g, ' ').trim();
+      }
       text.textContent = `${name}: ${body}`;
       row.appendChild(time);
       row.appendChild(text);
@@ -4213,7 +4309,16 @@ class UrouroController {
     if (!this.active && !this._unsub && this._unsubs.length === 0) return;
     this._flushEquipmentPublish();
     this.active = false;
+    if (this._measureRafId != null && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(this._measureRafId);
+      this._measureRafId = null;
+    }
+    this._setHighfiveTargeting(false);
+    this._historyDrag = null;
+    this._cancelNotifHistFetch();
     this._stopJukebox();
+    if (this.signPanelEl) this.signPanelEl.hidden = true;
+    if (this.seasonalGuideEl) this.seasonalGuideEl.hidden = true;
     if (this.jukeboxPanelEl) this.jukeboxPanelEl.hidden = true;
     if (this.notifPanelEl) this.notifPanelEl.hidden = true;
     if (this.historyPanelEl) this.historyPanelEl.hidden = true;
@@ -4261,6 +4366,9 @@ export function _resetUrouroControllerForTest() {
   }
   if (typeof window !== 'undefined' && controller._boundListeners) {
     window.removeEventListener('resize', controller._onResize);
+    if (window.visualViewport) {
+      window.visualViewport.removeEventListener('resize', controller._onResize);
+    }
     window.removeEventListener('keydown', controller._onKeyDown, true);
     window.removeEventListener('nokakoi:followsUpdated', controller._onFollowsUpdated);
     window.removeEventListener('nokakoi:feedsRestarted', controller._onFeedsRestarted);

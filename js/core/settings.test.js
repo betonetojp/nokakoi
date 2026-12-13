@@ -51,4 +51,26 @@ describe('SettingsManager tabs_v2 migration for urouro', () => {
     sm.loadForAccount(pk);
     expect(sm.get('tabs_v2').map(t => t.id)).toEqual(['urouro', 'global', 'home']);
   });
+
+  it('persists famicomSfx=false across reload for brand-new account and logged-out user', () => {
+    const pk = 'b'.repeat(64);
+    localStorage.setItem('pubkey', pk);
+    const sm = new SettingsManager();
+    sm.loadForAccount(pk);
+    expect(sm.get('famicomSfx')).toBe(true);
+    expect(sm.get('famicomSfxForcedV2')).toBe(true);
+
+    sm.set('famicomSfx', false);
+    const reloaded = new SettingsManager();
+    expect(reloaded.get('famicomSfx')).toBe(false);
+    reloaded.loadForAccount(pk);
+    expect(reloaded.get('famicomSfx')).toBe(false);
+
+    // ログアウト状態でもオフ設定が維持されること
+    localStorage.removeItem('pubkey');
+    reloaded.loadForAccount(null);
+    reloaded.set('famicomSfx', false);
+    const reloadedGuest = new SettingsManager();
+    expect(reloadedGuest.get('famicomSfx')).toBe(false);
+  });
 });

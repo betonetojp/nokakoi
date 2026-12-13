@@ -1495,4 +1495,110 @@ it('resizes history overlay by dragging its top handle within min/max', () => {
 
     pauseUrouroView();
   });
+
+  it('masks NIP-36 content-warning posts in history overlay and ignores shop clicks during cooldown', () => {
+    const myPk = 'a'.repeat(64);
+    const otherPk = 'b'.repeat(64);
+    localStorage.setItem('pubkey', myPk);
+    localStorage.setItem(`urouro-equipment:${myPk}`, JSON.stringify({
+      version: 1,
+      owned: [],
+      equipped: {},
+      uro: { earned: 20, spent: 0 },
+      updatedAt: 1
+    }));
+    const state = makeState({
+      pubkey: myPk,
+      follows: [otherPk]
+    });
+    const sm = makeSettingsManager();
+    getAppState.mockReturnValue(state);
+    getSettingsManager.mockReturnValue(sm);
+
+    const container = document.getElementById('feed-urouro');
+    initUrouroView(container, state, sm);
+    resumeUrouroView();
+
+    const controller = _getUrouroControllerForTest();
+    controller._handleEngineEvent({
+      id: 'cw-ev-1',
+      pubkey: otherPk,
+      kind: 1,
+      created_at: Math.floor(Date.now() / 1000),
+      tags: [['content-warning', 'ネタバレ注意']],
+      content: '秘密のテキスト'
+    }, Date.now());
+    container.querySelector('.urouro-history-btn').click();
+    const historyText = container.querySelector('.urouro-history-text')?.textContent || '';
+    expect(historyText).toContain('CW: ネタバレ注意');
+    expect(historyText).not.toContain('秘密のテキスト');
+
+    // クールダウン中は購入を弾きウーロを減らさない
+    controller._actionCooldownUntil.set('cracker', Date.now() + 3000);
+    controller._buyShopItem(3, 'cracker');
+    expect(controller._equipment.uro.spent).toBe(0);
+
+    pauseUrouroView();
+  });
+
+  it('rejects forged NIP-58 badges and sanitizes javascript: badge images', async () => {
+    const myPk = 'a'.repeat(64);
+    const attackerPk = 'e'.repeat(64);
+    const issuerPk = '21ac29561b5de90cdc21995fc0707525cd78c8a52d87721ab681d3d609d1e2df';
+    localStorage.setItem('pubkey', myPk);
+    const subscribeMany = vi.fn((relays, filters, cbs) => {
+      const f = filters[0];
+      if (f.kinds.includes(8)) {
+        // 偽装者による kind:8 は除外される
+        cbs.onevent({
+          id: 'forged-award',
+          pubkey: attackerPk,
+          kind: 8,
+          created_at: 100,
+          tags: [['a', `30009:${issuerPk}:urouro-forged`], ['p', myPk]]
+        });
+        cbs.onevent({
+          id: 'real-award',
+          pubkey: issuerPk,
+          kind: 8,
+          created_at: 100,
+          tags: [['a', `30009:${issuerPk}:urouro-real`], ['p', myPk]]
+        });
+      } else if (f.kinds.includes(30009)) {
+        cbs.onevent({
+          id: 'real-def',
+          pubkey: issuerPk,
+          kind: 30009,
+          created_at: 100,
+          tags: [
+            ['d', 'urouro-real'],
+            ['name', '公式バッジ'],
+            ['image', 'javascript:alert(1)']
+          ]
+        });
+      }
+      cbs.oneose();
+      return { close: vi.fn() };
+    });
+    const state = makeState({
+      pubkey: myPk,
+      pool: { subscribeMany }
+    });
+    const sm = makeSettingsManager();
+    getAppState.mockReturnValue(state);
+    getSettingsManager.mockReturnValue(sm);
+
+    const container = document.getElementById('feed-urouro');
+    initUrouroView(container, state, sm);
+    resumeUrouroView();
+    container.querySelector('.urouro-achievements-item').click();
+
+    await vi.waitFor(() => {
+      const names = [...container.querySelectorAll('.urouro-badge-name')].map(el => el.textContent);
+      expect(names).toEqual(['公式バッジ']);
+    });
+    expect(container.querySelector('.urouro-badge-img')).toBeNull();
+
+    pauseUrouroView();
+  });
 });

@@ -427,4 +427,23 @@ describe('relay logical subscriptions', () => {
         expect(state.subs.size).toBe(1);
         stopNext();
   });
+
+  it('registers coalesced priority listener before processSubscribeQueue delivers synchronously', async () => {
+    const { state } = createState();
+    state.pool.subscribeMany = vi.fn((_relays, _filters, params) => {
+      params.onevent({ id: 'sync-ev' }, 'wss://relay.example');
+      return { close: vi.fn(() => Promise.resolve()) };
+    });
+    relayActiveCounts.live.set('wss://relay.example', 5);
+
+    const first = vi.fn();
+    const second = vi.fn();
+    subOnce(state, 'mentions_hist', [{ kinds: [1] }], first);
+    expect(subscribeQueue).toHaveLength(1);
+
+    subOnce(state, 'mentions_hist', [{ kinds: [1] }], second, ['wss://relay.example'], { priority: true });
+
+    expect(first).toHaveBeenCalledWith(expect.objectContaining({ id: 'sync-ev' }), 'wss://relay.example', false);
+    expect(second).toHaveBeenCalledWith(expect.objectContaining({ id: 'sync-ev' }), 'wss://relay.example', false);
+  });
 });
