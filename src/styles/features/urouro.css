@@ -2253,6 +2253,31 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   --button-text: #ffffff;
   --scrollbar-track: #f0f0f4;
   --scrollbar-thumb: #cfcfd6;
+  --scrollbar-thumb-hover: #b8b8c2;
+  /* アクセントとカード配色もライト値で固定する。ここが漏れると
+     ダークテーマ（特に面色ごと変えるオクラモドキ）で引用・リアクション
+     対象の地が黒くなり、白地パネルの中で読めなくなる */
+  --accent: #c24172;
+  --accent-muted: rgba(194, 65, 114, 0.08);
+  --accent-focus: rgba(194, 65, 114, 0.2);
+  --border-accent: rgba(194, 65, 114, 0.15);
+  --reply-bg: rgba(194, 65, 114, 0.05);
+  --reply-border: rgba(194, 65, 114, 0.28);
+  --reaction-bg: rgba(196, 91, 40, 0.05);
+  --reaction-border: rgba(196, 91, 40, 0.28);
+  --repost-bg: rgba(46, 107, 84, 0.05);
+  --repost-border: rgba(46, 107, 84, 0.28);
+  --quote-bg: rgba(107, 76, 154, 0.05);
+  --quote-border: rgba(107, 76, 154, 0.28);
+  --channel-bg: rgba(59, 98, 155, 0.05);
+  --channel-border: rgba(59, 98, 155, 0.28);
+  --bg-base: #f8fafc;
+  --panel-base: #ffffff;
+  --bg-panel: rgba(255, 255, 255, 0.96);
+  --sfx-tr1: #b45425;
+  --sfx-tr2: #2563eb;
+  --sfx-tr3: #2e7d32;
+  --sfx-tr4: #a16207;
   position: absolute;
   right: 10px;
   top: 86px;
@@ -2271,6 +2296,12 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   color-scheme: light;
 }
 .urouro-notif-panel[hidden] { display: none; }
+/* オクラモドキ（ダーク）のリンク色指定は白地だと薄いので、パネル内はライト側の色に戻す */
+body.color-theme-okramodoki:not(.theme-light) .urouro-notif-panel .content a,
+body.color-theme-okramodoki:not(.theme-light) .urouro-notif-panel .event-quote-content a,
+body.color-theme-okramodoki:not(.theme-light) .urouro-notif-panel .reply-to-content a {
+  color: #2a6c8f;
+}
 .urouro-notif-header {
   display: flex;
   align-items: center;

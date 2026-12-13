@@ -1190,6 +1190,20 @@ describe('urouro-view', () => {
     expect(declaration('.urouro-history-handle', 'touch-action')).toBe('none');
     // 通知パネルは残高行の下から
     expect(declaration('.urouro-notif-panel', 'top')).toBe('86px');
+    // 通知パネル内はライト固定。引用・リアクション対象などのカード配色と
+    // アクセントが漏れるとダークテーマで黒地に暗い文字になる
+    for (const property of [
+      '--text', '--muted', '--border', '--panel', '--bg', '--accent',
+      '--reply-bg', '--reply-border', '--reaction-bg', '--reaction-border',
+      '--repost-bg', '--repost-border', '--quote-bg', '--quote-border',
+      '--channel-bg', '--channel-border'
+    ]) {
+      expect(declaration('.urouro-notif-panel', property)).toBeDefined();
+    }
+    expect(declaration('.urouro-notif-panel', '--quote-bg'))
+      .toBe('rgba(107, 76, 154, 0.05)');
+    expect(declaration('.urouro-notif-panel', '--reaction-bg'))
+      .toBe('rgba(196, 91, 40, 0.05)');
     expect(declaration('.urouro-history-panel', 'border-radius')).toBe('14px');
     // PC全画面でも上部ボタン・パネル・履歴は最大幅860pxの枠に揃える
     expect(declaration('.urouro-shell.urouro-fullscreen', '--urouro-plaza-edge'))
