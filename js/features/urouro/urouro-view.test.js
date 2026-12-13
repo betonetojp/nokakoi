@@ -1182,7 +1182,9 @@ describe('urouro-view', () => {
     expect(declaration('.urouro-jukebox-btn', 'color')).toBe('#5b4b8a');
     expect(declaration('.urouro-sign-btn', 'color')).toBe('#7c5836');
     expect(declaration('.urouro-notif-btn', 'color')).toBe('#9a6714');
-    expect(declaration('.urouro-history-btn', 'background')).toBe('rgba(15, 23, 42, 0.58)');
+    expect(declaration('.urouro-history-btn', 'background')).toBe('rgba(0, 0, 0, 0.45)');
+    expect(declaration('.urouro-history-btn.is-active', 'background')).toBe('rgba(0, 0, 0, 0.45)');
+    expect(declaration('.urouro-history-panel', 'background')).toBe('rgba(0, 0, 0, 0.45)');
     expect(declaration('.urouro-history-btn', 'color')).toBe('#ffffff');
     // パネルはボタンの下あたり（もちもの・ジュークボックスは左、看板・通知は右）
     expect(declaration('.urouro-item-box', 'left')).toBe('10px');
