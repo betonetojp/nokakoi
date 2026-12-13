@@ -1991,7 +1991,8 @@ class UrouroController {
       this.itemBoxEmpty.hidden = zukan || achMode || items.length > 0;
       this.itemBoxEmpty.textContent = tr('urouro.itemBoxEmpty');
     }
-    if (this.itemBoxShop) this.itemBoxShop.hidden = achMode;
+    // お店はアイテムタブだけ（図鑑・実績タブの下には出さない）
+    if (this.itemBoxShop) this.itemBoxShop.hidden = activeMode !== 'items';
     const balance = uroBalance(this._equipment.uro);
     this._updateUroBalanceUi(balance);
     // 価格を上の段に置く2段表示（スマホ幅ではみ出さないように）

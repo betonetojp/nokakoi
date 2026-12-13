@@ -1768,10 +1768,19 @@ it('resizes history overlay by dragging its top handle within min/max', () => {
     expect(bagBtn.getAttribute('aria-pressed')).toBe('true');
     const bagTabs = [...container.querySelectorAll('.urouro-item-box-tab')].map(el => el.dataset.mode);
     expect(bagTabs).toEqual(['items', 'zukan', 'achievements']);
+    // お店（買い物アイテム）はアイテムタブだけ。図鑑・実績タブの下には出さない
+    const shopEl = container.querySelector('.urouro-item-box-shop');
+    const balanceEl = container.querySelector('.urouro-item-box-balance');
+    expect(shopEl.hidden).toBe(false);
     container.querySelector('.urouro-item-box-tab[data-mode="zukan"]').click();
     expect(container.querySelector('.urouro-item-box-tab[data-mode="zukan"]').getAttribute('aria-selected')).toBe('true');
+    expect(shopEl.hidden).toBe(true);
+    expect(balanceEl.hidden).toBe(false);
     container.querySelector('.urouro-item-box-tab[data-mode="achievements"]').click();
     expect(container.querySelector('.urouro-item-box-tab[data-mode="achievements"]').getAttribute('aria-selected')).toBe('true');
+    expect(shopEl.hidden).toBe(true);
+    container.querySelector('.urouro-item-box-tab[data-mode="items"]').click();
+    expect(shopEl.hidden).toBe(false);
     bagBtn.click();
     expect(bagBtn.classList.contains('is-active')).toBe(false);
     expect(bagBtn.getAttribute('aria-pressed')).toBe('false');
