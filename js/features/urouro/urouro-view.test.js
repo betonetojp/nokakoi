@@ -777,4 +777,189 @@ describe('urouro-view', () => {
 
     pauseUrouroView();
   });
+
+  it('accumulates plaza posts into history overlay in newest-first order', () => {
+    const myPk = 'a'.repeat(64);
+    localStorage.setItem('pubkey', myPk);
+    const state = makeState({ pubkey: myPk });
+    const sm = makeSettingsManager();
+    getAppState.mockReturnValue(state);
+    getSettingsManager.mockReturnValue(sm);
+
+    const container = document.getElementById('feed-urouro');
+    initUrouroView(container, state, sm);
+    resumeUrouroView();
+
+    const nowSec = Math.floor(Date.now() / 1000);
+    const onEvent = mocks.subOnce.mock.calls[0][3];
+    const post = (id, at, content) => ({
+      id, pubkey: 'b'.repeat(64), kind: 1, created_at: at, content, tags: []
+    });
+    onEvent(post('h1', nowSec - 30, 'ひとつめ'));
+    onEvent(post('h2', nowSec - 3, 'ふたつめ'));
+    // 重複と kind:7 は履歴に入らない
+    onEvent(post('h2', nowSec - 3, 'ふたつめ'));
+    onEvent({ id: 'r1', pubkey: 'b'.repeat(64), kind: 7, created_at: nowSec - 5, content: '🧸', tags: [] });
+
+    const btn = container.querySelector('.urouro-history-btn');
+    const panel = container.querySelector('.urouro-history-panel');
+    expect(btn).toBeTruthy();
+    expect(panel.hidden).toBe(true);
+
+    btn.click();
+    expect(panel.hidden).toBe(false);
+    let rows = panel.querySelectorAll('.urouro-history-list .event');
+    expect(rows.length).toBe(2);
+    expect(rows[0].dataset.eventId).toBe('h2');
+    expect(rows[1].dataset.eventId).toBe('h1');
+    expect(mocks.renderEvent).toHaveBeenCalledWith(
+      state, expect.objectContaining({ id: 'h2' }), expect.anything(),
+      expect.anything(), sm, expect.any(Function), expect.any(Function),
+      expect.any(Function), 'home'
+    );
+
+    // 開いている間に新着が来たら先頭に追従する
+    onEvent(post('h3', nowSec, 'みっつめ'));
+    rows = panel.querySelectorAll('.urouro-history-list .event');
+    expect(rows.length).toBe(3);
+    expect(rows[0].dataset.eventId).toBe('h3');
+
+    // 通知パネルとは排他
+    container.querySelector('.urouro-notif-btn').click();
+    expect(panel.hidden).toBe(true);
+    expect(container.querySelector('.urouro-notif-panel').hidden).toBe(false);
+    btn.click();
+    expect(panel.hidden).toBe(false);
+    expect(container.querySelector('.urouro-notif-panel').hidden).toBe(true);
+
+    // トグル再押しと Esc で閉じる
+    btn.click();
+    expect(panel.hidden).toBe(true);
+    btn.click();
+    expect(panel.hidden).toBe(false);
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(panel.hidden).toBe(true);
+
+    // 余白（一覧の空き部分）クリックでも閉じる。投稿自体のクリックでは閉じない
+    btn.click();
+    expect(panel.hidden).toBe(false);
+    panel.querySelector('.urouro-history-list .event').click();
+    expect(panel.hidden).toBe(false);
+    panel.querySelector('.urouro-history-list').click();
+    expect(panel.hidden).toBe(true);
+
+    // タブを離れて戻っても履歴は保持される
+    pauseUrouroView();
+    resumeUrouroView();
+    btn.click();
+    rows = panel.querySelectorAll('.urouro-history-list .event');
+    expect(rows.length).toBe(3);
+    expect(rows[0].dataset.eventId).toBe('h3');
+
+    pauseUrouroView();
+    expect(panel.hidden).toBe(true);
+  });
+
+  it('shows empty history message and raises button when bell is hidden', () => {
+    const state = makeState({ pubkey: null });
+    const sm = makeSettingsManager();
+    getAppState.mockReturnValue(state);
+    getSettingsManager.mockReturnValue(sm);
+
+    const container = document.getElementById('feed-urouro');
+    initUrouroView(container, state, sm);
+    resumeUrouroView();
+
+    const btn = container.querySelector('.urouro-history-btn');
+    const panel = container.querySelector('.urouro-history-panel');
+    // 未ログインでは通知ベルが出ないので履歴ボタンがベルの位置まで上がる
+    expect(container.querySelector('.urouro-notif-btn').hidden).toBe(true);
+    expect(btn.classList.contains('is-raised')).toBe(true);
+
+    btn.click();
+    expect(panel.hidden).toBe(false);
+    expect(panel.querySelector('.urouro-history-empty')?.textContent).toBe('まだ投稿がないよ');
+
+    panel.querySelector('.urouro-history-close').click();
+    expect(panel.hidden).toBe(true);
+
+    pauseUrouroView();
+  });
+
+  it('caps plaza history at 50 posts', () => {
+    const myPk = 'a'.repeat(64);
+    localStorage.setItem('pubkey', myPk);
+    const state = makeState({ pubkey: myPk });
+    const sm = makeSettingsManager();
+    getAppState.mockReturnValue(state);
+    getSettingsManager.mockReturnValue(sm);
+
+    const container = document.getElementById('feed-urouro');
+    initUrouroView(container, state, sm);
+    resumeUrouroView();
+
+    const nowSec = Math.floor(Date.now() / 1000);
+    const onEvent = mocks.subOnce.mock.calls[0][3];
+    for (let i = 0; i < 55; i += 1) {
+      onEvent({
+        id: `cap${i}`,
+        pubkey: 'b'.repeat(64),
+        kind: 1,
+        created_at: nowSec - 89 + i,
+        content: `投稿${i}`,
+        tags: []
+      });
+    }
+
+    container.querySelector('.urouro-history-btn').click();
+    const rows = container.querySelectorAll('.urouro-history-list .event');
+    expect(rows.length).toBe(50);
+    expect(rows[0].dataset.eventId).toBe('cap54');
+    expect(rows[49].dataset.eventId).toBe('cap5');
+
+    pauseUrouroView();
+  });
+
+  it('treats history overlay margin as plaza empty space for cancel', () => {
+    const myPk = 'a'.repeat(64);
+    localStorage.setItem('pubkey', myPk);
+    const state = makeState({ pubkey: myPk });
+    const sm = makeSettingsManager();
+    getAppState.mockReturnValue(state);
+    getSettingsManager.mockReturnValue(sm);
+
+    const container = document.getElementById('feed-urouro');
+    initUrouroView(container, state, sm);
+    resumeUrouroView();
+
+    const stage = container.querySelector('.urouro-stage');
+    const panel = container.querySelector('.urouro-history-panel');
+    const itemBox = container.querySelector('.urouro-item-box');
+    const highfiveBtn = container.querySelector('.urouro-highfive-item');
+    expect(stage).toBeTruthy();
+    expect(highfiveBtn).toBeTruthy();
+
+    // 履歴を開いたままハイタッチ対象選択に入れる（相手選択はオーバーレイより上）
+    container.querySelector('.urouro-history-btn').click();
+    expect(panel.hidden).toBe(false);
+    highfiveBtn.click();
+    expect(stage.classList.contains('is-highfive-targeting')).toBe(true);
+    expect(panel.hidden).toBe(false);
+
+    // オーバーレイ余白クリックは空きスペース扱いで、選択キャンセル＋パネルを閉じる
+    panel.querySelector('.urouro-history-list').click();
+    expect(stage.classList.contains('is-highfive-targeting')).toBe(false);
+    expect(panel.hidden).toBe(true);
+
+    // アイテムボックス等が開いていても、オーバーレイ余白でまとめて閉じる
+    container.querySelector('.urouro-history-btn').click();
+    expect(panel.hidden).toBe(false);
+    container.querySelector('.urouro-itembox-item').click();
+    expect(itemBox.hidden).toBe(false);
+    panel.querySelector('.urouro-history-title').click();
+    expect(panel.hidden).toBe(true);
+    expect(itemBox.hidden).toBe(true);
+
+    pauseUrouroView();
+  });
 });

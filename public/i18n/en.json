@@ -1074,5 +1074,7 @@
   "urouro.jukebox.loading": "Loading…",
   "urouro.jukebox.clearQueue": "Clear queue",
   "urouro.notifications.title": "Notifications",
-  "urouro.notifications.empty": "No notifications yet"
+  "urouro.notifications.empty": "No notifications yet",
+  "urouro.history.title": "Plaza history",
+  "urouro.history.empty": "No posts yet"
 }

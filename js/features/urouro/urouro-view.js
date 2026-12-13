@@ -218,7 +218,9 @@ const FALLBACK_TEXT = {
   'urouro.jukebox.loading': '読み込み中…',
   'urouro.jukebox.error.sfxOff': '「8-bit 効果音を鳴らす」がオフだよ',
   'urouro.notifications.title': '通知',
-  'urouro.notifications.empty': '通知はまだないよ'
+  'urouro.notifications.empty': '通知はまだないよ',
+  'urouro.history.title': '広場の履歴',
+  'urouro.history.empty': 'まだ投稿がないよ'
 };
 
 // 実績帳。hidden は達成するまで存在が見えない
@@ -350,6 +352,14 @@ class UrouroController {
     this._notifPanelTopId = '';
     this._notifRenderedKey = null;
     this._lastNotifCheckAt = 0;
+    // 広場の履歴（入場後に広場で表示した kind:1 を端末ローカルに蓄積。
+    // 新規購読・履歴取得はしない。タブを離れても保持する）
+    this.historyBtnEl = null;
+    this.historyPanelEl = null;
+    this.historyTitleEl = null;
+    this.historyListEl = null;
+    this._plazaHistory = [];
+    this._plazaHistoryIds = new Set();
 
     this._onResize = () => this._measureStage();
     this._onKeyDown = (e) => {
@@ -388,6 +398,10 @@ class UrouroController {
       }
       if (this.active && this.notifPanelEl && !this.notifPanelEl.hidden) {
         this._toggleNotifPanel(false);
+        return;
+      }
+      if (this.active && this.historyPanelEl && !this.historyPanelEl.hidden) {
+        this._toggleHistoryPanel(false);
         return;
       }
       if (this.active && this.itemBoxEl && !this.itemBoxEl.hidden) {
@@ -437,7 +451,7 @@ class UrouroController {
       const ev = e && e.detail ? e.detail.event : null;
       if (!ev) return;
       const copy = { ...ev, __localPublished: true };
-      if (this.engine.handleEvent(copy, Date.now())) {
+      if (this._handleEngineEvent(copy, Date.now())) {
         this._requestProfilesForAvatars();
         this._syncUiAfterStep();
       }
@@ -884,13 +898,7 @@ class UrouroController {
     // 広場の空きスペースをクリックしたら、メニューとアイテムボックスを閉じる
     stage.addEventListener('click', (e) => {
       if (e.target.closest('.urouro-character, button')) return;
-      this._setHighfiveTargeting(false);
-      this._closeActionMenu();
-      this._toggleItemBox(false);
-      if (this.signPanelEl) this.signPanelEl.hidden = true;
-      if (this.jukeboxPanelEl) this.jukeboxPanelEl.hidden = true;
-      if (this.notifPanelEl) this.notifPanelEl.hidden = true;
-      if (this.seasonalGuideEl) this.seasonalGuideEl.hidden = true;
+      this._cancelPlazaTransientUi();
     });
 
     shell.appendChild(toolbar);
@@ -909,6 +917,7 @@ class UrouroController {
       e.stopPropagation();
       if (this.jukeboxPanelEl) this.jukeboxPanelEl.hidden = true;
       if (this.notifPanelEl) this.notifPanelEl.hidden = true;
+      if (this.historyPanelEl) this.historyPanelEl.hidden = true;
       if (this.signPanelEl) {
         this.signPanelEl.hidden = !this.signPanelEl.hidden;
         if (!this.signPanelEl.hidden) this._renderSignPanel();
@@ -932,6 +941,7 @@ class UrouroController {
       e.stopPropagation();
       if (this.signPanelEl) this.signPanelEl.hidden = true;
       if (this.notifPanelEl) this.notifPanelEl.hidden = true;
+      if (this.historyPanelEl) this.historyPanelEl.hidden = true;
       if (this.jukeboxPanelEl) {
         this.jukeboxPanelEl.hidden = !this.jukeboxPanelEl.hidden;
         if (!this.jukeboxPanelEl.hidden) this._renderJukeboxPanel();
@@ -1041,6 +1051,57 @@ class UrouroController {
     this.notifTitleEl = notifTitle;
     this.notifListEl = notifList;
     this._syncNotifUi();
+
+    // 広場の履歴（通知ベルの下。広場で表示した kind:1 の蓄積を出す）
+    const historyBtn = document.createElement('button');
+    historyBtn.type = 'button';
+    historyBtn.className = 'urouro-history-btn';
+    historyBtn.textContent = '📜';
+    historyBtn.setAttribute('aria-hidden', 'false');
+    historyBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this._toggleHistoryPanel();
+    });
+    stage.appendChild(historyBtn);
+    this.historyBtnEl = historyBtn;
+    const historyPanel = document.createElement('div');
+    historyPanel.className = 'urouro-history-panel';
+    historyPanel.hidden = true;
+    // オーバーレイも余白扱い: 余白（パネル自体・ヘッダー・一覧の空き部分）
+    // クリックは広場の空きスペースクリックと同じキャンセル
+    // （パネル類を閉じる・ハイタッチ範囲選択のキャンセル等）にする。
+    // 投稿自体のクリックは従来どおり（イベント詳細等）で、ここでは止めるだけ
+    historyPanel.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const t = e.target;
+      if (t === historyPanel
+        || t.classList.contains('urouro-history-header')
+        || t.classList.contains('urouro-history-title')
+        || t.classList.contains('urouro-history-list')
+        || t.classList.contains('urouro-history-empty')) {
+        this._cancelPlazaTransientUi();
+      }
+    });
+    const historyHeader = document.createElement('div');
+    historyHeader.className = 'urouro-history-header';
+    const historyTitle = document.createElement('span');
+    historyTitle.className = 'urouro-history-title';
+    const historyClose = document.createElement('button');
+    historyClose.type = 'button';
+    historyClose.className = 'urouro-history-close';
+    historyClose.textContent = '×';
+    historyClose.addEventListener('click', () => this._toggleHistoryPanel(false));
+    historyHeader.appendChild(historyTitle);
+    historyHeader.appendChild(historyClose);
+    const historyList = document.createElement('div');
+    historyList.className = 'urouro-history-list';
+    historyPanel.appendChild(historyHeader);
+    historyPanel.appendChild(historyList);
+    stage.appendChild(historyPanel);
+    this.historyPanelEl = historyPanel;
+    this.historyTitleEl = historyTitle;
+    this.historyListEl = historyList;
+    this._syncHistoryBtnPosition();
 
     const highfiveRange = document.createElement('div');
     highfiveRange.className = 'urouro-highfive-range';
@@ -2057,6 +2118,19 @@ class UrouroController {
     this._performAction('equip', tags);
   }
 
+  // 余白クリックでのキャンセル一式。広場の空きスペースでも、
+  // 履歴オーバーレイの余白でも同じ扱いにする
+  _cancelPlazaTransientUi() {
+    this._setHighfiveTargeting(false);
+    this._closeActionMenu();
+    this._toggleItemBox(false);
+    if (this.signPanelEl) this.signPanelEl.hidden = true;
+    if (this.jukeboxPanelEl) this.jukeboxPanelEl.hidden = true;
+    if (this.notifPanelEl) this.notifPanelEl.hidden = true;
+    if (this.historyPanelEl) this.historyPanelEl.hidden = true;
+    if (this.seasonalGuideEl) this.seasonalGuideEl.hidden = true;
+  }
+
   _setHighfiveTargeting(on) {
     this._highfiveTargeting = !!on;
     if (this.highfiveBtn) this.highfiveBtn.classList.toggle('is-active', this._highfiveTargeting);
@@ -2898,6 +2972,12 @@ class UrouroController {
       this.notifBtnEl.setAttribute('aria-label', tr('urouro.notifications.title'));
     }
     if (this.notifTitleEl) this.notifTitleEl.textContent = tr('urouro.notifications.title');
+    if (this.historyBtnEl) {
+      this.historyBtnEl.title = tr('urouro.history.title');
+      this.historyBtnEl.setAttribute('aria-label', tr('urouro.history.title'));
+    }
+    if (this.historyTitleEl) this.historyTitleEl.textContent = tr('urouro.history.title');
+    if (this.historyPanelEl && !this.historyPanelEl.hidden) this._renderHistoryPanel();
     this._notifRenderedKey = null;
     if (this.notifPanelEl) this._renderNotifPanel();
     if (this.jukeboxPanelEl && !this.jukeboxPanelEl.hidden) this._renderJukeboxPanel();
@@ -3073,6 +3153,7 @@ class UrouroController {
     const pk = getCurrentPubkey(this.state || getAppState());
     const show = !!pk && !this._isReadOnly();
     this.notifBtnEl.hidden = !show;
+    this._syncHistoryBtnPosition();
     if (!show) {
       if (this.notifPanelEl) this.notifPanelEl.hidden = true;
       // アカウント切替・ログアウトで前の人の通知が残らないように消す
@@ -3121,6 +3202,7 @@ class UrouroController {
     }
     if (this.signPanelEl) this.signPanelEl.hidden = true;
     if (this.jukeboxPanelEl) this.jukeboxPanelEl.hidden = true;
+    if (this.historyPanelEl) this.historyPanelEl.hidden = true;
     if (this.seasonalGuideEl) this.seasonalGuideEl.hidden = true;
     this.notifPanelEl.hidden = false;
     // 事前描画済みならそのまま見せる（変化があれば描き直す）
@@ -3223,6 +3305,96 @@ class UrouroController {
     }
   }
 
+  // --- 広場の履歴 ---
+  // 入場後に広場で表示した kind:1（吹き出しに出た分と、入場直後の
+  // バックフィルで人を復元した分）を端末ローカルに蓄積して出す。
+  // 新規購読・履歴取得はしない。タブを離れても保持し、再入場で続きが積まれる。
+
+  // エンジンへ渡す入口を一本化し、受け付けられた kind:1 を履歴に積む
+  _handleEngineEvent(ev, nowMs) {
+    if (!this.engine) return false;
+    const accepted = this.engine.handleEvent(ev, nowMs);
+    if (accepted && ev && ev.kind === 1 && ev.id) {
+      this._recordPlazaHistory(ev);
+    }
+    return accepted;
+  }
+
+  _recordPlazaHistory(ev) {
+    if (this._plazaHistoryIds.has(ev.id)) return;
+    this._plazaHistoryIds.add(ev.id);
+    // __backfill 等の内部フラグは持ち込まない
+    const { __backfill, __localPublished, ...clean } = ev;
+    this._plazaHistory.push(clean);
+    // 新しい順に上限50件。古い分から落とす
+    this._plazaHistory.sort((a, b) => (b.created_at || 0) - (a.created_at || 0));
+    if (this._plazaHistory.length > 50) {
+      const dropped = this._plazaHistory.splice(50);
+      for (const old of dropped) this._plazaHistoryIds.delete(old.id);
+    }
+    // 開いている間に新着が来たら、先頭付近を見ているときだけ追従する
+    if (this.historyPanelEl && !this.historyPanelEl.hidden
+      && this.historyListEl && this.historyListEl.scrollTop < 40) {
+      this._renderHistoryPanel();
+    }
+  }
+
+  // 通知ベルが出ていないとき（未ログイン・閲覧専用）は履歴ボタンを
+  // ベルの位置まで上げる
+  _syncHistoryBtnPosition() {
+    if (!this.historyBtnEl) return;
+    const bellHidden = !this.notifBtnEl || this.notifBtnEl.hidden;
+    this.historyBtnEl.classList.toggle('is-raised', bellHidden);
+  }
+
+  _toggleHistoryPanel(force) {
+    if (!this.historyPanelEl) return;
+    const open = typeof force === 'boolean' ? force : this.historyPanelEl.hidden;
+    if (!open) {
+      this.historyPanelEl.hidden = true;
+      return;
+    }
+    if (this.signPanelEl) this.signPanelEl.hidden = true;
+    if (this.jukeboxPanelEl) this.jukeboxPanelEl.hidden = true;
+    if (this.notifPanelEl) this.notifPanelEl.hidden = true;
+    if (this.seasonalGuideEl) this.seasonalGuideEl.hidden = true;
+    this.historyPanelEl.hidden = false;
+    this._renderHistoryPanel();
+    if (this.historyListEl) this.historyListEl.scrollTop = 0;
+  }
+
+  _renderHistoryPanel() {
+    if (!this.historyListEl) return;
+    const state = this.state || getAppState();
+    const sm = this.settingsManager || getSettingsManager();
+    this.historyListEl.replaceChildren();
+    if (this._plazaHistory.length === 0) {
+      const empty = document.createElement('p');
+      empty.className = 'urouro-history-empty';
+      empty.textContent = tr('urouro.history.empty');
+      this.historyListEl.appendChild(empty);
+      return;
+    }
+    const settings = getRenderSettingsWithUiState('home');
+    const nip19 = getNip19();
+    for (const ev of this._plazaHistory) {
+      try {
+        const node = renderEvent(
+          state,
+          ev,
+          nip19,
+          settings,
+          sm,
+          (targetEv, sym) => this._reactFromPlaza(targetEv, sym),
+          (targetEv) => this._replyFromPlaza(targetEv),
+          (targetEv) => repostEvent(state, targetEv),
+          'home'
+        );
+        if (node) this.historyListEl.appendChild(node);
+      } catch (_e) { }
+    }
+  }
+
   // 広場からリアクションした扱い（実績・アクション・モーダルを閉じて飛翔を見せる）
   async _reactFromPlaza(targetEv, sym) {
     const state = this.state || getAppState();
@@ -3252,6 +3424,7 @@ class UrouroController {
     const modal = document.getElementById('eventModal');
     if (modal) modal.hidden = true;
     if (this.notifPanelEl) this.notifPanelEl.hidden = true;
+    if (this.historyPanelEl) this.historyPanelEl.hidden = true;
     setReplyTarget(state, targetEv, getNip19());
   }
 
@@ -3468,7 +3641,7 @@ class UrouroController {
     const nowMs = Date.now();
     const isOld = typeof ev.created_at === 'number' && ev.created_at < Math.floor(nowMs / 1000) - 10;
     const engineEv = isOld ? { ...ev, __backfill: true } : ev;
-    if (this.engine.handleEvent(engineEv, nowMs)) {
+    if (this._handleEngineEvent(engineEv, nowMs)) {
       this._requestProfilesForAvatars();
       this._syncUiAfterStep();
     }
@@ -3728,6 +3901,7 @@ class UrouroController {
     this._stopJukebox();
     if (this.jukeboxPanelEl) this.jukeboxPanelEl.hidden = true;
     if (this.notifPanelEl) this.notifPanelEl.hidden = true;
+    if (this.historyPanelEl) this.historyPanelEl.hidden = true;
     this._closeActionMenu();
     this._toggleItemBox(false);
     this._unsubscribe();
