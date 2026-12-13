@@ -1681,7 +1681,7 @@ export function restartFeeds(fullReset = false) {
 /**
  * 特定のフィードを個別にセットアップする
  */
-export function setupSingleFeed(feedId) {
+export function setupSingleFeed(feedId, options = {}) {
   const pubkey = localStorage.getItem('pubkey');
   if (feedId === 'global') {
     setupGlobalFeed();
@@ -1793,7 +1793,8 @@ export function setupSingleFeed(feedId) {
         eventsFetchLimit: EVENTS_INITIAL_LIMIT,
         eventsTimeout: Math.max(EVENTS_TIMEOUT, 3000),
         histKeepLimit: EVENTS_INITIAL_LIMIT,
-        ...feedFetcherHistHooks()
+        ...feedFetcherHistHooks(),
+        onHistFinalize: typeof options.onHistFinalize === 'function' ? options.onHistFinalize : null
       });
       state._mentionsFetcher = mentionsFetcher;
     } else if (feedId === 'me') {

@@ -181,6 +181,29 @@ function keyBelongsToInactiveFeedTab(key, activeTab) {
  * 条件に合う oneshot（キュー待ち・実行中）をキャンセル。live は対象外。
  * @returns {number} キャンセル/クローズした件数
  */
+/**
+ * 指定キーの購読がキュー待ち・開始中・開始済みのいずれかで生きているか。
+ * 履歴取得の oneshot が live 購読を巻き込んでいないかの確認に使う。
+ */
+export function hasSubscriptionKey(state, key) {
+  if (!state || !key) return false;
+  try {
+    for (const req of subscribeQueue) {
+      if (req && !req.cancelled && req.key === key && req.state === state) return true;
+    }
+    for (const pending of pendingLogicalSubscriptions.values()) {
+      const req = pending && pending.queuedReq;
+      if (pending && pending.state === state && req && !req.cancelled && req.key === key) return true;
+    }
+    if (state.subs && typeof state.subs.values === 'function') {
+      for (const sub of state.subs.values()) {
+        if (sub && !sub.closed && sub.__key === key) return true;
+      }
+    }
+  } catch (e) { }
+  return false;
+}
+
 export function cancelOneshotByPredicate(predicate) {
   let count = 0;
   try {

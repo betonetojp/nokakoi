@@ -2,7 +2,7 @@
 // うろうろ: ライブ専用アバター広場ビュー & ライフサイクル管理
 // ============================================================================
 
-import { subOnce, getReadRelays, getWriteRelays } from '../../core/relay.js';
+import { subOnce, hasSubscriptionKey, getReadRelays, getWriteRelays } from '../../core/relay.js';
 import { getAppState, getSettingsManager } from '../../core/app-context.js';
 import { getNip19 } from '../../core/nostr-compat.js';
 import { cacheEvent } from '../../core/state.js';
@@ -10,7 +10,7 @@ import { isReadOnlyAccount } from '../../core/account-manager.js';
 import { loadProfile, nameFromMeta, npubShort } from '../profile/profile.js';
 import { evaluateMuteState } from '../../ui/renderers/render-helpers.js';
 import { shouldDisplayGlobalEvent } from '../timeline/lang-filter.js';
-import { resolveGlobalRelays, getRenderSettingsWithUiState } from '../timeline/feed-manager.js';
+import { resolveGlobalRelays, getRenderSettingsWithUiState, setupSingleFeed } from '../timeline/feed-manager.js';
 import { renderEvent } from '../../ui/renderer.js';
 import { readMentionLastViewed, writeMentionLastViewed } from '../../utils/mention-last-viewed.js';
 import { shouldLightForMentionEvent } from '../../utils/mention-notification-policy.js';
@@ -219,6 +219,8 @@ const FALLBACK_TEXT = {
   'urouro.jukebox.error.sfxOff': '「8-bit 効果音を鳴らす」がオフだよ',
   'urouro.notifications.title': '通知',
   'urouro.notifications.empty': '通知はまだないよ',
+  'urouro.notifications.fetchPast': '過去の通知を取得',
+  'urouro.notifications.loading': '読み込み中…',
   'urouro.history.title': '広場の履歴',
   'urouro.history.empty': 'まだ投稿がないよ'
 };
@@ -352,6 +354,11 @@ class UrouroController {
     this._notifPanelTopId = '';
     this._notifRenderedKey = null;
     this._lastNotifCheckAt = 0;
+    this._notifHistLoading = false;
+    this._notifHistToken = 0;
+    this._notifHistTimer = null;
+    this._notifHistSuppressing = false;
+    this._liveSubKeys = [];
     // 広場の履歴（入場後に広場で表示した kind:1 を端末ローカルに蓄積。
     // 新規購読・履歴取得はしない。タブを離れても保持する）
     this.historyBtnEl = null;
@@ -837,7 +844,7 @@ class UrouroController {
     stage.appendChild(emptyHint);
     stageWrap.appendChild(stage);
 
-    // 広場右上のウーロ残高（アイコン行の下。枠・背景なし）
+    // 広場右下のウーロ残高（投稿ボタンの上。枠・背景なし）
     const plazaBalanceEl = document.createElement('div');
     plazaBalanceEl.className = 'urouro-plaza-balance';
     plazaBalanceEl.hidden = true;
@@ -1415,7 +1422,7 @@ class UrouroController {
     this._wakariLevelSeen = Math.max(this._wakariLevelSeen || 0, level);
   }
 
-  // ウーロ残高の表示（アイテムボックス最下行＋広場右上）
+  // ウーロ残高の表示（アイテムボックス最下行＋広場右下）
   _updateUroBalanceUi(balance) {
     const wakari = this._equipmentPubkey ? this._wakariLevel() : null;
     if (wakari) this._checkLevelUp(wakari.level);
@@ -3140,6 +3147,7 @@ class UrouroController {
     this.notifBtnEl.hidden = !show;
     this._syncHistoryBtnPosition();
     if (!show) {
+      this._cancelNotifHistFetch();
       if (this.notifPanelEl) this.notifPanelEl.hidden = true;
       // アカウント切替・ログアウトで前の人の通知が残らないように消す
       if (this.notifListEl && this._notifRenderedKey !== null) {
@@ -3240,7 +3248,7 @@ class UrouroController {
       return prof && prof.loaded ? '1' : '0';
     }).join('');
     const pk = getCurrentPubkey(state) || '';
-    return [pk, visible.map(ev => ev.id).join(','), profFlags].join('|');
+    return [pk, visible.map(ev => ev.id).join(','), profFlags, this._notifHistLoading ? 'loading' : ''].join('|');
   }
 
   _prerenderNotifPanel(list) {
@@ -3268,6 +3276,23 @@ class UrouroController {
       empty.className = 'urouro-notif-empty';
       empty.textContent = tr('urouro.notifications.empty');
       this.notifListEl.appendChild(empty);
+      if (this._notifHistLoading) {
+        const loading = document.createElement('p');
+        loading.className = 'urouro-notif-loading';
+        loading.setAttribute('aria-live', 'polite');
+        loading.textContent = tr('urouro.notifications.loading');
+        this.notifListEl.appendChild(loading);
+      } else {
+        const fetchBtn = document.createElement('button');
+        fetchBtn.type = 'button';
+        fetchBtn.className = 'urouro-notif-fetch-btn';
+        fetchBtn.textContent = tr('urouro.notifications.fetchPast');
+        fetchBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this._fetchPastNotifications();
+        });
+        this.notifListEl.appendChild(fetchBtn);
+      }
       return;
     }
     const settings = getRenderSettingsWithUiState('mentions');
@@ -3288,6 +3313,81 @@ class UrouroController {
         if (node) this.notifListEl.appendChild(node);
       } catch (_e) { }
     }
+  }
+
+  // 空パネルから明示的に押されたときだけ、通知タブと同じ履歴取得を
+  // oneshot で実行する。普段のパネルは手元分＋新着だけのまま。
+  _fetchPastNotifications() {
+    if (this._notifHistLoading) return;
+    const pk = getCurrentPubkey(this.state || getAppState());
+    if (!pk || this._isReadOnly()) return;
+    if (this._mentionsList().length > 0) return;
+    const token = ++this._notifHistToken;
+    this._notifHistLoading = true;
+    // 過去分（自分の古いリアクション・Zapレシートの直接挿入含む）で
+    // 点滅・ブラウザ通知が暴発しないよう、初期ロードと同じ抑制をかける
+    try {
+      if (typeof window !== 'undefined' && !window.__mentionsInitialLoading) {
+        window.__mentionsInitialLoading = true;
+        this._notifHistSuppressing = true;
+      }
+    } catch (_e) { }
+    this._renderNotifPanel();
+    const finish = () => this._finishNotifHistFetch(token, pk);
+    // 完了通知が来ない経路（世代切替で確定が捨てられる等）でも
+    // 読み込み中表示が残らないための保険
+    this._notifHistTimer = setTimeout(finish, 15_000);
+    try {
+      setupSingleFeed('mentions', { onHistFinalize: finish });
+    } catch (_e) {
+      finish();
+    }
+  }
+
+  _cancelNotifHistFetch() {
+    this._notifHistToken += 1;
+    this._notifHistLoading = false;
+    if (this._notifHistTimer) {
+      clearTimeout(this._notifHistTimer);
+      this._notifHistTimer = null;
+    }
+    if (this._notifHistSuppressing) {
+      this._notifHistSuppressing = false;
+      try { window.__mentionsInitialLoading = false; } catch (_e) { }
+    }
+  }
+
+  _finishNotifHistFetch(token, pk) {
+    if (token !== this._notifHistToken || !this._notifHistLoading) return;
+    this._notifHistLoading = false;
+    if (this._notifHistTimer) {
+      clearTimeout(this._notifHistTimer);
+      this._notifHistTimer = null;
+    }
+    if (this._notifHistSuppressing) {
+      this._notifHistSuppressing = false;
+      try { window.__mentionsInitialLoading = false; } catch (_e) { }
+    }
+    const currentPk = getCurrentPubkey(this.state || getAppState());
+    if (currentPk !== pk) return;
+    this._renderNotifPanel();
+    // パネルを開いて見ている分は既読にして、バッジを残さない
+    if (this.notifPanelEl && !this.notifPanelEl.hidden) {
+      this._markMentionsRead(this._mentionsList());
+    }
+    this._syncNotifUi();
+    this._ensureLiveSubscription();
+  }
+
+  // 履歴取得の oneshot に巻き込まれて live 購読が死んでいないか確認し、
+  // 死んでいたら張り直す（バックフィル付きで取りこぼしも拾う）
+  _ensureLiveSubscription() {
+    if (!this.active) return;
+    const state = this.state || getAppState();
+    if (!state || !state.pool) return;
+    const keys = Array.isArray(this._liveSubKeys) ? this._liveSubKeys : [];
+    const alive = keys.length > 0 && keys.every(key => hasSubscriptionKey(state, key));
+    if (!alive) this._resubscribe({ backfill: true });
   }
 
   // --- 広場の履歴 ---
@@ -3544,6 +3644,7 @@ class UrouroController {
     }
     this._unsubs = [];
     this._unsub = null;
+    this._liveSubKeys = [];
   }
 
   _resubscribe(options = {}) {
@@ -3575,6 +3676,7 @@ class UrouroController {
     }
 
     const unsubs = [];
+    const liveSubKeys = ['urouro_live'];
     const primaryUnsub = subOnce(
       state,
       'urouro_live',
@@ -3586,6 +3688,7 @@ class UrouroController {
       unsubs.push(primaryUnsub);
     }
     if (Array.isArray(spec.homeMergeRelays) && spec.homeMergeRelays.length > 0 && Array.isArray(spec.homeMergeFilters) && spec.homeMergeFilters.length > 0) {
+      liveSubKeys.push('urouro_live_home');
       const homeMergeUnsub = subOnce(
         state,
         'urouro_live_home',
@@ -3599,6 +3702,7 @@ class UrouroController {
     }
     this._unsubs = unsubs;
     this._unsub = unsubs[0] || null;
+    this._liveSubKeys = liveSubKeys;
   }
 
   _handleIncomingEvent(ev, options = {}) {

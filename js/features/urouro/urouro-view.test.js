@@ -13,6 +13,8 @@ const mocks = vi.hoisted(() => ({
   shouldDisplayGlobalEvent: vi.fn(() => true),
   resolveGlobalRelays: vi.fn(() => ['wss://relay-jp.nostr.wirednet.jp/']),
   getRenderSettingsWithUiState: vi.fn(() => ({})),
+  setupSingleFeed: vi.fn(),
+  hasSubscriptionKey: vi.fn(() => true),
   renderEvent: vi.fn((state, ev) => {
     const el = document.createElement('div');
     el.className = 'event';
@@ -42,6 +44,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('../../core/relay.js', () => ({
   subOnce: mocks.subOnce,
+  hasSubscriptionKey: mocks.hasSubscriptionKey,
   getReadRelays: vi.fn((relays) => (relays || []).filter(r => r && r.read !== false).map(r => typeof r === 'string' ? r : r.url)),
   getWriteRelays: vi.fn((relays) => (relays || []).filter(r => r && r.write !== false).map(r => typeof r === 'string' ? r : r.url))
 }));
@@ -83,7 +86,8 @@ vi.mock('../timeline/lang-filter.js', () => ({
 
 vi.mock('../timeline/feed-manager.js', () => ({
   resolveGlobalRelays: mocks.resolveGlobalRelays,
-  getRenderSettingsWithUiState: mocks.getRenderSettingsWithUiState
+  getRenderSettingsWithUiState: mocks.getRenderSettingsWithUiState,
+  setupSingleFeed: mocks.setupSingleFeed
 }));
 
 vi.mock('../../ui/renderer.js', () => ({
@@ -166,6 +170,8 @@ describe('urouro-view', () => {
     mocks.shouldDisplayGlobalEvent.mockReturnValue(true);
     mocks.getGlobalButtonDisplayText.mockReturnValue('日本リレー');
     mocks.resolveGlobalRelays.mockReturnValue(['wss://relay-jp.nostr.wirednet.jp/']);
+    mocks.hasSubscriptionKey.mockReturnValue(true);
+    delete window.__mentionsInitialLoading;
     localStorage.clear();
     document.body.innerHTML = '<div id="feed-urouro" class="feed active"></div>';
     window.requestAnimationFrame = vi.fn(() => 1);
@@ -635,6 +641,7 @@ describe('urouro-view', () => {
     expect(rows[0].dataset.eventId).toBe('other-new');
     expect(rows[1].dataset.eventId).toBe('own-old');
     expect(panel.querySelector('.urouro-notif-empty')).toBeNull();
+    expect(panel.querySelector('.urouro-notif-fetch-btn')).toBeNull();
     expect(localStorage.getItem(`mentions_last_viewed_at.${myPk}`)).toBe(String(nowSec - 10));
     expect(container.querySelector('.urouro-notif-badge').hidden).toBe(true);
 
@@ -642,9 +649,11 @@ describe('urouro-view', () => {
     expect(panel.hidden).toBe(true);
   });
 
-  it('shows empty message without loading when no mentions are at hand', () => {
+  it('fetches past notifications from the empty panel and keeps live subscription', () => {
     const myPk = 'a'.repeat(64);
     localStorage.setItem('pubkey', myPk);
+    const nowSec = Math.floor(Date.now() / 1000);
+    localStorage.setItem(`mentions_last_viewed_at.${myPk}`, String(nowSec - 7200));
     const state = makeState({
       pubkey: myPk,
       feeds: {
@@ -665,6 +674,69 @@ describe('urouro-view', () => {
     bell.click();
     expect(panel.hidden).toBe(false);
     expect(panel.querySelector('.urouro-notif-empty')?.textContent).toBe('通知はまだないよ');
+    const fetchBtn = panel.querySelector('.urouro-notif-fetch-btn');
+    expect(fetchBtn?.textContent).toBe('過去の通知を取得');
+    // 開いただけでは履歴取得しない
+    expect(mocks.setupSingleFeed).not.toHaveBeenCalled();
+
+    fetchBtn.click();
+    expect(mocks.setupSingleFeed).toHaveBeenCalledTimes(1);
+    expect(mocks.setupSingleFeed.mock.calls[0][0]).toBe('mentions');
+    expect(panel.querySelector('.urouro-notif-loading')?.textContent).toBe('読み込み中…');
+    expect(panel.querySelector('.urouro-notif-fetch-btn')).toBeNull();
+    // 過去分で点滅・ブラウザ通知が暴発しないよう抑制中
+    expect(window.__mentionsInitialLoading).toBe(true);
+
+    // 履歴が入って完了したら反映＋既読化＋抑制解除
+    const past = { id: 'past1', pubkey: 'b'.repeat(64), kind: 1, created_at: nowSec - 3600, content: '昔の通知', tags: [['p', myPk]] };
+    state.feeds.mentions.list.push(past);
+    state.feeds.mentions.map.set(past.id, past);
+    const onHistFinalize = mocks.setupSingleFeed.mock.calls[0][1].onHistFinalize;
+    onHistFinalize();
+    const rows = panel.querySelectorAll('.urouro-notif-list .event');
+    expect(rows.length).toBe(1);
+    expect(rows[0].dataset.eventId).toBe('past1');
+    expect(panel.querySelector('.urouro-notif-loading')).toBeNull();
+    expect(panel.querySelector('.urouro-notif-fetch-btn')).toBeNull();
+    expect(localStorage.getItem(`mentions_last_viewed_at.${myPk}`)).toBe(String(nowSec - 3600));
+    expect(container.querySelector('.urouro-notif-badge').hidden).toBe(true);
+    expect(window.__mentionsInitialLoading).toBe(false);
+    // live 購読が生きていれば張り直さない
+    expect(mocks.hasSubscriptionKey).toHaveBeenCalledWith(state, 'urouro_live');
+    expect(mocks.subOnce.mock.calls.filter(([, key]) => key === 'urouro_live')).toHaveLength(1);
+
+    pauseUrouroView();
+  });
+
+  it('resubscribes urouro live when it died during past notification fetch', () => {
+    const myPk = 'a'.repeat(64);
+    localStorage.setItem('pubkey', myPk);
+    const state = makeState({
+      pubkey: myPk,
+      feeds: {
+        home: { follows: ['b'.repeat(64)] },
+        mentions: { list: [], map: new Map() }
+      }
+    });
+    const sm = makeSettingsManager();
+    getAppState.mockReturnValue(state);
+    getSettingsManager.mockReturnValue(sm);
+
+    const container = document.getElementById('feed-urouro');
+    initUrouroView(container, state, sm);
+    resumeUrouroView();
+    expect(mocks.subOnce.mock.calls.filter(([, key]) => key === 'urouro_live')).toHaveLength(1);
+
+    container.querySelector('.urouro-notif-btn').click();
+    const panel = container.querySelector('.urouro-notif-panel');
+    panel.querySelector('.urouro-notif-fetch-btn').click();
+    // 取得中に live が死んだ想定
+    mocks.hasSubscriptionKey.mockReturnValue(false);
+    mocks.setupSingleFeed.mock.calls[0][1].onHistFinalize();
+    // 張り直しで urouro_live がもう1回張られる
+    expect(mocks.subOnce.mock.calls.filter(([, key]) => key === 'urouro_live')).toHaveLength(2);
+    // まだ空ならボタンが戻る
+    expect(panel.querySelector('.urouro-notif-fetch-btn')).not.toBeNull();
 
     pauseUrouroView();
   });
@@ -900,7 +972,7 @@ describe('urouro-view', () => {
     pauseUrouroView();
   });
 
-  it('aligns plaza icons in the top row with level and uro below', () => {
+  it('aligns plaza icons in the top row with level and uro at bottom right', () => {
     const css = readFileSync(
       join(process.cwd(), 'src/styles/features/urouro.css'),
       'utf8'
@@ -922,9 +994,15 @@ describe('urouro-view', () => {
     }
     expect(declaration('.urouro-history-btn', 'right')).toBe('56px');
     expect(declaration('.urouro-history-btn.is-raised', 'right')).toBe('6px');
-    // Lv・ウーロはアイコン行の下、履歴オーバーレイは下半分
-    expect(declaration('.urouro-plaza-balance', 'top')).toBe('56px');
+    // Lv・ウーロは右下（投稿ボタンの上、右端を投稿ボタンに揃える）
+    expect(declaration('.urouro-plaza-balance', 'top')).toBeUndefined();
+    expect(declaration('.urouro-plaza-balance', 'bottom')).toBe('74px');
+    expect(declaration('.urouro-plaza-balance', 'right')).toBe('30px');
+    // 履歴オーバーレイは下半分で、残高行にかぶらない
     expect(declaration('.urouro-history-panel', 'top')).toBe('50%');
+    expect(declaration('.urouro-history-panel', 'bottom')).toBe('110px');
+    // 通知パネルはアイコン行のすぐ下から
+    expect(declaration('.urouro-notif-panel', 'top')).toBe('54px');
     expect(declaration('.urouro-history-panel', 'border-radius')).toBe('14px');
   });
 

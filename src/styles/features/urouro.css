@@ -1344,11 +1344,11 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   border-top: 1px solid rgba(226, 232, 240, 0.95);
 }
 
-/* 広場右上の残高（アイコン行の下。枠・背景なし） */
+/* 広場右下の残高（投稿ボタンの上。右端は投稿ボタンに揃える。枠・背景なし） */
 .urouro-plaza-balance {
   position: absolute;
-  top: 56px;
-  right: 14px;
+  bottom: 74px;
+  right: 30px;
   z-index: 6;
   display: inline-flex;
   align-items: center;
@@ -1362,6 +1362,10 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
 
 .urouro-plaza-balance[hidden] {
   display: none;
+}
+
+.urouro-stage:has(.urouro-seasonal-decor:not([hidden])) .urouro-plaza-balance {
+  right: 62px;
 }
 
 .urouro-stage[data-sky='night'] .urouro-plaza-balance {
@@ -2226,7 +2230,7 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   --scrollbar-thumb: #cfcfd6;
   position: absolute;
   right: 10px;
-  top: 86px;
+  top: 54px;
   width: min(420px, calc(100% - 20px));
   max-height: min(72%, 560px);
   display: flex;
@@ -2286,6 +2290,26 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   color: #64748b;
   text-align: center;
 }
+.urouro-notif-loading {
+  margin: 4px 4px 12px;
+  color: #64748b;
+  text-align: center;
+}
+.urouro-notif-fetch-btn {
+  display: block;
+  min-height: 44px;
+  margin: 4px auto 12px;
+  padding: 0 18px;
+  border: 1px solid rgba(203, 213, 225, 0.9);
+  border-radius: 999px;
+  background: #f8fafc;
+  color: #2f3542;
+  font: inherit;
+  cursor: pointer;
+}
+.urouro-notif-fetch-btn:hover {
+  background: #f1f5f9;
+}
 
 /* --- 広場の履歴（通知ベルの左、アイコン行。薄い黒地に文字だけ1行ずつ、枠なし） --- */
 .urouro-history-btn {
@@ -2311,13 +2335,13 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
 }
 .urouro-history-panel {
   /* 広場の下半分に表示するオーバーレイ（上半分はキャラ・吹き出しが見える）。
-     下部のアクション／投稿ボタン（bottom:74pxまで）にはかぶらない。
+     下部の残高行とアクション／投稿ボタンにはかぶらない。
      枠・カードは付けず、薄い黒の背景だけ */
   position: absolute;
   left: 0;
   right: 0;
   top: 50%;
-  bottom: 74px;
+  bottom: 110px;
   display: flex;
   flex-direction: column;
   padding: 6px 10px;

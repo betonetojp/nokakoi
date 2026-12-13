@@ -22,6 +22,7 @@ import {
   cancelQueuedSubscription,
   cancelQueuedSubscriptionsForPool,
   cancelOneshotByPredicate,
+  hasSubscriptionKey,
   logicalListeners,
   pendingLogicalSubscriptions,
   processSubscribeQueue,
@@ -95,6 +96,21 @@ describe('relay logical subscriptions', () => {
     expect(rawClose).toHaveBeenCalledTimes(1);
     expect(state.subs.size).toBe(0);
     expect(relayActiveCounts.oneshot.get('wss://relay.example')).toBe(0);
+  });
+
+  it('reports whether a subscription key is queued or active', async () => {
+    const { state } = createState();
+    expect(hasSubscriptionKey(state, 'urouro_live')).toBe(false);
+
+    const stop = subOnce(state, 'urouro_live', [{ kinds: [1], since: 100 }], vi.fn());
+    // state.subs 登録前（開始中）でも生きている扱い
+    expect(hasSubscriptionKey(state, 'urouro_live')).toBe(true);
+    await Promise.resolve();
+    expect(hasSubscriptionKey(state, 'urouro_live')).toBe(true);
+    expect(hasSubscriptionKey(state, 'urouro_live_home')).toBe(false);
+
+    stop();
+    expect(hasSubscriptionKey(state, 'urouro_live')).toBe(false);
   });
 
   it('reuses a live subscription and closes it after the last listener leaves', async () => {

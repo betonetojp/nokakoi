@@ -11,6 +11,7 @@ export {
   loadRelaysForAccount,
   relayConnect,
   subOnce,
+  hasSubscriptionKey,
   reportRelayStatus,
   reportPoolDuplicates,
   cleanupPoolDuplicates,
