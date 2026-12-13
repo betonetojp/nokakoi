@@ -312,6 +312,9 @@ export function renderFeed(id = 'global', force = false) {
     loadSt.preferFullRender = false;
   }
   if (loadSt.histLoading) force = true;
+  // 通常フィードは履歴取得中でも取れたものから表示する（べったん判断
+  // 2026-12-13）。履歴確定まで待つのはうろうろ通知パネルだけ
+  // （urouro-view.js 側で制御）。
   const isActiveFeed = el.classList.contains('active');
   let isBackScrollingActiveFeed = false;
   if (isActiveFeed) {

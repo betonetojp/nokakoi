@@ -272,6 +272,48 @@ describe('scroll-time load more rendering', () => {
     expect(Array.from(feedEl.querySelectorAll('.event')).map(n => n.dataset.eventId)).toEqual(['ev-first']);
   });
 
+  it('shows partial events as they arrive during initial history fetch', () => {
+    const state = {
+      relays: [],
+      feeds: {
+        global: {
+          // 履歴バッファをバイパスして先に入った自分の古い分だけの状態
+          list: [{ id: 'own-old', kind: 7, created_at: 1000, content: 'own' }],
+          map: new Map()
+        }
+      }
+    };
+    initFeedRenderer(state, {
+      nip19: null,
+      settingsManager: { get: () => false },
+      getRenderSettingsWithUiState: () => ({}),
+      ensureFeedUiState: () => ({}),
+      findEventById: () => null,
+      setupInfiniteScrollObserver: vi.fn(),
+      getInfiniteScrollObserver: () => mockObserver
+    });
+
+    // 通常フィードは取得中でも取れたものから表示する
+    feedLoadState.global = { histLoading: true, histLoaded: false };
+    renderFeed('global', true);
+    const feedEl = document.getElementById('feed-global');
+    expect(Array.from(feedEl.querySelectorAll('.event')).map(n => n.dataset.eventId))
+      .toEqual(['own-old']);
+
+    // 履歴確定で他人の分も揃ったら時系列順に表示される
+    state.feeds.global.list.unshift({ id: 'other-new', kind: 1, created_at: 2000, content: 'other' });
+    feedLoadState.global = { histLoading: false, histLoaded: true };
+    renderFeed('global', true);
+    expect(Array.from(feedEl.querySelectorAll('.event')).map(n => n.dataset.eventId))
+      .toEqual(['other-new', 'own-old']);
+
+    // histLoaded 後の再取得中は既存表示を維持する
+    feedLoadState.global = { histLoading: true, histLoaded: true };
+    renderFeed('global', true);
+    expect(feedEl.querySelectorAll('.event').length).toBe(2);
+    expect(feedEl.querySelector('.muted.text-center')).toBeNull();
+  });
+
   it('lights scrollToTopBtn.has-new during scroll and flushes immediately on nokakoi:scrollToTop', () => {
     document.body.insertAdjacentHTML('beforeend', '<button id="scrollToTopBtn" hidden></button>');
     const state = {

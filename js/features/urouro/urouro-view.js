@@ -3041,12 +3041,21 @@ class UrouroController {
   // 同じ setupSingleFeed('mentions') の oneshot 履歴取得を一度走らせる。
 
   // 履歴が確定したか。確定前は自分の古い分だけ先に見えるため一覧を出さない。
-  // 取得が終わらない場合に備え、待ち時間（_ensureMentionsHist の3秒）を
-  // 過ぎたら手元の分で表示する。
+  // mentions 履歴取得はリレーごとの EOSE 待ち（安全タイムアウト5秒）＋
+  // 未完了リレーの取り直し（もう5秒）で最大10秒ほどかかることがあり、
+  // 固定3秒で待ちを打ち切ると、他人の分がバッファ未マージのまま
+  // 自分の分だけ先に表示されてしまう。そのため取得中（histLoading）は
+  // 確定まで待ち、上限（12秒）を過ぎた場合だけ手元の分で表示する。
   _mentionsHistReady() {
-    if (feedLoadState.mentions && feedLoadState.mentions.histLoaded === true) return true;
+    const loadState = feedLoadState.mentions;
+    if (loadState && loadState.histLoaded === true) return true;
     const pk = getCurrentPubkey(this.state || getAppState());
-    return !!pk && this._notifHistWaitDoneFor === pk;
+    if (!pk) return false;
+    if (loadState && loadState.histLoading === true) {
+      return this._notifHistRequestedFor === pk
+        && Date.now() - this._notifHistRequestedAt >= 12_000;
+    }
+    return this._notifHistWaitDoneFor === pk;
   }
 
   _mentionsList() {
@@ -3142,18 +3151,38 @@ class UrouroController {
     if (!pk) return;
     if (feedLoadState.mentions && feedLoadState.mentions.histLoaded === true) return;
     const now = Date.now();
-    if (this._notifHistRequestedFor === pk && now - this._notifHistRequestedAt < 60_000) return;
+    // 取得中だけ再取得を抑える。バックグラウンド復帰等で取得が中断され
+    // histLoaded も立っていない場合は、60秒以内でも取り直す
+    if (this._notifHistRequestedFor === pk && now - this._notifHistRequestedAt < 60_000
+      && feedLoadState.mentions && feedLoadState.mentions.histLoading === true) return;
     this._notifHistRequestedFor = pk;
     this._notifHistRequestedAt = now;
+    // 前回の待ち完了フラグが残っていると、再取得中でも部分表示になるため消す
+    if (this._notifHistWaitDoneFor === pk) this._notifHistWaitDoneFor = '';
     // 履歴の到着で点滅・ブラウザ通知が暴発しないよう、起動時と同じガードを張る
     try { window.__mentionsInitialLoading = true; } catch (_e) { }
-    try {
-      setupSingleFeed('mentions');
-    } catch (_e) { }
-    setTimeout(() => {
+    // 裏の先読み等で既に取得中なら、取得を再起動せず確定を待つだけにする
+    const alreadyLoading = !!(feedLoadState.mentions
+      && feedLoadState.mentions.histLoading === true);
+    if (!alreadyLoading) {
+      try {
+        setupSingleFeed('mentions');
+      } catch (_e) { }
+    }
+    // 履歴確定（histLoaded）か取得終了まで待ちを延ばす。取り直し込みで
+    // 最大10秒ほどかかるため、3秒固定で打ち切らない（上限12秒）。
+    const finishWait = () => {
+      const loadState = feedLoadState.mentions;
+      const stillLoading = loadState && loadState.histLoading === true
+        && loadState.histLoaded !== true;
+      if (stillLoading && Date.now() - this._notifHistRequestedAt < 12_000
+        && this._notifHistRequestedFor === pk) {
+        setTimeout(finishWait, 1000);
+        return;
+      }
       this._notifHistWaitDoneFor = pk;
       try { window.__mentionsInitialLoading = false; } catch (_e) { }
-      if (this.notifPanelEl && !this.notifPanelEl.hidden) {
+      if (this.notifPanelEl && !this.notifPanelEl.hidden && this._mentionsHistReady()) {
         this._renderNotifPanel();
         this._markMentionsRead(this._mentionsList());
       }
@@ -3162,7 +3191,8 @@ class UrouroController {
       import('../../ui/setup/mention-blink.js')
         .then(m => { if (m && typeof m.checkMentionBlink === 'function') m.checkMentionBlink(); })
         .catch(() => { });
-    }, 3000);
+    };
+    setTimeout(finishWait, 3000);
   }
 
   _markMentionsRead(list) {

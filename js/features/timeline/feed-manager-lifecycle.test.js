@@ -77,12 +77,15 @@ vi.mock('../zap/zap.js', () => ({
 }));
 
 import { clearFeed } from '../../core/state.js';
+import { feedLoadState } from './feed-renderer.js';
+import { checkMentionBlink } from '../../ui/ui-setup.js';
 import {
   initFeedManager,
   restartFeeds,
   setupBitchatFeed,
   setupGlobalFeed,
   setupSingleFeed,
+  scheduleMentionsPrefetch,
   getRenderSettingsWithUiState,
   addToFeed,
   finalizeMergedGlobalFeed,
@@ -616,5 +619,101 @@ describe('feed manager startup lifecycle', () => {
     const ids = mocks.setupFeedFetcher.mock.calls.map(([opts]) => opts.feedId);
     expect(ids).toContain('global');
     expect(ids).toContain('home');
+  });
+
+  const mentionsHistCalls = () => mocks.setupFeedFetcher.mock.calls
+    .filter(([opts]) => opts.feedId === 'mentions' && opts.histFilters.length > 0);
+
+  function startupSettings() {
+    return createSettings({
+      globalMergeHome: false,
+      globalRelay: ['wss://global.example'],
+      showMusicStatus: false,
+      showOmochat: false,
+      showHomeOmochat: false
+    });
+  }
+
+  it('prefetches mentions history once after a delay, guarded until loaded', () => {
+    delete feedLoadState.mentions;
+    initFeedManager(createStartupState(), startupSettings());
+    expect(restartFeeds(false)).toBe(true);
+    // 起動直後は履歴取得しない（初期表示と競合させない）
+    expect(mentionsHistCalls()).toHaveLength(0);
+    vi.advanceTimersByTime(14_999);
+    expect(mentionsHistCalls()).toHaveLength(0);
+
+    vi.advanceTimersByTime(1);
+    expect(mentionsHistCalls()).toHaveLength(1);
+    expect(mentionsHistCalls()[0][0].liveFilters).toBeNull();
+    // 取得中は点滅・ブラウザ通知ガードが張られている
+    expect(window.__mentionsInitialLoading).toBe(true);
+
+    feedLoadState.mentions = { histLoading: true, histLoaded: false };
+    vi.advanceTimersByTime(1000);
+    expect(window.__mentionsInitialLoading).toBe(true);
+
+    feedLoadState.mentions = { histLoading: false, histLoaded: true };
+    checkMentionBlink.mockClear();
+    vi.advanceTimersByTime(1000);
+    expect(window.__mentionsInitialLoading).toBe(false);
+    expect(checkMentionBlink).toHaveBeenCalled();
+    // 一度だけ
+    vi.advanceTimersByTime(30_000);
+    expect(mentionsHistCalls()).toHaveLength(1);
+    delete feedLoadState.mentions;
+  });
+
+  it('defers mentions prefetch while the tab is hidden until it returns', () => {
+    delete feedLoadState.mentions;
+    const listeners = {};
+    document.visibilityState = 'hidden';
+    document.addEventListener = vi.fn((type, fn) => { listeners[type] = fn; });
+    document.removeEventListener = vi.fn((type) => { delete listeners[type]; });
+    initFeedManager(createStartupState(), startupSettings());
+    expect(restartFeeds(false)).toBe(true);
+
+    vi.advanceTimersByTime(15_000);
+    expect(mentionsHistCalls()).toHaveLength(0);
+    expect(listeners.visibilitychange).toBeTypeOf('function');
+
+    document.visibilityState = 'visible';
+    listeners.visibilitychange();
+    vi.advanceTimersByTime(1000);
+    expect(mentionsHistCalls()).toHaveLength(1);
+    delete feedLoadState.mentions;
+  });
+
+  it('does not prefetch mentions history for read-only or logged-out sessions', () => {
+    delete feedLoadState.mentions;
+    const state = createStartupState();
+    state.signer = 'read-only';
+    initFeedManager(state, startupSettings());
+    expect(restartFeeds(false)).toBe(true);
+    vi.advanceTimersByTime(20_000);
+    expect(mentionsHistCalls()).toHaveLength(0);
+
+    localStorage.removeItem('pubkey');
+    expect(scheduleMentionsPrefetch(1000)).toBeNull();
+    vi.advanceTimersByTime(20_000);
+    expect(mentionsHistCalls()).toHaveLength(0);
+    delete feedLoadState.mentions;
+  });
+
+  it('skips mentions prefetch when already loaded or the account switched', () => {
+    delete feedLoadState.mentions;
+    initFeedManager(createStartupState(), startupSettings());
+    expect(restartFeeds(false)).toBe(true);
+    feedLoadState.mentions = { histLoading: false, histLoaded: true };
+    vi.advanceTimersByTime(15_000);
+    expect(mentionsHistCalls()).toHaveLength(0);
+
+    // 再起動後にアカウントが切り替わったら古い予約は実行しない
+    delete feedLoadState.mentions;
+    expect(restartFeeds(false)).toBe(true);
+    localStorage.setItem('pubkey', 'other');
+    vi.advanceTimersByTime(15_000);
+    expect(mentionsHistCalls()).toHaveLength(0);
+    delete feedLoadState.mentions;
   });
 });

@@ -638,13 +638,53 @@ describe('urouro-view', () => {
     expect(window.__mentionsInitialLoading).toBe(true);
     expect(panel.querySelector('.urouro-notif-empty')?.textContent).toBe('読み込み中…');
 
-    // 閉じて開き直しても60秒以内は再取得しない
+    // 取得中に閉じて開き直しても再取得しない
+    mocks.feedLoadState.mentions = { histLoading: true, histLoaded: false };
     bell.click();
     bell.click();
     expect(mocks.setupSingleFeed).toHaveBeenCalledTimes(1);
+    expect(panel.querySelector('.urouro-notif-empty')?.textContent).toBe('読み込み中…');
+
+    // 取得が中断され histLoaded も立っていない場合は取り直す
+    mocks.feedLoadState.mentions = { histLoading: false, histLoaded: false };
+    bell.click();
+    bell.click();
+    expect(mocks.setupSingleFeed).toHaveBeenCalledTimes(2);
 
     pauseUrouroView();
     expect(panel.hidden).toBe(true);
+    delete window.__mentionsInitialLoading;
+  });
+
+  it('does not restart mentions history fetch when prefetch is already loading', () => {
+    const myPk = 'a'.repeat(64);
+    localStorage.setItem('pubkey', myPk);
+    // 裏の先読みで取得中の状態
+    mocks.feedLoadState.mentions = { histLoading: true, histLoaded: false };
+    const state = makeState({
+      pubkey: myPk,
+      feeds: {
+        home: { follows: ['b'.repeat(64)] },
+        mentions: { list: [], map: new Map() }
+      }
+    });
+    const sm = makeSettingsManager();
+    getAppState.mockReturnValue(state);
+    getSettingsManager.mockReturnValue(sm);
+
+    const container = document.getElementById('feed-urouro');
+    initUrouroView(container, state, sm);
+    resumeUrouroView();
+
+    const bell = container.querySelector('.urouro-notif-btn');
+    const panel = container.querySelector('.urouro-notif-panel');
+    bell.click();
+    expect(panel.hidden).toBe(false);
+    // 取得を再起動せず、確定まで読み込み中表示で待つ
+    expect(mocks.setupSingleFeed).not.toHaveBeenCalled();
+    expect(panel.querySelector('.urouro-notif-empty')?.textContent).toBe('読み込み中…');
+
+    pauseUrouroView();
     delete window.__mentionsInitialLoading;
   });
 
@@ -692,6 +732,61 @@ describe('urouro-view', () => {
     expect(rows[1].dataset.eventId).toBe('own-old');
     expect(localStorage.getItem(`mentions_last_viewed_at.${myPk}`)).toBe(String(nowSec - 10));
     expect(container.querySelector('.urouro-notif-badge').hidden).toBe(true);
+
+    pauseUrouroView();
+    delete window.__mentionsInitialLoading;
+  });
+
+  it('keeps loading past 3s while mentions history fetch is still in flight', () => {
+    const myPk = 'a'.repeat(64);
+    localStorage.setItem('pubkey', myPk);
+    const nowSec = Math.floor(Date.now() / 1000);
+    const ownOld = { id: 'own-old', pubkey: myPk, kind: 9735, created_at: nowSec - 3600, content: '', tags: [['p', myPk]] };
+    const state = makeState({
+      pubkey: myPk,
+      feeds: {
+        home: { follows: ['b'.repeat(64)] },
+        mentions: { list: [ownOld], map: new Map([[ownOld.id, ownOld]]) }
+      }
+    });
+    const sm = makeSettingsManager();
+    getAppState.mockReturnValue(state);
+    getSettingsManager.mockReturnValue(sm);
+    // リレーの EOSE が揃わず取り直し中（histLoading のまま）の状態
+    mocks.feedLoadState.mentions = { histLoading: true, histLoaded: false };
+
+    const container = document.getElementById('feed-urouro');
+    initUrouroView(container, state, sm);
+    resumeUrouroView();
+
+    const bell = container.querySelector('.urouro-notif-btn');
+    const panel = container.querySelector('.urouro-notif-panel');
+    const realNow = Date.now;
+    let nowMs = realNow();
+    const nowSpy = vi.spyOn(Date, 'now').mockImplementation(() => nowMs);
+    try {
+      bell.click();
+      expect(panel.querySelector('.urouro-notif-empty')?.textContent).toBe('読み込み中…');
+
+      // 旧来の3秒フォールバックを過ぎても、取得中は部分表示しない
+      nowMs += 4000;
+      bell.click();
+      bell.click();
+      expect(panel.querySelectorAll('.urouro-notif-list .event').length).toBe(0);
+      expect(panel.querySelector('.urouro-notif-empty')?.textContent).toBe('読み込み中…');
+
+      // 履歴が確定したら他人の分とまとめて表示される
+      const other = { id: 'other-new', pubkey: 'b'.repeat(64), kind: 1, created_at: nowSec - 10, content: 'やっほー', tags: [['p', myPk]] };
+      state.feeds.mentions.list.unshift(other);
+      state.feeds.mentions.map.set(other.id, other);
+      mocks.feedLoadState.mentions = { histLoading: false, histLoaded: true };
+      window.dispatchEvent(new CustomEvent('nokakoi:followsUpdated'));
+      const rows = panel.querySelectorAll('.urouro-notif-list .event');
+      expect(rows.length).toBe(2);
+      expect(rows[0].dataset.eventId).toBe('other-new');
+    } finally {
+      nowSpy.mockRestore();
+    }
 
     pauseUrouroView();
     delete window.__mentionsInitialLoading;
