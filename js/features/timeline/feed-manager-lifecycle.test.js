@@ -432,6 +432,61 @@ describe('feed manager startup lifecycle', () => {
     addToFeed('me', futurePost);
     expect(state.feeds.me.list[0].id).toBe('future-post');
   });
+
+  it('inserts live events older than the head at their chronological position', async () => {
+    const { insertEventSorted } = await import('../../core/state.js');
+    const { feedLoadState } = await import('./feed-renderer.js');
+    // 実物の insertEventSorted と同じ時系列挿入を再現する
+    insertEventSorted.mockImplementation((st, fid, ev) => {
+      const feed = st.feeds[fid];
+      if (feed.map.has(ev.id)) return;
+      feed.map.set(ev.id, ev);
+      const ts = ev.created_at || 0;
+      let lo = 0, hi = feed.list.length;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if ((feed.list[mid].created_at || 0) > ts) lo = mid + 1;
+        else hi = mid;
+      }
+      feed.list.splice(lo, 0, ev);
+    });
+    delete feedLoadState.home;
+
+    const state = {
+      pool: { ensureRelay: vi.fn() },
+      relays: ['wss://relay.example'],
+      subs: new Map(),
+      feeds: { home: createFeed() }
+    };
+    initFeedManager(state, createSettings({}));
+
+    const nowSec = Math.floor(Date.now() / 1000);
+    const head = { id: 'head', kind: 1, created_at: nowSec - 60 };
+    const bottom = { id: 'bottom', kind: 1, created_at: nowSec - 300 };
+    addToFeed('home', bottom);
+    addToFeed('home', head);
+    expect(state.feeds.home.list.map(e => e.id)).toEqual(['head', 'bottom']);
+
+    // 先頭より古いリアルタイム受信（10分以内）は先頭に積まず途中に差し込む
+    const middle = { id: 'middle', kind: 1, created_at: nowSec - 180 };
+    addToFeed('home', middle);
+    expect(state.feeds.home.list.map(e => e.id)).toEqual(['head', 'middle', 'bottom']);
+    // 途中差し込みは差分描画で壊れないようフルレンダリング優先になる
+    expect(feedLoadState.home?.preferFullRender).toBe(true);
+
+    // 最新のものは従来どおり先頭へ
+    const newest = { id: 'newest', kind: 1, created_at: nowSec - 30 };
+    addToFeed('home', newest);
+    expect(state.feeds.home.list.map(e => e.id)).toEqual(['newest', 'head', 'middle', 'bottom']);
+
+    // 最古より古くても10分以内なら末尾に時系列で入る
+    const tail = { id: 'tail', kind: 1, created_at: nowSec - 400 };
+    addToFeed('home', tail);
+    expect(state.feeds.home.list.map(e => e.id)).toEqual(['newest', 'head', 'middle', 'bottom', 'tail']);
+
+    insertEventSorted.mockReset();
+    delete feedLoadState.home;
+  });
   it('finalizeMergedGlobalFeed merges home kind:1/6 into global and trims to EVENTS_INITIAL_LIMIT by default', async () => {
     const state = {
       feeds: {

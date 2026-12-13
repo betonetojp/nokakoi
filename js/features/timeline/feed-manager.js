@@ -680,13 +680,18 @@ export function addToFeed(feedId, ev, keepLatestCount = null, _relay = null) {
         // 2010年以降(1262304000)の有効なタイムスタンプの場合のみ過去ログ判定を行う (テスト等の小さな値は新着扱い)
         const isPastEvent = evTs > 1262304000 && evTs < (nowSec - 600);
 
-        if (!isPastEvent || feed.list.length === 0) {
-          // リアルタイム新着、またはフィードが空の場合: 先頭に追加 (未来日付もここで受けて後続で押し流す)
+        const headTs = feed.list[0]?.created_at || 0;
+        if (feed.list.length === 0 || evTs >= headTs) {
+          // 最新（未来日付含む）、またはフィードが空の場合のみ先頭に追加
           feed.map.set(ev.id, ev);
           feed.list.unshift(ev);
           if (ev.created_at && ev.created_at > (feed.lastSeen || 0)) {
             feed.lastSeen = ev.created_at;
           }
+        } else if (!isPastEvent) {
+          // 先頭より古いリアルタイム受信（遅延到着・自分の古いリアクション等）は
+          // 到着順で先頭に積まず、時系列の位置に差し込む
+          insertEventSorted(state, feedId, ev);
         } else {
           // 10分以上前の過去イベント (遅延到着した過去ログなど):
           // 表示中の最古イベントより新しい場合のみ時系列の途中に挿入

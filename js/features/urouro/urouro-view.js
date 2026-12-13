@@ -351,6 +351,8 @@ class UrouroController {
     this.notifListEl = null;
     this._notifHistRequestedAt = 0;
     this._notifHistRequestedFor = '';
+    this._notifHistWaitDoneFor = '';
+    this._notifPanelLoading = false;
     this._notifPanelTopId = '';
     this._lastNotifCheckAt = 0;
 
@@ -3038,6 +3040,15 @@ class UrouroController {
   // 常時購読を張らない。履歴が未取得のときだけ、通知タブを開いたときと
   // 同じ setupSingleFeed('mentions') の oneshot 履歴取得を一度走らせる。
 
+  // 履歴が確定したか。確定前は自分の古い分だけ先に見えるため一覧を出さない。
+  // 取得が終わらない場合に備え、待ち時間（_ensureMentionsHist の3秒）を
+  // 過ぎたら手元の分で表示する。
+  _mentionsHistReady() {
+    if (feedLoadState.mentions && feedLoadState.mentions.histLoaded === true) return true;
+    const pk = getCurrentPubkey(this.state || getAppState());
+    return !!pk && this._notifHistWaitDoneFor === pk;
+  }
+
   _mentionsList() {
     const state = this.state || getAppState();
     const list = state && state.feeds && state.feeds.mentions
@@ -3091,8 +3102,15 @@ class UrouroController {
       this.notifBadgeEl.hidden = badgeCount <= 0;
       this.notifBadgeEl.textContent = badgeCount > 99 ? '99+' : String(badgeCount);
     }
+    // 読み込み中表示のまま履歴が確定したら、一覧表示＋既読化に切り替える
+    if (this.notifPanelEl && !this.notifPanelEl.hidden && this._notifPanelLoading && this._mentionsHistReady()) {
+      this._renderNotifPanel();
+      this._markMentionsRead(this._mentionsList());
+      if (this.notifBadgeEl) this.notifBadgeEl.hidden = true;
+    }
     // パネルを開いている間に新着が来たら、先頭付近を見ているときだけ追従する
-    if (this.notifPanelEl && !this.notifPanelEl.hidden && this.notifListEl) {
+    // （履歴未確定の読み込み中は追従・既読化しない）
+    if (this.notifPanelEl && !this.notifPanelEl.hidden && this.notifListEl && !this._notifPanelLoading) {
       const topId = list.length ? list[0].id : '';
       if (topId !== this._notifPanelTopId && this.notifListEl.scrollTop < 40) {
         this._renderNotifPanel();
@@ -3114,7 +3132,8 @@ class UrouroController {
     this.notifPanelEl.hidden = false;
     this._ensureMentionsHist();
     this._renderNotifPanel();
-    this._markMentionsRead(this._mentionsList());
+    // 履歴未確定の間は既読にしない（確定後に _syncNotifUi 側で既読化）
+    if (this._mentionsHistReady()) this._markMentionsRead(this._mentionsList());
     this._syncNotifUi();
   }
 
@@ -3132,6 +3151,7 @@ class UrouroController {
       setupSingleFeed('mentions');
     } catch (_e) { }
     setTimeout(() => {
+      this._notifHistWaitDoneFor = pk;
       try { window.__mentionsInitialLoading = false; } catch (_e) { }
       if (this.notifPanelEl && !this.notifPanelEl.hidden) {
         this._renderNotifPanel();
@@ -3183,11 +3203,19 @@ class UrouroController {
     const list = this._mentionsList();
     this._notifPanelTopId = list.length ? list[0].id : '';
     this.notifListEl.replaceChildren();
+    // 履歴未確定の間は部分表示（自分の古い分だけ等）を隠して読み込み中にする
+    this._notifPanelLoading = !this._mentionsHistReady();
+    if (this._notifPanelLoading) {
+      const loadingEl = document.createElement('p');
+      loadingEl.className = 'urouro-notif-empty';
+      loadingEl.textContent = tr('urouro.notifications.loading');
+      this.notifListEl.appendChild(loadingEl);
+      return;
+    }
     if (list.length === 0) {
       const empty = document.createElement('p');
       empty.className = 'urouro-notif-empty';
-      const loading = !(feedLoadState.mentions && feedLoadState.mentions.histLoaded === true);
-      empty.textContent = tr(loading ? 'urouro.notifications.loading' : 'urouro.notifications.empty');
+      empty.textContent = tr('urouro.notifications.empty');
       this.notifListEl.appendChild(empty);
       return;
     }

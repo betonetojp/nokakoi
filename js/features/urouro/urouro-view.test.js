@@ -648,6 +648,55 @@ describe('urouro-view', () => {
     delete window.__mentionsInitialLoading;
   });
 
+  it('hides partial mentions behind loading until history is loaded, then lists and marks read', () => {
+    const myPk = 'a'.repeat(64);
+    localStorage.setItem('pubkey', myPk);
+    const nowSec = Math.floor(Date.now() / 1000);
+    // 履歴未確定の間に先に入っている自分の古いリアクションだけの状態
+    const ownOld = { id: 'own-old', pubkey: myPk, kind: 7, created_at: nowSec - 3600, content: '🧸', tags: [['p', myPk]] };
+    localStorage.setItem(`mentions_last_viewed_at.${myPk}`, String(nowSec - 7200));
+    const state = makeState({
+      pubkey: myPk,
+      feeds: {
+        home: { follows: ['b'.repeat(64)] },
+        mentions: { list: [ownOld], map: new Map([[ownOld.id, ownOld]]) }
+      }
+    });
+    const sm = makeSettingsManager();
+    getAppState.mockReturnValue(state);
+    getSettingsManager.mockReturnValue(sm);
+
+    const container = document.getElementById('feed-urouro');
+    initUrouroView(container, state, sm);
+    resumeUrouroView();
+
+    const bell = container.querySelector('.urouro-notif-btn');
+    const panel = container.querySelector('.urouro-notif-panel');
+    bell.click();
+    expect(panel.hidden).toBe(false);
+    // 部分表示は隠れて読み込み中だけ。既読にもしない
+    expect(panel.querySelectorAll('.urouro-notif-list .event').length).toBe(0);
+    expect(panel.querySelector('.urouro-notif-empty')?.textContent).toBe('読み込み中…');
+    expect(localStorage.getItem(`mentions_last_viewed_at.${myPk}`)).toBe(String(nowSec - 7200));
+
+    // 履歴が確定して他人の通知も揃ったら、一覧表示＋既読化に切り替わる
+    const other = { id: 'other-new', pubkey: 'b'.repeat(64), kind: 1, created_at: nowSec - 10, content: 'やっほー', tags: [['p', myPk]] };
+    state.feeds.mentions.list.unshift(other);
+    state.feeds.mentions.map.set(other.id, other);
+    mocks.feedLoadState.mentions = { histLoaded: true };
+    window.dispatchEvent(new CustomEvent('nokakoi:followsUpdated'));
+
+    const rows = panel.querySelectorAll('.urouro-notif-list .event');
+    expect(rows.length).toBe(2);
+    expect(rows[0].dataset.eventId).toBe('other-new');
+    expect(rows[1].dataset.eventId).toBe('own-old');
+    expect(localStorage.getItem(`mentions_last_viewed_at.${myPk}`)).toBe(String(nowSec - 10));
+    expect(container.querySelector('.urouro-notif-badge').hidden).toBe(true);
+
+    pauseUrouroView();
+    delete window.__mentionsInitialLoading;
+  });
+
   it('hides notification bell when logged out or read-only', () => {
     const state = makeState({ pubkey: null });
     const sm = makeSettingsManager();
