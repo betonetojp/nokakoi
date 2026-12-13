@@ -10,7 +10,14 @@
   html[lang="en"] .ja-only { display: none; }
   /* beginner mode (prototype; styles live here until studio.css catches up) */
   #bgRoll { display: block; width: 100%; touch-action: none; cursor: pointer; border: 1px solid var(--border); border-radius: 8px; background: var(--panel2); }
-  .composer .bgdur.on { background: var(--accent); color: var(--bg); border-color: transparent; font-weight: 600; }
+  .composer .bgdur.on, .composer .bgsnap.on { background: var(--accent); color: var(--bg); border-color: transparent; font-weight: 600; }
+  #beginnerMode { padding-bottom: 76px; }
+  #bgFloatBar { position: fixed; left: 50%; transform: translateX(-50%); bottom: 14px; z-index: 60;
+    display: flex; align-items: center; gap: 8px; padding: 8px 12px;
+    background: var(--panel2); border: 1px solid var(--border); border-radius: 999px;
+    box-shadow: 0 6px 24px rgba(0,0,0,.25); }
+  #bgFloatBar .bgdur.on { background: var(--accent); color: var(--bg); border-color: transparent; font-weight: 600; }
+  #bgUndo:disabled { opacity: .45; }
 </style>
 </head>
 <body class="studio-page">
@@ -293,10 +300,10 @@
 <div id="beginnerMode" style="display:none">
   <div class="composer" id="beginnerStudio">
     <h3 data-i18n="bgMode">かんたん作曲</h3>
-    <div class="crow"><span class="status" data-i18n="bgDesc">コード進行を選ぶとベース・ノイズ・アルペジオが自動で入ります。色の付いた行にメロディを置くだけで曲になります。</span>
-      <label class="relaylbl"><input type="checkbox" id="bgSnap" checked> <span data-i18n="bgSnap">コードの音に寄せる</span></label></div>
+    <div class="crow"><span class="status" data-i18n="bgDesc">コード進行を選ぶとベース・ノイズ・アルペジオが自動で入ります。色の付いた行にメロディを置くだけで曲になります。</span></div>
     <div class="crow"><span class="clbl" data-i18n="packTitle">表示名:</span>
       <input type="text" id="bgSongTitle" data-i18n-ph="bgTitlePh" placeholder="">
+      <button id="bgClearMelody" type="button" data-i18n="bgClearMelody">編集中のメロディを消す</button>
     </div>
     <div class="crow"><span class="clbl" data-i18n="bgKey">キー:</span><span id="bgKeyBtns"></span></div>
     <div class="crow"><span class="clbl" data-i18n="bgProg">コード進行:</span><span id="bgProgBtns"></span></div>
@@ -308,7 +315,10 @@
       <button class="bgdur on" data-bgdur="0.5">0.5</button>
       <button class="bgdur" data-bgdur="1">1</button>
       <button class="bgdur" data-bgdur="2">2</button>
-      <button id="bgClearMelody" type="button" data-i18n="bgClearMelody">編集中のメロディを消す</button>
+      <span class="clbl" data-i18n="bgSnapLabel">寄せる:</span>
+      <button class="bgsnap on" type="button" data-bgsnap="chord" data-i18n="bgSnapChord">コード</button>
+      <button class="bgsnap" type="button" data-bgsnap="penta" data-i18n="bgSnapPenta">ペンタ</button>
+      <button class="bgsnap" type="button" data-bgsnap="free" data-i18n="bgSnapFree">自由</button>
     </div>
     <div class="crow"><span class="clbl" data-i18n="bgEditTrack">編集:</span>
       <button id="bgTrack0Btn" type="button" class="chip tchip on" style="--tc:var(--tr1)"><span class="gdot"></span><span data-i18n="bgMelody1">メロディ1</span></button>
@@ -327,6 +337,15 @@
       <button id="bgGraduate" type="button" class="pubbtn" data-i18n="bgGraduate">通常モードで開く</button>
       <span class="status" data-i18n="bgGraduateHint">小節のコピペや公開は通常モードでできます</span>
     </div>
+  </div>
+  <div id="bgFloatBar">
+    <button class="play" id="bgFloatPlay" type="button" data-i18n="play">▶ 再生</button>
+    <button id="bgUndo" type="button" data-i18n="bgUndo" disabled>やり直し</button>
+    <span class="clbl" data-i18n="lenBeats">長さ（拍）:</span>
+    <button class="bgdur" type="button" data-bgdur="0.25">0.25</button>
+    <button class="bgdur on" type="button" data-bgdur="0.5">0.5</button>
+    <button class="bgdur" type="button" data-bgdur="1">1</button>
+    <button class="bgdur" type="button" data-bgdur="2">2</button>
   </div>
 </div>
 

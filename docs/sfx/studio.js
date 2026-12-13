@@ -80,7 +80,8 @@
       bgTitlePh: 'はじめての曲（任意・日本語OK）', bgKey: 'キー:', bgProg: 'コード進行:',
       bgProg0: '王道進行 IV–V–iii–vi', bgProg1: '小室進行 vi–IV–V–I', bgProg2: '定番進行 I–V–vi–IV',
       bgProg3: 'カノン進行 I–V–vi–iii–IV–I–IV–V', bgProg4: 'ii–V–I–vi',
-      bgDice: '🎲 ベースとノイズを振り直す', bgSnap: 'コードの音に寄せる', bgClearMelody: '編集中のメロディを消す',
+      bgDice: '🎲 ベースとノイズを振り直す', bgSnapLabel: '寄せる:', bgSnapChord: 'コード', bgSnapPenta: 'ペンタ', bgSnapFree: '自由',
+      bgUndo: 'やり直し', bgClearMelody: '編集中のメロディを消す',
       bgEditTrack: '編集:', bgMelody1: 'メロディ1', bgMelody2: 'メロディ2',
       bgHint: 'メロディ1・2ボタンで編集中のトラックを切り替えられます。クリックで音符を置く・消す、ドラッグで移動、右端で長さ変更。濃い色の行がその場所のコードの音、薄い色の行はスケールの音（外れにくい音）です',
       bgLoopNote: '16拍ループ再生', bgGraduate: '通常モードで開く', bgGraduateHint: '小節のコピペや公開は通常モードでできます'
@@ -159,7 +160,8 @@
       bgTitlePh: 'My first song (optional)', bgKey: 'Key:', bgProg: 'Chords:',
       bgProg0: 'Royal road IV–V–iii–vi', bgProg1: 'Komuro vi–IV–V–I', bgProg2: 'Pop standard I–V–vi–IV',
       bgProg3: 'Canon I–V–vi–iii–IV–I–IV–V', bgProg4: 'ii–V–I–vi',
-      bgDice: '🎲 Re-roll bass & noise', bgSnap: 'Snap to chord tones', bgClearMelody: 'Clear current melody',
+      bgDice: '🎲 Re-roll bass & noise', bgSnapLabel: 'Snap:', bgSnapChord: 'Chord', bgSnapPenta: 'Penta', bgSnapFree: 'Free',
+      bgUndo: 'Undo', bgClearMelody: 'Clear current melody',
       bgEditTrack: 'Edit:', bgMelody1: 'Melody 1', bgMelody2: 'Melody 2',
       bgHint: 'Use the Melody 1/2 buttons to switch the track you are editing. Click to place/remove notes, drag to move, right edge to resize. Darker rows are the chord tones at that spot; lighter rows are scale tones (safe notes)',
       bgLoopNote: '16-beat loop', bgGraduate: 'Open in normal mode', bgGraduateHint: 'Bar copy/paste and publishing live in normal mode'
@@ -4296,7 +4298,7 @@
   var bg = {
     active: false, keyIdx: 0, progIdx: 0, bassPattern: 0, noisePattern: 0,
     notes: [], notes2: [], editTrack: 0, track2Edited: false,
-    dur: 0.5, snap: true, bpm: 120
+    dur: 0.5, snapMode: 'chord', bpm: 120
   };
   function bgNotesKey() { return bg.editTrack === 1 ? 'notes2' : 'notes'; }
   var bgLoopRef = { on: true };
@@ -4325,8 +4327,14 @@
   }
   function bgSnapPitch(midi, beat) {
     midi = Math.max(BG_TOP_MIDI - BG_ROWS + 1, Math.min(BG_TOP_MIDI, midi));
-    if (!bg.snap) return midi;
-    var tones = bgChordAt(beat).tones;
+    if (bg.snapMode === 'free') return midi;
+    var tones;
+    if (bg.snapMode === 'penta') {
+      var keySemi = BG_KEYS[bg.keyIdx].semi;
+      tones = [0, 2, 4, 7, 9].map(function (s) { return (keySemi + s) % 12; });
+    } else {
+      tones = bgChordAt(beat).tones;
+    }
     if (tones.indexOf(((midi % 12) + 12) % 12) >= 0) return midi;
     for (var d = 1; d <= 6; d++) {
       var lo = midi - d, hi = midi + d;
@@ -4420,6 +4428,7 @@
     var song = bgSong();
     playSong(song, $('bgPlay'), { loopRef: bgLoopRef, mutes: song.tracks.map(function () { return false; }) });
     bgStartTick();
+    bgSyncFloatPlay();
   }
   function bgStartTick() {
     if (bgRafId || !window.requestAnimationFrame) return;
@@ -4597,6 +4606,7 @@
       return;
     }
     var beat = Math.max(0, Math.min(BG_BEATS - 0.25, Math.floor(p.beat * 4) / 4));
+    var beforeEdit = bgSnapshot();
     if (bg.editTrack === 1) bg.track2Edited = true;
     var hit = null;
     bg[bgNotesKey()].forEach(function (n) {
@@ -4606,7 +4616,7 @@
       var endX = bgGeom.keysW + (hit.beat + hit.len) * bgGeom.pxPerBeat;
       var mode = (endX - p.x <= 8) ? 'resize' : 'move';
       bgDrag = {
-        note: hit, mode: mode, isNew: false, moved: false,
+        note: hit, mode: mode, isNew: false, moved: false, before: beforeEdit,
         startX: p.x, startY: p.y, grabBeat: p.beat - hit.beat, origMidi: hit.midi
       };
     } else {
@@ -4618,7 +4628,7 @@
       bg[bgNotesKey()].push(note);
       bgResolveOverlaps(note);
       bgPreview(note.midi);
-      bgDrag = { note: note, mode: 'resize', isNew: true, moved: true, startX: p.x, startY: p.y };
+      bgDrag = { note: note, mode: 'resize', isNew: true, moved: true, startX: p.x, startY: p.y, before: beforeEdit };
       bgRender(bgIsPlaying() ? currentPlayBeat() : null);
     }
   }
@@ -4648,8 +4658,48 @@
     } else {
       bgResolveOverlaps(d.note);
     }
+    if (d.before && JSON.stringify([d.before.notes, d.before.notes2]) !==
+        JSON.stringify([bg.notes, bg.notes2])) {
+      bgPushUndo(d.before);
+    }
     bgRender(bgIsPlaying() ? currentPlayBeat() : null);
     bgRestartIfPlaying();
+  }
+
+  // Undo: snapshot both melody tracks + track2Edited before each edit.
+  var bgUndoStack = [];
+  function bgSnapshot() {
+    return JSON.parse(JSON.stringify({
+      notes: bg.notes, notes2: bg.notes2, track2Edited: bg.track2Edited
+    }));
+  }
+  function bgUpdateUndoBtn() {
+    if ($('bgUndo')) $('bgUndo').disabled = bgUndoStack.length === 0;
+  }
+  function bgPushUndo(snap) {
+    bgUndoStack.push(snap || bgSnapshot());
+    if (bgUndoStack.length > 50) bgUndoStack.shift();
+    bgUpdateUndoBtn();
+  }
+  function bgUndo() {
+    var snap = bgUndoStack.pop();
+    if (!snap) return;
+    bg.notes = snap.notes;
+    bg.notes2 = snap.notes2;
+    bg.track2Edited = snap.track2Edited;
+    bgUpdateUndoBtn();
+    bgRender(bgIsPlaying() ? currentPlayBeat() : null);
+    bgRestartIfPlaying();
+  }
+  function bgSyncFloatPlay() {
+    if ($('bgFloatPlay')) $('bgFloatPlay').textContent = bgIsPlaying() ? t('stop') : t('play');
+  }
+  function bgTogglePlay() {
+    if (bgIsPlaying()) { stopSong(); bgRender(); bgSyncFloatPlay(); return; }
+    var song = bgSong();
+    playSong(song, $('bgPlay'), { loopRef: bgLoopRef, mutes: song.tracks.map(function () { return false; }) });
+    bgStartTick();
+    bgSyncFloatPlay();
   }
 
   function bgRenderChoiceButtons() {
@@ -4711,6 +4761,8 @@
     bgSetUrlMode('beginner');
     bgRenderChoiceButtons();
     bgRender();
+    bgSyncFloatPlay();
+    bgUpdateUndoBtn();
   }
   function bgLeave() {
     if (bgIsPlaying()) stopSong();
@@ -4737,11 +4789,20 @@
       b.onclick = function () {
         bg.dur = parseFloat(b.dataset.bgdur);
         document.querySelectorAll('.bgdur').forEach(function (x) {
+          x.classList.toggle('on', parseFloat(x.dataset.bgdur) === bg.dur);
+        });
+      };
+    });
+    document.querySelectorAll('.bgsnap').forEach(function (b) {
+      b.onclick = function () {
+        bg.snapMode = b.dataset.bgsnap;
+        document.querySelectorAll('.bgsnap').forEach(function (x) {
           x.classList.toggle('on', x === b);
         });
       };
     });
-    if ($('bgSnap')) $('bgSnap').onchange = function () { bg.snap = $('bgSnap').checked; };
+    if ($('bgUndo')) $('bgUndo').onclick = bgUndo;
+    if ($('bgFloatPlay')) $('bgFloatPlay').onclick = bgTogglePlay;
     if ($('bgDice')) $('bgDice').onclick = function () {
       var pick = function (cur) {
         var next = cur;
@@ -4768,6 +4829,7 @@
     });
     renderTrackBtns();
     if ($('bgClearMelody')) $('bgClearMelody').onclick = function () {
+      if (bg[bgNotesKey()].length) bgPushUndo();
       bg[bgNotesKey()] = [];
       if (bg.editTrack === 1) bg.track2Edited = true;
       bgRender(bgIsPlaying() ? currentPlayBeat() : null);
@@ -4785,12 +4847,7 @@
       bpmRange.addEventListener('change', function () { applyBpm(parseFloat(bpmRange.value), true); });
     }
     if (bpmNum) bpmNum.addEventListener('change', function () { applyBpm(parseFloat(bpmNum.value), true); });
-    if ($('bgPlay')) $('bgPlay').onclick = function () {
-      if (bgIsPlaying()) { stopSong(); bgRender(); return; }
-      var song = bgSong();
-      playSong(song, $('bgPlay'), { loopRef: bgLoopRef, mutes: song.tracks.map(function () { return false; }) });
-      bgStartTick();
-    };
+    if ($('bgPlay')) $('bgPlay').onclick = bgTogglePlay;
     if ($('bgGraduate')) $('bgGraduate').onclick = function () {
       var song = bgSong();
       bgLeave();
@@ -4806,6 +4863,7 @@
       if (b) b.addEventListener('click', function () {
         if (!bg.active) return;
         if (bgIsPlaying() && $('bgPlay')) $('bgPlay').textContent = t('stop');
+        bgSyncFloatPlay();
         bgRenderChoiceButtons();
         bgRender(bgIsPlaying() ? currentPlayBeat() : null);
       });
