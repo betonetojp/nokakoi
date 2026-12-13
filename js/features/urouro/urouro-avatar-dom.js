@@ -328,13 +328,23 @@ export function computeFlyingCompanionShadow(altitudePx) {
 
 /**
  * アバターのジャンプ／ハイタッチに、お供が少し遅れて付いて跳ぶ高さ。
- * 浮遊お供は跳ぶというより、ふわっと浮き上がる程度にする。
+ * ダンス中は喜んで小ジャンプを繰り返す。
+ * 浮遊お供は跳ぶというより、ふわっと浮き上がる／上下に弾む程度にする。
  */
 export function computeCompanionJumpHeight(action, nowMs, flying = false) {
-  if (!action || (action.type !== 'jump' && action.type !== 'highfive')) return 0;
+  if (!action || (action.type !== 'jump' && action.type !== 'highfive' && action.type !== 'dance')) return 0;
   const startedAt = Number(action.startedAt);
   const now = Number(nowMs);
   if (!Number.isFinite(startedAt) || !Number.isFinite(now)) return 0;
+  if (action.type === 'dance') {
+    const until = Number(action.until);
+    if (Number.isFinite(until) && now >= until) return 0;
+    const elapsed = now - startedAt - 150;
+    if (elapsed <= 0) return 0;
+    // 約0.64秒ごとに小さく跳ねる。影は呼び出し側で地面に残して連動させる
+    const phase = (elapsed % 640) / 640;
+    return Math.sin(phase * Math.PI) * (flying ? 7 : 12);
+  }
   const delayMs = 150;
   const durationMs = action.type === 'jump' ? 620 : 600;
   const progress = (now - startedAt - delayMs) / durationMs;

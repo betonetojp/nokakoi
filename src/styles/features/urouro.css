@@ -1799,6 +1799,7 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
 
 /* 案内看板（べたみゅの手書き） */
 .urouro-sign-btn {
+  transition: none;
   position: absolute;
   right: 60px;
   top: 8px;
@@ -1871,6 +1872,7 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
 
 /* --- ジュークボックス（左上のアイコン行、履歴ボタンの右。パネルは看板と同じ白地固定パレット） --- */
 .urouro-jukebox-btn {
+  transition: none;
   position: absolute;
   left: 60px;
   top: 8px;
@@ -2114,6 +2116,7 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   white-space: nowrap;
 }
 .urouro-jukebox-stop-btn {
+  transition: none;
   position: absolute;
   left: 106px;
   top: 14px;
@@ -2195,6 +2198,7 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
 
 /* --- 通知（右上のアイコン行の右端、看板ボタンの右。パネルは看板と同じ白地固定） --- */
 .urouro-notif-btn {
+  transition: none;
   position: absolute;
   right: 10px;
   top: 8px;
@@ -2331,6 +2335,7 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
 
 /* --- 広場の履歴（左上のアイコン行の左端、ジュークボックスの左。薄い黒地に文字だけ1行ずつ、枠なし） --- */
 .urouro-history-btn {
+  transition: none;
   position: absolute;
   left: 10px;
   top: 8px;
@@ -2452,7 +2457,12 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
 }
 
 /* 全画面でも広場の操作系は最大幅860pxの枠に揃える。
-   アクション／投稿ボタンと同じく、画面が広くなっても端へ離れていかない */
+   アクション／投稿ボタンと同じく、画面が広くなっても端へ離れていかない。
+   ツールバー（ホーム／リレー切替・人数・全画面ボタン）も同じ枠内へ */
+.urouro-shell.urouro-fullscreen .urouro-toolbar {
+  padding-left: calc(var(--urouro-plaza-edge) + 14px);
+  padding-right: calc(var(--urouro-plaza-edge) + 14px);
+}
 .urouro-shell.urouro-fullscreen .urouro-history-btn {
   left: calc(var(--urouro-plaza-edge) + 10px);
 }

@@ -593,6 +593,15 @@ describe('urouro-view', () => {
     const highfive = { type: 'highfive', startedAt: 2000 };
     expect(computeCompanionJumpHeight(highfive, 2450)).toBeCloseTo(22, 5);
     expect(computeCompanionJumpHeight({ type: 'wave', startedAt: 2000 }, 2450)).toBe(0);
+
+    // ダンス中は小ジャンプを繰り返す（地上12px／浮遊7px、着地で0に戻る）
+    const dance = { type: 'dance', startedAt: 1000, until: 9000 };
+    expect(computeCompanionJumpHeight(dance, 1150)).toBe(0);
+    expect(computeCompanionJumpHeight(dance, 1470)).toBeCloseTo(12, 5);
+    expect(computeCompanionJumpHeight(dance, 1470, true)).toBeCloseTo(7, 5);
+    expect(computeCompanionJumpHeight(dance, 1790)).toBeCloseTo(0, 5);
+    expect(computeCompanionJumpHeight(dance, 2110)).toBeCloseTo(12, 5);
+    expect(computeCompanionJumpHeight(dance, 9000)).toBe(0);
   });
 
   it('rubber-band tension lifts a ground companion, then lets it fall back', () => {
@@ -1202,6 +1211,15 @@ describe('urouro-view', () => {
       .toBe('var(--urouro-plaza-edge)');
     expect(declaration('.urouro-shell.urouro-fullscreen .urouro-history-panel', 'right'))
       .toBe('var(--urouro-plaza-edge)');
+    // ツールバー（ホーム／リレー切替・人数・全画面ボタン）も同じ枠内
+    expect(declaration('.urouro-shell.urouro-fullscreen .urouro-toolbar', 'padding-left'))
+      .toBe('calc(var(--urouro-plaza-edge) + 14px)');
+    expect(declaration('.urouro-shell.urouro-fullscreen .urouro-toolbar', 'padding-right'))
+      .toBe('calc(var(--urouro-plaza-edge) + 14px)');
+    // 全画面切替で上部ボタンが滑らない（全体の button transition:all を打ち消す）
+    for (const sel of ['.urouro-history-btn', '.urouro-jukebox-btn', '.urouro-jukebox-stop-btn', '.urouro-sign-btn', '.urouro-notif-btn']) {
+      expect(declaration(sel, 'transition')).toBe('none');
+    }
   });
 
   it('caps plaza history at 50 posts', () => {
