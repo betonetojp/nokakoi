@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   resolveGlobalRelays: vi.fn(() => ['wss://relay-jp.nostr.wirednet.jp/']),
   getRenderSettingsWithUiState: vi.fn(() => ({})),
   setupSingleFeed: vi.fn(),
+  isFeedHistLoaded: vi.fn(() => false),
   hasSubscriptionKey: vi.fn(() => true),
   renderEvent: vi.fn((state, ev) => {
     const el = document.createElement('div');
@@ -87,7 +88,8 @@ vi.mock('../timeline/lang-filter.js', () => ({
 vi.mock('../timeline/feed-manager.js', () => ({
   resolveGlobalRelays: mocks.resolveGlobalRelays,
   getRenderSettingsWithUiState: mocks.getRenderSettingsWithUiState,
-  setupSingleFeed: mocks.setupSingleFeed
+  setupSingleFeed: mocks.setupSingleFeed,
+  isFeedHistLoaded: mocks.isFeedHistLoaded
 }));
 
 vi.mock('../../ui/renderer.js', () => ({
@@ -171,6 +173,7 @@ describe('urouro-view', () => {
     mocks.getGlobalButtonDisplayText.mockReturnValue('日本リレー');
     mocks.resolveGlobalRelays.mockReturnValue(['wss://relay-jp.nostr.wirednet.jp/']);
     mocks.hasSubscriptionKey.mockReturnValue(true);
+    mocks.isFeedHistLoaded.mockReturnValue(false);
     delete window.__mentionsInitialLoading;
     localStorage.clear();
     document.body.innerHTML = '<div id="feed-urouro" class="feed active"></div>';
@@ -659,7 +662,9 @@ describe('urouro-view', () => {
     expect(rows[0].dataset.eventId).toBe('other-new');
     expect(rows[1].dataset.eventId).toBe('own-old');
     expect(panel.querySelector('.urouro-notif-empty')).toBeNull();
-    expect(panel.querySelector('.urouro-notif-fetch-btn')).toBeNull();
+    // 履歴未取得の間は一覧の下に取得ボタンが出る（開いただけでは取得しない）
+    expect(panel.querySelector('.urouro-notif-fetch-btn')?.textContent).toBe('過去の通知を取得');
+    expect(mocks.setupSingleFeed).not.toHaveBeenCalled();
     expect(localStorage.getItem(`mentions_last_viewed_at.${myPk}`)).toBe(String(nowSec - 10));
     expect(container.querySelector('.urouro-notif-badge').hidden).toBe(true);
 
@@ -711,6 +716,7 @@ describe('urouro-view', () => {
     const past = { id: 'past1', pubkey: 'b'.repeat(64), kind: 1, created_at: nowSec - 3600, content: '昔の通知', tags: [['p', myPk]] };
     state.feeds.mentions.list.push(past);
     state.feeds.mentions.map.set(past.id, past);
+    mocks.isFeedHistLoaded.mockReturnValue(true);
     const onHistFinalize = mocks.setupSingleFeed.mock.calls[0][1].onHistFinalize;
     onHistFinalize();
     const rows = panel.querySelectorAll('.urouro-notif-list .event');
@@ -724,6 +730,93 @@ describe('urouro-view', () => {
     // live 購読が生きていれば張り直さない
     expect(mocks.hasSubscriptionKey).toHaveBeenCalledWith(state, 'urouro_live');
     expect(mocks.subOnce.mock.calls.filter(([, key]) => key === 'urouro_live')).toHaveLength(1);
+
+    pauseUrouroView();
+  });
+
+  it('shows fetch button below live-only notifications until history is loaded', () => {
+    const myPk = 'a'.repeat(64);
+    localStorage.setItem('pubkey', myPk);
+    const nowSec = Math.floor(Date.now() / 1000);
+    localStorage.setItem(`mentions_last_viewed_at.${myPk}`, String(nowSec - 7200));
+    const live = { id: 'live1', pubkey: 'b'.repeat(64), kind: 1, created_at: nowSec - 10, content: '新着', tags: [['p', myPk]] };
+    const state = makeState({
+      pubkey: myPk,
+      feeds: {
+        home: { follows: ['b'.repeat(64)] },
+        mentions: { list: [live], map: new Map([[live.id, live]]) }
+      }
+    });
+    const sm = makeSettingsManager();
+    getAppState.mockReturnValue(state);
+    getSettingsManager.mockReturnValue(sm);
+
+    const container = document.getElementById('feed-urouro');
+    initUrouroView(container, state, sm);
+    resumeUrouroView();
+
+    const panel = container.querySelector('.urouro-notif-panel');
+    container.querySelector('.urouro-notif-btn').click();
+    expect(panel.hidden).toBe(false);
+    expect(panel.querySelectorAll('.urouro-notif-list .event').length).toBe(1);
+    // live 分だけの間は一覧の下に取得ボタン（最後の要素）
+    const listEl = panel.querySelector('.urouro-notif-list');
+    const fetchBtn = panel.querySelector('.urouro-notif-fetch-btn');
+    expect(fetchBtn?.textContent).toBe('過去の通知を取得');
+    expect(listEl.lastElementChild).toBe(fetchBtn);
+    expect(mocks.setupSingleFeed).not.toHaveBeenCalled();
+
+    fetchBtn.click();
+    expect(mocks.setupSingleFeed).toHaveBeenCalledTimes(1);
+    expect(mocks.setupSingleFeed.mock.calls[0][1].priority).toBe(true);
+    // 取得中は一覧を残したまま下に読み込み中表示
+    expect(panel.querySelectorAll('.urouro-notif-list .event').length).toBe(1);
+    expect(panel.querySelector('.urouro-notif-loading')?.textContent).toBe('読み込み中…');
+    expect(panel.querySelector('.urouro-notif-fetch-btn')).toBeNull();
+
+    // 履歴が入って取得済みになったらボタンは出ない
+    const past = { id: 'past1', pubkey: 'c'.repeat(64), kind: 1, created_at: nowSec - 3600, content: '昔の通知', tags: [['p', myPk]] };
+    state.feeds.mentions.list.push(past);
+    state.feeds.mentions.map.set(past.id, past);
+    mocks.isFeedHistLoaded.mockReturnValue(true);
+    mocks.setupSingleFeed.mock.calls[0][1].onHistFinalize();
+    const rows = panel.querySelectorAll('.urouro-notif-list .event');
+    expect(rows.length).toBe(2);
+    expect(rows[0].dataset.eventId).toBe('live1');
+    expect(rows[1].dataset.eventId).toBe('past1');
+    expect(panel.querySelector('.urouro-notif-loading')).toBeNull();
+    expect(panel.querySelector('.urouro-notif-fetch-btn')).toBeNull();
+    expect(container.querySelector('.urouro-notif-badge').hidden).toBe(true);
+
+    pauseUrouroView();
+  });
+
+  it('does not show fetch button when notification history is already loaded', () => {
+    const myPk = 'a'.repeat(64);
+    localStorage.setItem('pubkey', myPk);
+    const nowSec = Math.floor(Date.now() / 1000);
+    const ev = { id: 'n1', pubkey: 'b'.repeat(64), kind: 1, created_at: nowSec - 10, content: '通知', tags: [['p', myPk]] };
+    const state = makeState({
+      pubkey: myPk,
+      feeds: {
+        home: { follows: ['b'.repeat(64)] },
+        mentions: { list: [ev], map: new Map([[ev.id, ev]]) }
+      }
+    });
+    const sm = makeSettingsManager();
+    getAppState.mockReturnValue(state);
+    getSettingsManager.mockReturnValue(sm);
+    mocks.isFeedHistLoaded.mockReturnValue(true);
+
+    const container = document.getElementById('feed-urouro');
+    initUrouroView(container, state, sm);
+    resumeUrouroView();
+
+    const panel = container.querySelector('.urouro-notif-panel');
+    container.querySelector('.urouro-notif-btn').click();
+    expect(panel.querySelectorAll('.urouro-notif-list .event').length).toBe(1);
+    expect(panel.querySelector('.urouro-notif-fetch-btn')).toBeNull();
+    expect(mocks.setupSingleFeed).not.toHaveBeenCalled();
 
     pauseUrouroView();
   });
@@ -962,7 +1055,7 @@ describe('urouro-view', () => {
     expect(panel.hidden).toBe(true);
   });
 
-  it('shows empty history message and keeps button at right end when bell is hidden', () => {
+  it('shows empty history message and keeps button at left end when bell is hidden', () => {
     const state = makeState({ pubkey: null });
     const sm = makeSettingsManager();
     getAppState.mockReturnValue(state);
@@ -974,7 +1067,7 @@ describe('urouro-view', () => {
 
     const btn = container.querySelector('.urouro-history-btn');
     const panel = container.querySelector('.urouro-history-panel');
-    // 未ログインでは通知ベルが出ない。履歴ボタンは右端のまま動かない
+    // 未ログインでは通知ベルが出ない。履歴ボタンは左端のまま動かない
     expect(container.querySelector('.urouro-notif-btn').hidden).toBe(true);
     expect(btn.classList.contains('is-raised')).toBe(false);
 
@@ -1001,7 +1094,7 @@ describe('urouro-view', () => {
       return block.match(new RegExp(`${property}:\\s*([^;]+);`))?.[1];
     };
 
-    // 看板・ジュークボックス・履歴・通知は同じアイコン行に揃える
+    // 履歴・ジュークボックス・看板・通知は同じアイコン行に揃える
     for (const selector of [
       '.urouro-sign-btn',
       '.urouro-jukebox-btn',
@@ -1010,9 +1103,20 @@ describe('urouro-view', () => {
     ]) {
       expect(declaration(selector, 'top')).toBe('8px');
     }
-    // 通知が履歴の左、履歴が右端
-    expect(declaration('.urouro-notif-btn', 'right')).toBe('56px');
-    expect(declaration('.urouro-history-btn', 'right')).toBe('6px');
+    // 左に履歴とジュークボックス、右に看板（お知らせ）と通知
+    expect(declaration('.urouro-history-btn', 'left')).toBe('10px');
+    expect(declaration('.urouro-history-btn', 'right')).toBeUndefined();
+    expect(declaration('.urouro-jukebox-btn', 'left')).toBe('60px');
+    expect(declaration('.urouro-sign-btn', 'right')).toBe('60px');
+    expect(declaration('.urouro-sign-btn', 'left')).toBeUndefined();
+    expect(declaration('.urouro-notif-btn', 'right')).toBe('10px');
+    // パネルはボタンの下あたり（ジュークボックスは左、看板・通知は右）
+    expect(declaration('.urouro-jukebox-panel', 'left')).toBe('10px');
+    expect(declaration('.urouro-jukebox-panel', 'top')).toBe('54px');
+    expect(declaration('.urouro-sign-panel', 'right')).toBe('10px');
+    expect(declaration('.urouro-sign-panel', 'left')).toBeUndefined();
+    expect(declaration('.urouro-sign-panel', 'top')).toBe('54px');
+    expect(declaration('.urouro-notif-panel', 'right')).toBe('10px');
     // Lv・ウーロはアイコン行の下（右上）
     expect(declaration('.urouro-plaza-balance', 'top')).toBe('56px');
     expect(declaration('.urouro-plaza-balance', 'bottom')).toBeUndefined();

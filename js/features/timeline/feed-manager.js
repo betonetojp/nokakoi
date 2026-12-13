@@ -194,6 +194,13 @@ export function markFeedHistBufferEnd(feedId, actuallyLoaded = false) {
 }
 
 /**
+ * フィードの履歴取得が完了しているか（通知パネルの取得ボタン表示判定等）
+ */
+export function isFeedHistLoaded(feedId) {
+  return !!(feedLoadState[feedId] && feedLoadState[feedId].histLoaded === true);
+}
+
+/**
  * フルレンダリングを優先させるフラグを立てる
  */
 export function markFeedPreferFullRender(feedId) {

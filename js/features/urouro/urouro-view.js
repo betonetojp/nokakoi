@@ -10,7 +10,7 @@ import { isReadOnlyAccount } from '../../core/account-manager.js';
 import { loadProfile, nameFromMeta, npubShort } from '../profile/profile.js';
 import { evaluateMuteState } from '../../ui/renderers/render-helpers.js';
 import { shouldDisplayGlobalEvent } from '../timeline/lang-filter.js';
-import { resolveGlobalRelays, getRenderSettingsWithUiState, setupSingleFeed } from '../timeline/feed-manager.js';
+import { resolveGlobalRelays, getRenderSettingsWithUiState, setupSingleFeed, isFeedHistLoaded } from '../timeline/feed-manager.js';
 import { renderEvent } from '../../ui/renderer.js';
 import { readMentionLastViewed, writeMentionLastViewed } from '../../utils/mention-last-viewed.js';
 import { shouldLightForMentionEvent } from '../../utils/mention-notification-policy.js';
@@ -358,6 +358,7 @@ class UrouroController {
     this._notifHistToken = 0;
     this._notifHistTimer = null;
     this._notifHistSuppressing = false;
+    this._notifHistLoadedRendered = null;
     this._liveSubKeys = [];
     // 広場の履歴（入場後に広場で表示した kind:1 を端末ローカルに蓄積。
     // 新規購読・履歴取得はしない。タブを離れても保持する）
@@ -943,7 +944,7 @@ class UrouroController {
     this.signPanelEl = signPanel;
     this._signTab = 'news';
 
-    // ジュークボックス（看板の隣。naddr を貼ると広場に曲が流れる）
+    // ジュークボックス（左上のアイコン行、履歴ボタンの右。naddr を貼ると広場に曲が流れる）
     const jukeboxBtn = document.createElement('button');
     jukeboxBtn.type = 'button';
     jukeboxBtn.className = 'urouro-jukebox-btn';
@@ -1016,7 +1017,7 @@ class UrouroController {
     stage.appendChild(seasonalGuide);
     this.seasonalGuideEl = seasonalGuide;
 
-    // 通知（右上のアイコン行、履歴ボタンの左。mentions フィードをそのまま出す）
+    // 通知（右上のアイコン行の右端、看板ボタンの右。mentions フィードをそのまま出す）
     const notifBtn = document.createElement('button');
     notifBtn.type = 'button';
     notifBtn.className = 'urouro-notif-btn';
@@ -1063,7 +1064,7 @@ class UrouroController {
     this.notifListEl = notifList;
     this._syncNotifUi();
 
-    // 広場の履歴（アイコン行の右端、通知ベルの右。広場で表示した kind:1 の蓄積を、
+    // 広場の履歴（左上のアイコン行の左端、ジュークボックスの左。広場で表示した kind:1 の蓄積を、
     // 薄い黒地に投稿者ごとの色で1行ずつ出すだけのオーバーレイ）
     const historyBtn = document.createElement('button');
     historyBtn.type = 'button';
@@ -3156,6 +3157,7 @@ class UrouroController {
       if (this.notifListEl && this._notifRenderedKey !== null) {
         this.notifListEl.replaceChildren();
         this._notifRenderedKey = null;
+        this._notifHistLoadedRendered = null;
         this._notifPanelTopId = '';
       }
       return;
@@ -3182,7 +3184,10 @@ class UrouroController {
     } else if (this.notifListEl) {
       // パネルを開いている間に新着が来たら、先頭付近を見ているときだけ追従する
       const topId = list.length ? list[0].id : '';
-      if (topId !== this._notifPanelTopId && this.notifListEl.scrollTop < 40) {
+      // 履歴取得済みになったら取得ボタンを消す（スクロール位置によらない）
+      const histLoadedChanged = this._mentionsHistLoaded() !== this._notifHistLoadedRendered;
+      if (histLoadedChanged
+        || (topId !== this._notifPanelTopId && this.notifListEl.scrollTop < 40)) {
         this._renderNotifPanel();
         this._markMentionsRead(list);
       }
@@ -3251,7 +3256,7 @@ class UrouroController {
       return prof && prof.loaded ? '1' : '0';
     }).join('');
     const pk = getCurrentPubkey(state) || '';
-    return [pk, visible.map(ev => ev.id).join(','), profFlags, this._notifHistLoading ? 'loading' : ''].join('|');
+    return [pk, visible.map(ev => ev.id).join(','), profFlags, this._notifHistLoading ? 'loading' : '', this._mentionsHistLoaded() ? 'hist' : ''].join('|');
   }
 
   _prerenderNotifPanel(list) {
@@ -3260,11 +3265,40 @@ class UrouroController {
     this._renderNotifPanel();
   }
 
+  // 通知履歴（通知タブ分）を取得済みか。live 新着だけの間は未取得扱い
+  _mentionsHistLoaded() {
+    try { return isFeedHistLoaded('mentions'); } catch (_e) { return false; }
+  }
+
+  // 履歴未取得の間は、一覧の下（空なら空表示の下）に取得ボタンを出す。
+  // 取得中は読み込み中表示に差し替える。取得済みになったら出さない。
+  _appendNotifFetchFooter() {
+    if (!this.notifListEl || this._mentionsHistLoaded()) return;
+    if (this._notifHistLoading) {
+      const loading = document.createElement('p');
+      loading.className = 'urouro-notif-loading';
+      loading.setAttribute('aria-live', 'polite');
+      loading.textContent = tr('urouro.notifications.loading');
+      this.notifListEl.appendChild(loading);
+      return;
+    }
+    const fetchBtn = document.createElement('button');
+    fetchBtn.type = 'button';
+    fetchBtn.className = 'urouro-notif-fetch-btn';
+    fetchBtn.textContent = tr('urouro.notifications.fetchPast');
+    fetchBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this._fetchPastNotifications();
+    });
+    this.notifListEl.appendChild(fetchBtn);
+  }
+
   _renderNotifPanel() {
     if (!this.notifListEl) return;
     if (!getCurrentPubkey(this.state || getAppState()) || this._isReadOnly()) {
       this.notifListEl.replaceChildren();
       this._notifRenderedKey = null;
+      this._notifHistLoadedRendered = null;
       return;
     }
     const state = this.state || getAppState();
@@ -3272,6 +3306,7 @@ class UrouroController {
     const list = this._mentionsList();
     this._notifPanelTopId = list.length ? list[0].id : '';
     this._notifRenderedKey = this._notifRenderKey(list);
+    this._notifHistLoadedRendered = this._mentionsHistLoaded();
     this.notifListEl.replaceChildren();
     const visible = list.slice(0, 30);
     if (visible.length === 0) {
@@ -3279,23 +3314,7 @@ class UrouroController {
       empty.className = 'urouro-notif-empty';
       empty.textContent = tr('urouro.notifications.empty');
       this.notifListEl.appendChild(empty);
-      if (this._notifHistLoading) {
-        const loading = document.createElement('p');
-        loading.className = 'urouro-notif-loading';
-        loading.setAttribute('aria-live', 'polite');
-        loading.textContent = tr('urouro.notifications.loading');
-        this.notifListEl.appendChild(loading);
-      } else {
-        const fetchBtn = document.createElement('button');
-        fetchBtn.type = 'button';
-        fetchBtn.className = 'urouro-notif-fetch-btn';
-        fetchBtn.textContent = tr('urouro.notifications.fetchPast');
-        fetchBtn.addEventListener('click', (e) => {
-          e.stopPropagation();
-          this._fetchPastNotifications();
-        });
-        this.notifListEl.appendChild(fetchBtn);
-      }
+      this._appendNotifFetchFooter();
       return;
     }
     const settings = getRenderSettingsWithUiState('mentions');
@@ -3316,15 +3335,17 @@ class UrouroController {
         if (node) this.notifListEl.appendChild(node);
       } catch (_e) { }
     }
+    // live 新着だけの間も、履歴未取得なら一覧の下に取得ボタンを出す
+    this._appendNotifFetchFooter();
   }
 
-  // 空パネルから明示的に押されたときだけ、通知タブと同じ履歴取得を
+  // 明示的に押されたときだけ、通知タブと同じ履歴取得を
   // oneshot で実行する。普段のパネルは手元分＋新着だけのまま。
   _fetchPastNotifications() {
     if (this._notifHistLoading) return;
     const pk = getCurrentPubkey(this.state || getAppState());
     if (!pk || this._isReadOnly()) return;
-    if (this._mentionsList().length > 0) return;
+    if (this._mentionsHistLoaded()) return;
     const token = ++this._notifHistToken;
     this._notifHistLoading = true;
     // 過去分（自分の古いリアクション・Zapレシートの直接挿入含む）で

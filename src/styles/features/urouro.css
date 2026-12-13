@@ -1798,7 +1798,7 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
 /* 案内看板（べたみゅの手書き） */
 .urouro-sign-btn {
   position: absolute;
-  left: 10px;
+  right: 60px;
   top: 8px;
   width: 44px;
   height: 44px;
@@ -1815,7 +1815,7 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
 }
 .urouro-sign-panel {
   position: absolute;
-  left: 10px;
+  right: 10px;
   top: 54px;
   width: min(280px, calc(100% - 20px));
   padding: 10px 12px;
@@ -1867,7 +1867,7 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   opacity: 1;
 }
 
-/* --- ジュークボックス（看板の隣。パネルは看板と同じ白地固定パレット） --- */
+/* --- ジュークボックス（左上のアイコン行、履歴ボタンの右。パネルは看板と同じ白地固定パレット） --- */
 .urouro-jukebox-btn {
   position: absolute;
   left: 60px;
@@ -2191,10 +2191,10 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
 .urouro-companion-arm[hidden] { display: none; }
 .urouro-companion-arm { opacity: 0.93; }
 
-/* --- 通知（右上のアイコン行、履歴ボタンの左。パネルは看板と同じ白地固定） --- */
+/* --- 通知（右上のアイコン行の右端、看板ボタンの右。パネルは看板と同じ白地固定） --- */
 .urouro-notif-btn {
   position: absolute;
-  right: 56px;
+  right: 10px;
   top: 8px;
   width: 44px;
   height: 44px;
@@ -2327,10 +2327,10 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   background: #f1f5f9;
 }
 
-/* --- 広場の履歴（アイコン行の右端、通知ベルの右。薄い黒地に文字だけ1行ずつ、枠なし） --- */
+/* --- 広場の履歴（左上のアイコン行の左端、ジュークボックスの左。薄い黒地に文字だけ1行ずつ、枠なし） --- */
 .urouro-history-btn {
   position: absolute;
-  right: 6px;
+  left: 10px;
   top: 8px;
   width: 44px;
   height: 44px;
@@ -2426,106 +2426,6 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   transform: translate(-50%, -50%) scaleY(0.55);
   pointer-events: none;
   z-index: 5;
-}
-
-/* 季節イベントの飾りと案内 */
-.urouro-seasonal-decor {
-  position: absolute;
-  right: 10px;
-  bottom: 64px;
-  font-size: 44px;
-  line-height: 1;
-  background: none;
-  border: none;
-  cursor: pointer;
-  z-index: 2;
-  filter: drop-shadow(0 2px 3px rgb(0 0 0 / 25%));
-}
-.urouro-seasonal-guide {
-  position: absolute;
-  right: 10px;
-  bottom: 118px;
-  max-width: 240px;
-  padding: 10px 12px;
-  border-radius: 10px;
-  background: rgba(255, 255, 255, 0.97);
-  border: 1px solid rgba(203, 213, 225, 0.9);
-  color: #2f3542;
-  box-shadow: 0 4px 16px rgb(0 0 0 / 18%);
-  font-size: 0.85rem;
-  z-index: 3;
-}
-
-/* 案内看板（べたみゅの手書き） */
-.urouro-sign-btn {
-  position: absolute;
-  left: 10px;
-  top: 8px;
-  width: 44px;
-  height: 44px;
-  display: grid;
-  place-items: center;
-  padding: 0;
-  font-size: 32px;
-  line-height: 1;
-  background: none;
-  border: none;
-  cursor: pointer;
-  z-index: 5;
-  filter: drop-shadow(0 2px 3px rgb(0 0 0 / 25%));
-}
-.urouro-sign-panel {
-  position: absolute;
-  left: 10px;
-  top: 54px;
-  width: min(280px, calc(100% - 20px));
-  padding: 10px 12px;
-  border-radius: 10px;
-  background: rgba(255, 255, 255, 0.97);
-  border: 1px solid rgba(203, 213, 225, 0.9);
-  color: #2f3542;
-  box-shadow: 0 4px 16px rgb(0 0 0 / 18%);
-  font-size: 0.85rem;
-  z-index: 3;
-}
-.urouro-sign-tabs {
-  display: flex;
-  gap: 6px;
-  margin-bottom: 8px;
-}
-.urouro-sign-tab {
-  border: 1px solid #cbd5e1;
-  background: transparent;
-  color: inherit;
-  border-radius: 999px;
-  padding: 2px 12px;
-  font-size: 0.8rem;
-  cursor: pointer;
-}
-.urouro-sign-tab.is-active {
-  background: color-mix(in srgb, var(--accent) 20%, transparent);
-  border-color: var(--accent);
-}
-.urouro-sign-body {
-  white-space: pre-line;
-  line-height: 1.6;
-}
-.urouro-sign-from {
-  display: block;
-  margin: 8px 0 0 auto;
-  padding: 0;
-  background: none;
-  border: none;
-  font: inherit;
-  color: inherit;
-  text-align: right;
-  text-decoration: underline dotted;
-  text-underline-offset: 3px;
-  opacity: 0.75;
-  cursor: pointer;
-}
-.urouro-sign-from:hover {
-  opacity: 1;
 }
 
 /* ハイタッチ対象選択中は、相手選択だけ履歴オーバーレイより上のZ位置に置く。
