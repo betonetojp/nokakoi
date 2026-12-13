@@ -354,6 +354,7 @@ class UrouroController {
     this._notifHistWaitDoneFor = '';
     this._notifPanelLoading = false;
     this._notifPanelTopId = '';
+    this._notifRenderedKey = null;
     this._lastNotifCheckAt = 0;
 
     this._onResize = () => this._measureStage();
@@ -2903,7 +2904,8 @@ class UrouroController {
       this.notifBtnEl.setAttribute('aria-label', tr('urouro.notifications.title'));
     }
     if (this.notifTitleEl) this.notifTitleEl.textContent = tr('urouro.notifications.title');
-    if (this.notifPanelEl && !this.notifPanelEl.hidden) this._renderNotifPanel();
+    this._notifRenderedKey = null;
+    if (this.notifPanelEl) this._renderNotifPanel();
     if (this.jukeboxPanelEl && !this.jukeboxPanelEl.hidden) this._renderJukeboxPanel();
     if (this.itemBoxEl && !this.itemBoxEl.hidden) this._renderItemBox();
     if (this.emptySwitchBtn) this.emptySwitchBtn.textContent = tr('urouro.switchToGlobal');
@@ -3096,6 +3098,12 @@ class UrouroController {
     this.notifBtnEl.hidden = !show;
     if (!show) {
       if (this.notifPanelEl) this.notifPanelEl.hidden = true;
+      // アカウント切替・ログアウトで前の人の通知が残らないように消す
+      if (this.notifListEl && this._notifRenderedKey !== null) {
+        this.notifListEl.replaceChildren();
+        this._notifRenderedKey = null;
+        this._notifPanelTopId = '';
+      }
       return;
     }
     const list = this._mentionsList();
@@ -3111,15 +3119,20 @@ class UrouroController {
       this.notifBadgeEl.hidden = badgeCount <= 0;
       this.notifBadgeEl.textContent = badgeCount > 99 ? '99+' : String(badgeCount);
     }
+    const panelOpen = !!(this.notifPanelEl && !this.notifPanelEl.hidden);
     // 読み込み中表示のまま履歴が確定したら、一覧表示＋既読化に切り替える
-    if (this.notifPanelEl && !this.notifPanelEl.hidden && this._notifPanelLoading && this._mentionsHistReady()) {
+    if (panelOpen && this._notifPanelLoading && this._mentionsHistReady()) {
       this._renderNotifPanel();
       this._markMentionsRead(this._mentionsList());
       if (this.notifBadgeEl) this.notifBadgeEl.hidden = true;
-    }
-    // パネルを開いている間に新着が来たら、先頭付近を見ているときだけ追従する
-    // （履歴未確定の読み込み中は追従・既読化しない）
-    if (this.notifPanelEl && !this.notifPanelEl.hidden && this.notifListEl && !this._notifPanelLoading) {
+    } else if (!panelOpen || this._notifPanelLoading) {
+      // 閉じている間も新着分をパネル内に事前描画しておき、開いた瞬間に
+      // 表示されるようにする。履歴未確定の間は確定している新着だけを上に
+      // 積み、その下に読み込み中表示を置く（_renderNotifPanel 側で切り分け）。
+      // 変化があったときだけ描き直すので常時コストはかからない。
+      this._prerenderNotifPanel(list);
+    } else if (this.notifListEl) {
+      // パネルを開いている間に新着が来たら、先頭付近を見ているときだけ追従する
       const topId = list.length ? list[0].id : '';
       if (topId !== this._notifPanelTopId && this.notifListEl.scrollTop < 40) {
         this._renderNotifPanel();
@@ -3140,7 +3153,9 @@ class UrouroController {
     if (this.seasonalGuideEl) this.seasonalGuideEl.hidden = true;
     this.notifPanelEl.hidden = false;
     this._ensureMentionsHist();
-    this._renderNotifPanel();
+    // 事前描画済みならそのまま見せる（変化があれば描き直す）
+    this._prerenderNotifPanel(this._mentionsList());
+    if (this.notifListEl) this.notifListEl.scrollTop = 0;
     // 履歴未確定の間は既読にしない（確定後に _syncNotifUi 側で既読化）
     if (this._mentionsHistReady()) this._markMentionsRead(this._mentionsList());
     this._syncNotifUi();
@@ -3226,23 +3241,58 @@ class UrouroController {
     } catch (_e) { }
   }
 
+  // 履歴未確定の間でも表示してよい「確定している新着」。
+  // live 購読で受け取った分には __receivedAt が付く（feed-fetcher が付与）。
+  // 履歴取得でバッファをバイパスして先に入る自分の古いリアクション・
+  // Zap レシート等には付かないので、そちらは確定まで出さない。
+  // 投稿時刻が受信時刻から大きく離れているものも新着とはみなさない。
+  _confirmedNewMentions(list) {
+    return list.filter(ev => ev
+      && typeof ev.__receivedAt === 'number'
+      && (ev.created_at || 0) * 1000 >= ev.__receivedAt - 600_000);
+  }
+
+  // 事前描画の要否判定キー。表示対象の顔ぶれ・履歴確定状態・作者
+  // プロフィールの取得状況が変わったときだけ描き直す。
+  _notifRenderKey(list, ready) {
+    const state = this.state || getAppState();
+    const visible = (ready ? list : this._confirmedNewMentions(list)).slice(0, 30);
+    const profFlags = visible.map(ev => {
+      const prof = state && state.profiles && ev.pubkey
+        ? (state.profiles.get(ev.pubkey) || state.profiles.get(String(ev.pubkey).toLowerCase()))
+        : null;
+      return prof && prof.loaded ? '1' : '0';
+    }).join('');
+    const pk = getCurrentPubkey(state) || '';
+    return [pk, ready ? 'ready' : 'loading', visible.map(ev => ev.id).join(','), profFlags].join('|');
+  }
+
+  _prerenderNotifPanel(list) {
+    if (!this.notifListEl) return;
+    const ready = this._mentionsHistReady();
+    if (this._notifRenderKey(list, ready) === this._notifRenderedKey) return;
+    this._renderNotifPanel();
+  }
+
   _renderNotifPanel() {
     if (!this.notifListEl) return;
+    if (!getCurrentPubkey(this.state || getAppState()) || this._isReadOnly()) {
+      this.notifListEl.replaceChildren();
+      this._notifRenderedKey = null;
+      return;
+    }
     const state = this.state || getAppState();
     const sm = this.settingsManager || getSettingsManager();
     const list = this._mentionsList();
     this._notifPanelTopId = list.length ? list[0].id : '';
+    const ready = this._mentionsHistReady();
+    this._notifRenderedKey = this._notifRenderKey(list, ready);
     this.notifListEl.replaceChildren();
-    // 履歴未確定の間は部分表示（自分の古い分だけ等）を隠して読み込み中にする
-    this._notifPanelLoading = !this._mentionsHistReady();
-    if (this._notifPanelLoading) {
-      const loadingEl = document.createElement('p');
-      loadingEl.className = 'urouro-notif-empty';
-      loadingEl.textContent = tr('urouro.notifications.loading');
-      this.notifListEl.appendChild(loadingEl);
-      return;
-    }
-    if (list.length === 0) {
+    // 履歴未確定の間は、確定している新着だけを上に積み、その下に
+    // 読み込み中表示を置く（自分の古い分だけ先に見える問題の再発防止）
+    this._notifPanelLoading = !ready;
+    const visible = (ready ? list : this._confirmedNewMentions(list)).slice(0, 30);
+    if (ready && visible.length === 0) {
       const empty = document.createElement('p');
       empty.className = 'urouro-notif-empty';
       empty.textContent = tr('urouro.notifications.empty');
@@ -3251,7 +3301,7 @@ class UrouroController {
     }
     const settings = getRenderSettingsWithUiState('mentions');
     const nip19 = getNip19();
-    for (const ev of list.slice(0, 30)) {
+    for (const ev of visible) {
       try {
         const node = renderEvent(
           state,
@@ -3266,6 +3316,12 @@ class UrouroController {
         );
         if (node) this.notifListEl.appendChild(node);
       } catch (_e) { }
+    }
+    if (this._notifPanelLoading) {
+      const loadingEl = document.createElement('p');
+      loadingEl.className = 'urouro-notif-empty';
+      loadingEl.textContent = tr('urouro.notifications.loading');
+      this.notifListEl.appendChild(loadingEl);
     }
   }
 
