@@ -293,7 +293,8 @@
 <div id="beginnerMode" style="display:none">
   <div class="composer" id="beginnerStudio">
     <h3 data-i18n="bgMode">かんたん作曲</h3>
-    <div class="crow"><span class="status" data-i18n="bgDesc">コード進行を選ぶとベースとノイズが自動で入ります。色の付いた行にメロディを置くだけで曲になります。</span></div>
+    <div class="crow"><span class="status" data-i18n="bgDesc">コード進行を選ぶとベース・ノイズ・アルペジオが自動で入ります。色の付いた行にメロディを置くだけで曲になります。</span>
+      <label class="relaylbl"><input type="checkbox" id="bgSnap" checked> <span data-i18n="bgSnap">コードの音に寄せる</span></label></div>
     <div class="crow"><span class="clbl" data-i18n="packTitle">表示名:</span>
       <input type="text" id="bgSongTitle" data-i18n-ph="bgTitlePh" placeholder="">
     </div>
@@ -301,17 +302,20 @@
     <div class="crow"><span class="clbl" data-i18n="bgProg">コード進行:</span><span id="bgProgBtns"></span></div>
     <div class="crow">
       <button id="bgDice" type="button" data-i18n="bgDice">🎲 ベースとノイズを振り直す</button>
-      <label class="relaylbl"><input type="checkbox" id="bgSnap" checked> <span data-i18n="bgSnap">コードの音に寄せる</span></label>
     </div>
     <div class="crow"><span class="clbl" data-i18n="lenBeats">長さ（拍）:</span>
       <button class="bgdur" data-bgdur="0.25">0.25</button>
       <button class="bgdur on" data-bgdur="0.5">0.5</button>
       <button class="bgdur" data-bgdur="1">1</button>
       <button class="bgdur" data-bgdur="2">2</button>
-      <button id="bgClearMelody" type="button" data-i18n="bgClearMelody">メロディを消す</button>
+      <button id="bgClearMelody" type="button" data-i18n="bgClearMelody">編集中のメロディを消す</button>
+    </div>
+    <div class="crow"><span class="clbl" data-i18n="bgEditTrack">編集:</span>
+      <button id="bgTrack0Btn" type="button" class="chip tchip on" style="--tc:var(--tr1)"><span class="gdot"></span><span data-i18n="bgMelody1">メロディ1</span></button>
+      <button id="bgTrack1Btn" type="button" class="chip tchip" style="--tc:var(--tr2)"><span class="gdot"></span><span data-i18n="bgMelody2">メロディ2</span></button>
     </div>
     <div class="rollwrap"><canvas id="bgRoll"></canvas></div>
-    <div class="crow"><span class="status" data-i18n="bgHint">クリックで音符を置く・消す、ドラッグで移動、右端で長さ変更。濃い色の行がその場所のコードの音です</span></div>
+    <div class="crow"><span class="status" data-i18n="bgHint">メロディ1・2ボタンで編集中のトラックを切り替えられます。クリックで音符を置く・消す、ドラッグで移動、右端で長さ変更。濃い色の行がその場所のコードの音、薄い色の行はスケールの音（外れにくい音）です</span></div>
     <div class="crow">
       <button class="play" id="bgPlay" type="button" data-i18n="play">▶ 再生</button>
       <span class="clbl" data-i18n="bpmLabel">BPM:</span>
