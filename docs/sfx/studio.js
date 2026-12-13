@@ -51,10 +51,10 @@
       delConfirm: 'パック「{n}」を削除します。\n削除リクエスト（kind:5）と空パックでの上書きを全リレーに送信します。\n非対応リレーや保存済みのコピーには残る場合があります。よろしいですか？',
       delNeedConnect: '先に「NIP-07 で接続」してください', deleting: '削除中…', delSent: '削除を送信しました（再検索で確認）',
       delFail: '署名がキャンセルされたか、失敗しました',
-      songPasteLabel: '曲 JSON を貼り付け（sfx-song の content、またはイベント JSON 丸ごとでも可）:',
+      songPasteLabel: 'JSON から読み込む（曲の content、またはイベント JSON 丸ごとでも可）:',
       mmlLabel: 'MML を貼り付け:', mmlLoad: 'MML から変換して読み込む', mmlBad: 'MML を解釈できませんでした',
       mmlDone: 'MML から変換しました（{t} トラック・{n} 音）', mmlDropped: '4 トラックを超えた分は省略しました',
-      songLoad: '曲を読み込む', songClipboardLoad: 'クリップボードからJSONを読み込み', songClipboardFailed: 'クリップボードを読み取れませんでした。下の貼り付け欄に貼り付けてください', songName: '登録名:', songTitlePh: 'テストドライブ（任意・日本語OK）',
+      songName: '登録名:', songTitlePh: 'テストドライブ（任意・日本語OK）',
       songBad: '曲として読み取れませんでした（tracks が空か形式違い）',
       songLoaded: '曲「{n}」を読み込みました（{t}トラック / {b}拍 / 約{s}秒）',
       songPublish: '署名して公開', songEmptyPub: '曲が読み込まれていません',
@@ -69,7 +69,7 @@
       rollZoom: '小節の幅:', rollShiftLeft: '← 1拍ずらす', rollShiftRight: '1拍ずらす →',
       rollAddBar: '＋ 空の小節を追加', rollInsertBar: '空の小節を挿入', rollRemoveBar: '末尾の小節を消す', rollDeleteBars: '選択した小節を削除',
       rollOneBar: '1小節表示', rollBarPrev: '← 前', rollBarNext: '次 →', rollBarLabel: '{n}/{total} 小節',
-      rollMoreOps: 'その他の操作', songOtherFeatures: 'その他の機能（JSON・MML読み込み）',
+      rollMoreOps: 'その他の操作', songMmlImport: 'MML読み込み・曲JSON',
       octLabel: 'オクターブ:', accLabel: '半音:', sharpBtn: '♯ 上げる', flatBtn: '♭ 下げる', accHint: '押してからドレミを打つと、その1音だけ半音上がる／下がる',
       addTrack: '＋ トラック追加', delTrack: 'このトラックを削除', clearTrack: 'トラックをクリア',
                   editingScore: '楽譜（編集中）', packContentComment: 'サウンドパックの content', songContentComment: '曲の content',
@@ -120,10 +120,10 @@
       delConfirm: 'Delete pack "{n}"?\nA deletion request (kind:5) and an empty-pack overwrite will be sent to all relays.\nCopies on non-supporting relays or saved elsewhere may remain. Continue?',
       delNeedConnect: 'Connect with NIP-07 first', deleting: 'Deleting…', delSent: 'Deletion sent (search again to confirm)',
       delFail: 'Signing was canceled or failed',
-      songPasteLabel: 'Paste a song JSON (sfx-song content, or a whole event JSON):',
+      songPasteLabel: 'Load from JSON (song content, or a whole event JSON):',
       mmlLabel: 'Paste MML:', mmlLoad: 'Convert from MML and load', mmlBad: 'Could not parse that MML',
       mmlDone: 'Converted from MML ({t} tracks, {n} notes)', mmlDropped: 'Tracks beyond 4 were dropped',
-      songLoad: 'Load song', songClipboardLoad: 'Load JSON from clipboard', songClipboardFailed: 'Could not read the clipboard. Paste into the box below instead', songName: 'Registered name:', songTitlePh: 'Test Drive (optional)',
+      songName: 'Registered name:', songTitlePh: 'Test Drive (optional)',
       songBad: 'Could not read as a song (empty tracks or wrong format)',
       songLoaded: 'Loaded "{n}" ({t} tracks / {b} beats / ~{s}s)',
       songPublish: 'Sign & publish', songEmptyPub: 'No song loaded',
@@ -138,7 +138,7 @@
       rollZoom: 'Bar width:', rollShiftLeft: '← Shift 1 beat', rollShiftRight: 'Shift 1 beat →',
       rollAddBar: '+ Add empty bar', rollInsertBar: 'Insert empty bar', rollRemoveBar: 'Remove last bar', rollDeleteBars: 'Delete selected bars',
       rollOneBar: 'One bar', rollBarPrev: '← Prev', rollBarNext: 'Next →', rollBarLabel: 'Bar {n}/{total}',
-      rollMoreOps: 'More operations', songOtherFeatures: 'Other features (JSON / MML import)',
+      rollMoreOps: 'More operations', songMmlImport: 'MML import / Song JSON',
       octLabel: 'Octave:', accLabel: 'Semitone:', sharpBtn: '♯ Raise', flatBtn: '♭ Lower', accHint: 'Arm one, then tap a note: that single note shifts by a semitone',
       addTrack: '+ Add track', delTrack: 'Delete this track', clearTrack: 'Clear track',
                   editingScore: 'Score (editing)', packContentComment: 'Sound pack content', songContentComment: 'Song content',
@@ -1953,8 +1953,8 @@
     var song = sanitizeSong(obj);
     if (!song) return fail('songBad');
     loadSong(name, song, false);
-    // loadSong reports into songEditStatus (inside the accordion); mirror
-    // that message to the caller's status so top-of-page loads are visible.
+    // loadSong reports into songEditStatus; mirror that message to the
+    // caller's status element when it is a different one.
     var editSt = $('songEditStatus');
     if (st && editSt && st !== editSt) { st.textContent = editSt.textContent; st.className = editSt.className; }
     return true;
@@ -1964,28 +1964,6 @@
     if (!$('songPasteLoad')) return;
     $('songPasteLoad').onclick = function () {
       loadSongFromJsonText($('songPasteBox').value, $('songEditStatus'));
-    };
-    if ($('songClipboardLoad')) $('songClipboardLoad').onclick = function () {
-      var st = $('songClipboardStatus');
-      function fallback() {
-        if (st) { st.textContent = t('songClipboardFailed'); st.className = 'status err'; }
-        var details = $('songOtherFeatures');
-        if (details) details.open = true;
-        var box = $('songPasteBox');
-        if (box) {
-          box.scrollIntoView({ behavior: 'smooth', block: 'center' });
-          box.focus();
-        }
-      }
-      if (!navigator.clipboard || !navigator.clipboard.readText) { fallback(); return; }
-      navigator.clipboard.readText().then(function (text) {
-        if (!loadSongFromJsonText(text, st)) {
-          // Keep the clipboard text in the paste box so it can be fixed up.
-          var details = $('songOtherFeatures');
-          if (details) details.open = true;
-          if ($('songPasteBox')) $('songPasteBox').value = text || '';
-        }
-      }, fallback);
     };
     if ($('songMmlLoad')) $('songMmlLoad').onclick = function () {
       var st = $('songMmlStatus');
