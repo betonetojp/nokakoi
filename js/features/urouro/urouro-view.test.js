@@ -682,6 +682,8 @@ describe('urouro-view', () => {
     fetchBtn.click();
     expect(mocks.setupSingleFeed).toHaveBeenCalledTimes(1);
     expect(mocks.setupSingleFeed.mock.calls[0][0]).toBe('mentions');
+    // 通知タブと同じ優先度で取得する
+    expect(mocks.setupSingleFeed.mock.calls[0][1].priority).toBe(true);
     expect(panel.querySelector('.urouro-notif-loading')?.textContent).toBe('読み込み中…');
     expect(panel.querySelector('.urouro-notif-fetch-btn')).toBeNull();
     // 過去分で点滅・ブラウザ通知が暴発しないよう抑制中

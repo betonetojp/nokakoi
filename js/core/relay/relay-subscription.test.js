@@ -26,6 +26,7 @@ import {
   logicalListeners,
   pendingLogicalSubscriptions,
   processSubscribeQueue,
+  reevaluateQueuePriorities,
   RelaySubscriptionCancelledError,
   relayActiveCounts,
   relayCooldownUntil,
@@ -111,6 +112,31 @@ describe('relay logical subscriptions', () => {
 
     stop();
     expect(hasSubscriptionKey(state, 'urouro_live')).toBe(false);
+  });
+
+  it('explicit priority oneshot bypasses the total cap without touching live', async () => {
+    const { state, pool } = createState();
+    globalThis.document = { querySelector: vi.fn(() => ({ dataset: { tab: 'urouro' } })) };
+    // live で総数上限（4件）に張り付いた状態
+    relayActiveCounts.live.set('wss://relay.example', 4);
+
+    subOnce(state, 'mentions_hist_wss://relay.example', [{ kinds: [1], limit: 25 }], vi.fn(), ['wss://relay.example']);
+    expect(pool.subscribeMany).not.toHaveBeenCalled();
+    expect(subscribeQueue).toHaveLength(1);
+
+    // 明示優先は総数上限を bypass して開始する。live のカウントは変わらない
+    subOnce(state, 'mentions_hist2_wss://relay.example', [{ kinds: [7], limit: 25 }], vi.fn(), ['wss://relay.example'], { priority: true });
+    expect(pool.subscribeMany).toHaveBeenCalledTimes(1);
+    expect(relayActiveCounts.live.get('wss://relay.example')).toBe(4);
+
+    // キュー待ちの明示優先はタブ再評価でも優先度を落とされない
+    relayActiveCounts.oneshot.set('wss://relay.example', 1);
+    subOnce(state, 'mentions_hist3_wss://relay.example', [{ kinds: [6], limit: 25 }], vi.fn(), ['wss://relay.example'], { priority: true });
+    const queued = subscribeQueue.find((req) => req.key.startsWith('mentions_hist3'));
+    expect(queued).toBeTruthy();
+    reevaluateQueuePriorities();
+    expect(queued.priority).toBe(true);
+    expect(queued.explicitPriority).toBe(true);
   });
 
   it('reuses a live subscription and closes it after the last listener leaves', async () => {

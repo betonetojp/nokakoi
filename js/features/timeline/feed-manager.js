@@ -1794,7 +1794,8 @@ export function setupSingleFeed(feedId, options = {}) {
         eventsTimeout: Math.max(EVENTS_TIMEOUT, 3000),
         histKeepLimit: EVENTS_INITIAL_LIMIT,
         ...feedFetcherHistHooks(),
-        onHistFinalize: typeof options.onHistFinalize === 'function' ? options.onHistFinalize : null
+        onHistFinalize: typeof options.onHistFinalize === 'function' ? options.onHistFinalize : null,
+        histPriority: options.priority === true
       });
       state._mentionsFetcher = mentionsFetcher;
     } else if (feedId === 'me') {

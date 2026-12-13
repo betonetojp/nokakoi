@@ -308,6 +308,7 @@ export function setupFeedFetcher(opts) {
     eventsTimeout = 3000,
     histKeepLimit = eventsFetchLimit,
     histBufferMode = true,
+    histPriority = false,
     onHistFinalize = null,
     onHistBufferStart = null,
     onHistBufferEnd = null,
@@ -451,7 +452,7 @@ export function setupFeedFetcher(opts) {
                 if (relayCount === 0 || doneRelays.size >= relayCount) finalize();
               }
             } catch (e) { }
-          }, getReadRelays(state.relays));
+          }, getReadRelays(state.relays), histPriority ? { priority: true } : null);
         } catch (e) { }
         const to = setTimeout(() => { try { finalize(); if (typeof unsubAll === 'function') unsubAll(); } catch (e) { } }, histTimeout);
         const orig = rawUnsub;
@@ -485,7 +486,7 @@ export function setupFeedFetcher(opts) {
               }
             }
           } catch (e) { }
-        }, [relay]);
+        }, [relay], histPriority ? { priority: true } : null);
         unsubByRelay.set(relay, unsub);
         perRelayUnsubs.add(unsub);
       };
@@ -519,7 +520,7 @@ export function setupFeedFetcher(opts) {
       subOnce(state, feedId + '_hist', histFilters, (ev, relay, done) => {
         absorbHistEvent(ev, relay);
         if (done) finalize();
-      }, usedRelays);
+      }, usedRelays, histPriority ? { priority: true } : null);
     } catch (ee) { }
     setTimeout(finalize, 3000);
   }

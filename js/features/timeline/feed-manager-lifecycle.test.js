@@ -318,11 +318,12 @@ describe('feed manager startup lifecycle', () => {
     expect(capPFilter.kinds).toEqual([1111]);
 
     const onHistFinalize = vi.fn();
-    setupSingleFeed('mentions', { onHistFinalize });
+    setupSingleFeed('mentions', { onHistFinalize, priority: true });
     const mentionsOptions = mocks.setupFeedFetcher.mock.calls.find(([opts]) => opts.feedId === 'mentions')[0];
     expect(mentionsOptions.histFilters[0].kinds).toEqual([1, 6, 7, 16, 42, 1111, 9735]);
     expect(mentionsOptions.histFilters[1].kinds).toEqual([1111]);
     expect(mentionsOptions.onHistFinalize).toBe(onHistFinalize);
+    expect(mentionsOptions.histPriority).toBe(true);
 
     setupSingleFeed('me');
     const meOptions = mocks.setupFeedFetcher.mock.calls.find(([opts]) => opts.feedId === 'me')[0];

@@ -416,7 +416,8 @@ export function reevaluateQueuePriorities() {
     const activeTab = activeTabEl && activeTabEl.dataset ? activeTabEl.dataset.tab : 'home';
 
     for (const req of subscribeQueue) {
-      let isHighPriority = false;
+      // 明示優先（ユーザー操作起点の oneshot）はタブ再評価で落とさない
+      let isHighPriority = !!req.explicitPriority;
       const key = req.key;
       if (key === 'follows' || (key && (key.startsWith('mute-list:') || key.includes('profile') || key.includes('live')))) {
         isHighPriority = true;
@@ -667,7 +668,8 @@ export function inferReqType(filters, key = null) {
   return 'oneshot';
 }
 
-export function subOnce(state, key, filters, onEvent, relays = null) {
+export function subOnce(state, key, filters, onEvent, relays = null, options = null) {
+  const explicitPriority = !!(options && options.priority);
   if (!state.pool) {
     console.warn('[Relay] pool 未利用のため購読をスキップ', key);
     return function () { };
@@ -697,6 +699,11 @@ export function subOnce(state, key, filters, onEvent, relays = null) {
   const pending = pendingLogicalSubscriptions.get(logicalIdentity);
   if (pending && pending.state === state && pending.pool === state.pool &&
       pending.type === inferredType && pending.queuedReq && !pending.queuedReq.cancelled) {
+    if (explicitPriority && !pending.queuedReq.explicitPriority) {
+      pending.queuedReq.explicitPriority = true;
+      pending.queuedReq.priority = true;
+      try { processSubscribeQueue(); } catch (e) { }
+    }
     pending.listeners.add(onEvent);
     let removed = false;
     return function () {
@@ -825,7 +832,9 @@ export function subOnce(state, key, filters, onEvent, relays = null) {
       key,
       type: inferredType,
       subId,
-      logicalIdentity
+      logicalIdentity,
+      explicitPriority,
+      priority: explicitPriority
     };
     pendingLogicalSubscriptions.set(logicalIdentity, {
       state,
@@ -838,7 +847,7 @@ export function subOnce(state, key, filters, onEvent, relays = null) {
       queuedReq.resolve = resolve;
       queuedReq.reject = reject;
 
-      let isHighPriority = false;
+      let isHighPriority = explicitPriority;
       try {
         if (key === 'follows' || (key && key.startsWith('mute-list:'))) {
           isHighPriority = true;

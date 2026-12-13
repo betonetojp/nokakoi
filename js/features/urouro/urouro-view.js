@@ -3338,7 +3338,8 @@ class UrouroController {
     // 読み込み中表示が残らないための保険
     this._notifHistTimer = setTimeout(finish, 15_000);
     try {
-      setupSingleFeed('mentions', { onHistFinalize: finish });
+      // ユーザー操作起点なので通知タブと同じ優先度で取得する（購読数は増えない）
+      setupSingleFeed('mentions', { onHistFinalize: finish, priority: true });
     } catch (_e) {
       finish();
     }

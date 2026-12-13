@@ -46,6 +46,26 @@ describe('feed fetcher logical keys', () => {
     ]);
   });
 
+  it('passes histPriority through to history subOnce only', () => {
+    const state = {
+      relays: ['wss://relay.example'],
+      feeds: { mentions: { list: [], map: new Map() } }
+    };
+    setupFeedFetcher({
+      state,
+      feedId: 'mentions',
+      histFilters: [{ kinds: [1], limit: 20 }],
+      liveFilters: null,
+      relays: ['wss://relay.example'],
+      histPriority: true,
+      addToFeed: vi.fn(),
+      scheduleRender: vi.fn()
+    });
+    expect(mocks.subOnce).toHaveBeenCalledTimes(1);
+    expect(mocks.subOnce.mock.calls[0][1]).toBe('mentions_hist_wss://relay.example');
+    expect(mocks.subOnce.mock.calls[0][5]).toEqual({ priority: true });
+  });
+
   it('uses all history relays but only the configured live relay', () => {
     const state = {
       relays: ['wss://one.example', 'wss://two.example'],
