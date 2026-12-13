@@ -54,7 +54,7 @@
       songPasteLabel: '曲 JSON を貼り付け（sfx-song の content、またはイベント JSON 丸ごとでも可）:',
       mmlLabel: 'MML を貼り付け:', mmlLoad: 'MML から変換して読み込む', mmlBad: 'MML を解釈できませんでした',
       mmlDone: 'MML から変換しました（{t} トラック・{n} 音）', mmlDropped: '4 トラックを超えた分は省略しました',
-      songLoad: '曲を読み込む', songName: '登録名:', songTitlePh: 'テストドライブ（任意・日本語OK）',
+      songLoad: '曲を読み込む', songClipboardLoad: 'クリップボードから読み込み', songClipboardFailed: 'クリップボードを読み取れませんでした。下の貼り付け欄に貼り付けてください', songName: '登録名:', songTitlePh: 'テストドライブ（任意・日本語OK）',
       songBad: '曲として読み取れませんでした（tracks が空か形式違い）',
       songLoaded: '曲「{n}」を読み込みました（{t}トラック / {b}拍 / 約{s}秒）',
       songPublish: '署名して公開', songEmptyPub: '曲が読み込まれていません',
@@ -123,7 +123,7 @@
       songPasteLabel: 'Paste a song JSON (sfx-song content, or a whole event JSON):',
       mmlLabel: 'Paste MML:', mmlLoad: 'Convert from MML and load', mmlBad: 'Could not parse that MML',
       mmlDone: 'Converted from MML ({t} tracks, {n} notes)', mmlDropped: 'Tracks beyond 4 were dropped',
-      songLoad: 'Load song', songName: 'Registered name:', songTitlePh: 'Test Drive (optional)',
+      songLoad: 'Load song', songClipboardLoad: 'Load from clipboard', songClipboardFailed: 'Could not read the clipboard. Paste into the box below instead', songName: 'Registered name:', songTitlePh: 'Test Drive (optional)',
       songBad: 'Could not read as a song (empty tracks or wrong format)',
       songLoaded: 'Loaded "{n}" ({t} tracks / {b} beats / ~{s}s)',
       songPublish: 'Sign & publish', songEmptyPub: 'No song loaded',
@@ -1934,24 +1934,58 @@
     if (scroll && $('songStudio')) $('songStudio').scrollIntoView({ behavior: 'smooth' });
   }
 
+  function loadSongFromJsonText(rawText, st) {
+    var raw = String(rawText || '').trim();
+    function fail(key) {
+      if (st) { st.textContent = t(key); st.className = 'status err'; }
+      return false;
+    }
+    if (!raw) return fail('jsonEmpty');
+    var obj;
+    try { obj = JSON.parse(raw); } catch (e) { return fail('jsonBad'); }
+    var name = '';
+    if (obj && typeof obj.content === 'string') {
+      (obj.tags || []).forEach(function (tg) {
+        if (tg[0] === 'd' && String(tg[1]).indexOf('sfx-song/') === 0) name = String(tg[1]).slice('sfx-song/'.length);
+      });
+      try { obj = JSON.parse(obj.content); } catch (e) { return fail('contentBad'); }
+    }
+    var song = sanitizeSong(obj);
+    if (!song) return fail('songBad');
+    loadSong(name, song, false);
+    // loadSong reports into songEditStatus (inside the accordion); mirror
+    // that message to the caller's status so top-of-page loads are visible.
+    var editSt = $('songEditStatus');
+    if (st && editSt && st !== editSt) { st.textContent = editSt.textContent; st.className = editSt.className; }
+    return true;
+  }
+
   function initSongStudio() {
     if (!$('songPasteLoad')) return;
     $('songPasteLoad').onclick = function () {
-      var st = $('songEditStatus');
-      var raw = ($('songPasteBox').value || '').trim();
-      if (!raw) { st.textContent = t('jsonEmpty'); st.className = 'status err'; return; }
-      var obj;
-      try { obj = JSON.parse(raw); } catch (e) { st.textContent = t('jsonBad'); st.className = 'status err'; return; }
-      var name = '';
-      if (obj && typeof obj.content === 'string') {
-        (obj.tags || []).forEach(function (tg) {
-          if (tg[0] === 'd' && String(tg[1]).indexOf('sfx-song/') === 0) name = String(tg[1]).slice('sfx-song/'.length);
-        });
-        try { obj = JSON.parse(obj.content); } catch (e) { st.textContent = t('contentBad'); st.className = 'status err'; return; }
+      loadSongFromJsonText($('songPasteBox').value, $('songEditStatus'));
+    };
+    if ($('songClipboardLoad')) $('songClipboardLoad').onclick = function () {
+      var st = $('songClipboardStatus');
+      function fallback() {
+        if (st) { st.textContent = t('songClipboardFailed'); st.className = 'status err'; }
+        var details = $('songOtherFeatures');
+        if (details) details.open = true;
+        var box = $('songPasteBox');
+        if (box) {
+          box.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          box.focus();
+        }
       }
-      var song = sanitizeSong(obj);
-      if (!song) { st.textContent = t('songBad'); st.className = 'status err'; return; }
-      loadSong(name, song, false);
+      if (!navigator.clipboard || !navigator.clipboard.readText) { fallback(); return; }
+      navigator.clipboard.readText().then(function (text) {
+        if (!loadSongFromJsonText(text, st)) {
+          // Keep the clipboard text in the paste box so it can be fixed up.
+          var details = $('songOtherFeatures');
+          if (details) details.open = true;
+          if ($('songPasteBox')) $('songPasteBox').value = text || '';
+        }
+      }, fallback);
     };
     if ($('songMmlLoad')) $('songMmlLoad').onclick = function () {
       var st = $('songMmlStatus');
