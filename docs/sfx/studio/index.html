@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>サウンドスタジオ — nokakoi sfx</title>
-<link rel="stylesheet" href="../studio.css?v=76">
+<link rel="stylesheet" href="../studio.css?v=78">
 <style>
   html[lang="ja"] .en-only { display: none; }
   html[lang="en"] .ja-only { display: none; }
@@ -220,13 +220,14 @@
           <span class="float-tracks" id="floatTracks"></span>
         </span>
         <span class="float-row" id="floatRowMain">
+          <span class="float-grip" id="floatGrip" aria-hidden="true"></span>
           <button class="play float-play" id="floatPlay" type="button" data-i18n-title="play" data-i18n-aria="play" title="▶ 再生" aria-label="▶ 再生">▶</button>
           <button class="sdur" data-sdur="0.125">0.125</button>
           <button class="sdur" data-sdur="0.25">0.25</button>
           <button class="sdur" data-sdur="0.5">0.5</button>
           <button class="sdur" data-sdur="1">1</button>
           <button class="sdur" data-sdur="2">2</button>
-          <button class="float-rest" id="floatRest" type="button" data-i18n-title="rollRest" data-i18n-aria="rollRest" title="休符" aria-label="休符">𝄽</button>
+          <button class="float-rest" id="floatRest" type="button" data-i18n="rollRest" data-i18n-title="rollRest" data-i18n-aria="rollRest" title="休符" aria-label="休符">休符</button>
           <button class="float-undo" id="floatUndo" type="button" data-i18n-title="rollUndo" data-i18n-aria="rollUndo" title="元に戻す" aria-label="元に戻す">↩</button>
           <span class="float-barnav" id="floatBarNav" hidden>
             <button id="floatBarPrev" type="button" data-i18n-title="rollBarPrev" data-i18n-aria="rollBarPrev" title="← 前" aria-label="← 前">←</button>
@@ -313,6 +314,6 @@
     <div id="helperHintWrap"><div class="crow"><span class="status helperHint" data-i18n="helperHint">スペースキーで再生/停止</span></div></div>
   </div>
 </div>
-<script src="../studio.js?v=76"></script>
+<script src="../studio.js?v=78"></script>
 </body>
 </html>

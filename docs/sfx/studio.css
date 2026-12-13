@@ -294,7 +294,15 @@ body.studio-page #toTop { display: none; }
   white-space: nowrap; }
 .roll-floatbar .float-play { min-width: 42px; padding: 4px 10px; font-size: .95rem; }
 .roll-floatbar .float-undo { min-width: 38px; font-size: 1rem; }
-.roll-floatbar .float-rest { min-width: 38px; font-size: 1.05rem; line-height: 1; }
+.roll-floatbar .float-rest { min-width: 38px; }
+.roll-floatbar.custom { transform: none; }
+.roll-floatbar.custom.show { transform: none; }
+.roll-floatbar.dragging { transition: none; opacity: 1; }
+.roll-floatbar.show.scrolling { opacity: .35; }
+.float-grip { flex: none; width: 14px; align-self: stretch; cursor: grab; touch-action: none;
+  background-image: radial-gradient(circle, var(--muted) 1.6px, transparent 1.7px);
+  background-size: 7px 9px; background-position: center; background-repeat: repeat; opacity: .7; }
+.float-grip:active { cursor: grabbing; }
 .roll-floatbar button:disabled { opacity: .4; cursor: default; }
 .float-row { display: flex; flex-wrap: nowrap; align-items: center; gap: 4px; }
 .float-row[hidden] { display: none; }
@@ -315,7 +323,8 @@ body.studio-page #toTop { display: none; }
   .roll-floatbar .float-track { min-width: 30px; }
   .roll-floatbar button { padding: 4px 5px; font-size: .72rem; }
   .roll-floatbar .float-play { min-width: 34px; padding: 4px 6px; }
-  .roll-floatbar .float-undo, .roll-floatbar .float-rest { min-width: 30px; }
+  .roll-floatbar .float-undo { min-width: 30px; }
+  .float-grip { width: 11px; }
   .float-barnav { gap: 1px; padding-left: 3px; }
   .float-barnav button { min-width: 26px; padding: 4px 3px; }
   .float-barlabel { min-width: 24px; font-size: .72rem; }

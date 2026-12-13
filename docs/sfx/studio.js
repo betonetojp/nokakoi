@@ -2884,18 +2884,48 @@
   var rollSel = null; // {lane, start, end, minMidi, maxMidi} (time snapped to bars)
   var rollClip = null; // {wave, baseMidi, evs:[{off,len,freq}]}
   var rollDrag = null; // {mode, ti, lane, startX, startY, moved, beat, midi, ev, conv, total, anchor, orig}
+  // Undo history is unified: each step snapshots the song plus the range
+  // selection, loop range, selected track and one-bar position, so a
+  // selection change (e.g. an accidental marquee) undoes in order too.
+  function rollStateSnap() {
+    return JSON.stringify({ song: currentSong, sel: rollSel, range: playRange,
+      track: songEdit ? songEdit.track : 0, bar: rollBarIndex });
+  }
   function pushRollUndo() {
     if (!currentSong) return;
-    rollUndoStack.push(JSON.stringify(currentSong));
-    if (rollUndoStack.length > 50) rollUndoStack.shift();
+    var snap = rollStateSnap();
+    if (rollUndoStack[rollUndoStack.length - 1] !== snap) {
+      rollUndoStack.push(snap);
+      if (rollUndoStack.length > 50) rollUndoStack.shift();
+    }
     updateRollButtons();
+  }
+  function sameSel(a, b) {
+    if (!a || !b) return !a && !b;
+    return a.lane === b.lane && a.start === b.start && a.end === b.end &&
+      a.minMidi === b.minMidi && a.maxMidi === b.maxMidi;
+  }
+  function sameRange(a, b) {
+    return !!a.on === !!b.on && a.start === b.start && a.end === b.end;
+  }
+  // Push an undo step if moving to (nextSel, nextRange) changes anything.
+  function pushSelectionUndo(nextSel, nextRange) {
+    if (!sameSel(rollSel, nextSel) || !sameRange(playRange, nextRange)) pushRollUndo();
   }
   function doRollUndo() {
     var snap = rollUndoStack.pop();
     if (!snap || !currentSong) return;
-    try { currentSong = JSON.parse(snap); } catch (e) { return; }
-    rollSel = null;
+    var st;
+    try { st = JSON.parse(snap); } catch (e) { return; }
+    if (!st || !st.song) return;
+    currentSong = st.song;
+    rollSel = st.sel || null;
+    if (rollSel && rollSel.lane >= currentSong.tracks.length) rollSel = null;
+    playRange = st.range || { on: false, start: 0, end: 0 };
+    if (typeof st.track === 'number') songEdit.track = st.track;
     if (songEdit.track >= currentSong.tracks.length) songEdit.track = 0;
+    if (typeof st.bar === 'number') rollBarIndex = Math.max(0, st.bar);
+    syncRangeUI();
     syncSongAfterEdit();
     updateRollButtons();
   }
@@ -2916,6 +2946,7 @@
   }
   function rollClearSelection() {
     if (!rollSel && !playRange.on) return false;
+    pushRollUndo();
     rollSel = null;
     playRange.on = false;
     syncRangeUI();
@@ -3261,11 +3292,14 @@
       }
       if (rangeMove) {
         // drag inside the loop range: move it by whole bars, length preserved
-        rollDrag = { mode: 'rangemove', startX: p.x, moved: false,
+        rollDrag = { mode: 'rangemove', startX: p.x, moved: false, selUndoPushed: false,
           origStart: playRange.start, origEnd: playRange.end };
       } else {
-        rollDrag = { mode: 'range', anchorBar: anchor, moved: true };
-        setPlayRange({ on: true, start: Math.min(anchor, bar) * 4, end: (Math.max(anchor, bar) + 1) * 4 });
+        rollDrag = { mode: 'range', anchorBar: anchor, moved: true, selUndoPushed: false };
+        var nextRange = { on: true, start: Math.min(anchor, bar) * 4, end: (Math.max(anchor, bar) + 1) * 4 };
+        pushSelectionUndo(null, nextRange);
+        rollDrag.selUndoPushed = true;
+        setPlayRange(nextRange);
       }
       renderPianoRoll();
       updateRollButtons();
@@ -3281,6 +3315,7 @@
     var trk = currentSong.tracks[p.ti];
     songEdit.track = p.ti;
     if (p.y < p.lane.gy) { // header band: select the track
+      if (rollSel) pushRollUndo();
       rollSel = null;
       renderSongEditor(); renderTrackControls(); renderPianoRoll(); updateRollButtons();
       return;
@@ -3318,6 +3353,7 @@
       rollDrag.conv.evs = rollDrag.conv.evs.filter(function (ev) { return ev !== found.ev; });
     } else {
       rollDrag.mode = 'marquee';
+      rollDrag.selUndoPushed = false;
     }
     if (e.preventDefault) e.preventDefault();
     var cv = $('songRoll');
@@ -3333,7 +3369,11 @@
       var maxBar = Math.max(0, Math.ceil(rollGeom.totalBeats / 4) - 1);
       var bar = Math.max(0, Math.min(maxBar, Math.floor(p.beat / 4)));
       var a = rollDrag.anchorBar;
-      setPlayRange({ on: true, start: Math.min(a, bar) * 4, end: (Math.max(a, bar) + 1) * 4 });
+      var nextRange2 = { on: true, start: Math.min(a, bar) * 4, end: (Math.max(a, bar) + 1) * 4 };
+      if (!rollDrag.selUndoPushed && !sameRange(playRange, nextRange2)) {
+        pushRollUndo(); rollDrag.selUndoPushed = true;
+      }
+      setPlayRange(nextRange2);
       renderPianoRoll();
       return;
     }
@@ -3341,7 +3381,10 @@
       var deltaBars = Math.round((p.x - rollDrag.startX) / (rollGeom.pxPerBeat * 4));
       var len = rollDrag.origEnd - rollDrag.origStart;
       var ns = Math.max(0, rollDrag.origStart + deltaBars * 4);
-      if (ns !== playRange.start) rollDrag.moved = true;
+      if (ns !== playRange.start) {
+        rollDrag.moved = true;
+        if (!rollDrag.selUndoPushed) { pushRollUndo(); rollDrag.selUndoPushed = true; }
+      }
       setPlayRange({ on: true, start: ns, end: ns + len });
       renderPianoRoll();
       return;
@@ -3412,11 +3455,19 @@
       var a = rollDrag.anchor;
       var b0 = Math.min(a.beat, beat), b1 = Math.max(a.beat, beat) + rollSnapUnit();
       var m2 = rollDrag.lane.noise ? 0 : rollMidiAt(rollDrag.lane, p.y);
-      setRollSel({ lane: rollDrag.ti,
+      var nextSel = { lane: rollDrag.ti,
         start: Math.floor(b0 / 4) * 4,
         end: Math.min(Math.ceil(b1 / 4) * 4, Math.max(rollGeom.totalBeats, (rollGeom.viewStart || 0) + (rollGeom.viewBeats || 0))),
         minMidi: rollDrag.lane.noise ? 0 : Math.min(a.midi, m2),
-        maxMidi: rollDrag.lane.noise ? 0 : Math.max(a.midi, m2) });
+        maxMidi: rollDrag.lane.noise ? 0 : Math.max(a.midi, m2) };
+      if (!rollDrag.selUndoPushed) {
+        // one undo step per marquee gesture, pushed at its first change
+        var before = rollUndoStack.length;
+        pushSelectionUndo(nextSel, playRange.on
+          ? { on: false, start: playRange.start, end: playRange.end } : playRange);
+        if (rollUndoStack.length !== before) rollDrag.selUndoPushed = true;
+      }
+      setRollSel(nextSel);
       renderPianoRoll();
       updateRollButtons();
     }
@@ -3524,6 +3575,7 @@
       b.setAttribute('aria-label', t('trackN', { n: i + 1 }));
       if (i === songEdit.track) b.setAttribute('aria-current', 'true');
       b.onclick = function () {
+        if (rollSel && rollSel.lane !== i) pushRollUndo();
         songEdit.track = i;
         if (rollSel && rollSel.lane !== i) rollSel = null;
         renderSongEditor(); renderTrackControls(); renderPianoRoll(); updateRollButtons();
@@ -3546,6 +3598,7 @@
       b.appendChild(dot);
       b.appendChild(document.createTextNode(t('trackN', { n: i + 1 }) + ' (' + tr.wave + ', ' + tr.steps.length + ')'));
       b.onclick = function () {
+        if (rollSel && rollSel.lane !== i) pushRollUndo();
         songEdit.track = i;
         if (rollSel && rollSel.lane !== i) rollSel = null;
         renderSongEditor(); renderTrackControls(); renderPianoRoll(); updateRollButtons();
@@ -3611,6 +3664,63 @@
       }, { rootMargin: '-40px 0px -40px 0px' }).observe(rollSection);
     } else if (floatBar) {
       floatBar.classList.add('show');
+    }
+    // Drag to move (grip or bar background), position saved; double-click
+    // the grip to reset. Semi-transparent while the page is scrolling.
+    if (floatBar) {
+      var floatPos = null;
+      try { floatPos = JSON.parse(localStorage.getItem('sfx-floatbar-pos') || 'null'); } catch (e) {}
+      var clampFloat = function () {
+        if (!floatPos) return;
+        var r = floatBar.getBoundingClientRect();
+        floatPos.x = Math.max(4, Math.min(window.innerWidth - r.width - 4, floatPos.x));
+        floatPos.y = Math.max(4, Math.min(window.innerHeight - r.height - 4, floatPos.y));
+        floatBar.style.left = floatPos.x + 'px';
+        floatBar.style.top = floatPos.y + 'px';
+        floatBar.style.bottom = 'auto';
+        floatBar.classList.add('custom');
+      };
+      clampFloat();
+      window.addEventListener('resize', clampFloat);
+      var dragState = null;
+      floatBar.addEventListener('pointerdown', function (e) {
+        if (e.target.closest && e.target.closest('button')) return;
+        var r = floatBar.getBoundingClientRect();
+        dragState = { dx: e.clientX - r.left, dy: e.clientY - r.top };
+        floatPos = { x: r.left, y: r.top };
+        floatBar.classList.add('dragging');
+        floatBar.classList.remove('scrolling');
+        try { floatBar.setPointerCapture(e.pointerId); } catch (err) {}
+        e.preventDefault();
+      });
+      floatBar.addEventListener('pointermove', function (e) {
+        if (!dragState) return;
+        floatPos = { x: e.clientX - dragState.dx, y: e.clientY - dragState.dy };
+        clampFloat();
+      });
+      var endDrag = function () {
+        if (!dragState) return;
+        dragState = null;
+        floatBar.classList.remove('dragging');
+        try { localStorage.setItem('sfx-floatbar-pos', JSON.stringify(floatPos)); } catch (e) {}
+      };
+      floatBar.addEventListener('pointerup', endDrag);
+      floatBar.addEventListener('pointercancel', endDrag);
+      floatBar.addEventListener('dblclick', function (e) {
+        if (e.target.closest && e.target.closest('button')) return;
+        floatPos = null;
+        floatBar.classList.remove('custom');
+        floatBar.style.left = ''; floatBar.style.top = ''; floatBar.style.bottom = '';
+        try { localStorage.removeItem('sfx-floatbar-pos'); } catch (err) {}
+      });
+      var scrollTimer = null;
+      window.addEventListener('scroll', function () {
+        if (dragState) return;
+        floatBar.classList.add('scrolling');
+        clearTimeout(scrollTimer);
+        scrollTimer = setTimeout(function () { floatBar.classList.remove('scrolling'); }, 300);
+      }, { passive: true });
+      floatBar.addEventListener('pointerenter', function () { floatBar.classList.remove('scrolling'); });
     }
     syncPlayLabels();
     document.addEventListener('keydown', function (e) {
@@ -4017,7 +4127,9 @@
       var on = $('helperRangeOn') && $('helperRangeOn').checked;
       var from = Math.max(1, parseInt($('helperRangeStart').value, 10) || 1);
       var to = Math.max(from, parseInt($('helperRangeEnd').value, 10) || from);
-      playRange = { on: !!on, start: (from - 1) * 4, end: to * 4 };
+      var nextRange3 = { on: !!on, start: (from - 1) * 4, end: to * 4 };
+      pushSelectionUndo(nextRange3.on ? null : rollSel, nextRange3);
+      playRange = nextRange3;
       if (playRange.on) rollSel = null;
       renderPianoRoll();
       updateRollButtons();
