@@ -335,16 +335,17 @@
       <button id="bgGraduate" type="button" class="pubbtn" data-i18n="bgGraduate">通常モードで開く</button>
       <span class="status" data-i18n="bgGraduateHint">小節のコピペや公開は通常モードでできます</span>
     </div>
-  </div>
-  <div class="roll-floatbar show" id="bgFloatBar" role="toolbar" data-i18n-aria="rollFloatBar" aria-label="編集ツールバー">
-    <span class="float-row">
-      <button class="play float-play" id="bgFloatPlay" type="button" data-i18n-title="play" data-i18n-aria="play" title="▶ 再生" aria-label="▶ 再生">▶</button>
-      <button class="bgdur" type="button" data-bgdur="0.25">0.25</button>
-      <button class="bgdur on" type="button" data-bgdur="0.5">0.5</button>
-      <button class="bgdur" type="button" data-bgdur="1">1</button>
-      <button class="bgdur" type="button" data-bgdur="2">2</button>
-      <button class="float-undo" id="bgUndo" type="button" data-i18n-title="bgUndo" data-i18n-aria="bgUndo" title="やり直し" aria-label="やり直し" disabled>↩</button>
-    </span>
+    <div class="roll-floatbar show" id="bgFloatBar" role="toolbar" data-i18n-aria="rollFloatBar" aria-label="編集ツールバー">
+      <span class="float-row">
+        <span class="float-grip" id="bgFloatGrip" aria-hidden="true"></span>
+        <button class="play float-play" id="bgFloatPlay" type="button" data-i18n-title="play" data-i18n-aria="play" title="▶ 再生" aria-label="▶ 再生">▶</button>
+        <button class="bgdur" type="button" data-bgdur="0.25">0.25</button>
+        <button class="bgdur on" type="button" data-bgdur="0.5">0.5</button>
+        <button class="bgdur" type="button" data-bgdur="1">1</button>
+        <button class="bgdur" type="button" data-bgdur="2">2</button>
+        <button class="float-undo" id="bgUndo" type="button" data-i18n-title="bgUndo" data-i18n-aria="bgUndo" title="やり直し" aria-label="やり直し" disabled>↩</button>
+      </span>
+    </div>
   </div>
 </div>
 

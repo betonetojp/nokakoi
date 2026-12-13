@@ -3632,6 +3632,68 @@
     updateRollButtons();
     saveSongDraft();
   }
+  // Drag to move a floating toolbar (grip or bar background), position
+  // saved per storageKey; double-click the grip/bar to reset.
+  // Semi-transparent while the page is scrolling. Returns a clamp()
+  // to re-apply the saved position once the bar becomes visible.
+  function makeFloatBarDraggable(bar, storageKey) {
+    if (!bar) return function () {};
+    var pos = null;
+    try { pos = JSON.parse(localStorage.getItem(storageKey) || 'null'); } catch (e) {}
+    var clamp = function () {
+      if (!pos) return;
+      var r = bar.getBoundingClientRect();
+      if (!r.width) return; // hidden (mode off): keep saved pos as-is
+      pos.x = Math.max(4, Math.min(window.innerWidth - r.width - 4, pos.x));
+      pos.y = Math.max(4, Math.min(window.innerHeight - r.height - 4, pos.y));
+      bar.style.left = pos.x + 'px';
+      bar.style.top = pos.y + 'px';
+      bar.style.bottom = 'auto';
+      bar.classList.add('custom');
+    };
+    clamp();
+    window.addEventListener('resize', clamp);
+    var dragState = null;
+    bar.addEventListener('pointerdown', function (e) {
+      if (e.target.closest && e.target.closest('button')) return;
+      var r = bar.getBoundingClientRect();
+      dragState = { dx: e.clientX - r.left, dy: e.clientY - r.top };
+      pos = { x: r.left, y: r.top };
+      bar.classList.add('dragging');
+      bar.classList.remove('scrolling');
+      try { bar.setPointerCapture(e.pointerId); } catch (err) {}
+      e.preventDefault();
+    });
+    bar.addEventListener('pointermove', function (e) {
+      if (!dragState) return;
+      pos = { x: e.clientX - dragState.dx, y: e.clientY - dragState.dy };
+      clamp();
+    });
+    var endDrag = function () {
+      if (!dragState) return;
+      dragState = null;
+      bar.classList.remove('dragging');
+      try { localStorage.setItem(storageKey, JSON.stringify(pos)); } catch (e) {}
+    };
+    bar.addEventListener('pointerup', endDrag);
+    bar.addEventListener('pointercancel', endDrag);
+    bar.addEventListener('dblclick', function (e) {
+      if (e.target.closest && e.target.closest('button')) return;
+      pos = null;
+      bar.classList.remove('custom');
+      bar.style.left = ''; bar.style.top = ''; bar.style.bottom = '';
+      try { localStorage.removeItem(storageKey); } catch (err) {}
+    });
+    var scrollTimer = null;
+    window.addEventListener('scroll', function () {
+      if (dragState) return;
+      bar.classList.add('scrolling');
+      clearTimeout(scrollTimer);
+      scrollTimer = setTimeout(function () { bar.classList.remove('scrolling'); }, 300);
+    }, { passive: true });
+    bar.addEventListener('pointerenter', function () { bar.classList.remove('scrolling'); });
+    return clamp;
+  }
   function initSongEditor() {
     if (!$('songTrackTabs')) return;
     // Rarely-used groups fold away on narrow screens; keep them open on PC.
@@ -3683,63 +3745,7 @@
     } else if (floatBar) {
       floatBar.classList.add('show');
     }
-    // Drag to move (grip or bar background), position saved; double-click
-    // the grip to reset. Semi-transparent while the page is scrolling.
-    if (floatBar) {
-      var floatPos = null;
-      try { floatPos = JSON.parse(localStorage.getItem('sfx-floatbar-pos') || 'null'); } catch (e) {}
-      var clampFloat = function () {
-        if (!floatPos) return;
-        var r = floatBar.getBoundingClientRect();
-        floatPos.x = Math.max(4, Math.min(window.innerWidth - r.width - 4, floatPos.x));
-        floatPos.y = Math.max(4, Math.min(window.innerHeight - r.height - 4, floatPos.y));
-        floatBar.style.left = floatPos.x + 'px';
-        floatBar.style.top = floatPos.y + 'px';
-        floatBar.style.bottom = 'auto';
-        floatBar.classList.add('custom');
-      };
-      clampFloat();
-      window.addEventListener('resize', clampFloat);
-      var dragState = null;
-      floatBar.addEventListener('pointerdown', function (e) {
-        if (e.target.closest && e.target.closest('button')) return;
-        var r = floatBar.getBoundingClientRect();
-        dragState = { dx: e.clientX - r.left, dy: e.clientY - r.top };
-        floatPos = { x: r.left, y: r.top };
-        floatBar.classList.add('dragging');
-        floatBar.classList.remove('scrolling');
-        try { floatBar.setPointerCapture(e.pointerId); } catch (err) {}
-        e.preventDefault();
-      });
-      floatBar.addEventListener('pointermove', function (e) {
-        if (!dragState) return;
-        floatPos = { x: e.clientX - dragState.dx, y: e.clientY - dragState.dy };
-        clampFloat();
-      });
-      var endDrag = function () {
-        if (!dragState) return;
-        dragState = null;
-        floatBar.classList.remove('dragging');
-        try { localStorage.setItem('sfx-floatbar-pos', JSON.stringify(floatPos)); } catch (e) {}
-      };
-      floatBar.addEventListener('pointerup', endDrag);
-      floatBar.addEventListener('pointercancel', endDrag);
-      floatBar.addEventListener('dblclick', function (e) {
-        if (e.target.closest && e.target.closest('button')) return;
-        floatPos = null;
-        floatBar.classList.remove('custom');
-        floatBar.style.left = ''; floatBar.style.top = ''; floatBar.style.bottom = '';
-        try { localStorage.removeItem('sfx-floatbar-pos'); } catch (err) {}
-      });
-      var scrollTimer = null;
-      window.addEventListener('scroll', function () {
-        if (dragState) return;
-        floatBar.classList.add('scrolling');
-        clearTimeout(scrollTimer);
-        scrollTimer = setTimeout(function () { floatBar.classList.remove('scrolling'); }, 300);
-      }, { passive: true });
-      floatBar.addEventListener('pointerenter', function () { floatBar.classList.remove('scrolling'); });
-    }
+    makeFloatBarDraggable(floatBar, 'sfx-floatbar-pos');
     syncPlayLabels();
     document.addEventListener('keydown', function (e) {
       if (!currentSong) return;
@@ -4299,6 +4305,7 @@
   var BG_DEG_MINOR = [false, true, true, false, false, true, false];
   var BG_PC_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
   var BG_BEATS = 16, BG_TOP_MIDI = 84, BG_ROWS = 25; // C6 down to C4
+  var bgFloatClamp = function () {};
   var bg = {
     active: false, keyIdx: 0, progIdx: 0, bassPattern: BG_PROGS[0].bass, noisePattern: BG_PROGS[0].noise,
     notes: [], notes2: [], editTrack: 0, track2Edited: false,
@@ -4775,6 +4782,7 @@
     if ($('helperToggle')) $('helperToggle').style.display = 'none';
     if ($('helperWin')) $('helperWin').style.display = 'none';
     bgSetUrlMode('beginner');
+    bgFloatClamp();
     bgApplyProgDefaults();
     bgRenderChoiceButtons();
     bgRender();
@@ -4819,6 +4827,7 @@
       };
     });
     if ($('bgUndo')) $('bgUndo').onclick = bgUndo;
+    bgFloatClamp = makeFloatBarDraggable($('bgFloatBar'), 'sfx-bg-floatbar-pos');
     if ($('bgFloatPlay')) $('bgFloatPlay').onclick = bgTogglePlay;
     if ($('bgDice')) $('bgDice').onclick = function () {
       var pick = function (cur) {
