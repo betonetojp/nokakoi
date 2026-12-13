@@ -214,6 +214,7 @@ const FALLBACK_TEXT = {
   'urouro.jukebox.error.notFound': '曲が見つからなかったよ',
   'urouro.jukebox.empty': 'まだ何もないよ',
   'urouro.jukebox.gallery': '曲ギャラリー',
+  'urouro.jukebox.easyCompose': 'かんたん作曲',
   'urouro.jukebox.addSong': '曲を入れる',
   'urouro.jukebox.loading': '読み込み中…',
   'urouro.jukebox.error.sfxOff': '「8-bit 効果音を鳴らす」がオフだよ',
@@ -249,6 +250,14 @@ const UROURO_ACHIEVEMENTS = [
 const UROURO_SIGN_AUTHOR_PUBKEY = '0eb777d46da351158384c48aa16ac430f2cda208b0a2b13629de47b66fff8a11';
 // うろうろ関連バッジの発行者（べったん）。他人の urouro- バッジは棚に並べない
 const UROURO_BADGE_ISSUER_PUBKEY = '21ac29561b5de90cdc21995fc0707525cd78c8a52d87721ab681d3d609d1e2df';
+// 広場の履歴オーバーレイの高さ（上端ドラッグで変更、端末ローカルに保存）。
+// 下端はアクション／投稿ボタンに被らない 74px 固定、上端はアイコン行
+// （top:8px + 44px）と曲名表示（top:52px、2行まで）・残高行に
+// 被らないよう 96px の余裕を残す。最小は数行分。
+const UROURO_HISTORY_HEIGHT_KEY = 'urouro-history-height';
+const UROURO_HISTORY_MIN_HEIGHT = 96;
+const UROURO_HISTORY_BOTTOM = 74;
+const UROURO_HISTORY_TOP_RESERVE = 96;
 
 // アクションメニューは機能カテゴリで色分けする（動き=空色/交流=ピンク/持ち物・記録=金色）
 const UROURO_ACTION_BUTTONS = [
@@ -365,6 +374,9 @@ class UrouroController {
     this.historyBtnEl = null;
     this.historyPanelEl = null;
     this.historyListEl = null;
+    this.historyHandleEl = null;
+    this._historyHeight = null; // ドラッグで決めた高さ(px)。未設定なら下半分
+    this._historyDrag = null;
     this._plazaHistory = [];
     this._plazaHistoryIds = new Set();
 
@@ -1095,12 +1107,37 @@ class UrouroController {
         this._cancelPlazaTransientUi();
       }
     });
+    // 上端のドラッグハンドル（上下ドラッグで高さ変更。タッチ・マウス両対応。
+    // ドラッグ中は地面扱いの余白クリックにしない）
+    const historyHandle = document.createElement('div');
+    historyHandle.className = 'urouro-history-handle';
+    historyHandle.setAttribute('role', 'separator');
+    historyHandle.setAttribute('aria-orientation', 'horizontal');
+    historyHandle.setAttribute('aria-label', tr('urouro.history.title'));
+    historyHandle.tabIndex = 0;
+    historyHandle.addEventListener('pointerdown', (e) => this._startHistoryDrag(e));
+    historyHandle.addEventListener('pointermove', (e) => this._moveHistoryDrag(e));
+    historyHandle.addEventListener('pointerup', (e) => this._endHistoryDrag(e));
+    historyHandle.addEventListener('pointercancel', (e) => this._endHistoryDrag(e));
+    historyHandle.addEventListener('click', (e) => e.stopPropagation());
+    historyHandle.addEventListener('keydown', (e) => {
+      if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+      e.preventDefault();
+      e.stopPropagation();
+      const stageH = this.stageEl ? this.stageEl.clientHeight : 0;
+      const current = this._historyHeight ?? this._defaultHistoryHeight(stageH);
+      this._applyHistoryHeight(current + (e.key === 'ArrowUp' ? 24 : -24));
+      this._saveHistoryHeight();
+    });
+    historyPanel.appendChild(historyHandle);
     const historyList = document.createElement('div');
     historyList.className = 'urouro-history-list';
     historyPanel.appendChild(historyList);
     stage.appendChild(historyPanel);
     this.historyPanelEl = historyPanel;
     this.historyListEl = historyList;
+    this.historyHandleEl = historyHandle;
+    this._loadHistoryHeight();
     const highfiveRange = document.createElement('div');
     highfiveRange.className = 'urouro-highfive-range';
     highfiveRange.hidden = true;
@@ -2612,6 +2649,15 @@ class UrouroController {
     galleryLink.addEventListener('click', (e) => e.stopPropagation());
     formWrap.appendChild(galleryLink);
 
+    const easyComposeLink = document.createElement('a');
+    easyComposeLink.className = 'urouro-jukebox-gallery urouro-jukebox-easy-compose';
+    easyComposeLink.href = 'https://nokakoi.com/docs/sfx/studio/?mode=beginner';
+    easyComposeLink.target = '_blank';
+    easyComposeLink.rel = 'noopener';
+    easyComposeLink.textContent = tr('urouro.jukebox.easyCompose');
+    easyComposeLink.addEventListener('click', (e) => e.stopPropagation());
+    formWrap.appendChild(easyComposeLink);
+
     if (this._jukeboxError) {
       const error = document.createElement('div');
       error.className = 'urouro-jukebox-error';
@@ -3449,6 +3495,68 @@ class UrouroController {
     }
   }
 
+  _defaultHistoryHeight(stageH) {
+    return stageH > 0 ? stageH / 2 - UROURO_HISTORY_BOTTOM : UROURO_HISTORY_MIN_HEIGHT;
+  }
+
+  _clampHistoryHeight(height, stageH) {
+    const max = stageH > 0
+      ? Math.max(UROURO_HISTORY_MIN_HEIGHT, stageH - UROURO_HISTORY_BOTTOM - UROURO_HISTORY_TOP_RESERVE)
+      : Math.max(UROURO_HISTORY_MIN_HEIGHT, height);
+    return Math.min(max, Math.max(UROURO_HISTORY_MIN_HEIGHT, height));
+  }
+
+  _applyHistoryHeight(height) {
+    if (!this.historyPanelEl) return;
+    const stageH = this.stageEl ? this.stageEl.clientHeight : 0;
+    this._historyHeight = this._clampHistoryHeight(height, stageH);
+    this.historyPanelEl.style.height = `${this._historyHeight}px`;
+  }
+
+  _loadHistoryHeight() {
+    try {
+      const saved = Number(localStorage.getItem(UROURO_HISTORY_HEIGHT_KEY));
+      if (Number.isFinite(saved) && saved > 0) this._applyHistoryHeight(saved);
+    } catch (_e) { }
+  }
+
+  _saveHistoryHeight() {
+    if (this._historyHeight == null) return;
+    try { localStorage.setItem(UROURO_HISTORY_HEIGHT_KEY, String(Math.round(this._historyHeight))); } catch (_e) { }
+  }
+
+  _startHistoryDrag(e) {
+    if (!this.historyPanelEl || this.historyPanelEl.hidden) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const stageH = this.stageEl ? this.stageEl.clientHeight : 0;
+    const rectH = this.historyPanelEl.getBoundingClientRect
+      ? this.historyPanelEl.getBoundingClientRect().height : 0;
+    this._historyDrag = {
+      pointerId: e.pointerId,
+      startY: e.clientY,
+      startHeight: rectH > 0 ? rectH : (this._historyHeight ?? this._defaultHistoryHeight(stageH))
+    };
+    try { this.historyHandleEl.setPointerCapture(e.pointerId); } catch (_e) { }
+  }
+
+  _moveHistoryDrag(e) {
+    const drag = this._historyDrag;
+    if (!drag || (drag.pointerId != null && e.pointerId !== drag.pointerId)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    this._applyHistoryHeight(drag.startHeight + (drag.startY - e.clientY));
+  }
+
+  _endHistoryDrag(e) {
+    const drag = this._historyDrag;
+    if (!drag || (drag.pointerId != null && e.pointerId !== drag.pointerId)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    this._historyDrag = null;
+    this._saveHistoryHeight();
+  }
+
   _toggleHistoryPanel(force) {
     if (!this.historyPanelEl) return;
     const open = typeof force === 'boolean' ? force : this.historyPanelEl.hidden;
@@ -3461,6 +3569,7 @@ class UrouroController {
     if (this.notifPanelEl) this.notifPanelEl.hidden = true;
     if (this.seasonalGuideEl) this.seasonalGuideEl.hidden = true;
     this.historyPanelEl.hidden = false;
+    if (this._historyHeight != null) this._applyHistoryHeight(this._historyHeight);
     this._renderHistoryPanel();
     if (this.historyListEl) this.historyListEl.scrollTop = 0;
   }

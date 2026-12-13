@@ -1935,6 +1935,9 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
 .urouro-jukebox-gallery:hover {
   opacity: 1;
 }
+.urouro-jukebox-easy-compose {
+  margin-left: 12px;
+}
 .urouro-jukebox-now-row {
   display: flex;
   align-items: center;
@@ -2359,11 +2362,15 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   position: absolute;
   left: 0;
   right: 0;
-  top: 50%;
   bottom: 74px;
+  /* 既定は下半分。上端ドラッグで高さを変えるとインライン height が上書きする。
+     最大でもアイコン行・曲名表示・残高行（上96px）に被らない */
+  height: calc(50% - 74px);
+  min-height: 96px;
+  max-height: calc(100% - 74px - 96px);
   display: flex;
   flex-direction: column;
-  padding: 6px 10px;
+  padding: 18px 10px 6px;
   border-radius: 14px;
   background: rgba(0, 0, 0, 0.45);
   color: #f1f5f9;
@@ -2371,6 +2378,27 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   z-index: 4;
 }
 .urouro-history-panel[hidden] { display: none; }
+/* 上端のドラッグハンドル（つかめる見た目の横棒） */
+.urouro-history-handle {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 20px;
+  cursor: ns-resize;
+  touch-action: none;
+}
+.urouro-history-handle::after {
+  content: '';
+  position: absolute;
+  top: 7px;
+  left: 50%;
+  width: 44px;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.55);
+  transform: translateX(-50%);
+}
 .urouro-history-list {
   overflow-y: auto;
   min-height: 0;

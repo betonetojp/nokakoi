@@ -1180,9 +1180,14 @@ describe('urouro-view', () => {
       .toBeLessThan(Number(declaration('.urouro-jukebox-panel', 'z-index')));
     expect(Number(declaration('.urouro-plaza-balance', 'z-index')))
       .toBeLessThan(Number(declaration('.urouro-notif-panel', 'z-index')));
-    // 履歴オーバーレイは下半分
-    expect(declaration('.urouro-history-panel', 'top')).toBe('50%');
+    // 履歴オーバーレイは既定で下半分、上端ドラッグで高さ変更。
+    // 最大でもアイコン行・曲名表示・残高行（上96px）に被らない
+    expect(declaration('.urouro-history-panel', 'height')).toBe('calc(50% - 74px)');
+    expect(declaration('.urouro-history-panel', 'min-height')).toBe('96px');
+    expect(declaration('.urouro-history-panel', 'max-height')).toBe('calc(100% - 74px - 96px)');
     expect(declaration('.urouro-history-panel', 'bottom')).toBe('74px');
+    expect(declaration('.urouro-history-handle', 'cursor')).toBe('ns-resize');
+    expect(declaration('.urouro-history-handle', 'touch-action')).toBe('none');
     // 通知パネルは残高行の下から
     expect(declaration('.urouro-notif-panel', 'top')).toBe('86px');
     expect(declaration('.urouro-history-panel', 'border-radius')).toBe('14px');
@@ -1220,6 +1225,58 @@ describe('urouro-view', () => {
     for (const sel of ['.urouro-history-btn', '.urouro-jukebox-btn', '.urouro-jukebox-stop-btn', '.urouro-sign-btn', '.urouro-notif-btn']) {
       expect(declaration(sel, 'transition')).toBe('none');
     }
+  });
+
+it('resizes history overlay by dragging its top handle within min/max', () => {
+    const myPk = 'a'.repeat(64);
+    localStorage.setItem('pubkey', myPk);
+    const state = makeState({ pubkey: myPk });
+    const sm = makeSettingsManager();
+    getAppState.mockReturnValue(state);
+    getSettingsManager.mockReturnValue(sm);
+
+    const container = document.getElementById('feed-urouro');
+    initUrouroView(container, state, sm);
+    resumeUrouroView();
+
+    const stage = container.querySelector('.urouro-stage');
+    Object.defineProperty(stage, 'clientHeight', { value: 600, configurable: true });
+    const panel = container.querySelector('.urouro-history-panel');
+    const handle = panel.querySelector('.urouro-history-handle');
+    expect(handle).toBeTruthy();
+    container.querySelector('.urouro-history-btn').click();
+    expect(panel.hidden).toBe(false);
+
+    const pointer = (type, clientY) => {
+      const e = new Event(type, { bubbles: true, cancelable: true });
+      e.clientY = clientY;
+      e.pointerId = 1;
+      handle.dispatchEvent(e);
+    };
+
+    // 既定は下半分（600/2-74=226）。上へ100pxドラッグで326px
+    pointer('pointerdown', 300);
+    pointer('pointermove', 200);
+    expect(panel.style.height).toBe('326px');
+    expect(panel.hidden).toBe(false);
+    // 上げすぎてもアイコン行・曲名表示に被らない最大（600-74-96=430）で止まる
+    pointer('pointermove', -1000);
+    expect(panel.style.height).toBe('430px');
+    pointer('pointerup', -1000);
+    expect(localStorage.getItem('urouro-history-height')).toBe('430');
+    expect(panel.hidden).toBe(false);
+
+    // 下げすぎても最小96pxで止まる
+    pointer('pointerdown', 100);
+    pointer('pointermove', 1000);
+    expect(panel.style.height).toBe('96px');
+    pointer('pointerup', 1000);
+    expect(localStorage.getItem('urouro-history-height')).toBe('96');
+    // ハンドルのクリックでは閉じない（地面扱いの余白ではない）
+    handle.click();
+    expect(panel.hidden).toBe(false);
+
+    pauseUrouroView();
   });
 
   it('caps plaza history at 50 posts', () => {
@@ -1307,5 +1364,18 @@ describe('urouro-view', () => {
     expect(panel.hidden).toBe(true);
 
     pauseUrouroView();
+  });
+
+  it('links to easy compose next to the song gallery in the jukebox panel', () => {
+    const view = readFileSync(
+      join(process.cwd(), 'js/features/urouro/urouro-view.js'),
+      'utf8'
+    );
+    const ja = JSON.parse(readFileSync(join(process.cwd(), 'public/i18n/ja.json'), 'utf8'));
+    const en = JSON.parse(readFileSync(join(process.cwd(), 'public/i18n/en.json'), 'utf8'));
+    expect(view).toContain('https://nokakoi.com/docs/sfx/studio/?mode=beginner');
+    expect(view).toContain("tr('urouro.jukebox.easyCompose')");
+    expect(ja['urouro.jukebox.easyCompose']).toBe('かんたん作曲');
+    expect(en['urouro.jukebox.easyCompose']).toBe('Easy compose');
   });
 });
