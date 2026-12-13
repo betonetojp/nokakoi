@@ -722,6 +722,7 @@ export class UrouroEngine {
     if (action === 'jukebox' && options.jukeboxNaddr && this.onRemoteJukebox) {
       try { this.onRemoteJukebox(pk, options.jukeboxNaddr); } catch (_e) { }
     }
+    let highfiveEstablished = false;
     if (action === 'highfive') {
       const target = options.targetPubkey ? this.avatars.get(options.targetPubkey) : null;
       if (target && target.state !== 'leaving'
@@ -738,6 +739,7 @@ export class UrouroEngine {
       if (target && target.state !== 'leaving') {
         // された側は触ってないので名前ピルの強調は付けない（✋の動きだけ）
         target.action = { type: 'highfive', startedAt: now, until: now + def.durationMs };
+        highfiveEstablished = true;
       }
     }
     av.lastActiveAt = now;
@@ -746,6 +748,13 @@ export class UrouroEngine {
     av.touchedUntil = now + 30_000;
     av.action = { type: action, startedAt: now, until: now + def.durationMs };
     av.pendingDanceAt = 0;
+    // アクション音。能動側だけ鳴らす（ダンス伝播・あいさつ連鎖の受動側は
+    // ここを通らない）。ハイタッチは成立した瞬間に1回だけ
+    if (action === 'jump') this._emitSound('urouroJump', pk);
+    else if (action === 'wave') this._emitSound('urouroWave', pk);
+    else if (action === 'highfive' && highfiveEstablished) {
+      this._emitSound('urouroHighfive', pk, { targetPubkey: options.targetPubkey });
+    }
     // 運動したら痩せる。無言で動き続けるとデフォルトより細くなる
     const SLIM_AMOUNT = { run: 0.75, dance: 0.4, jump: 0.15 };
     if (SLIM_AMOUNT[action]) {
@@ -1169,6 +1178,8 @@ export class UrouroEngine {
               const until = now + UROURO_ACTIONS.highfive.durationMs;
               av.action = { type: 'highfive', startedAt: now, until };
               target.action = { type: 'highfive', startedAt: now, until };
+              // 近寄って成立した瞬間に1回だけ
+              this._emitSound('urouroHighfive', av.pubkey, { targetPubkey: target.pubkey });
             }
             av.state = 'idle';
             av.idleTimer = 1800 + this.random() * 1800;

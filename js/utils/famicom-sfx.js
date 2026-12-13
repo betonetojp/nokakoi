@@ -28,7 +28,12 @@ const SFX_PATTERNS = {
   urouroGrow: [[392, 0.05], [261.63, 0.09]],
   urouroReact: [[1567.98, 0.04], [2093, 0.07]],
   urouroPickup: [[1046.5, 0.05], [1318.51, 0.05], [1567.98, 0.05], [2093, 0.12]],
-  urouroStep: [[880, 0.03], [1174.66, 0.045]]
+  urouroStep: [[880, 0.03], [1174.66, 0.045]],
+  // アクション音。ジャンプは跳ね上がる上昇音、手を振るは軽い2音、
+  // ハイタッチは成立の瞬間に弾ける高音（人ごとの音程は呼び出し側で付ける）
+  urouroJump: [[523.25, 0.04], [783.99, 0.04], [1046.5, 0.07]],
+  urouroWave: [[987.77, 0.04], [1174.66, 0.06]],
+  urouroHighfive: [[1318.51, 0.03], [2093, 0.05], [2637.02, 0.09]]
 };
 
 // 設定 UI で個別に ON/OFF できるグループ（select 系・うろうろ系は1グループ）
@@ -40,7 +45,10 @@ const SFX_KIND_GROUPS = {
   urouroArrive: 'urouro',
   urouroGrow: 'urouro',
   urouroReact: 'urouro',
-  urouroPickup: 'urouro'
+  urouroPickup: 'urouro',
+  urouroJump: 'urouro',
+  urouroWave: 'urouro',
+  urouroHighfive: 'urouro'
 };
 
 export function sfxKindGroup(kind) {

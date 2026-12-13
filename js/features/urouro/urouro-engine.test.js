@@ -767,6 +767,56 @@ describe('UrouroEngine', () => {
     expect(avOther.lastSentActionAt).toBe(BASE_MS);
   });
 
+  it('emits jump/wave sounds for the actor only, and highfive once on success', () => {
+    const sounds = [];
+    const engine = new UrouroEngine({
+      width: 900, height: 600, now: BASE_MS, random: makeDeterministicRandom(),
+      onSound: (kind, pk, detail) => sounds.push(detail ? [kind, pk, detail] : [kind, pk])
+    });
+    const me = 'a'.repeat(64);
+    const other = 'b'.repeat(64);
+    const third = 'c'.repeat(64);
+
+    engine.handleAction(me, 'jump', BASE_MS);
+    expect(sounds).toEqual([['urouroJump', me]]);
+
+    // あいさつ連鎖の受動側（振り直し）では鳴らさない
+    sounds.length = 0;
+    engine.handleAction(me, 'wave', BASE_MS + 1000);
+    engine.handleAction(other, 'wave', BASE_MS + 2000);
+    expect(sounds).toEqual([['urouroWave', me], ['urouroWave', other]]);
+
+    // 近くで成立したハイタッチは1回だけ（相手情報付き）
+    const avMe = engine.avatars.get(me);
+    const avOther = engine.avatars.get(other);
+    avOther.x = avMe.x + 30; avOther.y = avMe.y;
+    sounds.length = 0;
+    engine.handleAction(me, 'highfive', BASE_MS + 3000, { targetPubkey: other });
+    expect(sounds).toEqual([['urouroHighfive', me, { targetPubkey: other }]]);
+
+    // 相手がいないハイタッチは成立していないので鳴らさない
+    sounds.length = 0;
+    engine.handleAction(me, 'highfive', BASE_MS + 4000, { targetPubkey: third });
+    expect(sounds).toEqual([]);
+
+    // 離れていて近寄る場合は、到着して成立した瞬間に1回だけ
+    engine.handleAction(third, 'jump', BASE_MS + 5000);
+    const avThird = engine.avatars.get(third);
+    avMe.x = 300; avMe.y = 300;
+    avThird.x = 600; avThird.y = 300;
+    sounds.length = 0;
+    engine.handleAction(me, 'highfive', BASE_MS + 6000, { targetPubkey: third });
+    expect(sounds).toEqual([]);
+    let now = BASE_MS + 6000;
+    for (let i = 0; i < 200 && !sounds.some(([kind]) => kind === 'urouroHighfive'); i++) {
+      now += 50;
+      avThird.x = 600; avThird.y = 300; // 相手はその場にいてもらう
+      engine.step(50, now);
+    }
+    expect(sounds.filter(([kind]) => kind === 'urouroHighfive'))
+      .toEqual([['urouroHighfive', me, { targetPubkey: third }]]);
+  });
+
   it('counts a close encounter once until the person moves away', () => {
     const bumps = [];
     const engine = new UrouroEngine({

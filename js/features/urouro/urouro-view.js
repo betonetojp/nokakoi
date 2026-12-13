@@ -304,7 +304,10 @@ class UrouroController {
     this._lastStatusCount = -1;
     this._lastEmptyState = null;
     // 広場の空気音の間引き状態（種類ごとの最終再生時刻と、人別クールダウン）
-    this._lastSoundAt = { urouroBubble: 0, urouroArrive: 0, urouroGrow: 0, urouroReact: 0 };
+    this._lastSoundAt = {
+      urouroBubble: 0, urouroArrive: 0, urouroGrow: 0, urouroReact: 0,
+      urouroJump: 0, urouroWave: 0, urouroHighfive: 0
+    };
     this._lastPersonSoundAt = new Map();
     this._lastBackfillAt = 0;
     // 装備ドロップ: 自分の所持・装備（ローカル保存）と、他人の装備キャッシュ
@@ -3175,9 +3178,11 @@ class UrouroController {
     }
   }
 
-  // 広場の空気音（吹き出し・到着・太る・周回開始）。自分関連は publish / notify /
+  // 広場の空気音（吹き出し・到着・太る・周回開始）とアクション音
+  // （ジャンプ・手を振る・ハイタッチ）。空気音は自分関連だと publish / notify /
   // react 等の既存音が鳴るためここでは鳴らさない（例外: notify を切っている人への
-  // 自分宛て周回音の代替）。タブ表示中のみ・間引き・人ごとの音程。
+  // 自分宛て周回音の代替）。アクション音は自分の分も鳴らす。
+  // タブ表示中のみ・間引き・人ごとの音程。
   _playUrouroSound(kind, pubkey, detail = null) {
     try {
       if (!this.active) return;
@@ -3209,6 +3214,25 @@ class UrouroController {
         playFamicomSfx(kind, {
           pitch: sfxPitchForPubkey(pk) * (isSelf ? 0.9 : 1),
           volumeScale
+        });
+        return;
+      }
+      if (kind === 'urouroJump' || kind === 'urouroWave' || kind === 'urouroHighfive') {
+        // アクション音: 自分のアクション（ハイタッチはされた側も）は確実に、
+        // 他人の分は人数が多いとき間引く。人ごとの音程で誰の音か分かるように
+        const targetPk = detail && detail.targetPubkey ? String(detail.targetPubkey).toLowerCase() : '';
+        const isSelf = !!(myPubkey && (pk === myPubkey || targetPk === myPubkey));
+        const nowAction = Date.now();
+        if (!isSelf) {
+          const minIntervalMs = kind === 'urouroJump' ? 250 : kind === 'urouroWave' ? 400 : 300;
+          if (nowAction - (this._lastSoundAt[kind] || 0) < minIntervalMs) return;
+        }
+        this._lastSoundAt[kind] = nowAction;
+        playFamicomSfx(kind, {
+          pitch: sfxPitchForPubkey(pk),
+          volumeScale: isSelf
+            ? (kind === 'urouroHighfive' ? 0.7 : 0.55)
+            : (kind === 'urouroHighfive' ? 0.55 : 0.4)
         });
         return;
       }
