@@ -132,6 +132,7 @@ import {
   resumeUrouroView,
   pauseUrouroView,
   isUrouroActive,
+  _getUrouroControllerForTest,
   _resetUrouroControllerForTest
 } from './urouro-view.js';
 import { getAppState, getSettingsManager } from '../../core/app-context.js';
@@ -1391,6 +1392,49 @@ it('resizes history overlay by dragging its top handle within min/max', () => {
     expect(view).toContain("tr('urouro.jukebox.easyCompose')");
     expect(ja['urouro.jukebox.easyCompose']).toBe('かんたん作曲');
     expect(en['urouro.jukebox.easyCompose']).toBe('Easy compose');
+  });
+
+  it('shows the song author next to the title under the jukebox button', () => {
+    const authorPk = 'c'.repeat(64);
+    const requesterPk = 'd'.repeat(64);
+    const state = makeState({
+      profiles: new Map([
+        [authorPk, { display_name: 'べたみゅ', loaded: true }],
+        [requesterPk, { display_name: 'たけし', loaded: true }]
+      ])
+    });
+    getAppState.mockReturnValue(state);
+    getSettingsManager.mockReturnValue(makeSettingsManager());
+    const container = document.getElementById('feed-urouro');
+    initUrouroView(container, state, makeSettingsManager());
+    resumeUrouroView();
+    const controller = _getUrouroControllerForTest();
+    const label = container.querySelector('.urouro-jukebox-now-label');
+
+    controller._jukeboxCurrent = {
+      naddr: 'naddr1test', title: 'ツリーに天使を飾る夜',
+      author: authorPk, by: requesterPk
+    };
+    controller._syncJukeboxUi();
+    expect(label.textContent).toBe('♪ ツリーに天使を飾る夜 by べたみゅ\nたけしのリクエスト');
+
+    // 作者＝リクエスト者なら2行目は出さない
+    controller._jukeboxCurrent = {
+      naddr: 'naddr1test', title: 'ツリーに天使を飾る夜',
+      author: authorPk, by: authorPk
+    };
+    controller._syncJukeboxUi();
+    expect(label.textContent).toBe('♪ ツリーに天使を飾る夜 by べたみゅ');
+
+    // 作者名が取れなければ省略する（npub短縮形は出さない）
+    controller._jukeboxCurrent = {
+      naddr: 'naddr1test', title: 'ツリーに天使を飾る夜',
+      author: 'e'.repeat(64), by: requesterPk
+    };
+    controller._syncJukeboxUi();
+    expect(label.textContent).toBe('♪ ツリーに天使を飾る夜\nたけしのリクエスト');
+
+    pauseUrouroView();
   });
 
   it('unlocks tutorial achievements and lists them before harder ones', () => {

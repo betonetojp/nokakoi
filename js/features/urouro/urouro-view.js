@@ -2486,6 +2486,7 @@ class UrouroController {
       title: found.title,
       song: found.song,
       by: myPubkey,
+      author: parsed.pubkey,
       own: true
     });
     if (queued) {
@@ -2522,6 +2523,7 @@ class UrouroController {
         title: found.title,
         song: found.song,
         by: pk,
+        author: parsed.pubkey,
         own: false
       });
     }).catch(() => { });
@@ -2544,9 +2546,12 @@ class UrouroController {
       if (current) {
         const reqName = current.by
           ? this._resolveProfile(current.by).name.replace(/^📛 /, '') : '';
-        this.jukeboxNowLabelEl.textContent = reqName
-          ? `♪ ${current.title || ''}\n${tr('urouro.jukebox.requestBy', { name: reqName })}`
-          : `♪ ${current.title || ''}`;
+        const titleLine = `♪ ${this._jukeboxTitleWithAuthor(current)}`;
+        // 作者＝リクエスト者なら2行目は重複するので出さない
+        const showRequest = reqName && !this._jukeboxAuthorIsRequester(current);
+        this.jukeboxNowLabelEl.textContent = showRequest
+          ? `${titleLine}\n${tr('urouro.jukebox.requestBy', { name: reqName })}`
+          : titleLine;
       } else {
         this.jukeboxNowLabelEl.textContent = '';
       }
@@ -2562,13 +2567,53 @@ class UrouroController {
     this._renderJukeboxPanel();
   }
 
+  // 曲の作者 pubkey（naddr の発行者）。entry に無ければ naddr から読む
+  _jukeboxAuthorPubkey(entry) {
+    if (!entry) return '';
+    if (entry.author) return String(entry.author).toLowerCase();
+    const parsed = this._parseJukeboxNaddr(entry.naddr);
+    return parsed ? parsed.pubkey : '';
+  }
+
+  _jukeboxAuthorIsRequester(entry) {
+    const author = this._jukeboxAuthorPubkey(entry);
+    return !!author && !!entry.by && author === String(entry.by).toLowerCase();
+  }
+
+  // 作者名はプロフィール（ペットネーム含む）が取れたときだけ。無ければ省略し、
+  // 取得を試みて取れたら表示を更新する（npub の短縮形は出さない）
+  _jukeboxAuthorName(entry) {
+    const pk = this._jukeboxAuthorPubkey(entry);
+    if (!pk) return '';
+    const state = this.state;
+    let petname = '';
+    try {
+      if (state && state.followPetnames) petname = state.followPetnames.get(pk) || '';
+    } catch (_e) { }
+    if (petname) return petname;
+    const prof = state && state.profiles ? state.profiles.get(pk) : null;
+    const metaName = nameFromMeta(prof);
+    if (metaName) return metaName;
+    this._requestProfileForPubkey(pk);
+    return '';
+  }
+
+  _jukeboxTitleWithAuthor(entry) {
+    const title = entry.title || entry.naddr || '';
+    const authorName = this._jukeboxAuthorName(entry);
+    return authorName ? `${title} by ${authorName}` : title;
+  }
+
   _jukeboxNowText() {
     const current = this._jukeboxCurrent;
     if (!current) return '';
-    const name = current.by
+    const name = current.by && !this._jukeboxAuthorIsRequester(current)
       ? this._resolveProfile(current.by).name.replace(/^📛 /, '')
       : '';
-    return tr('urouro.jukebox.nowPlaying', { title: current.title || current.naddr, name });
+    const title = this._jukeboxTitleWithAuthor(current);
+    return name
+      ? tr('urouro.jukebox.nowPlaying', { title, name })
+      : `♪ ${title}`;
   }
 
   _renderJukeboxPanel() {
@@ -2604,11 +2649,12 @@ class UrouroController {
       for (const entry of this._jukeboxQueue.slice(0, 3)) {
         const q = document.createElement('div');
         q.className = 'urouro-jukebox-queue';
-        const name = entry.by
+        const name = entry.by && !this._jukeboxAuthorIsRequester(entry)
           ? this._resolveProfile(entry.by).name.replace(/^📛 /, '') : '';
+        const title = this._jukeboxTitleWithAuthor(entry);
         q.textContent = name
-          ? tr('urouro.jukebox.nowPlaying', { title: entry.title || entry.naddr, name })
-          : `♪ ${entry.title || entry.naddr}`;
+          ? tr('urouro.jukebox.nowPlaying', { title, name })
+          : `♪ ${title}`;
         panel.appendChild(q);
       }
       if (this._jukeboxQueue.length > 3) {
@@ -3195,6 +3241,8 @@ class UrouroController {
         if (this.renderer) {
           this.renderer.updateAvatarProfile(pk, this._resolveProfile(pk));
         }
+        // ジュークボックスの作者名が後から取れたら曲名表示にも反映する
+        if (this._jukeboxCurrent || this._jukeboxQueue.length > 0) this._syncJukeboxUi();
       })
       .catch(() => { })
       .finally(() => {
@@ -4200,6 +4248,10 @@ export function pauseUrouroView() {
 
 export function isUrouroActive() {
   return controller.active;
+}
+
+export function _getUrouroControllerForTest() {
+  return controller;
 }
 
 export function _resetUrouroControllerForTest() {
