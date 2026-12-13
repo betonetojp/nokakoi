@@ -1147,22 +1147,39 @@ describe('urouro-view', () => {
       return block.match(new RegExp(`${property}:\\s*([^;]+);`))?.[1];
     };
 
-    // 履歴・ジュークボックス・看板・通知は同じアイコン行に揃える
+    // ジュークボックス・看板・通知は上部アイコン行に揃える
     for (const selector of [
       '.urouro-sign-btn',
       '.urouro-jukebox-btn',
-      '.urouro-history-btn',
       '.urouro-notif-btn'
     ]) {
       expect(declaration(selector, 'top')).toBe('8px');
     }
-    // 左に履歴とジュークボックス、右に看板（お知らせ）と通知
-    expect(declaration('.urouro-history-btn', 'left')).toBe('10px');
-    expect(declaration('.urouro-history-btn', 'right')).toBeUndefined();
-    expect(declaration('.urouro-jukebox-btn', 'left')).toBe('60px');
+    // 左上にジュークボックス・停止ボタン、右上に看板（お知らせ）と通知、履歴ボタンは下部左へ配置
+    expect(declaration('.urouro-jukebox-btn', 'left')).toBe('10px');
+    expect(declaration('.urouro-jukebox-stop-btn', 'left')).toBe('60px');
     expect(declaration('.urouro-sign-btn', 'right')).toBe('60px');
     expect(declaration('.urouro-sign-btn', 'left')).toBeUndefined();
     expect(declaration('.urouro-notif-btn', 'right')).toBe('10px');
+    expect(declaration('.urouro-history-btn', 'position')).toBeUndefined();
+    expect(declaration('.urouro-history-btn', 'width')).toBe('44px');
+    expect(declaration('.urouro-history-btn', 'height')).toBe('44px');
+    expect(declaration('.urouro-action-btn', 'width')).toBe('48px');
+    expect(declaration('.urouro-action-btn', 'height')).toBe('48px');
+    expect(declaration('.urouro-compose-btn', 'width')).toBe('48px');
+    expect(declaration('.urouro-compose-btn', 'height')).toBe('48px');
+    expect(declaration('.urouro-bottom-left', 'position')).toBe('fixed');
+    expect(declaration('.urouro-bottom-left', 'left')).toBe('max(27px, calc(50vw - 403px))');
+    expect(declaration('.urouro-compose-btn', 'right')).toBe('max(27px, calc(50vw - 403px))');
+    // 上部ボタンは白背景統一・線色のみほんのり差別化、履歴は黒半透明・白アイコン
+    expect(declaration('.urouro-jukebox-btn', 'background')).toBe('rgba(255, 255, 255, 0.92)');
+    expect(declaration('.urouro-sign-btn', 'background')).toBe('rgba(255, 255, 255, 0.92)');
+    expect(declaration('.urouro-notif-btn', 'background')).toBe('rgba(255, 255, 255, 0.92)');
+    expect(declaration('.urouro-jukebox-btn', 'color')).toBe('#5b4b8a');
+    expect(declaration('.urouro-sign-btn', 'color')).toBe('#7c5836');
+    expect(declaration('.urouro-notif-btn', 'color')).toBe('#9a6714');
+    expect(declaration('.urouro-history-btn', 'background')).toBe('rgba(15, 23, 42, 0.58)');
+    expect(declaration('.urouro-history-btn', 'color')).toBe('#ffffff');
     // パネルはボタンの下あたり（ジュークボックスは左、看板・通知は右）
     expect(declaration('.urouro-jukebox-panel', 'left')).toBe('10px');
     expect(declaration('.urouro-jukebox-panel', 'top')).toBe('54px');
@@ -1209,15 +1226,17 @@ describe('urouro-view', () => {
     // PC全画面でも上部ボタン・パネル・履歴は最大幅860pxの枠に揃える
     expect(declaration('.urouro-shell.urouro-fullscreen', '--urouro-plaza-edge'))
       .toBe('max(0px, calc(50vw - 430px))');
-    expect(declaration('.urouro-shell.urouro-fullscreen .urouro-history-btn', 'left'))
-      .toBe('calc(var(--urouro-plaza-edge) + 10px)');
     expect(declaration('.urouro-shell.urouro-fullscreen .urouro-jukebox-btn', 'left'))
-      .toBe('calc(var(--urouro-plaza-edge) + 60px)');
+      .toBe('calc(var(--urouro-plaza-edge) + 10px)');
     expect(declaration('.urouro-shell.urouro-fullscreen .urouro-jukebox-stop-btn', 'left'))
-      .toBe('calc(var(--urouro-plaza-edge) + 106px)');
+      .toBe('calc(var(--urouro-plaza-edge) + 60px)');
     expect(declaration('.urouro-shell.urouro-fullscreen .urouro-sign-btn', 'right'))
       .toBe('calc(var(--urouro-plaza-edge) + 60px)');
     expect(declaration('.urouro-shell.urouro-fullscreen .urouro-notif-btn', 'right'))
+      .toBe('calc(var(--urouro-plaza-edge) + 10px)');
+    expect(declaration('.urouro-shell.urouro-fullscreen .urouro-bottom-left', 'left'))
+      .toBe('calc(var(--urouro-plaza-edge) + 10px)');
+    expect(declaration('.urouro-shell.urouro-fullscreen .urouro-compose-btn', 'right'))
       .toBe('calc(var(--urouro-plaza-edge) + 10px)');
     expect(declaration('.urouro-shell.urouro-fullscreen .urouro-plaza-balance', 'right'))
       .toBe('calc(var(--urouro-plaza-edge) + 14px)');
@@ -1237,7 +1256,7 @@ describe('urouro-view', () => {
     expect(declaration('.urouro-shell.urouro-fullscreen .urouro-toolbar', 'padding-right'))
       .toBe('calc(var(--urouro-plaza-edge) + 14px)');
     // 全画面切替で上部ボタンが滑らない（全体の button transition:all を打ち消す）
-    for (const sel of ['.urouro-history-btn', '.urouro-jukebox-btn', '.urouro-jukebox-stop-btn', '.urouro-sign-btn', '.urouro-notif-btn']) {
+    for (const sel of ['.urouro-jukebox-btn', '.urouro-jukebox-stop-btn', '.urouro-sign-btn', '.urouro-notif-btn']) {
       expect(declaration(sel, 'transition')).toBe('none');
     }
   });
@@ -1598,6 +1617,242 @@ it('resizes history overlay by dragging its top handle within min/max', () => {
       expect(names).toEqual(['公式バッジ']);
     });
     expect(container.querySelector('.urouro-badge-img')).toBeNull();
+
+    pauseUrouroView();
+  });
+
+  it('switches jukebox panel between saved songs and history tabs with ARIA and keyboard support', () => {
+    const myPk = 'a'.repeat(64);
+    const otherPk = 'b'.repeat(64);
+    localStorage.setItem('pubkey', myPk);
+    localStorage.setItem('urouro-jukebox', JSON.stringify({
+      mode: 'others',
+      saved: [{ naddr: 'naddr1savedone', title: '保存した曲A' }],
+      history: [
+        { naddr: 'naddr1histone', title: '履歴の曲B', at: 100, by: otherPk },
+        { naddr: 'naddr1savedone', title: '保存した曲A', at: 90, by: myPk }
+      ]
+    }));
+
+    const state = makeState({ pubkey: myPk });
+    const sm = makeSettingsManager();
+    getAppState.mockReturnValue(state);
+    getSettingsManager.mockReturnValue(sm);
+
+    const container = document.getElementById('feed-urouro');
+    initUrouroView(container, state, sm);
+    resumeUrouroView();
+
+    container.querySelector('.urouro-jukebox-btn').click();
+    const panel = container.querySelector('.urouro-jukebox-panel');
+    expect(panel.hidden).toBe(false);
+
+    // 初期状態: 保存した曲があるときは「保存した曲」タブがアクティブ
+    let savedTab = panel.querySelector('.urouro-jukebox-tab[data-tab="saved"]');
+    let historyTab = panel.querySelector('.urouro-jukebox-tab[data-tab="history"]');
+    expect(savedTab.getAttribute('aria-selected')).toBe('true');
+    expect(historyTab.getAttribute('aria-selected')).toBe('false');
+    expect(savedTab.textContent).toContain('(1)');
+    expect(historyTab.textContent).toContain('(2)');
+    expect(panel.querySelectorAll('.urouro-jukebox-row-title').length).toBe(1);
+    expect(panel.querySelector('.urouro-jukebox-row-title').textContent).toBe('保存した曲A');
+
+    // 履歴タブをクリックすると履歴が表示され、保存ボタンを押しても履歴タブのまま維持される
+    historyTab.click();
+    savedTab = panel.querySelector('.urouro-jukebox-tab[data-tab="saved"]');
+    historyTab = panel.querySelector('.urouro-jukebox-tab[data-tab="history"]');
+    expect(savedTab.getAttribute('aria-selected')).toBe('false');
+    expect(historyTab.getAttribute('aria-selected')).toBe('true');
+    const historyTitles = [...panel.querySelectorAll('.urouro-jukebox-row-title')].map(el => el.textContent);
+    expect(historyTitles[0]).toContain('履歴の曲B');
+    expect(historyTitles[1]).toContain('保存した曲A');
+
+    const saveBtns = [...panel.querySelectorAll('.urouro-jukebox-row-action')];
+    expect(saveBtns.map(el => el.textContent)).toEqual(['保存']);
+    saveBtns[0].click();
+
+    savedTab = panel.querySelector('.urouro-jukebox-tab[data-tab="saved"]');
+    historyTab = panel.querySelector('.urouro-jukebox-tab[data-tab="history"]');
+    expect(historyTab.getAttribute('aria-selected')).toBe('true');
+    expect(savedTab.textContent).toContain('(2)');
+    expect(panel.querySelectorAll('.urouro-jukebox-row-action').length).toBe(0);
+
+    // ArrowLeft で保存した曲タブへ戻りフォーカスが移動する
+    historyTab.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
+    savedTab = panel.querySelector('.urouro-jukebox-tab[data-tab="saved"]');
+    expect(savedTab.getAttribute('aria-selected')).toBe('true');
+    expect(document.activeElement).toBe(savedTab);
+    expect(panel.querySelectorAll('.urouro-jukebox-row-title').length).toBe(2);
+
+    pauseUrouroView();
+    _resetUrouroControllerForTest();
+
+    // 保存が空で履歴のみある場合は初回表示時に「履歴」タブが開く
+    localStorage.setItem('urouro-jukebox', JSON.stringify({
+      mode: 'others',
+      saved: [],
+      history: [{ naddr: 'naddr1onlyhist', title: '履歴だけの曲', at: 100, by: myPk }]
+    }));
+    initUrouroView(container, state, sm);
+    resumeUrouroView();
+    container.querySelector('.urouro-jukebox-btn').click();
+    expect(container.querySelector('.urouro-jukebox-tab[data-tab="history"]').getAttribute('aria-selected')).toBe('true');
+    expect(container.querySelector('.urouro-jukebox-row-title').textContent).toContain('履歴だけの曲');
+    pauseUrouroView();
+  });
+
+  it('places history button next to action button and renders PNG icons on plaza buttons', () => {
+    const myPk = 'a'.repeat(64);
+    localStorage.setItem('pubkey', myPk);
+    const state = makeState({ pubkey: myPk });
+    const sm = makeSettingsManager();
+    getAppState.mockReturnValue(state);
+    getSettingsManager.mockReturnValue(sm);
+
+    const container = document.getElementById('feed-urouro');
+    initUrouroView(container, state, sm);
+    resumeUrouroView();
+
+    const bottomLeft = container.querySelector('.urouro-bottom-left');
+    const actionWrap = container.querySelector('.urouro-action-wrap');
+    const historyBtn = container.querySelector('.urouro-history-btn');
+    const actionBtn = container.querySelector('.urouro-action-btn');
+    const composeBtn = container.querySelector('.urouro-compose-btn');
+    const signBtn = container.querySelector('.urouro-sign-btn');
+    const jukeboxBtn = container.querySelector('.urouro-jukebox-btn');
+    const stopBtn = container.querySelector('.urouro-jukebox-stop-btn');
+    const notifBtn = container.querySelector('.urouro-notif-btn');
+
+    expect(bottomLeft).not.toBeNull();
+    expect(historyBtn.parentElement).toBe(bottomLeft);
+    expect(actionWrap.parentElement).toBe(bottomLeft);
+    expect(bottomLeft.children[0]).toBe(actionWrap);
+    expect(bottomLeft.children[1]).toBe(historyBtn);
+
+    const iconSrc = (el) => {
+      const icon = el.querySelector('.urouro-btn-icon');
+      return icon ? icon.dataset.icon : undefined;
+    };
+    expect(iconSrc(actionBtn)).toBe('icon/action.png');
+    expect(actionBtn.querySelector('.urouro-btn-icon').style.maskImage).toContain('icon/action.png');
+    expect(iconSrc(composeBtn)).toBe('icon/edit.png');
+    expect(iconSrc(historyBtn)).toBe('icon/history.png');
+    expect(iconSrc(signBtn)).toBe('icon/signboard.png');
+    expect(iconSrc(jukeboxBtn)).toBe('icon/music.png');
+    expect(iconSrc(stopBtn)).toBe('icon/stop.png');
+    expect(iconSrc(notifBtn)).toBe('icon/bell.png');
+
+    // ジュークボックスモード・キュー状態により PNG アイコンが切り替わる
+    const controller = _getUrouroControllerForTest();
+    controller._ensureJukeboxState().mode = 'own';
+    controller._jukeboxQueue = [{ naddr: 'naddr1q', title: 'next', song: {} }];
+    controller._syncJukeboxUi();
+    expect(iconSrc(jukeboxBtn)).toBe('icon/headphones.png');
+    expect(iconSrc(stopBtn)).toBe('icon/skip.png');
+
+    controller._ensureJukeboxState().mode = 'off';
+    controller._jukeboxQueue = [];
+    controller._syncJukeboxUi();
+    expect(iconSrc(jukeboxBtn)).toBe('icon/mute.png');
+    expect(iconSrc(stopBtn)).toBe('icon/stop.png');
+
+    // 履歴ボタンの is-active / aria-pressed と他パネル開時の解除、多言語更新後の PNG 保持
+    expect(historyBtn.getAttribute('aria-pressed')).toBe('false');
+    historyBtn.click();
+    expect(historyBtn.classList.contains('is-active')).toBe(true);
+    expect(historyBtn.getAttribute('aria-pressed')).toBe('true');
+
+    signBtn.click();
+    expect(historyBtn.classList.contains('is-active')).toBe(false);
+    expect(historyBtn.getAttribute('aria-pressed')).toBe('false');
+
+    controller._refreshTranslations();
+    expect(iconSrc(actionBtn)).toBe('icon/action.png');
+    expect(iconSrc(composeBtn)).toBe('icon/edit.png');
+    expect(actionBtn.getAttribute('aria-label')).toBeTruthy();
+    expect(composeBtn.getAttribute('aria-label')).toBeTruthy();
+
+    // ゲスト（未ログイン）でアクション枠が隠れても履歴ボタンは使える
+    localStorage.removeItem('pubkey');
+    state.pubkey = null;
+    controller._syncComposeButtonState();
+    expect(actionWrap.hidden).toBe(true);
+    expect(historyBtn.hidden).toBe(false);
+
+    pauseUrouroView();
+  });
+
+  it('toggles history overlay with H and action menu with Z while respecting typing/modifier guards', () => {
+    const myPk = 'a'.repeat(64);
+    localStorage.setItem('pubkey', myPk);
+    const state = makeState({ pubkey: myPk });
+    const sm = makeSettingsManager();
+    getAppState.mockReturnValue(state);
+    getSettingsManager.mockReturnValue(sm);
+
+    const container = document.getElementById('feed-urouro');
+    initUrouroView(container, state, sm);
+    resumeUrouroView();
+
+    const historyPanel = container.querySelector('.urouro-history-panel');
+    const historyBtn = container.querySelector('.urouro-history-btn');
+    const actionMenu = container.querySelector('.urouro-action-menu');
+    const actionBtn = container.querySelector('.urouro-action-btn');
+    const actionWrap = container.querySelector('.urouro-action-wrap');
+
+    expect(historyPanel.hidden).toBe(true);
+    expect(actionMenu.hidden).toBe(true);
+
+    // H キーで履歴オーバーレイ開閉
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'h', bubbles: true }));
+    expect(historyPanel.hidden).toBe(false);
+    expect(historyBtn.classList.contains('is-active')).toBe(true);
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'H', bubbles: true }));
+    expect(historyPanel.hidden).toBe(true);
+    expect(historyBtn.classList.contains('is-active')).toBe(false);
+
+    // Z キーでアクションメニュー開閉
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', bubbles: true }));
+    expect(actionMenu.hidden).toBe(false);
+    expect(actionBtn.getAttribute('aria-expanded')).toBe('true');
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Z', bubbles: true }));
+    expect(actionMenu.hidden).toBe(true);
+    expect(actionBtn.getAttribute('aria-expanded')).toBe('false');
+
+    // Ctrl 修飾や入力フォーカス中は反応しない
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'h', ctrlKey: true, bubbles: true }));
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true }));
+    expect(historyPanel.hidden).toBe(true);
+    expect(actionMenu.hidden).toBe(true);
+
+    const input = document.createElement('input');
+    document.body.appendChild(input);
+    input.focus();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'h', bubbles: true }));
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', bubbles: true }));
+    expect(historyPanel.hidden).toBe(true);
+    expect(actionMenu.hidden).toBe(true);
+    input.remove();
+
+    // 開いたモーダルがあるときも反応しない
+    const modal = document.createElement('div');
+    modal.className = 'modal';
+    document.body.appendChild(modal);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'h', bubbles: true }));
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', bubbles: true }));
+    expect(historyPanel.hidden).toBe(true);
+    expect(actionMenu.hidden).toBe(true);
+    modal.remove();
+
+    // アクション枠が非表示（ゲスト等）のときは Z で開かない
+    localStorage.removeItem('pubkey');
+    state.pubkey = null;
+    _getUrouroControllerForTest()._syncComposeButtonState();
+    expect(actionWrap.hidden).toBe(true);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', bubbles: true }));
+    expect(actionMenu.hidden).toBe(true);
 
     pauseUrouroView();
   });

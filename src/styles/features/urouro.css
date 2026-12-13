@@ -171,28 +171,56 @@ body.urouro-composer-open #composer .composer-login-prompt {
 
 .urouro-compose-btn {
   position: fixed;
-  /* 広場の枠（他タブと同じ最大幅860px）の右下基準。全画面でも横位置は変わらない */
-  right: max(30px, calc(50vw - 400px));
+  /* 広場の枠（.container 最大860px - 余白16px - 外枠1px = 内側端から10px = 上部ボタン揃え） */
+  right: max(27px, calc(50vw - 403px));
   bottom: calc(18px + env(safe-area-inset-bottom, 0px));
   transform: translateY(0);
   z-index: 19;
-  height: 44px;
-  min-width: 112px;
-  padding: 0 22px;
+  width: 48px;
+  height: 48px;
+  min-width: 0;
+  padding: 0;
   border-radius: 999px;
-  border: 1px solid rgba(147, 197, 253, 0.9);
-  background: rgba(255, 255, 255, 0.94);
+  border: 1.5px solid rgba(147, 197, 253, 0.95);
+  background: rgba(240, 247, 255, 0.95);
   color: #1e3a8a;
-  font-size: 0.9rem;
-  font-weight: 700;
-  letter-spacing: 0.02em;
   box-shadow: 0 8px 24px rgba(59, 130, 246, 0.18), 0 2px 8px rgba(15, 23, 42, 0.08);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
   cursor: pointer;
   transition: transform 0.18s ease, opacity 0.18s ease, background-color 0.16s ease, border-color 0.16s ease, box-shadow 0.18s ease;
+}
+
+.urouro-btn-icon {
+  width: 22px;
+  height: 22px;
+  display: block;
+  flex-shrink: 0;
+  pointer-events: none;
+  user-select: none;
+  background-color: currentColor;
+  -webkit-mask-size: contain;
+  mask-size: contain;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-position: center;
+  mask-position: center;
+}
+
+.urouro-compose-btn .urouro-btn-icon,
+.urouro-action-btn .urouro-btn-icon {
+  width: 24px;
+  height: 24px;
+}
+
+.urouro-jukebox-stop-btn .urouro-btn-icon {
+  width: 16px;
+  height: 16px;
+}
+
+body.famicom-mode .urouro-btn-icon {
+  image-rendering: pixelated;
 }
 
 .urouro-shell button.urouro-compose-btn:hover:not(:disabled) {
@@ -208,6 +236,7 @@ body.urouro-composer-open #composer .composer-login-prompt {
 }
 
 .urouro-shell.urouro-fullscreen .urouro-compose-btn {
+  right: calc(var(--urouro-plaza-edge) + 10px);
   z-index: 155;
 }
 
@@ -218,36 +247,36 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   transform: translateY(14px);
 }
 
-/* --- アクションボタン（フィールド左下に浮いて、上へ展開） --- */
-.urouro-action-wrap {
+/* --- アクションボタン＋履歴ボタン（フィールド左下に浮く） --- */
+.urouro-bottom-left {
   position: fixed;
-  /* 広場の枠（他タブと同じ最大幅860px）の左下基準。全画面でも横位置は変わらない */
-  left: max(30px, calc(50vw - 400px));
+  /* 広場の枠（.container 最大860px - 余白16px - 外枠1px = 内側端から10px = 上部ボタン揃え） */
+  left: max(27px, calc(50vw - 403px));
   bottom: calc(18px + env(safe-area-inset-bottom, 0px));
   z-index: 19;
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 8px;
+  align-items: flex-end;
+  gap: 10px;
 }
 
-.urouro-shell.urouro-fullscreen .urouro-action-wrap {
+.urouro-shell.urouro-fullscreen .urouro-bottom-left {
+  left: calc(var(--urouro-plaza-edge) + 10px);
   z-index: 155;
+}
+
+.urouro-action-wrap {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
 }
 
 .urouro-action-wrap[hidden] {
   display: none;
 }
 
-.urouro-action-btn {
-  height: 44px;
-}
-.urouro-action-item {
-  height: 40px;
-}
 .urouro-action-btn,
 .urouro-action-item {
-  padding: 0 18px;
   border-radius: 999px;
   border: 1px solid rgba(249, 183, 205, 0.95);
   background: rgba(255, 255, 255, 0.94);
@@ -261,6 +290,21 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   justify-content: center;
   cursor: pointer;
   transition: transform 0.18s ease, opacity 0.18s ease, background-color 0.16s ease;
+}
+
+.urouro-action-btn {
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border-width: 1.5px;
+  background: rgba(255, 245, 248, 0.95);
+  color: #9d2c5a;
+}
+
+.urouro-action-item {
+  height: 40px;
+  padding: 0 18px;
+  white-space: nowrap;
 }
 
 .urouro-shell button.urouro-action-btn:hover:not(:disabled) {
@@ -300,10 +344,14 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
 }
 
 .urouro-action-menu {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 10px);
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: 8px;
+  z-index: 1;
 }
 
 .urouro-action-menu[hidden] {
@@ -1314,10 +1362,6 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
     font-size: 12px;
     padding: 6px 9px;
   }
-  .urouro-compose-btn {
-    bottom: calc(14px + env(safe-area-inset-bottom, 0px));
-    height: 42px;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1821,13 +1865,13 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   display: grid;
   place-items: center;
   padding: 0;
-  font-size: 32px;
-  line-height: 1;
-  background: none;
-  border: none;
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid rgba(203, 213, 225, 0.9);
+  border-radius: 999px;
+  color: #7c5836;
   cursor: pointer;
   z-index: 5;
-  filter: drop-shadow(0 2px 3px rgb(0 0 0 / 25%));
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.14);
 }
 .urouro-sign-panel {
   position: absolute;
@@ -1883,24 +1927,24 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   opacity: 1;
 }
 
-/* --- ジュークボックス（左上のアイコン行、履歴ボタンの右。パネルは看板と同じ白地固定パレット） --- */
+/* --- ジュークボックス（左上のアイコン行。パネルは看板と同じ白地固定パレット） --- */
 .urouro-jukebox-btn {
   transition: none;
   position: absolute;
-  left: 60px;
+  left: 10px;
   top: 8px;
   width: 44px;
   height: 44px;
   display: grid;
   place-items: center;
   padding: 0;
-  font-size: 28px;
-  line-height: 1;
-  background: none;
-  border: none;
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid rgba(203, 213, 225, 0.9);
+  border-radius: 999px;
+  color: #5b4b8a;
   cursor: pointer;
   z-index: 5;
-  filter: drop-shadow(0 2px 3px rgb(0 0 0 / 25%));
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.14);
 }
 .urouro-jukebox-btn.is-playing {
   animation: urouro-jukebox-pulse 1.2s ease-in-out infinite;
@@ -2016,10 +2060,48 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   background: color-mix(in srgb, var(--accent) 20%, transparent);
   border-color: var(--accent);
 }
-.urouro-jukebox-head {
-  font-weight: 700;
+.urouro-jukebox-tabs {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid #e2e8f0;
+  margin: 6px 0 4px;
+}
+.urouro-jukebox-tab {
+  flex: 1;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 5px 8px;
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  font: inherit;
   font-size: 0.8rem;
-  margin: 8px 0 4px;
+  font-weight: 700;
+  color: #64748b;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.urouro-jukebox-tab:hover {
+  color: #2f3542;
+}
+.urouro-jukebox-tab:focus-visible {
+  outline: 2px solid var(--accent, #2563eb);
+  outline-offset: -2px;
+  border-radius: 4px;
+}
+.urouro-jukebox-tab.is-active {
+  color: #2f3542;
+  border-bottom-color: var(--accent, #2563eb);
+}
+.urouro-jukebox-tab-count {
+  font-size: 0.72rem;
+  font-weight: 600;
+  opacity: 0.75;
+  font-variant-numeric: tabular-nums;
 }
 .urouro-jukebox-empty {
   opacity: 0.65;
@@ -2134,21 +2216,20 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
 .urouro-jukebox-stop-btn {
   transition: none;
   position: absolute;
-  left: 106px;
-  top: 14px;
-  width: 32px;
-  height: 32px;
+  left: 60px;
+  top: 13px;
+  width: 34px;
+  height: 34px;
   display: grid;
   place-items: center;
   padding: 0;
-  font-size: 13px;
-  line-height: 1;
-  color: #fff;
-  background: rgba(15, 23, 42, 0.45);
-  border: 1px solid rgba(255, 255, 255, 0.35);
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid rgba(203, 213, 225, 0.9);
   border-radius: 999px;
+  color: #5b4b8a;
   cursor: pointer;
   z-index: 5;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.14);
 }
 .urouro-jukebox-stop-btn[hidden] { display: none; }
 .urouro-jukebox-clear-queue {
@@ -2164,8 +2245,8 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
 }
 .urouro-jukebox-now-label {
   position: absolute;
-  left: 52px;
-  top: 52px;
+  left: 12px;
+  top: 56px;
   max-width: min(280px, 70vw);
   font-size: 11px;
   line-height: 1.3;
@@ -2223,16 +2304,18 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   display: grid;
   place-items: center;
   padding: 0;
-  background: none;
-  border: none;
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid rgba(203, 213, 225, 0.9);
+  border-radius: 999px;
+  color: #9a6714;
   cursor: pointer;
   z-index: 5;
-  filter: drop-shadow(0 2px 3px rgb(0 0 0 / 25%));
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.14);
 }
 .urouro-notif-btn[hidden] { display: none; }
 .urouro-notif-icon {
-  font-size: 26px;
-  line-height: 1;
+  display: grid;
+  place-items: center;
 }
 .urouro-notif-badge {
   position: absolute;
@@ -2380,24 +2463,32 @@ body.color-theme-okramodoki:not(.theme-light) .urouro-notif-panel .reply-to-cont
   background: #f1f5f9;
 }
 
-/* --- 広場の履歴（左上のアイコン行の左端、ジュークボックスの左。薄い黒地に文字だけ1行ずつ、枠なし） --- */
+/* --- 広場の履歴（左下、アクションボタンの右。黒半透明オーバーレイに合わせた配色） --- */
 .urouro-history-btn {
-  transition: none;
-  position: absolute;
-  left: 10px;
-  top: 8px;
   width: 44px;
   height: 44px;
-  display: grid;
-  place-items: center;
   padding: 0;
-  font-size: 26px;
-  line-height: 1;
-  background: none;
-  border: none;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.36);
+  background: rgba(15, 23, 42, 0.58);
+  color: #ffffff;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.22), 0 2px 8px rgba(15, 23, 42, 0.16);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   cursor: pointer;
-  z-index: 5;
-  filter: drop-shadow(0 2px 3px rgb(0 0 0 / 25%));
+  transition: transform 0.18s ease, background-color 0.16s ease, border-color 0.16s ease, box-shadow 0.18s ease;
+}
+.urouro-shell button.urouro-history-btn:hover:not(:disabled) {
+  background: rgba(15, 23, 42, 0.72);
+  border-color: rgba(255, 255, 255, 0.55);
+  transform: translateY(-2px);
+}
+.urouro-history-btn.is-active {
+  border-color: rgba(255, 255, 255, 0.82);
+  background: rgba(15, 23, 42, 0.84);
+  color: #ffffff;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.28), 0 2px 8px rgba(15, 23, 42, 0.2);
 }
 .urouro-history-panel {
   /* 広場の下半分に表示するオーバーレイ（上半分はキャラ・吹き出しが見える）。
@@ -2507,7 +2598,6 @@ body.famicom-mode .urouro-notif-panel .event {
 .urouro-stage.is-highfive-targeting .urouro-jukebox-btn,
 .urouro-stage.is-highfive-targeting .urouro-jukebox-stop-btn,
 .urouro-stage.is-highfive-targeting .urouro-notif-btn,
-.urouro-stage.is-highfive-targeting .urouro-history-btn,
 .urouro-stage.is-highfive-targeting .urouro-seasonal-decor {
   z-index: 7;
 }
@@ -2519,17 +2609,14 @@ body.famicom-mode .urouro-notif-panel .event {
   padding-left: calc(var(--urouro-plaza-edge) + 14px);
   padding-right: calc(var(--urouro-plaza-edge) + 14px);
 }
-.urouro-shell.urouro-fullscreen .urouro-history-btn {
+.urouro-shell.urouro-fullscreen .urouro-jukebox-btn {
   left: calc(var(--urouro-plaza-edge) + 10px);
 }
-.urouro-shell.urouro-fullscreen .urouro-jukebox-btn {
+.urouro-shell.urouro-fullscreen .urouro-jukebox-stop-btn {
   left: calc(var(--urouro-plaza-edge) + 60px);
 }
-.urouro-shell.urouro-fullscreen .urouro-jukebox-stop-btn {
-  left: calc(var(--urouro-plaza-edge) + 106px);
-}
 .urouro-shell.urouro-fullscreen .urouro-jukebox-now-label {
-  left: calc(var(--urouro-plaza-edge) + 52px);
+  left: calc(var(--urouro-plaza-edge) + 12px);
 }
 .urouro-shell.urouro-fullscreen .urouro-sign-btn {
   right: calc(var(--urouro-plaza-edge) + 60px);
@@ -2561,12 +2648,6 @@ body.famicom-mode .urouro-notif-panel .event {
 }
 
 @media (max-width: 640px) {
-  .urouro-action-wrap {
-    bottom: calc(14px + env(safe-area-inset-bottom, 0px));
-  }
-  .urouro-action-btn {
-    height: 42px;
-  }
   .urouro-history-panel {
     bottom: calc(74px + env(safe-area-inset-bottom, 0px));
   }

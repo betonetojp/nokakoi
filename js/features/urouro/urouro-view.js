@@ -311,6 +311,31 @@ function getCurrentPubkey(state) {
   }
 }
 
+function createPlazaIcon(src) {
+  const icon = document.createElement('span');
+  icon.className = 'urouro-btn-icon';
+  icon.dataset.icon = src;
+  icon.setAttribute('aria-hidden', 'true');
+  const mask = `url("${src}")`;
+  icon.style.webkitMaskImage = mask;
+  icon.style.maskImage = mask;
+  return icon;
+}
+
+function setPlazaIcon(btn, src) {
+  if (!btn) return;
+  let icon = btn.querySelector('.urouro-btn-icon');
+  if (!icon) {
+    icon = createPlazaIcon(src);
+    btn.replaceChildren(icon);
+  } else if (icon.dataset.icon !== src) {
+    icon.dataset.icon = src;
+    const mask = `url("${src}")`;
+    icon.style.webkitMaskImage = mask;
+    icon.style.maskImage = mask;
+  }
+}
+
 class UrouroController {
   constructor() {
     this.container = null;
@@ -377,6 +402,7 @@ class UrouroController {
     this._jukeboxLastRemoteAt = new Map();
     this._jukeboxError = '';
     this._jukeboxInputValue = '';
+    this._jukeboxTab = null;
     // 通知パネル（mentions フィードの流用。新規常時購読は張らない）
     this.notifBtnEl = null;
     this.notifBadgeEl = null;
@@ -405,22 +431,42 @@ class UrouroController {
 
     this._onResize = () => this._measureStage();
     this._onKeyDown = (e) => {
-      // C/Nキー: 投稿ボタンのトグル（グローバルのC/Nより先に捕まえる）
-      if ((e.key === 'c' || e.key === 'C' || e.key === 'n' || e.key === 'N')
-        && this.active && !e.isComposing && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      const key = e.key;
+      const isPlainShortcut = this.active && !e.isComposing && !e.ctrlKey && !e.metaKey && !e.altKey;
+      // C/N: 投稿窓トグル、H: 履歴オーバーレイトグル、Z: アクションメニュートグル
+      if (isPlainShortcut && (key === 'c' || key === 'C' || key === 'n' || key === 'N'
+        || key === 'h' || key === 'H' || key === 'z' || key === 'Z')) {
         const tag = document.activeElement ? document.activeElement.tagName : '';
         const typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT'
           || (document.activeElement && document.activeElement.isContentEditable);
-        if (!typing && !(this.composeBtn && this.composeBtn.hidden)
-          && !document.querySelector('.modal:not([hidden])')) {
-          e.preventDefault();
-          e.stopPropagation();
-          if (isUrouroComposerOpen()) {
-            closeComposerForUrouro();
-          } else {
-            openComposerForUrouro(this.state || getAppState(), { focus: true });
+        if (!typing && !document.querySelector('.modal:not([hidden])')) {
+          if ((key === 'c' || key === 'C' || key === 'n' || key === 'N')
+            && !(this.composeBtn && this.composeBtn.hidden)) {
+            e.preventDefault();
+            e.stopPropagation();
+            if (isUrouroComposerOpen()) {
+              closeComposerForUrouro();
+            } else {
+              openComposerForUrouro(this.state || getAppState(), { focus: true });
+            }
+            return;
           }
-          return;
+          if (!isUrouroComposerOpen()) {
+            if (key === 'h' || key === 'H') {
+              e.preventDefault();
+              e.stopPropagation();
+              this._toggleHistoryPanel();
+              return;
+            }
+            if ((key === 'z' || key === 'Z')
+              && this.actionMenu && !(this.actionWrap && this.actionWrap.hidden)) {
+              e.preventDefault();
+              e.stopPropagation();
+              if (this.actionMenu.hidden) this._openActionMenu();
+              else this._closeActionMenu();
+              return;
+            }
+          }
         }
       }
       if (e.key !== 'Escape') return;
@@ -784,8 +830,11 @@ class UrouroController {
     const composeBtn = document.createElement('button');
     composeBtn.type = 'button';
     composeBtn.className = 'urouro-compose-btn';
+    composeBtn.appendChild(createPlazaIcon('icon/edit.png'));
 
-    // フィールド左下に浮くアクションボタン（押すと上へ展開）
+    // フィールド左下に浮く操作群（アクションボタン＋履歴ボタン）
+    const bottomLeft = document.createElement('div');
+    bottomLeft.className = 'urouro-bottom-left';
     const actionWrap = document.createElement('div');
     actionWrap.className = 'urouro-action-wrap';
     const actionMenu = document.createElement('div');
@@ -851,6 +900,7 @@ class UrouroController {
     actionBtn.className = 'urouro-action-btn';
     actionBtn.setAttribute('aria-haspopup', 'true');
     actionBtn.setAttribute('aria-expanded', 'false');
+    actionBtn.appendChild(createPlazaIcon('icon/action.png'));
     actionBtn.addEventListener('click', () => {
       if (actionMenu.hidden) {
         this._openActionMenu();
@@ -968,7 +1018,8 @@ class UrouroController {
     shell.appendChild(toolbar);
     shell.appendChild(stageWrap);
     shell.appendChild(composeBtn);
-    shell.appendChild(actionWrap);
+    bottomLeft.appendChild(actionWrap);
+    shell.appendChild(bottomLeft);
     shell.appendChild(itemBox);
     container.appendChild(shell);
 
@@ -976,13 +1027,13 @@ class UrouroController {
     const signBtn = document.createElement('button');
     signBtn.type = 'button';
     signBtn.className = 'urouro-sign-btn';
-    signBtn.textContent = '🪧';
+    signBtn.appendChild(createPlazaIcon('icon/signboard.png'));
     signBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       this._setHighfiveTargeting(false);
       if (this.jukeboxPanelEl) this.jukeboxPanelEl.hidden = true;
       if (this.notifPanelEl) this.notifPanelEl.hidden = true;
-      if (this.historyPanelEl) this.historyPanelEl.hidden = true;
+      this._toggleHistoryPanel(false);
       if (this.signPanelEl) {
         this.signPanelEl.hidden = !this.signPanelEl.hidden;
         if (!this.signPanelEl.hidden) {
@@ -1000,17 +1051,17 @@ class UrouroController {
     this.signPanelEl = signPanel;
     this._signTab = 'news';
 
-    // ジュークボックス（左上のアイコン行、履歴ボタンの右。naddr を貼ると広場に曲が流れる）
+    // ジュークボックス（左上のアイコン行。naddr を貼ると広場に曲が流れる）
     const jukeboxBtn = document.createElement('button');
     jukeboxBtn.type = 'button';
     jukeboxBtn.className = 'urouro-jukebox-btn';
-    jukeboxBtn.textContent = '🎵';
+    jukeboxBtn.appendChild(createPlazaIcon('icon/music.png'));
     jukeboxBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       this._setHighfiveTargeting(false);
       if (this.signPanelEl) this.signPanelEl.hidden = true;
       if (this.notifPanelEl) this.notifPanelEl.hidden = true;
-      if (this.historyPanelEl) this.historyPanelEl.hidden = true;
+      this._toggleHistoryPanel(false);
       if (this.jukeboxPanelEl) {
         this.jukeboxPanelEl.hidden = !this.jukeboxPanelEl.hidden;
         if (!this.jukeboxPanelEl.hidden) this._renderJukeboxPanel();
@@ -1022,7 +1073,7 @@ class UrouroController {
     const jukeboxStopBtn = document.createElement('button');
     jukeboxStopBtn.type = 'button';
     jukeboxStopBtn.className = 'urouro-jukebox-stop-btn';
-    jukeboxStopBtn.textContent = '▶▶';
+    jukeboxStopBtn.appendChild(createPlazaIcon('icon/skip.png'));
     jukeboxStopBtn.hidden = true;
     jukeboxStopBtn.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -1081,7 +1132,7 @@ class UrouroController {
     notifBtn.hidden = true;
     const notifIcon = document.createElement('span');
     notifIcon.className = 'urouro-notif-icon';
-    notifIcon.textContent = '🔔';
+    notifIcon.appendChild(createPlazaIcon('icon/bell.png'));
     notifIcon.setAttribute('aria-hidden', 'true');
     const notifBadge = document.createElement('span');
     notifBadge.className = 'urouro-notif-badge';
@@ -1121,18 +1172,18 @@ class UrouroController {
     this.notifListEl = notifList;
     this._syncNotifUi();
 
-    // 広場の履歴（左上のアイコン行の左端、ジュークボックスの左。広場で表示した kind:1 の蓄積を、
+    // 広場の履歴（左下、アクションボタンの右。オーバーレイが下から生える位置に合わせて配置。
     // 薄い黒地に投稿者ごとの色で1行ずつ出すだけのオーバーレイ）
     const historyBtn = document.createElement('button');
     historyBtn.type = 'button';
     historyBtn.className = 'urouro-history-btn';
-    historyBtn.textContent = '📜';
-    historyBtn.setAttribute('aria-hidden', 'false');
+    historyBtn.appendChild(createPlazaIcon('icon/history.png'));
+    historyBtn.setAttribute('aria-pressed', 'false');
     historyBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       this._toggleHistoryPanel();
     });
-    stage.appendChild(historyBtn);
+    bottomLeft.appendChild(historyBtn);
     this.historyBtnEl = historyBtn;
     const historyPanel = document.createElement('div');
     historyPanel.className = 'urouro-history-panel';
@@ -2594,12 +2645,23 @@ class UrouroController {
     if (this.jukeboxBtnEl) {
       this.jukeboxBtnEl.classList.toggle('is-playing', !!this._jukeboxCurrent);
       const mode = this._ensureJukeboxState().mode;
-      this.jukeboxBtnEl.textContent = mode === 'off' ? '🔇' : mode === 'own' ? '🎧' : '🎵';
+      const iconSrc = mode === 'off'
+        ? 'icon/mute.png'
+        : mode === 'own'
+          ? 'icon/headphones.png'
+          : 'icon/music.png';
+      setPlazaIcon(this.jukeboxBtnEl, iconSrc);
+      const jukeboxTitle = tr('urouro.jukebox.title');
+      this.jukeboxBtnEl.title = jukeboxTitle;
+      this.jukeboxBtnEl.setAttribute('aria-label', jukeboxTitle);
     }
     if (this.jukeboxStopBtnEl) {
       this.jukeboxStopBtnEl.hidden = !this._jukeboxCurrent && this._jukeboxQueue.length === 0;
-      // 次があるときはスキップ▶▶、なければ停止■
-      this.jukeboxStopBtnEl.textContent = this._jukeboxQueue.length > 0 ? '▶▶' : '■';
+      // 次があるときはスキップ、なければ停止
+      setPlazaIcon(this.jukeboxStopBtnEl, this._jukeboxQueue.length > 0 ? 'icon/skip.png' : 'icon/stop.png');
+      const stopLabel = tr('urouro.jukebox.stop');
+      this.jukeboxStopBtnEl.title = stopLabel;
+      this.jukeboxStopBtnEl.setAttribute('aria-label', stopLabel);
     }
     if (this.jukeboxNowLabelEl) {
       const current = this._jukeboxCurrent;
@@ -2841,76 +2903,132 @@ class UrouroController {
     // 設定（モード）の下に「曲を入れる」アコーディオンを置く
     panel.insertBefore(modeRow, formToggle);
 
-    const listsWrap = document.createElement('div');
-    listsWrap.className = 'urouro-jukebox-lists';
-    panel.appendChild(listsWrap);
-    const renderList = (headingKey, items, isSaved) => {
-      const head = document.createElement('div');
-      head.className = 'urouro-jukebox-head';
-      head.textContent = tr(headingKey);
-      listsWrap.appendChild(head);
-      if (items.length === 0) {
-        const empty = document.createElement('div');
-        empty.className = 'urouro-jukebox-empty';
-        empty.textContent = tr('urouro.jukebox.empty');
-        listsWrap.appendChild(empty);
-        return;
+    if (this._jukeboxTab == null) {
+      this._jukeboxTab = state.saved.length === 0 && state.history.length > 0 ? 'history' : 'saved';
+    }
+    const activeTab = this._jukeboxTab === 'history' ? 'history' : 'saved';
+    const tabDefs = [
+      { key: 'saved', label: tr('urouro.jukebox.saved'), items: state.saved, isSaved: true },
+      { key: 'history', label: tr('urouro.jukebox.history'), items: state.history, isSaved: false }
+    ];
+    const tabsRow = document.createElement('div');
+    tabsRow.className = 'urouro-jukebox-tabs';
+    tabsRow.setAttribute('role', 'tablist');
+    for (let i = 0; i < tabDefs.length; i += 1) {
+      const def = tabDefs[i];
+      const isActive = def.key === activeTab;
+      const tabBtn = document.createElement('button');
+      tabBtn.type = 'button';
+      tabBtn.id = `urouro-jukebox-tab-${def.key}`;
+      tabBtn.dataset.tab = def.key;
+      tabBtn.className = `urouro-jukebox-tab${isActive ? ' is-active' : ''}`;
+      tabBtn.setAttribute('role', 'tab');
+      tabBtn.setAttribute('aria-selected', isActive ? 'true' : 'false');
+      tabBtn.setAttribute('aria-controls', 'urouro-jukebox-tabpanel');
+      tabBtn.tabIndex = isActive ? 0 : -1;
+      const labelSpan = document.createElement('span');
+      labelSpan.textContent = def.label;
+      tabBtn.appendChild(labelSpan);
+      if (def.items.length > 0) {
+        const countSpan = document.createElement('span');
+        countSpan.className = 'urouro-jukebox-tab-count';
+        countSpan.textContent = `(${def.items.length})`;
+        tabBtn.appendChild(countSpan);
       }
-      for (const item of items) {
-        const row = document.createElement('div');
-        row.className = 'urouro-jukebox-row';
-        const play = document.createElement('button');
-        play.type = 'button';
-        play.className = 'urouro-jukebox-row-title';
-        const sharer = !isSaved && item.by
-          ? this._resolveProfile(item.by).name.replace(/^📛 /, '') : '';
-        play.textContent = sharer
-          ? `${item.title || item.naddr}（${sharer}）`
-          : (item.title || item.naddr);
-        play.title = item.naddr;
-        play.addEventListener('click', (e) => {
-          e.stopPropagation();
-          // 履歴・保存から流したら貼り付け欄はクリアする
-          this._jukeboxInputValue = '';
-          const inputEl = this.jukeboxPanelEl
-            ? this.jukeboxPanelEl.querySelector('.urouro-jukebox-input') : null;
-          if (inputEl) inputEl.value = '';
-          this._playOwnJukebox(item.naddr);
-        });
-        row.appendChild(play);
-        if (isSaved) {
-          const remove = document.createElement('button');
-          remove.type = 'button';
-          remove.className = 'urouro-jukebox-row-action';
-          remove.textContent = '×';
-          remove.addEventListener('click', (e) => {
-            e.stopPropagation();
-            state.saved = state.saved.filter(saved => this._jukeboxKey(saved.naddr) !== this._jukeboxKey(item.naddr));
-            this._saveJukeboxState();
-            this._renderJukeboxPanel();
-          });
-          row.appendChild(remove);
-        } else if (!state.saved.some(saved => this._jukeboxKey(saved.naddr) === this._jukeboxKey(item.naddr))) {
-          const save = document.createElement('button');
-          save.type = 'button';
-          save.className = 'urouro-jukebox-row-action';
-          save.textContent = tr('urouro.jukebox.save');
-          save.addEventListener('click', (e) => {
-            e.stopPropagation();
-            state.saved = [
-              { naddr: item.naddr, title: item.title },
-              ...state.saved
-            ].slice(0, 30);
-            this._saveJukeboxState();
-            this._renderJukeboxPanel();
-          });
-          row.appendChild(save);
+      tabBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (this._jukeboxTab !== def.key) {
+          this._jukeboxTab = def.key;
+          this._renderJukeboxPanel();
         }
-        listsWrap.appendChild(row);
+      });
+      tabBtn.addEventListener('keydown', (e) => {
+        let nextIndex = null;
+        if (e.key === 'ArrowRight') nextIndex = (i + 1) % tabDefs.length;
+        else if (e.key === 'ArrowLeft') nextIndex = (i - 1 + tabDefs.length) % tabDefs.length;
+        else if (e.key === 'Home') nextIndex = 0;
+        else if (e.key === 'End') nextIndex = tabDefs.length - 1;
+        if (nextIndex === null) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const nextKey = tabDefs[nextIndex].key;
+        this._jukeboxTab = nextKey;
+        this._renderJukeboxPanel();
+        const nextBtn = this.jukeboxPanelEl
+          ? this.jukeboxPanelEl.querySelector(`.urouro-jukebox-tab[data-tab="${nextKey}"]`) : null;
+        if (nextBtn) nextBtn.focus();
+      });
+      tabsRow.appendChild(tabBtn);
+    }
+    panel.appendChild(tabsRow);
+
+    const listsWrap = document.createElement('div');
+    listsWrap.id = 'urouro-jukebox-tabpanel';
+    listsWrap.className = 'urouro-jukebox-lists';
+    listsWrap.setAttribute('role', 'tabpanel');
+    listsWrap.setAttribute('aria-labelledby', `urouro-jukebox-tab-${activeTab}`);
+    panel.appendChild(listsWrap);
+    const activeDef = activeTab === 'history' ? tabDefs[1] : tabDefs[0];
+    const { items, isSaved } = activeDef;
+    if (items.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'urouro-jukebox-empty';
+      empty.textContent = tr('urouro.jukebox.empty');
+      listsWrap.appendChild(empty);
+      return;
+    }
+    for (const item of items) {
+      const row = document.createElement('div');
+      row.className = 'urouro-jukebox-row';
+      const play = document.createElement('button');
+      play.type = 'button';
+      play.className = 'urouro-jukebox-row-title';
+      const sharer = !isSaved && item.by
+        ? this._resolveProfile(item.by).name.replace(/^📛 /, '') : '';
+      play.textContent = sharer
+        ? `${item.title || item.naddr}（${sharer}）`
+        : (item.title || item.naddr);
+      play.title = item.naddr;
+      play.addEventListener('click', (e) => {
+        e.stopPropagation();
+        // 履歴・保存から流したら貼り付け欄はクリアする
+        this._jukeboxInputValue = '';
+        const inputEl = this.jukeboxPanelEl
+          ? this.jukeboxPanelEl.querySelector('.urouro-jukebox-input') : null;
+        if (inputEl) inputEl.value = '';
+        this._playOwnJukebox(item.naddr);
+      });
+      row.appendChild(play);
+      if (isSaved) {
+        const remove = document.createElement('button');
+        remove.type = 'button';
+        remove.className = 'urouro-jukebox-row-action';
+        remove.textContent = '×';
+        remove.addEventListener('click', (e) => {
+          e.stopPropagation();
+          state.saved = state.saved.filter(saved => this._jukeboxKey(saved.naddr) !== this._jukeboxKey(item.naddr));
+          this._saveJukeboxState();
+          this._renderJukeboxPanel();
+        });
+        row.appendChild(remove);
+      } else if (!state.saved.some(saved => this._jukeboxKey(saved.naddr) === this._jukeboxKey(item.naddr))) {
+        const save = document.createElement('button');
+        save.type = 'button';
+        save.className = 'urouro-jukebox-row-action';
+        save.textContent = tr('urouro.jukebox.save');
+        save.addEventListener('click', (e) => {
+          e.stopPropagation();
+          state.saved = [
+            { naddr: item.naddr, title: item.title },
+            ...state.saved
+          ].slice(0, 30);
+          this._saveJukeboxState();
+          this._renderJukeboxPanel();
+        });
+        row.appendChild(save);
       }
-    };
-    renderList('urouro.jukebox.saved', state.saved, true);
-    renderList('urouro.jukebox.history', state.history, false);
+      listsWrap.appendChild(row);
+    }
   }
 
   _onRemoteAchievement(pk, id) {
@@ -3166,10 +3284,14 @@ class UrouroController {
       this.globalBtn.title = settingsLabel;
     }
     if (this.composeBtn) {
-      this.composeBtn.textContent = tr('urouro.compose');
+      const composeLabel = tr('urouro.compose');
+      this.composeBtn.title = `${composeLabel} (C / N)`;
+      this.composeBtn.setAttribute('aria-label', composeLabel);
     }
     if (this.actionBtn) {
-      this.actionBtn.textContent = tr('urouro.action');
+      const actionLabel = tr('urouro.action');
+      this.actionBtn.title = `${actionLabel} (Z)`;
+      this.actionBtn.setAttribute('aria-label', actionLabel);
     }
     if (this.actionButtons) {
       for (const btn of this.actionButtons.values()) {
@@ -3191,8 +3313,9 @@ class UrouroController {
     }
     if (this.notifTitleEl) this.notifTitleEl.textContent = tr('urouro.notifications.title');
     if (this.historyBtnEl) {
-      this.historyBtnEl.title = tr('urouro.history.title');
-      this.historyBtnEl.setAttribute('aria-label', tr('urouro.history.title'));
+      const historyLabel = tr('urouro.history.title');
+      this.historyBtnEl.title = `${historyLabel} (H)`;
+      this.historyBtnEl.setAttribute('aria-label', historyLabel);
     }
     if (this.historyHandleEl) {
       this.historyHandleEl.setAttribute('aria-label', tr('urouro.history.title'));
@@ -3434,7 +3557,7 @@ class UrouroController {
     this._setHighfiveTargeting(false);
     if (this.signPanelEl) this.signPanelEl.hidden = true;
     if (this.jukeboxPanelEl) this.jukeboxPanelEl.hidden = true;
-    if (this.historyPanelEl) this.historyPanelEl.hidden = true;
+    this._toggleHistoryPanel(false);
     if (this.seasonalGuideEl) this.seasonalGuideEl.hidden = true;
     this.notifPanelEl.hidden = false;
     this._markTutorialCounter('notifOpens');
@@ -3746,6 +3869,10 @@ class UrouroController {
   _toggleHistoryPanel(force) {
     if (!this.historyPanelEl) return;
     const open = typeof force === 'boolean' ? force : this.historyPanelEl.hidden;
+    if (this.historyBtnEl) {
+      this.historyBtnEl.classList.toggle('is-active', open);
+      this.historyBtnEl.setAttribute('aria-pressed', open ? 'true' : 'false');
+    }
     if (!open) {
       this.historyPanelEl.hidden = true;
       return;
@@ -3831,7 +3958,7 @@ class UrouroController {
     const modal = document.getElementById('eventModal');
     if (modal) modal.hidden = true;
     if (this.notifPanelEl) this.notifPanelEl.hidden = true;
-    if (this.historyPanelEl) this.historyPanelEl.hidden = true;
+    this._toggleHistoryPanel(false);
     setReplyTarget(state, targetEv, getNip19());
   }
 
@@ -4321,7 +4448,7 @@ class UrouroController {
     if (this.seasonalGuideEl) this.seasonalGuideEl.hidden = true;
     if (this.jukeboxPanelEl) this.jukeboxPanelEl.hidden = true;
     if (this.notifPanelEl) this.notifPanelEl.hidden = true;
-    if (this.historyPanelEl) this.historyPanelEl.hidden = true;
+    this._toggleHistoryPanel(false);
     this._closeActionMenu();
     this._toggleItemBox(false);
     this._unsubscribe();
