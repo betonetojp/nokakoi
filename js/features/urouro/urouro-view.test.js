@@ -133,7 +133,7 @@ import {
   _resetUrouroControllerForTest
 } from './urouro-view.js';
 import { getAppState, getSettingsManager } from '../../core/app-context.js';
-import { computeSky, computeNextShootingStar } from './urouro-avatar-dom.js';
+import { computeSky, computeNextShootingStar, computeFlyingCompanionShadow } from './urouro-avatar-dom.js';
 
 function makeState(overrides = {}) {
   return {
@@ -552,6 +552,24 @@ describe('urouro-view', () => {
     const after = computeNextShootingStar(next);
     expect(after.getTime()).toBeGreaterThan(next.getTime());
     expect(computeSky(after).sky).toBe('night');
+  });
+
+  it('computeFlyingCompanionShadow: ground Y is fixed and higher means smaller and lighter', () => {
+    const low = computeFlyingCompanionShadow(20);
+    const usual = computeFlyingCompanionShadow(36);
+    const high = computeFlyingCompanionShadow(56);
+    // 影はアバターの足元と同じ地面に残る
+    expect(low.groundOffsetY).toBe(-2);
+    expect(usual.groundOffsetY).toBe(-2);
+    expect(high.groundOffsetY).toBe(-2);
+    expect(low.scale).toBeGreaterThan(usual.scale);
+    expect(usual.scale).toBeGreaterThan(high.scale);
+    expect(low.opacity).toBeGreaterThan(usual.opacity);
+    expect(usual.opacity).toBeGreaterThan(high.opacity);
+    // 範囲外・不正値でも暴れない
+    expect(computeFlyingCompanionShadow(-100)).toEqual(low);
+    expect(computeFlyingCompanionShadow(1000)).toEqual(high);
+    expect(computeFlyingCompanionShadow(Number.NaN).groundOffsetY).toBe(-2);
   });
 
   it('shows notification bell with unread badge and opens panel from mentions feed', () => {

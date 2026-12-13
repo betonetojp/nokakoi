@@ -311,6 +311,21 @@ export function computeNextShootingStar(from = new Date()) {
   return null;
 }
 
+/**
+ * 浮遊お供の地面影。アバター本体の影（足元中心が root から約 -2px）と
+ * 同じ地面に置き、お供の上下動には追従させない。高く浮くほど小さく薄くする。
+ * @param {number} altitudePx お供の下端から地面までの距離
+ */
+export function computeFlyingCompanionShadow(altitudePx) {
+  const altitude = Number.isFinite(altitudePx) ? altitudePx : 36;
+  const t = Math.min(1, Math.max(0, (altitude - 20) / 36));
+  return {
+    groundOffsetY: -2,
+    scale: 1.06 - t * 0.34,
+    opacity: 0.52 - t * 0.26
+  };
+}
+
 export class UrouroRenderer {
   /**
    * @param {HTMLElement} stageEl
@@ -319,6 +334,9 @@ export class UrouroRenderer {
   constructor(stageEl, callbacks = {}) {
     this.stageEl = stageEl;
     this.callbacks = callbacks;
+    this.reducedMotion = typeof window !== 'undefined'
+      && typeof window.matchMedia === 'function'
+      && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
     this.footprintsLayer = document.createElement('div');
     this.footprintsLayer.className = 'urouro-footprints-layer';
@@ -695,6 +713,13 @@ export class UrouroRenderer {
     armSvg.hidden = true;
     root.appendChild(armSvg);
 
+    // 浮遊お供の影は地面に残す（お供より先に置いて下に描く）
+    const companionShadowEl = document.createElement('span');
+    companionShadowEl.className = 'urouro-companion-shadow';
+    companionShadowEl.setAttribute('aria-hidden', 'true');
+    companionShadowEl.hidden = true;
+    root.appendChild(companionShadowEl);
+
     // お供は体の揺れとは別に、少し遅れて付いてくる
     const companionEl = document.createElement('span');
     companionEl.className = 'urouro-companion';
@@ -731,6 +756,7 @@ export class UrouroRenderer {
       orbiterEls: new Map(),
       equipEls: { head: equipHead, hand: equipHand },
       companionEl,
+      companionShadowEl,
       armSvg,
       armPath,
       armOutline,
@@ -848,6 +874,7 @@ export class UrouroRenderer {
     const el = entry.companionEl;
     if (!item || item.slot !== 'companion') {
       el.hidden = true;
+      if (entry.companionShadowEl) entry.companionShadowEl.hidden = true;
       if (entry.armSvg) { entry.armSvg.hidden = true; entry.armSvg.style.display = 'none'; }
       if (entry.bodyParts) {
         entry.bodyParts.armL.style.display = '';
@@ -935,6 +962,18 @@ export class UrouroRenderer {
     let flip = nativeFace === 'right' ? av.facing : -av.facing;
     if (mood.kind === 'look') flip = -flip;
     el.style.transform = `translate3d(${off.x.toFixed(1)}px, ${(off.y + bob).toFixed(1)}px, 0) translate(-50%, -100%) scaleX(${flip})`;
+    // 浮遊系だけ地面影を出す。X はお供に合わせ、Y はアバターの足元と同じ地面に固定する。
+    // reduced-motion では上下動（bob）を影の濃淡・大きさに反映しない。
+    if (entry.companionShadowEl) {
+      const shadowEl = entry.companionShadowEl;
+      shadowEl.hidden = !flying;
+      if (flying) {
+        const altitude = -(off.y + (this.reducedMotion ? 0 : bob));
+        const shadow = computeFlyingCompanionShadow(altitude);
+        shadowEl.style.opacity = shadow.opacity.toFixed(3);
+        shadowEl.style.transform = `translate3d(${off.x.toFixed(1)}px, ${shadow.groundOffsetY}px, 0) translate(-50%, -50%) scale(${shadow.scale.toFixed(3)})`;
+      }
+    }
     // 腕: 体の横からお供へ。距離が近いほどたるむ。浮遊系は引っ張らない
     if (entry.armSvg && flying) {
       entry.armSvg.hidden = true;
