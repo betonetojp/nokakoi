@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 const mocks = vi.hoisted(() => ({
   subOnce: vi.fn(),
@@ -896,6 +898,34 @@ describe('urouro-view', () => {
     expect(panel.hidden).toBe(true);
 
     pauseUrouroView();
+  });
+
+  it('aligns plaza icons in the top row with level and uro below', () => {
+    const css = readFileSync(
+      join(process.cwd(), 'src/styles/features/urouro.css'),
+      'utf8'
+    );
+    const declaration = (selector, property) => {
+      const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const block = css.match(new RegExp(`${escaped} \\{([^}]*)\\}`))?.[1] || '';
+      return block.match(new RegExp(`${property}:\\s*([^;]+);`))?.[1];
+    };
+
+    // 看板・ジュークボックス・履歴・通知は同じアイコン行に揃える
+    for (const selector of [
+      '.urouro-sign-btn',
+      '.urouro-jukebox-btn',
+      '.urouro-history-btn',
+      '.urouro-notif-btn'
+    ]) {
+      expect(declaration(selector, 'top')).toBe('8px');
+    }
+    expect(declaration('.urouro-history-btn', 'right')).toBe('56px');
+    expect(declaration('.urouro-history-btn.is-raised', 'right')).toBe('6px');
+    // Lv・ウーロはアイコン行の下、履歴オーバーレイは下半分
+    expect(declaration('.urouro-plaza-balance', 'top')).toBe('56px');
+    expect(declaration('.urouro-history-panel', 'top')).toBe('50%');
+    expect(declaration('.urouro-history-panel', 'border-radius')).toBe('14px');
   });
 
   it('caps plaza history at 50 posts', () => {

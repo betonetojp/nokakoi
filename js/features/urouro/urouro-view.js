@@ -837,7 +837,7 @@ class UrouroController {
     stage.appendChild(emptyHint);
     stageWrap.appendChild(stage);
 
-    // 広場右上のウーロ残高（枠・背景なし）
+    // 広場右上のウーロ残高（アイコン行の下。枠・背景なし）
     const plazaBalanceEl = document.createElement('div');
     plazaBalanceEl.className = 'urouro-plaza-balance';
     plazaBalanceEl.hidden = true;
@@ -1004,7 +1004,7 @@ class UrouroController {
     stage.appendChild(seasonalGuide);
     this.seasonalGuideEl = seasonalGuide;
 
-    // 通知（右上のレベル・ウーロ表示の下。mentions フィードをそのまま出す）
+    // 通知（右上のアイコン行。mentions フィードをそのまま出す）
     const notifBtn = document.createElement('button');
     notifBtn.type = 'button';
     notifBtn.className = 'urouro-notif-btn';
