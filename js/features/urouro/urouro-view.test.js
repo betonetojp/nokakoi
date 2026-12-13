@@ -928,10 +928,8 @@ describe('urouro-view', () => {
     expect(panel.hidden).toBe(false);
     panel.querySelector('.urouro-history-list').click();
     expect(panel.hidden).toBe(false);
-    // 広場の空きスペースクリックでも閉じない（トグルで閉じる）
+    // 上半分の空き（広場の空きスペース）クリックで閉じる
     container.querySelector('.urouro-stage').click();
-    expect(panel.hidden).toBe(false);
-    btn.click();
     expect(panel.hidden).toBe(true);
 
     // タブを離れて戻っても履歴は保持される
@@ -946,7 +944,7 @@ describe('urouro-view', () => {
     expect(panel.hidden).toBe(true);
   });
 
-  it('shows empty history message and moves button to bell position when bell is hidden', () => {
+  it('shows empty history message and keeps button at right end when bell is hidden', () => {
     const state = makeState({ pubkey: null });
     const sm = makeSettingsManager();
     getAppState.mockReturnValue(state);
@@ -958,9 +956,9 @@ describe('urouro-view', () => {
 
     const btn = container.querySelector('.urouro-history-btn');
     const panel = container.querySelector('.urouro-history-panel');
-    // 未ログインでは通知ベルが出ないので履歴ボタンがベルの位置（右端）へ寄る
+    // 未ログインでは通知ベルが出ない。履歴ボタンは右端のまま動かない
     expect(container.querySelector('.urouro-notif-btn').hidden).toBe(true);
-    expect(btn.classList.contains('is-raised')).toBe(true);
+    expect(btn.classList.contains('is-raised')).toBe(false);
 
     btn.click();
     expect(panel.hidden).toBe(false);
@@ -994,12 +992,20 @@ describe('urouro-view', () => {
     ]) {
       expect(declaration(selector, 'top')).toBe('8px');
     }
-    expect(declaration('.urouro-history-btn', 'right')).toBe('56px');
-    expect(declaration('.urouro-history-btn.is-raised', 'right')).toBe('6px');
+    // 通知が履歴の左、履歴が右端
+    expect(declaration('.urouro-notif-btn', 'right')).toBe('56px');
+    expect(declaration('.urouro-history-btn', 'right')).toBe('6px');
     // Lv・ウーロはアイコン行の下（右上）
     expect(declaration('.urouro-plaza-balance', 'top')).toBe('56px');
     expect(declaration('.urouro-plaza-balance', 'bottom')).toBeUndefined();
     expect(declaration('.urouro-plaza-balance', 'right')).toBe('14px');
+    // 残高はパネル類（看板・ジュークボックスz3、通知・履歴z4）より下
+    expect(Number(declaration('.urouro-plaza-balance', 'z-index')))
+      .toBeLessThan(Number(declaration('.urouro-sign-panel', 'z-index')));
+    expect(Number(declaration('.urouro-plaza-balance', 'z-index')))
+      .toBeLessThan(Number(declaration('.urouro-jukebox-panel', 'z-index')));
+    expect(Number(declaration('.urouro-plaza-balance', 'z-index')))
+      .toBeLessThan(Number(declaration('.urouro-notif-panel', 'z-index')));
     // 履歴オーバーレイは下半分
     expect(declaration('.urouro-history-panel', 'top')).toBe('50%');
     expect(declaration('.urouro-history-panel', 'bottom')).toBe('74px');
@@ -1081,6 +1087,16 @@ describe('urouro-view', () => {
     panel.click();
     expect(panel.hidden).toBe(false);
     expect(itemBox.hidden).toBe(true);
+
+    // ハイタッチ対象選択中の空きクリックは選択キャンセルだけで履歴は閉じない。
+    // 選択中でなければ上半分の空きクリックで履歴が閉じる
+    highfiveBtn.click();
+    expect(stage.classList.contains('is-highfive-targeting')).toBe(true);
+    stage.click();
+    expect(stage.classList.contains('is-highfive-targeting')).toBe(false);
+    expect(panel.hidden).toBe(false);
+    stage.click();
+    expect(panel.hidden).toBe(true);
 
     pauseUrouroView();
   });

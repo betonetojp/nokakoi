@@ -1344,12 +1344,14 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   border-top: 1px solid rgba(226, 232, 240, 0.95);
 }
 
-/* 広場右上の残高（アイコン行の下。枠・背景なし） */
+/* 広場右上の残高（アイコン行の下。枠・背景なし）。
+   パネル類（看板・ジュークボックスz3、通知・履歴z4）より下に置き、
+   パネルが開いたら残高はパネルの下に隠れる。ボタン類はz5で上 */
 .urouro-plaza-balance {
   position: absolute;
   top: 56px;
   right: 14px;
-  z-index: 6;
+  z-index: 2;
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -2172,10 +2174,10 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
 .urouro-companion-arm[hidden] { display: none; }
 .urouro-companion-arm { opacity: 0.93; }
 
-/* --- 通知（右上のアイコン行。パネルは看板と同じ白地固定） --- */
+/* --- 通知（右上のアイコン行、履歴ボタンの左。パネルは看板と同じ白地固定） --- */
 .urouro-notif-btn {
   position: absolute;
-  right: 6px;
+  right: 56px;
   top: 8px;
   width: 44px;
   height: 44px;
@@ -2308,10 +2310,10 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   background: #f1f5f9;
 }
 
-/* --- 広場の履歴（通知ベルの左、アイコン行。薄い黒地に文字だけ1行ずつ、枠なし） --- */
+/* --- 広場の履歴（アイコン行の右端、通知ベルの右。薄い黒地に文字だけ1行ずつ、枠なし） --- */
 .urouro-history-btn {
   position: absolute;
-  right: 56px;
+  right: 6px;
   top: 8px;
   width: 44px;
   height: 44px;
@@ -2325,10 +2327,6 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   cursor: pointer;
   z-index: 5;
   filter: drop-shadow(0 2px 3px rgb(0 0 0 / 25%));
-}
-/* 通知ベルが出ていないときはベルの位置（右端）へ寄せる */
-.urouro-history-btn.is-raised {
-  right: 6px;
 }
 .urouro-history-panel {
   /* 広場の下半分に表示するオーバーレイ（上半分はキャラ・吹き出しが見える）。

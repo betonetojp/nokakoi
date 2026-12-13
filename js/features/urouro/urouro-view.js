@@ -901,10 +901,15 @@ class UrouroController {
     itemBox.appendChild(itemBoxShop);
     itemBox.appendChild(itemBoxBalanceRow);
 
-    // 広場の空きスペースをクリックしたら、メニューとアイテムボックスを閉じる
+    // 広場の空きスペースをクリックしたら、メニューとアイテムボックスを閉じる。
+    // 履歴オーバーレイは下半分表示なので、上半分の空きクリックでは履歴も閉じる。
+    // ただしハイタッチ対象選択のキャンセル時は履歴を開いたままにする
+    // （下半分のオーバーレイ余白クリックは地面扱いで、履歴は閉じない）
     stage.addEventListener('click', (e) => {
       if (e.target.closest('.urouro-character, button')) return;
+      const wasHighfiveTargeting = this._highfiveTargeting;
       this._cancelPlazaTransientUi();
+      if (!wasHighfiveTargeting) this._toggleHistoryPanel(false);
     });
 
     shell.appendChild(toolbar);
@@ -1011,7 +1016,7 @@ class UrouroController {
     stage.appendChild(seasonalGuide);
     this.seasonalGuideEl = seasonalGuide;
 
-    // 通知（右上のアイコン行。mentions フィードをそのまま出す）
+    // 通知（右上のアイコン行、履歴ボタンの左。mentions フィードをそのまま出す）
     const notifBtn = document.createElement('button');
     notifBtn.type = 'button';
     notifBtn.className = 'urouro-notif-btn';
@@ -1058,7 +1063,7 @@ class UrouroController {
     this.notifListEl = notifList;
     this._syncNotifUi();
 
-    // 広場の履歴（通知ベルの左。広場で表示した kind:1 の蓄積を、
+    // 広場の履歴（アイコン行の右端、通知ベルの右。広場で表示した kind:1 の蓄積を、
     // 薄い黒地に投稿者ごとの色で1行ずつ出すだけのオーバーレイ）
     const historyBtn = document.createElement('button');
     historyBtn.type = 'button';
@@ -1077,7 +1082,8 @@ class UrouroController {
     // オーバーレイも地面扱い: 余白（パネル自体・一覧の空き部分）
     // クリックは広場の空きスペースクリックと同じキャンセル
     // （他のパネル類を閉じる・ハイタッチ範囲選択のキャンセル等）にする。
-    // 履歴自体は余白クリックでは閉じず、トグル／Escで閉じる。
+    // 履歴自体はオーバーレイ余白クリックでは閉じず、トグル／Esc／
+    // 上半分の空きクリックで閉じる。
     // 1行自体のクリックはイベント詳細を開く
     historyPanel.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -1094,8 +1100,6 @@ class UrouroController {
     stage.appendChild(historyPanel);
     this.historyPanelEl = historyPanel;
     this.historyListEl = historyList;
-    this._syncHistoryBtnPosition();
-
     const highfiveRange = document.createElement('div');
     highfiveRange.className = 'urouro-highfive-range';
     highfiveRange.hidden = true;
@@ -2113,7 +2117,7 @@ class UrouroController {
 
   // 余白クリックでのキャンセル一式。広場の空きスペースでも、
   // 履歴オーバーレイの余白でも同じ扱いにする。
-  // 履歴自体はここでは閉じない（トグル／×／Esc、他パネルとの排他で閉じる）
+  // 履歴自体はここでは閉じない（上半分の空きクリック側で閉じる）
   _cancelPlazaTransientUi() {
     this._setHighfiveTargeting(false);
     this._closeActionMenu();
@@ -3145,7 +3149,6 @@ class UrouroController {
     const pk = getCurrentPubkey(this.state || getAppState());
     const show = !!pk && !this._isReadOnly();
     this.notifBtnEl.hidden = !show;
-    this._syncHistoryBtnPosition();
     if (!show) {
       this._cancelNotifHistFetch();
       if (this.notifPanelEl) this.notifPanelEl.hidden = true;
@@ -3423,14 +3426,6 @@ class UrouroController {
       && this.historyListEl && this.historyListEl.scrollTop < 40) {
       this._renderHistoryPanel();
     }
-  }
-
-  // 通知ベルが出ていないとき（未ログイン・閲覧専用）は履歴ボタンを
-  // ベルの位置（右端）へ寄せる
-  _syncHistoryBtnPosition() {
-    if (!this.historyBtnEl) return;
-    const bellHidden = !this.notifBtnEl || this.notifBtnEl.hidden;
-    this.historyBtnEl.classList.toggle('is-raised', bellHidden);
   }
 
   _toggleHistoryPanel(force) {
