@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>サウンドスタジオ — nokakoi sfx</title>
-<link rel="stylesheet" href="../studio.css?v=71">
+<link rel="stylesheet" href="../studio.css?v=76">
 <style>
   html[lang="ja"] .en-only { display: none; }
   html[lang="en"] .ja-only { display: none; }
@@ -173,6 +173,7 @@
         <label class="relaylbl"><input type="checkbox" id="rollOneBar"> <span data-i18n="rollOneBar">1小節表示</span></label>
       </div>
       <div class="crow roll-length-row"><span class="clbl" data-i18n="lenBeats">長さ（拍）:</span>
+        <button class="sdur" data-sdur="0.125">0.125</button>
         <button class="sdur" data-sdur="0.25">0.25</button>
         <button class="sdur" data-sdur="0.5">0.5</button>
         <button class="sdur" data-sdur="1">1</button>
@@ -213,7 +214,27 @@
           <button class="accb" id="rollZoomIn" type="button">＋</button></span>
         </div>
       </details>
-      <div class="crow"><span class="status" data-i18n="rollHint">クリックで音符を置く・消す（長さは拍ボタン、トラック名で選択）</span></div>
+      <div class="crow"><span class="status" data-i18n="rollHint">クリックで音符を置く・消す、左の鍵盤クリックで末尾に追加</span></div>
+      <div class="roll-floatbar" id="rollFloatBar" role="toolbar" data-i18n-aria="rollFloatBar" aria-label="編集ツールバー">
+        <span class="float-row" id="floatRowTop" hidden>
+          <span class="float-tracks" id="floatTracks"></span>
+        </span>
+        <span class="float-row" id="floatRowMain">
+          <button class="play float-play" id="floatPlay" type="button" data-i18n-title="play" data-i18n-aria="play" title="▶ 再生" aria-label="▶ 再生">▶</button>
+          <button class="sdur" data-sdur="0.125">0.125</button>
+          <button class="sdur" data-sdur="0.25">0.25</button>
+          <button class="sdur" data-sdur="0.5">0.5</button>
+          <button class="sdur" data-sdur="1">1</button>
+          <button class="sdur" data-sdur="2">2</button>
+          <button class="float-rest" id="floatRest" type="button" data-i18n-title="rollRest" data-i18n-aria="rollRest" title="休符" aria-label="休符">𝄽</button>
+          <button class="float-undo" id="floatUndo" type="button" data-i18n-title="rollUndo" data-i18n-aria="rollUndo" title="元に戻す" aria-label="元に戻す">↩</button>
+          <span class="float-barnav" id="floatBarNav" hidden>
+            <button id="floatBarPrev" type="button" data-i18n-title="rollBarPrev" data-i18n-aria="rollBarPrev" title="← 前" aria-label="← 前">←</button>
+            <span class="float-barlabel" id="floatBarLabel"></span>
+            <button id="floatBarNext" type="button" data-i18n-title="rollBarNext" data-i18n-aria="rollBarNext" title="次 →" aria-label="次 →">→</button>
+          </span>
+        </span>
+      </div>
     </section>
     <details class="editor-details" id="songMmlImport">
       <summary data-i18n="songMmlImport">MML読み込み・曲JSON</summary>
@@ -292,6 +313,6 @@
     <div id="helperHintWrap"><div class="crow"><span class="status helperHint" data-i18n="helperHint">スペースキーで再生/停止</span></div></div>
   </div>
 </div>
-<script src="../studio.js?v=71"></script>
+<script src="../studio.js?v=76"></script>
 </body>
 </html>

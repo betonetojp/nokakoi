@@ -65,13 +65,13 @@
       loadPlayer: 'プレイヤーに読み込む', songMeta: 'BPM {bpm} / {t}トラック / 約{s}秒',
       delSongConfirm: '曲「{n}」を削除します。\n削除リクエスト（kind:5）と空の曲での上書きを全リレーに送信します。\n非対応リレーや保存済みのコピーには残る場合があります。よろしいですか？',
       trackN: 'トラック{n}',
-      editorTitle: '曲エディタ', trackLabel: 'トラック:', newSong: '新規作成', bpmLabel: 'BPM:', lenBeats: '長さ（拍）:', rollTitle: 'ピアノロール', rollHint: 'ドラッグで移動・右端で長さ変更、空きをドラッグで範囲選択（中をドラッグでまとめて移動）、ルーラーでループ範囲（中をドラッグで移動）、Esc で選択クリア、Ctrl+Z で元に戻す',
+      editorTitle: '曲エディタ', trackLabel: 'トラック:', newSong: '新規作成', bpmLabel: 'BPM:', lenBeats: '長さ（拍）:', rollTitle: 'ピアノロール', rollHint: 'ドラッグで移動・右端で長さ変更、空きをドラッグで範囲選択（中をドラッグでまとめて移動）、ルーラーでループ範囲（中をドラッグで移動）、左の鍵盤クリックで末尾に音符を追加、Esc で選択クリア、Ctrl+Z で元に戻す',
       helperTitle: '編集補助', helperToggle: '編集補助', helperToggleTitle: '編集補助 (H)', helperHelp: 'ショートカット', rangeLoop: '範囲ループ', rangeFrom: '開始小節:', rangeTo: '終了小節:', helperHint: 'スペース:\u00a0再生/停止　H:\u00a0編集補助切替\nL:\u00a0全体ループ　R:\u00a0範囲ループ\n1-4:\u00a0トラック選択　M:\u00a0ミュート切替',
       rollUndo: '元に戻す', rollCopy: 'コピー', rollPaste: '貼り付け', rollClearSel: '選択をクリア',
       rollZoom: '小節の幅:', rollShiftLeft: '← 1拍ずらす', rollShiftRight: '1拍ずらす →',
       rollAddBar: '＋ 空の小節を追加', rollInsertBar: '空の小節を挿入', rollRemoveBar: '末尾の小節を消す', rollDeleteBars: '選択した小節を削除',
       rollOneBar: '1小節表示', rollBarPrev: '← 前', rollBarNext: '次 →', rollBarLabel: '{n}/{total} 小節',
-      rollMoreOps: 'その他の操作', songMmlImport: 'MML読み込み・曲JSON',
+      rollMoreOps: 'その他の操作', songMmlImport: 'MML読み込み・曲JSON', rollFloatBar: '編集ツールバー', rollRest: '休符',
       octLabel: 'オクターブ:', accLabel: '半音:', sharpBtn: '♯ 上げる', flatBtn: '♭ 下げる', accHint: '押してからドレミを打つと、その1音だけ半音上がる／下がる',
       addTrack: '＋ トラック追加', delTrack: 'このトラックを削除', clearTrack: 'トラックをクリア',
                   editingScore: '楽譜（編集中）', packContentComment: 'サウンドパックの content', songContentComment: '曲の content',
@@ -136,13 +136,13 @@
       loadPlayer: 'Load into player', songMeta: 'BPM {bpm} / {t} tracks / ~{s}s',
       delSongConfirm: 'Delete song "{n}"?\nA deletion request (kind:5) and an empty-song overwrite will be sent to all relays.\nCopies on non-supporting relays or saved elsewhere may remain. Continue?',
       trackN: 'Track {n}',
-      editorTitle: 'Song editor', trackLabel: 'Track:', newSong: 'New song', bpmLabel: 'BPM:', lenBeats: 'Length (beats):', rollTitle: 'Piano roll', rollHint: 'Drag notes to move, right edge to resize; drag empty space to select (drag inside to move together); ruler sets loop range (drag inside to move); Esc clears selection; Ctrl+Z undo',
+      editorTitle: 'Song editor', trackLabel: 'Track:', newSong: 'New song', bpmLabel: 'BPM:', lenBeats: 'Length (beats):', rollTitle: 'Piano roll', rollHint: 'Drag notes to move, right edge to resize; drag empty space to select (drag inside to move together); ruler sets loop range (drag inside to move); click the left keys to append a note at the end; Esc clears selection; Ctrl+Z undo',
       helperTitle: 'Helper', helperToggle: 'Helper', helperToggleTitle: 'Helper (H)', helperHelp: 'Shortcuts', rangeLoop: 'Range loop', rangeFrom: 'From bar:', rangeTo: 'To bar:', helperHint: 'Space:\u00a0play/stop · H:\u00a0toggle helper\nL:\u00a0loop all · R:\u00a0range loop\n1-4:\u00a0select track · M:\u00a0toggle mute',
       rollUndo: 'Undo', rollCopy: 'Copy', rollPaste: 'Paste', rollClearSel: 'Clear selection',
       rollZoom: 'Bar width:', rollShiftLeft: '← Shift 1 beat', rollShiftRight: 'Shift 1 beat →',
       rollAddBar: '+ Add empty bar', rollInsertBar: 'Insert empty bar', rollRemoveBar: 'Remove last bar', rollDeleteBars: 'Delete selected bars',
       rollOneBar: 'One bar', rollBarPrev: '← Prev', rollBarNext: 'Next →', rollBarLabel: 'Bar {n}/{total}',
-      rollMoreOps: 'More operations', songMmlImport: 'MML import / Song JSON',
+      rollMoreOps: 'More operations', songMmlImport: 'MML import / Song JSON', rollFloatBar: 'Editing toolbar', rollRest: 'Rest',
       octLabel: 'Octave:', accLabel: 'Semitone:', sharpBtn: '♯ Raise', flatBtn: '♭ Lower', accHint: 'Arm one, then tap a note: that single note shifts by a semitone',
       addTrack: '+ Add track', delTrack: 'Delete this track', clearTrack: 'Clear track',
                   editingScore: 'Score (editing)', packContentComment: 'Sound pack content', songContentComment: 'Song content',
@@ -1537,6 +1537,12 @@
     var lbl = songPlaying ? t('stop') : t('play');
     var pb = $('songPlay'); if (pb) pb.textContent = lbl;
     var hb = $('helperPlay'); if (hb) hb.textContent = lbl;
+    var fb = $('floatPlay');
+    if (fb) {
+      fb.textContent = songPlaying ? '⏹' : '▶';
+      fb.setAttribute('title', lbl);
+      fb.setAttribute('aria-label', lbl);
+    }
   }
   var songGalleryCache = null;
   var singleRollState = null; // { eventId, song, canvas, wrap, muted: [] }
@@ -2350,6 +2356,13 @@
       lbl.textContent = t('rollBarLabel', { n: rollBarIndex + 1, total: totalBars });
     }
     var prev = $('rollBarPrev'); if (prev) prev.disabled = rollBarIndex <= 0;
+    var fnav = $('floatBarNav'); if (fnav) fnav.hidden = !rollOneBar;
+    var flbl = $('floatBarLabel');
+    if (flbl) {
+      var fTotal = currentSong ? Math.max(1, Math.ceil(songBeats(currentSong) / 4)) : 1;
+      flbl.textContent = (rollBarIndex + 1) + '/' + fTotal;
+    }
+    var fprev = $('floatBarPrev'); if (fprev) fprev.disabled = rollBarIndex <= 0;
     var zoom = document.querySelector('.editor-zoom');
     if (zoom) zoom.style.display = rollOneBar ? 'none' : '';
   }
@@ -2475,7 +2488,19 @@
           }
         }
       }
-      // grid: bar / beat lines (visible range only); quarter-beat lines when wide
+      // grid: bar / beat lines (visible range only); quarter-beat lines when wide,
+      // plus faint 32nd-note lines while the 0.125 length is selected
+      if (pxPerBeat >= 40 && songEdit.dur === 0.125) {
+        ctx.save();
+        ctx.globalAlpha = 0.45;
+        ctx.strokeStyle = accentDim;
+        for (var eb = bb0 * 8; eb <= bb1 * 8; eb++) {
+          if (eb % 2 === 0) continue;
+          var ex = bx(eb / 8);
+          ctx.beginPath(); ctx.moveTo(ex, gy); ctx.lineTo(ex, gy + lane.h); ctx.stroke();
+        }
+        ctx.restore();
+      }
       if (pxPerBeat >= 40) {
         ctx.strokeStyle = accentDim;
         for (var qb = bb0 * 4; qb <= bb1 * 4; qb++) {
@@ -2829,7 +2854,11 @@
     }
   }
   function midiToFreq(m) { return 440 * Math.pow(2, (m - 69) / 12); }
-  function roundBeat(x) { return Math.max(0.25, Math.round(x * 4) / 4); }
+  function roundBeat(x) { return Math.max(0.125, Math.round(x * 8) / 8); }
+  // Placement/drag snap: 32nd notes only while the 0.125 length is selected,
+  // otherwise the usual 16th-note grid (avoids accidental off-grid drops).
+  function rollSnapUnit() { return songEdit.dur === 0.125 ? 0.125 : 0.25; }
+  function snapBeatFloor(beat) { var u = rollSnapUnit(); return Math.max(0, Math.floor(beat / u) * u); }
   function stepsToEvents(steps) {
     var evs = [], t = 0;
     steps.forEach(function (n) { if (n[0] > 0) evs.push({ start: t, len: n[1], freq: n[0] }); t += n[1]; });
@@ -2872,6 +2901,7 @@
   }
   function updateRollButtons() {
     var u = $('rollUndo'); if (u) u.disabled = rollUndoStack.length === 0;
+    var fu = $('floatUndo'); if (fu) fu.disabled = rollUndoStack.length === 0;
     var c = $('rollCopy'); if (c) c.disabled = !rollSel;
     var p = $('rollPaste'); if (p) p.disabled = !rollClip;
     var sl = $('rollShiftLeft'); if (sl) sl.disabled = !rollSel;
@@ -2963,7 +2993,7 @@
     if (!delta) return false;
     pushRollUndo();
     var moved = picked.map(function (ev) {
-      return { start: Math.round((ev.start + delta) * 4) / 4, len: ev.len, freq: ev.freq };
+      return { start: Math.round((ev.start + delta) * 8) / 8, len: ev.len, freq: ev.freq };
     });
     // unselected notes under the destination are overwritten, like paste
     var rest = conv.evs.filter(function (ev) {
@@ -2973,8 +3003,8 @@
     var total = conv.total;
     moved.forEach(function (mv) { if (mv.start + mv.len > total) total = mv.start + mv.len; });
     trk.steps = eventsToSteps(rest.concat(moved), total);
-    rollSel.start = Math.max(0, Math.round((rollSel.start + delta) * 4) / 4);
-    rollSel.end = Math.round((rollSel.end + delta) * 4) / 4;
+    rollSel.start = Math.max(0, Math.round((rollSel.start + delta) * 8) / 8);
+    rollSel.end = Math.round((rollSel.end + delta) * 8) / 8;
     songEdit.track = rollSel.lane;
     syncSongAfterEdit();
     return true;
@@ -3118,7 +3148,11 @@
     rollGeom.lanes.forEach(function (l) {
       if (y >= l.y && y < l.y + rollGeom.headerH + l.h) { lane = l; ti = l.ti; }
     });
-    return { x: x, y: y, beat: beat, lane: lane, ti: ti };
+    // The key column is drawn stuck to the visible left edge, so its canvas
+    // x-range follows the wrap's scroll position.
+    var scrollL = (cv.parentElement && cv.parentElement.scrollLeft) || 0;
+    return { x: x, y: y, beat: beat, lane: lane, ti: ti,
+      inKeys: x >= scrollL && x < scrollL + rollGeom.labelW };
   }
   function rollMidiAt(lane, y) {
     if (lane.noise) return 0;
@@ -3135,6 +3169,8 @@
     });
     return { conv: conv, ev: hit };
   }
+  // Right-edge resize zone, scaled so short (32nd) notes can still be grabbed to move.
+  function resizeEdgePx(ev) { return Math.min(7, Math.max(2, ev.len * rollGeom.pxPerBeat * 0.35)); }
   function applyRollDrag(trk, d) {
     var evs = d.conv.evs.concat([d.ev]);
     var total = Math.max(d.total, d.ev.start + d.ev.len);
@@ -3146,25 +3182,50 @@
     if (lane.noise) noiseHit(Math.max(d, 0.03), ac().currentTime + 0.01, Math.min(trk.volume, 0.3));
     else tone(freq, d, ac().currentTime + 0.01, trk.wave, Math.min(trk.volume, 0.3));
   }
+  // Clicking a key in the left column appends that pitch at the end of the
+  // lane's track (which becomes the selected track), at the current length.
+  function rollAppendFromKeys(lane, midi) {
+    if (!currentSong || !lane || lane.noise || songPlaying) return;
+    var trk = currentSong.tracks[lane.ti];
+    if (!trk || trk.wave === 'noise') return;
+    pushRollUndo();
+    var freq = midiToFreq(midi);
+    trk.steps.push([freq, songEdit.dur]);
+    songEdit.track = lane.ti;
+    playSeq([[freq, Math.min(songEdit.dur * songBeatSec(), 0.5)]], trk.wave, Math.min(trk.volume, 0.3));
+    syncSongAfterEdit();
+  }
+  // Floating-bar rest button: append a rest at the selected track's end,
+  // at the current length (pairs with key-click note append).
+  function rollAppendRest() {
+    if (!currentSong || songPlaying) return;
+    var trk = currentSong.tracks[songEdit.track];
+    if (!trk) return;
+    pushRollUndo();
+    trk.steps.push([0, songEdit.dur]);
+    syncSongAfterEdit();
+  }
   function onRollHover(e) {
     if (rollDrag || !currentSong || !rollGeom) return;
     var cv = $('songRoll');
     var p = rollPos(e);
     var cur = '';
-    if (p && p.x >= rollGeom.labelW && p.y < rollGeom.rulerH) {
+    if (p && p.inKeys && p.lane && !p.lane.noise && p.y >= p.lane.gy && !songPlaying) {
+      cur = 'pointer';
+    } else if (p && !p.inKeys && p.x >= rollGeom.labelW && p.y < rollGeom.rulerH) {
       cur = rollOneBar ? '' : 'ew-resize';
       if (!rollOneBar && playRange.on && playRange.end > playRange.start) {
         var hrx0 = rollGeom.labelW + (playRange.start - (rollGeom.viewStart || 0)) * rollGeom.pxPerBeat;
         var hrx1 = rollGeom.labelW + (playRange.end - (rollGeom.viewStart || 0)) * rollGeom.pxPerBeat;
         if (p.x > hrx0 + 6 && p.x < hrx1 - 6) cur = 'grab';
       }
-    } else if (!songPlaying && p && p.lane && p.x >= rollGeom.labelW && p.y >= p.lane.gy) {
-      var hBeat = Math.max(0, Math.floor(p.beat * 4) / 4);
+    } else if (!songPlaying && p && !p.inKeys && p.lane && p.x >= rollGeom.labelW && p.y >= p.lane.gy) {
+      var hBeat = snapBeatFloor(p.beat);
       var hMidi = rollMidiAt(p.lane, p.y);
-      var found = findNoteAt(currentSong.tracks[p.ti], p.lane, hBeat, hMidi);
+      var found = findNoteAt(currentSong.tracks[p.ti], p.lane, Math.max(0, p.beat), hMidi);
       if (found.ev) {
         var evEndX = rollGeom.labelW + (found.ev.start + found.ev.len - (rollGeom.viewStart || 0)) * rollGeom.pxPerBeat;
-        cur = (p.x >= evEndX - 7) ? 'ew-resize' : 'grab';
+        cur = (p.x >= evEndX - resizeEdgePx(found.ev)) ? 'ew-resize' : 'grab';
       } else if (rollSel && rollSel.lane === p.ti && hBeat >= rollSel.start && hBeat < rollSel.end &&
         (p.lane.noise || (hMidi >= rollSel.minMidi && hMidi <= rollSel.maxMidi))) {
         cur = 'grab';
@@ -3175,7 +3236,16 @@
   function onRollPointerDown(e) {
     if (!currentSong || !rollGeom) return;
     var p = rollPos(e);
-    if (!p || p.x < rollGeom.labelW) return;
+    if (!p) return;
+    if (p.inKeys && p.y < rollGeom.rulerH) return;
+    if (p.inKeys && p.lane && p.y >= p.lane.gy) {
+      // key column: append at the track end; never starts a note drag.
+      // (noise lanes have no keys, so they just ignore the click)
+      if (!p.lane.noise) rollAppendFromKeys(p.lane, rollMidiAt(p.lane, p.y));
+      if (e.preventDefault) e.preventDefault();
+      return;
+    }
+    if (p.x < rollGeom.labelW && !p.inKeys) return;
     if (p.y < rollGeom.rulerH) {
       if (rollOneBar) return; // one-bar view: bar nav owns the loop range
       // ruler drag: set the loop range (drag edges to resize)
@@ -3215,12 +3285,12 @@
       renderSongEditor(); renderTrackControls(); renderPianoRoll(); updateRollButtons();
       return;
     }
-    var beat = Math.max(0, Math.floor(p.beat * 4) / 4);
+    var beat = snapBeatFloor(p.beat);
     var midi = rollMidiAt(p.lane, p.y);
-    var found = findNoteAt(trk, p.lane, beat, midi);
+    var found = findNoteAt(trk, p.lane, Math.max(0, p.beat), midi);
     rollDrag = { ti: p.ti, lane: p.lane, startX: p.x, startY: p.y, moved: false, beat: beat, midi: midi, ev: found.ev, conv: found.conv, total: found.conv.total, anchor: { beat: beat, midi: midi } };
     var onResizeEdge = found.ev &&
-      p.x >= rollGeom.labelW + (found.ev.start + found.ev.len - (rollGeom.viewStart || 0)) * rollGeom.pxPerBeat - 7;
+      p.x >= rollGeom.labelW + (found.ev.start + found.ev.len - (rollGeom.viewStart || 0)) * rollGeom.pxPerBeat - resizeEdgePx(found.ev);
     var inSel = rollSel && rollSel.lane === p.ti && beat >= rollSel.start && beat < rollSel.end &&
       (p.lane.noise || (midi >= rollSel.minMidi && midi <= rollSel.maxMidi));
     if (inSel && !onResizeEdge) {
@@ -3241,7 +3311,7 @@
       $('songRoll').style.cursor = 'grabbing';
     } else if (found.ev) {
       var evEndX = rollGeom.labelW + (found.ev.start + found.ev.len - (rollGeom.viewStart || 0)) * rollGeom.pxPerBeat;
-      rollDrag.mode = (p.x >= evEndX - 7) ? 'resize' : 'move';
+      rollDrag.mode = (p.x >= evEndX - resizeEdgePx(found.ev)) ? 'resize' : 'move';
       rollDrag.lastMidi = null; rollDrag.lastLen = null; rollDrag.lastBeat = null;
       $('songRoll').style.cursor = rollDrag.mode === 'resize' ? 'ew-resize' : 'grabbing';
       pushRollUndo();
@@ -3280,10 +3350,10 @@
     if (Math.abs(p.x - rollDrag.startX) > 4 || Math.abs(p.y - rollDrag.startY) > 4) rollDrag.moved = true;
     if (!rollDrag.moved) return;
     var trk = currentSong.tracks[rollDrag.ti];
-    var beat = Math.max(0, Math.floor(p.beat * 4) / 4);
+    var beat = snapBeatFloor(p.beat);
     if (rollDrag.mode === 'move' && rollDrag.ev) {
       var ev = rollDrag.ev;
-      ev.start = Math.max(0, Math.min(beat, Math.max(rollGeom.totalBeats, (rollGeom.viewStart || 0) + (rollGeom.viewBeats || 0)) - 0.25));
+      ev.start = Math.max(0, Math.min(beat, Math.max(rollGeom.totalBeats, (rollGeom.viewStart || 0) + (rollGeom.viewBeats || 0)) - rollSnapUnit()));
       if (!rollDrag.lane.noise) ev.freq = midiToFreq(rollMidiAt(rollDrag.lane, p.y));
       var mNow = rollDrag.lane.noise ? 0 : Math.round(freqToMidi(ev.freq));
       if (mNow !== rollDrag.lastMidi || (rollDrag.lane.noise && ev.start !== rollDrag.lastBeat)) {
@@ -3293,14 +3363,14 @@
       applyRollDrag(trk, rollDrag);
     } else if (rollDrag.mode === 'resize' && rollDrag.ev) {
       var ev2 = rollDrag.ev;
-      ev2.len = Math.max(0.25, roundBeat(beat + 0.25 - ev2.start));
+      ev2.len = Math.max(rollSnapUnit(), roundBeat(beat + rollSnapUnit() - ev2.start));
       if (ev2.len !== rollDrag.lastLen) {
         rollDrag.lastLen = ev2.len;
         rollBlip(trk, rollDrag.lane, ev2.freq, ev2.len);
       }
       applyRollDrag(trk, rollDrag);
     } else if (rollDrag.mode === 'selmove') {
-      var dBeat = Math.round((p.x - rollDrag.startX) / rollGeom.pxPerBeat * 4) / 4;
+      var dBeat = Math.round((p.x - rollDrag.startX) / rollGeom.pxPerBeat / rollSnapUnit()) * rollSnapUnit();
       var dMidi = rollDrag.lane.noise ? 0 : -Math.round((p.y - rollDrag.startY) / rollDrag.lane.rowH);
       var os = rollDrag.origSel;
       dBeat = Math.max(dBeat, -os.start);
@@ -3323,7 +3393,7 @@
         if (!rollDrag.lane.noise && dMidi) {
           freq = midiToFreq(Math.max(0, Math.min(127, Math.round(freqToMidi(ev.freq)) + dMidi)));
         }
-        return { start: Math.round((ev.start + dBeat) * 4) / 4, len: ev.len, freq: freq };
+        return { start: Math.round((ev.start + dBeat) * 8) / 8, len: ev.len, freq: freq };
       });
       var restEvs = rollDrag.rest.filter(function (ev) {
         return !movedEvs.some(function (mv) { return mv.start < ev.start + ev.len && mv.start + mv.len > ev.start; });
@@ -3332,15 +3402,15 @@
       movedEvs.forEach(function (mv) { if (mv.start + mv.len > total2) total2 = mv.start + mv.len; });
       trk.steps = eventsToSteps(restEvs.concat(movedEvs), total2);
       rollSel = { lane: os.lane,
-        start: Math.round((os.start + dBeat) * 4) / 4,
-        end: Math.round((os.end + dBeat) * 4) / 4,
+        start: Math.round((os.start + dBeat) * 8) / 8,
+        end: Math.round((os.end + dBeat) * 8) / 8,
         minMidi: rollDrag.lane.noise ? 0 : os.minMidi + dMidi,
         maxMidi: rollDrag.lane.noise ? 0 : os.maxMidi + dMidi };
       renderPianoRoll();
       updateRollButtons();
     } else if (rollDrag.mode === 'marquee') {
       var a = rollDrag.anchor;
-      var b0 = Math.min(a.beat, beat), b1 = Math.max(a.beat, beat) + 0.25;
+      var b0 = Math.min(a.beat, beat), b1 = Math.max(a.beat, beat) + rollSnapUnit();
       var m2 = rollDrag.lane.noise ? 0 : rollMidiAt(rollDrag.lane, p.y);
       setRollSel({ lane: rollDrag.ti,
         start: Math.floor(b0 / 4) * 4,
@@ -3431,11 +3501,41 @@
     renderPianoRoll();
     updateRollButtons();
   }
+  // Floating-bar track switcher: number buttons for the existing tracks,
+  // shown only with 2+ tracks. With tracks present the bar grows a top row
+  // (tracks + bar-nav); single-track songs keep the original one-row bar
+  // with the bar-nav in the main row.
+  function renderFloatTracks() {
+    var wrap = $('floatTracks'), top = $('floatRowTop'), main = $('floatRowMain');
+    if (!wrap || !top || !main) return;
+    var n = currentSong ? currentSong.tracks.length : 0;
+    wrap.innerHTML = '';
+    top.hidden = n < 2;
+    var nav = $('floatBarNav');
+    if (nav) (n >= 2 ? top : main).appendChild(nav);
+    if (n < 2) return;
+    currentSong.tracks.forEach(function (tr, i) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'float-track' + (i === songEdit.track ? ' on' : '');
+      b.style.setProperty('--tc', 'var(' + TRACK_COLOR_VARS[i % TRACK_COLOR_VARS.length] + ')');
+      b.textContent = String(i + 1);
+      b.title = t('trackN', { n: i + 1 });
+      b.setAttribute('aria-label', t('trackN', { n: i + 1 }));
+      if (i === songEdit.track) b.setAttribute('aria-current', 'true');
+      b.onclick = function () {
+        songEdit.track = i;
+        if (rollSel && rollSel.lane !== i) rollSel = null;
+        renderSongEditor(); renderTrackControls(); renderPianoRoll(); updateRollButtons();
+      };
+      wrap.appendChild(b);
+    });
+  }
   function renderSongEditor() {
     var tabs = $('songTrackTabs');
     if (!tabs) return;
     tabs.innerHTML = '';
-    if (!currentSong) return;
+    if (!currentSong) { renderFloatTracks(); return; }
     if (songEdit.track >= currentSong.tracks.length) songEdit.track = 0;
     currentSong.tracks.forEach(function (tr, i) {
       var b = document.createElement('button');
@@ -3457,6 +3557,7 @@
     document.querySelectorAll('.sdur').forEach(function (b) {
       b.classList.toggle('on', Math.abs(parseFloat(b.dataset.sdur) - songEdit.dur) < 0.001);
     });
+    renderFloatTracks();
     updateRollButtons();
     saveSongDraft();
   }
@@ -3489,6 +3590,29 @@
     if ($('rollOneBar')) $('rollOneBar').onchange = function () { setRollOneBar(this.checked); };
     if ($('rollBarPrev')) $('rollBarPrev').onclick = function () { setRollBarIndex(rollBarIndex - 1); };
     if ($('rollBarNext')) $('rollBarNext').onclick = function () { setRollBarIndex(rollBarIndex + 1); };
+    // Floating toolbar (prototype): duplicates length/play/undo/bar-nav near
+    // the thumb; length buttons share the .sdur wiring and .on sync above.
+    if ($('floatUndo')) $('floatUndo').onclick = doRollUndo;
+    if ($('floatRest')) $('floatRest').onclick = rollAppendRest;
+    if ($('floatBarPrev')) $('floatBarPrev').onclick = function () { setRollBarIndex(rollBarIndex - 1); };
+    if ($('floatBarNext')) $('floatBarNext').onclick = function () { setRollBarIndex(rollBarIndex + 1); };
+    if ($('floatPlay')) $('floatPlay').onclick = function () {
+      if (songPlaying) { stopSong(); return; }
+      if (!currentSong) return;
+      playSong(currentSong, $('songPlay'));
+    };
+    // Show the floating bar only while the piano-roll section is on screen
+    // (it lives inside #songMode, so pack mode hides it automatically).
+    var floatBar = $('rollFloatBar');
+    var rollSection = floatBar && floatBar.closest ? floatBar.closest('.editor-section') : null;
+    if (floatBar && rollSection && window.IntersectionObserver) {
+      new IntersectionObserver(function (entries) {
+        floatBar.classList.toggle('show', entries[0].isIntersecting);
+      }, { rootMargin: '-40px 0px -40px 0px' }).observe(rollSection);
+    } else if (floatBar) {
+      floatBar.classList.add('show');
+    }
+    syncPlayLabels();
     document.addEventListener('keydown', function (e) {
       if (!currentSong) return;
       var tag = (document.activeElement && document.activeElement.tagName) || '';
@@ -3520,7 +3644,7 @@
       else saveSongDraft();
     };
     document.querySelectorAll('.sdur').forEach(function (b) {
-      b.onclick = function () { songEdit.dur = parseFloat(b.dataset.sdur); renderSongEditor(); };
+      b.onclick = function () { songEdit.dur = parseFloat(b.dataset.sdur); renderSongEditor(); renderPianoRoll(); };
     });
     if ($('songClearTrack')) $('songClearTrack').onclick = function () {
       if (!currentSong) return;
@@ -3767,7 +3891,7 @@
     if ($('dvalSong')) $('dvalSong').textContent = 'sfx-song/' + songNameVal;
     var edit = draft.edit || {};
     songEdit.track = Math.max(0, Math.min(cleanSong ? cleanSong.tracks.length - 1 : 0, parseInt(edit.track, 10) || 0));
-    songEdit.dur = [0.25, 0.5, 1, 2].indexOf(Number(edit.dur)) >= 0 ? Number(edit.dur) : 0.5;
+    songEdit.dur = [0.125, 0.25, 0.5, 1, 2].indexOf(Number(edit.dur)) >= 0 ? Number(edit.dur) : 0.5;
     songEdit.oct = Math.max(3, Math.min(6, parseInt(edit.oct, 10) || 5));
     draftMeta.song.sig = draftSignature(songDraftState());
     setDraftStatus('song', 'draftRestored', draft.savedAt);
