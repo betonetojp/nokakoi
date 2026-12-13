@@ -840,12 +840,17 @@ describe('urouro-view', () => {
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     expect(panel.hidden).toBe(true);
 
-    // 余白（一覧の空き部分）クリックでも閉じる。投稿自体のクリックでは閉じない
+    // 余白（一覧の空き部分）クリックでは閉じない。投稿自体のクリックでも閉じない
     btn.click();
     expect(panel.hidden).toBe(false);
     panel.querySelector('.urouro-history-list .event').click();
     expect(panel.hidden).toBe(false);
     panel.querySelector('.urouro-history-list').click();
+    expect(panel.hidden).toBe(false);
+    // 広場の空きスペースクリックでも閉じない（トグルで閉じる）
+    container.querySelector('.urouro-stage').click();
+    expect(panel.hidden).toBe(false);
+    btn.click();
     expect(panel.hidden).toBe(true);
 
     // タブを離れて戻っても履歴は保持される
@@ -946,18 +951,18 @@ describe('urouro-view', () => {
     expect(stage.classList.contains('is-highfive-targeting')).toBe(true);
     expect(panel.hidden).toBe(false);
 
-    // オーバーレイ余白クリックは空きスペース扱いで、選択キャンセル＋パネルを閉じる
+    // オーバーレイ余白クリックは空きスペース扱いで選択をキャンセルするが、
+    // 履歴自体は閉じない
     panel.querySelector('.urouro-history-list').click();
     expect(stage.classList.contains('is-highfive-targeting')).toBe(false);
-    expect(panel.hidden).toBe(true);
-
-    // アイテムボックス等が開いていても、オーバーレイ余白でまとめて閉じる
-    container.querySelector('.urouro-history-btn').click();
     expect(panel.hidden).toBe(false);
+
+    // アイテムボックス等が開いていても、オーバーレイ余白でそちらは閉じる。
+    // 履歴自体は開いたまま
     container.querySelector('.urouro-itembox-item').click();
     expect(itemBox.hidden).toBe(false);
     panel.querySelector('.urouro-history-title').click();
-    expect(panel.hidden).toBe(true);
+    expect(panel.hidden).toBe(false);
     expect(itemBox.hidden).toBe(true);
 
     pauseUrouroView();

@@ -1069,7 +1069,8 @@ class UrouroController {
     historyPanel.hidden = true;
     // オーバーレイも余白扱い: 余白（パネル自体・ヘッダー・一覧の空き部分）
     // クリックは広場の空きスペースクリックと同じキャンセル
-    // （パネル類を閉じる・ハイタッチ範囲選択のキャンセル等）にする。
+    // （他のパネル類を閉じる・ハイタッチ範囲選択のキャンセル等）にする。
+    // 履歴自体は余白クリックでは閉じず、トグル／×／Escで閉じる。
     // 投稿自体のクリックは従来どおり（イベント詳細等）で、ここでは止めるだけ
     historyPanel.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -2119,7 +2120,8 @@ class UrouroController {
   }
 
   // 余白クリックでのキャンセル一式。広場の空きスペースでも、
-  // 履歴オーバーレイの余白でも同じ扱いにする
+  // 履歴オーバーレイの余白でも同じ扱いにする。
+  // 履歴自体はここでは閉じない（トグル／×／Esc、他パネルとの排他で閉じる）
   _cancelPlazaTransientUi() {
     this._setHighfiveTargeting(false);
     this._closeActionMenu();
@@ -2127,7 +2129,6 @@ class UrouroController {
     if (this.signPanelEl) this.signPanelEl.hidden = true;
     if (this.jukeboxPanelEl) this.jukeboxPanelEl.hidden = true;
     if (this.notifPanelEl) this.notifPanelEl.hidden = true;
-    if (this.historyPanelEl) this.historyPanelEl.hidden = true;
     if (this.seasonalGuideEl) this.seasonalGuideEl.hidden = true;
   }
 
