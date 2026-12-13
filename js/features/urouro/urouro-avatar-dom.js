@@ -326,6 +326,45 @@ export function computeFlyingCompanionShadow(altitudePx) {
   };
 }
 
+/**
+ * アバターのジャンプ／ハイタッチに、お供が少し遅れて付いて跳ぶ高さ。
+ * 浮遊お供は跳ぶというより、ふわっと浮き上がる程度にする。
+ */
+export function computeCompanionJumpHeight(action, nowMs, flying = false) {
+  if (!action || (action.type !== 'jump' && action.type !== 'highfive')) return 0;
+  const startedAt = Number(action.startedAt);
+  const now = Number(nowMs);
+  if (!Number.isFinite(startedAt) || !Number.isFinite(now)) return 0;
+  const delayMs = 150;
+  const durationMs = action.type === 'jump' ? 620 : 600;
+  const progress = (now - startedAt - delayMs) / durationMs;
+  if (progress <= 0 || progress >= 1) return 0;
+  return Math.sin(progress * Math.PI) * (flying ? 10 : 22);
+}
+
+/** ゴムバンド（腕）が張ったとき、地上お供が持ち上がる目標の高さ */
+export function computeCompanionLiftTarget(armDistancePx) {
+  const distance = Number.isFinite(armDistancePx) ? armDistancePx : 0;
+  return Math.min(12, Math.max(0, (distance - 52) * 0.22));
+}
+
+/**
+ * ゴムバンドの浮き上がりを1フレーム進める。
+ * 張りが抜けたら重力っぽく落ち、地面で小さく跳ね返って止まる。
+ * @param {{ height: number, velocity: number }} state
+ * @param {number} targetHeight
+ */
+export function stepCompanionLift(state, targetHeight) {
+  const target = Number.isFinite(targetHeight) ? Math.max(0, targetHeight) : 0;
+  state.velocity = (state.velocity + (target - state.height) * 0.03) * 0.8;
+  state.height += state.velocity;
+  if (state.height < 0) {
+    state.height = 0;
+    state.velocity = state.velocity < -0.45 ? -state.velocity * 0.18 : 0;
+  }
+  return state;
+}
+
 export class UrouroRenderer {
   /**
    * @param {HTMLElement} stageEl
@@ -713,7 +752,7 @@ export class UrouroRenderer {
     armSvg.hidden = true;
     root.appendChild(armSvg);
 
-    // 浮遊お供の影は地面に残す（お供より先に置いて下に描く）
+    // お供の影は地面に残す（お供より先に置いて下に描く）
     const companionShadowEl = document.createElement('span');
     companionShadowEl.className = 'urouro-companion-shadow';
     companionShadowEl.setAttribute('aria-hidden', 'true');
@@ -881,6 +920,7 @@ export class UrouroRenderer {
         entry.bodyParts.armR.style.display = '';
       }
       entry.lastCompanionId = '';
+      entry.companionLift = { height: 0, velocity: 0 };
       return;
     }
     if (entry.lastCompanionId !== item.id) {
@@ -888,6 +928,7 @@ export class UrouroRenderer {
       el.textContent = item.emoji;
       el.style.fontSize = `${(item.render && item.render.size) || 26}px`;
       entry.companionOffset = { x: -av.facing * 36, y: 0 };
+      entry.companionLift = { height: 0, velocity: 0 };
     }
     el.hidden = false;
     if (entry.bodyParts) {
@@ -955,24 +996,45 @@ export class UrouroRenderer {
     const bob = flying
       ? Math.sin(now / 280) * 3
       : ((speed > 6 || mood.kind === 'dash') ? -Math.abs(Math.sin(av.walkPhase * 1.4)) * 3.5 : 0);
+    // アバターが跳んだら、お供も少し遅れて跳ぶ（浮遊系はふわっと浮く程度）
+    const jumpHeight = this.reducedMotion
+      ? 0
+      : computeCompanionJumpHeight(av.action, now, flying);
+    // 腕の付け根と、浮き上がる前のお供の位置からゴムバンドの張り具合を見る。
+    // 張りが強いと地上お供が少し持ち上がり、抜けると落ちてくる
+    const tiltRad = ((entry.bodyTilt || 0) * Math.PI) / 180;
+    const bodyHalf = ((entry.bodyParts && entry.bodyParts.width) || 24) / 2;
+    const armStartX = -av.facing * Math.max(4, bodyHalf + 3) + Math.sin(tiltRad) * 17;
+    const armStartY = -15 + (entry.bodyOffsetY || 0);
+    const armDistance = Math.hypot(off.x - armStartX, (off.y + bob - 14) - armStartY);
+    if (!entry.companionLift) entry.companionLift = { height: 0, velocity: 0 };
+    if (flying || this.reducedMotion) {
+      entry.companionLift.height = 0;
+      entry.companionLift.velocity = 0;
+    } else {
+      stepCompanionLift(entry.companionLift, computeCompanionLiftTarget(armDistance));
+    }
+    const vertical = bob - jumpHeight - entry.companionLift.height;
     // 絵文字の既定向き（render.face）に合わせて、進行方向（飼い主のほう）を向くよう反転する。
     // ねこ・いぬ・ことりは左向き、かたつむりは右向き、ふくろう・雪だるまは正面。
     const render = item.render || {};
     const nativeFace = (IS_APPLE && render.faceApple) || render.face || 'left';
     let flip = nativeFace === 'right' ? av.facing : -av.facing;
     if (mood.kind === 'look') flip = -flip;
-    el.style.transform = `translate3d(${off.x.toFixed(1)}px, ${(off.y + bob).toFixed(1)}px, 0) translate(-50%, -100%) scaleX(${flip})`;
-    // 浮遊系だけ地面影を出す。X はお供に合わせ、Y はアバターの足元と同じ地面に固定する。
-    // reduced-motion では上下動（bob）を影の濃淡・大きさに反映しない。
+    el.style.transform = `translate3d(${off.x.toFixed(1)}px, ${(off.y + vertical).toFixed(1)}px, 0) translate(-50%, -100%) scaleX(${flip})`;
+    // 地上・浮遊どちらのお供にも地面影を出す。X はお供に合わせ、
+    // Y は浮遊系ならアバターの足元、地上系ならお供の足元の地面に残す。
+    // reduced-motion では上下動を影の濃淡・大きさに反映しない。
     if (entry.companionShadowEl) {
       const shadowEl = entry.companionShadowEl;
-      shadowEl.hidden = !flying;
-      if (flying) {
-        const altitude = -(off.y + (this.reducedMotion ? 0 : bob));
-        const shadow = computeFlyingCompanionShadow(altitude);
-        shadowEl.style.opacity = shadow.opacity.toFixed(3);
-        shadowEl.style.transform = `translate3d(${off.x.toFixed(1)}px, ${shadow.groundOffsetY}px, 0) translate(-50%, -50%) scale(${shadow.scale.toFixed(3)})`;
-      }
+      shadowEl.hidden = false;
+      const altitude = flying
+        ? -(off.y + (this.reducedMotion ? 0 : vertical))
+        : (this.reducedMotion ? 0 : -vertical);
+      const shadow = computeFlyingCompanionShadow(altitude);
+      const groundY = (flying ? 0 : off.y) + shadow.groundOffsetY;
+      shadowEl.style.opacity = shadow.opacity.toFixed(3);
+      shadowEl.style.transform = `translate3d(${off.x.toFixed(1)}px, ${groundY.toFixed(1)}px, 0) translate(-50%, -50%) scale(${shadow.scale.toFixed(3)})`;
     }
     // 腕: 体の横からお供へ。距離が近いほどたるむ。浮遊系は引っ張らない
     if (entry.armSvg && flying) {
@@ -983,12 +1045,10 @@ export class UrouroRenderer {
         entry.bodyParts.armR.style.display = '';
       }
     } else if (entry.armSvg) {
-      const tiltRad = ((entry.bodyTilt || 0) * Math.PI) / 180;
-      const bodyHalf = ((entry.bodyParts && entry.bodyParts.width) || 24) / 2;
-      const sx = -av.facing * Math.max(4, bodyHalf + 3) + Math.sin(tiltRad) * 17;
-      const sy = -15 + (entry.bodyOffsetY || 0);
+      const sx = armStartX;
+      const sy = armStartY;
       const ex = off.x;
-      const ey = off.y + bob - 14;
+      const ey = off.y + vertical - 14;
       const dist = Math.hypot(ex - sx, ey - sy);
       const sag = Math.max(0, 26 - dist * 0.32);
       const mx = (sx + ex) / 2;

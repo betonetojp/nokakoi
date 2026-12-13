@@ -135,7 +135,14 @@ import {
   _resetUrouroControllerForTest
 } from './urouro-view.js';
 import { getAppState, getSettingsManager } from '../../core/app-context.js';
-import { computeSky, computeNextShootingStar, computeFlyingCompanionShadow } from './urouro-avatar-dom.js';
+import {
+  computeSky,
+  computeNextShootingStar,
+  computeFlyingCompanionShadow,
+  computeCompanionJumpHeight,
+  computeCompanionLiftTarget,
+  stepCompanionLift
+} from './urouro-avatar-dom.js';
 
 function makeState(overrides = {}) {
   return {
@@ -573,6 +580,42 @@ describe('urouro-view', () => {
     expect(computeFlyingCompanionShadow(-100)).toEqual(low);
     expect(computeFlyingCompanionShadow(1000)).toEqual(high);
     expect(computeFlyingCompanionShadow(Number.NaN).groundOffsetY).toBe(-2);
+  });
+
+  it('companion jumps a little after the avatar, and flying companions only bob up', () => {
+    const jump = { type: 'jump', startedAt: 1000 };
+    expect(computeCompanionJumpHeight(jump, 1000)).toBe(0);
+    expect(computeCompanionJumpHeight(jump, 1150)).toBe(0);
+    expect(computeCompanionJumpHeight(jump, 1460)).toBeCloseTo(22, 5);
+    expect(computeCompanionJumpHeight(jump, 1460, true)).toBeCloseTo(10, 5);
+    expect(computeCompanionJumpHeight(jump, 1770)).toBe(0);
+
+    const highfive = { type: 'highfive', startedAt: 2000 };
+    expect(computeCompanionJumpHeight(highfive, 2450)).toBeCloseTo(22, 5);
+    expect(computeCompanionJumpHeight({ type: 'wave', startedAt: 2000 }, 2450)).toBe(0);
+  });
+
+  it('rubber-band tension lifts a ground companion, then lets it fall back', () => {
+    expect(computeCompanionLiftTarget(40)).toBe(0);
+    expect(computeCompanionLiftTarget(52)).toBe(0);
+    expect(computeCompanionLiftTarget(82)).toBeCloseTo(6.6, 5);
+    expect(computeCompanionLiftTarget(1000)).toBe(12);
+
+    const lift = { height: 0, velocity: 0 };
+    for (let i = 0; i < 30; i += 1) stepCompanionLift(lift, 12);
+    expect(lift.height).toBeGreaterThan(8);
+    expect(lift.height).toBeLessThanOrEqual(13);
+
+    let sawFall = false;
+    let previous = lift.height;
+    for (let i = 0; i < 90; i += 1) {
+      stepCompanionLift(lift, 0);
+      expect(lift.height).toBeGreaterThanOrEqual(0);
+      if (lift.height < previous) sawFall = true;
+      previous = lift.height;
+    }
+    expect(sawFall).toBe(true);
+    expect(lift.height).toBeLessThan(0.5);
   });
 
   it('shows notification bell with unread badge and opens panel from mentions feed', () => {
@@ -1134,6 +1177,31 @@ describe('urouro-view', () => {
     // 通知パネルは残高行の下から
     expect(declaration('.urouro-notif-panel', 'top')).toBe('86px');
     expect(declaration('.urouro-history-panel', 'border-radius')).toBe('14px');
+    // PC全画面でも上部ボタン・パネル・履歴は最大幅860pxの枠に揃える
+    expect(declaration('.urouro-shell.urouro-fullscreen', '--urouro-plaza-edge'))
+      .toBe('max(0px, calc(50vw - 430px))');
+    expect(declaration('.urouro-shell.urouro-fullscreen .urouro-history-btn', 'left'))
+      .toBe('calc(var(--urouro-plaza-edge) + 10px)');
+    expect(declaration('.urouro-shell.urouro-fullscreen .urouro-jukebox-btn', 'left'))
+      .toBe('calc(var(--urouro-plaza-edge) + 60px)');
+    expect(declaration('.urouro-shell.urouro-fullscreen .urouro-jukebox-stop-btn', 'left'))
+      .toBe('calc(var(--urouro-plaza-edge) + 106px)');
+    expect(declaration('.urouro-shell.urouro-fullscreen .urouro-sign-btn', 'right'))
+      .toBe('calc(var(--urouro-plaza-edge) + 60px)');
+    expect(declaration('.urouro-shell.urouro-fullscreen .urouro-notif-btn', 'right'))
+      .toBe('calc(var(--urouro-plaza-edge) + 10px)');
+    expect(declaration('.urouro-shell.urouro-fullscreen .urouro-plaza-balance', 'right'))
+      .toBe('calc(var(--urouro-plaza-edge) + 14px)');
+    expect(declaration('.urouro-shell.urouro-fullscreen .urouro-jukebox-panel', 'left'))
+      .toBe('calc(var(--urouro-plaza-edge) + 10px)');
+    expect(declaration('.urouro-shell.urouro-fullscreen .urouro-sign-panel', 'right'))
+      .toBe('calc(var(--urouro-plaza-edge) + 10px)');
+    expect(declaration('.urouro-shell.urouro-fullscreen .urouro-notif-panel', 'right'))
+      .toBe('calc(var(--urouro-plaza-edge) + 10px)');
+    expect(declaration('.urouro-shell.urouro-fullscreen .urouro-history-panel', 'left'))
+      .toBe('var(--urouro-plaza-edge)');
+    expect(declaration('.urouro-shell.urouro-fullscreen .urouro-history-panel', 'right'))
+      .toBe('var(--urouro-plaza-edge)');
   });
 
   it('caps plaza history at 50 posts', () => {

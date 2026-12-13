@@ -33,6 +33,8 @@ body:has(#feed-urouro.active) .footer {
   height: 100dvh;
   width: 100vw;
   box-shadow: none;
+  /* 最大幅860pxの広場枠の端。全画面の操作系はここを基準に置く */
+  --urouro-plaza-edge: max(0px, calc(50vw - 430px));
 }
 
 body.urouro-fullscreen-open {
@@ -700,7 +702,7 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   filter: drop-shadow(0 1px 2px rgba(71, 85, 105, 0.35));
 }
 
-/* 浮遊お供の地面影。本体と同じメッシュ影で、ぼかしフィルタは使わない */
+/* お供の地面影。本体と同じメッシュ影で、ぼかしフィルタは使わない */
 .urouro-companion-shadow {
   position: absolute;
   left: 0;
@@ -2447,4 +2449,44 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
 .urouro-stage.is-highfive-targeting .urouro-history-btn,
 .urouro-stage.is-highfive-targeting .urouro-seasonal-decor {
   z-index: 7;
+}
+
+/* 全画面でも広場の操作系は最大幅860pxの枠に揃える。
+   アクション／投稿ボタンと同じく、画面が広くなっても端へ離れていかない */
+.urouro-shell.urouro-fullscreen .urouro-history-btn {
+  left: calc(var(--urouro-plaza-edge) + 10px);
+}
+.urouro-shell.urouro-fullscreen .urouro-jukebox-btn {
+  left: calc(var(--urouro-plaza-edge) + 60px);
+}
+.urouro-shell.urouro-fullscreen .urouro-jukebox-stop-btn {
+  left: calc(var(--urouro-plaza-edge) + 106px);
+}
+.urouro-shell.urouro-fullscreen .urouro-sign-btn {
+  right: calc(var(--urouro-plaza-edge) + 60px);
+}
+.urouro-shell.urouro-fullscreen .urouro-notif-btn {
+  right: calc(var(--urouro-plaza-edge) + 10px);
+}
+.urouro-shell.urouro-fullscreen .urouro-plaza-balance {
+  right: calc(var(--urouro-plaza-edge) + 14px);
+}
+.urouro-shell.urouro-fullscreen .urouro-jukebox-panel {
+  left: calc(var(--urouro-plaza-edge) + 10px);
+}
+.urouro-shell.urouro-fullscreen .urouro-sign-panel {
+  right: calc(var(--urouro-plaza-edge) + 10px);
+}
+.urouro-shell.urouro-fullscreen .urouro-notif-panel {
+  right: calc(var(--urouro-plaza-edge) + 10px);
+}
+.urouro-shell.urouro-fullscreen .urouro-history-panel {
+  left: var(--urouro-plaza-edge);
+  right: var(--urouro-plaza-edge);
+}
+.urouro-shell.urouro-fullscreen .urouro-seasonal-decor {
+  right: calc(var(--urouro-plaza-edge) + 10px);
+}
+.urouro-shell.urouro-fullscreen .urouro-seasonal-guide {
+  right: calc(var(--urouro-plaza-edge) + 10px);
 }
