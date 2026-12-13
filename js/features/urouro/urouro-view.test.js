@@ -972,7 +972,7 @@ describe('urouro-view', () => {
     pauseUrouroView();
   });
 
-  it('aligns plaza icons in the top row with level and uro at bottom right', () => {
+  it('aligns plaza icons in the top row with level and uro below them', () => {
     const css = readFileSync(
       join(process.cwd(), 'src/styles/features/urouro.css'),
       'utf8'
@@ -994,15 +994,15 @@ describe('urouro-view', () => {
     }
     expect(declaration('.urouro-history-btn', 'right')).toBe('56px');
     expect(declaration('.urouro-history-btn.is-raised', 'right')).toBe('6px');
-    // Lv・ウーロは右下（投稿ボタンの上、右端を投稿ボタンに揃える）
-    expect(declaration('.urouro-plaza-balance', 'top')).toBeUndefined();
-    expect(declaration('.urouro-plaza-balance', 'bottom')).toBe('74px');
-    expect(declaration('.urouro-plaza-balance', 'right')).toBe('30px');
-    // 履歴オーバーレイは下半分で、残高行にかぶらない
+    // Lv・ウーロはアイコン行の下（右上）
+    expect(declaration('.urouro-plaza-balance', 'top')).toBe('56px');
+    expect(declaration('.urouro-plaza-balance', 'bottom')).toBeUndefined();
+    expect(declaration('.urouro-plaza-balance', 'right')).toBe('14px');
+    // 履歴オーバーレイは下半分
     expect(declaration('.urouro-history-panel', 'top')).toBe('50%');
-    expect(declaration('.urouro-history-panel', 'bottom')).toBe('110px');
-    // 通知パネルはアイコン行のすぐ下から
-    expect(declaration('.urouro-notif-panel', 'top')).toBe('54px');
+    expect(declaration('.urouro-history-panel', 'bottom')).toBe('74px');
+    // 通知パネルは残高行の下から
+    expect(declaration('.urouro-notif-panel', 'top')).toBe('86px');
     expect(declaration('.urouro-history-panel', 'border-radius')).toBe('14px');
   });
 

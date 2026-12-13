@@ -844,7 +844,7 @@ class UrouroController {
     stage.appendChild(emptyHint);
     stageWrap.appendChild(stage);
 
-    // 広場右下のウーロ残高（投稿ボタンの上。枠・背景なし）
+    // 広場右上のウーロ残高（アイコン行の下。枠・背景なし）
     const plazaBalanceEl = document.createElement('div');
     plazaBalanceEl.className = 'urouro-plaza-balance';
     plazaBalanceEl.hidden = true;
@@ -1422,7 +1422,7 @@ class UrouroController {
     this._wakariLevelSeen = Math.max(this._wakariLevelSeen || 0, level);
   }
 
-  // ウーロ残高の表示（アイテムボックス最下行＋広場右下）
+  // ウーロ残高の表示（アイテムボックス最下行＋広場右上）
   _updateUroBalanceUi(balance) {
     const wakari = this._equipmentPubkey ? this._wakariLevel() : null;
     if (wakari) this._checkLevelUp(wakari.level);
