@@ -1378,4 +1378,63 @@ it('resizes history overlay by dragging its top handle within min/max', () => {
     expect(ja['urouro.jukebox.easyCompose']).toBe('かんたん作曲');
     expect(en['urouro.jukebox.easyCompose']).toBe('Easy compose');
   });
+
+  it('unlocks tutorial achievements and lists them before harder ones', () => {
+    const myPk = 'a'.repeat(64);
+    localStorage.setItem('pubkey', myPk);
+    // 既にリクエストしたことがある人は履歴から遡って解除される
+    localStorage.setItem('urouro-jukebox', JSON.stringify({
+      mode: 'others',
+      history: [{ naddr: 'naddr1test', title: '曲', at: 1, by: myPk }],
+      saved: []
+    }));
+    const state = makeState({
+      pubkey: myPk,
+      feeds: {
+        home: { follows: ['b'.repeat(64)] },
+        mentions: { list: [], map: new Map() }
+      }
+    });
+    const sm = makeSettingsManager();
+    getAppState.mockReturnValue(state);
+    getSettingsManager.mockReturnValue(sm);
+
+    const container = document.getElementById('feed-urouro');
+    initUrouroView(container, state, sm);
+    resumeUrouroView();
+
+    container.querySelector('.urouro-sign-btn').click();
+    container.querySelector('.urouro-history-btn').click();
+    container.querySelector('.urouro-notif-btn').click();
+    container.querySelector('.urouro-jukebox-btn').click();
+    const easyCompose = container.querySelector('.urouro-jukebox-easy-compose');
+    easyCompose.addEventListener('click', (e) => e.preventDefault());
+    easyCompose.click();
+
+    const ach = JSON.parse(localStorage.getItem(`urouro-achievements:${myPk}`));
+    for (const id of ['sign-read', 'history-open', 'notif-open', 'jukebox-request', 'easy-compose']) {
+      expect(ach.unlocked[id]).toBeTruthy();
+    }
+    expect(ach.counters).toMatchObject({
+      signReads: 1, historyOpens: 1, notifOpens: 1, easyComposeClicks: 1
+    });
+
+    // 実績帳: チュートリアル系が先、条件秘密・隠しは後ろ（隠しは未達成で出ない）
+    container.querySelector('.urouro-achievements-item').click();
+    const titles = [...container.querySelectorAll('.urouro-ach-title')]
+      .map(el => el.textContent);
+    expect(titles.slice(0, 7)).toEqual([
+      '看板を読んだ', '広場の履歴を開いた', '通知パネルを開いた',
+      '広場からこんにちは', '広場からリアクション',
+      'はじめてのリクエスト', 'かんたん作曲を開いた'
+    ]);
+    expect(titles.slice(-3)).toEqual([
+      '雨宿り', 'ダンスの輪', 'お供ドロップ率アップを体験した'
+    ]);
+    expect(titles).not.toContain('ウーロ長者');
+    expect(container.querySelector('.urouro-item-box-title').textContent)
+      .toContain('5 / 18');
+
+    pauseUrouroView();
+  });
 });

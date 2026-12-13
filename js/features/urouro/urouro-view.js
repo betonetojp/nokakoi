@@ -169,6 +169,16 @@ const FALLBACK_TEXT = {
   'urouro.ach.rankingEmpty': 'まだ誰ともすれ違ってないよ',
   'urouro.ach.times': '{count}回',
   'urouro.ach.unlocked': '実績解除',
+  'urouro.ach.sign-read': '看板を読んだ',
+  'urouro.ach.sign-read.desc': '案内看板を開く',
+  'urouro.ach.history-open': '広場の履歴を開いた',
+  'urouro.ach.history-open.desc': '履歴ボタンから広場の履歴を開く',
+  'urouro.ach.notif-open': '通知パネルを開いた',
+  'urouro.ach.notif-open.desc': '通知ボタンから通知パネルを開く',
+  'urouro.ach.jukebox-request': 'はじめてのリクエスト',
+  'urouro.ach.jukebox-request.desc': 'ジュークボックスに曲を入れる',
+  'urouro.ach.easy-compose': 'かんたん作曲を開いた',
+  'urouro.ach.easy-compose.desc': 'ジュークボックスからかんたん作曲を開く',
   'urouro.ach.first-pickup': 'はじめての拾いもの',
   'urouro.ach.first-pickup.desc': '広場の落とし物を拾う',
   'urouro.ach.companion': 'お供と出会った',
@@ -227,23 +237,35 @@ const FALLBACK_TEXT = {
 };
 
 // 実績帳。hidden は達成するまで存在が見えない
-// 並び順: 同期されるものが先、進捗が端末ローカルのもの（local）は後ろで色味も変える
+// 並び順: チュートリアル的なもの（広場の機能を一通り触る）から難しいものへ。
+// 条件秘密は後ろ、hidden は最後。local は進捗が端末ローカル寄りのもので
+// 色味を変える（並びとは独立に、行の色で区別する）
 const UROURO_ACHIEVEMENTS = [
-  { id: 'first-pickup' },
-  { id: 'companion' },
-  { id: 'zukan-10' },
-  { id: 'uro-100', hidden: true },
-  { id: 'crown', hidden: true },
+  // チュートリアル: まず広場の機能を触ってみる
+  { id: 'sign-read', local: true },
+  { id: 'history-open', local: true },
+  { id: 'notif-open', local: true },
   { id: 'plaza-post', local: true },
   { id: 'plaza-react', local: true },
-  { id: 'drop-boost', local: true },
+  { id: 'jukebox-request', local: true },
+  { id: 'easy-compose', local: true },
+  // 広場で遊ぶ
+  { id: 'first-pickup' },
   { id: 'firework', local: true },
   { id: 'bonfire', local: true },
+  { id: 'wave-chain', local: true },
+  // 続けると届く
+  { id: 'companion' },
   { id: 'bump-10', local: true },
+  { id: 'shooting-star', local: true },
+  { id: 'zukan-10' },
+  // 条件秘密
   { id: 'rain-shelter', local: true },
   { id: 'dance-circle', local: true },
-  { id: 'wave-chain', local: true },
-  { id: 'shooting-star', local: true }
+  { id: 'drop-boost', local: true },
+  // 隠し
+  { id: 'uro-100', hidden: true },
+  { id: 'crown', hidden: true }
 ];
 
 // 案内看板の書き手（べたみゅ）。署名タップでプロフィールを開く
@@ -944,7 +966,10 @@ class UrouroController {
       if (this.historyPanelEl) this.historyPanelEl.hidden = true;
       if (this.signPanelEl) {
         this.signPanelEl.hidden = !this.signPanelEl.hidden;
-        if (!this.signPanelEl.hidden) this._renderSignPanel();
+        if (!this.signPanelEl.hidden) {
+          this._renderSignPanel();
+          this._markTutorialCounter('signReads');
+        }
       }
     });
     stage.appendChild(signBtn);
@@ -1704,6 +1729,16 @@ class UrouroController {
     this._checkAchievements();
   }
 
+  // チュートリアル系実績: 初めての操作でカウンタを立てて解除する。
+  // 回数は数えない（同期は「やったかどうか」だけ）
+  _markTutorialCounter(key) {
+    const ach = this._ensureAchievements();
+    if (!ach || ach.counters[key]) return;
+    ach.counters[key] = 1;
+    this._saveAchievements();
+    this._checkAchievements();
+  }
+
   _achievementMet(id) {
     const ach = this._achievements;
     const owned = this._equipment.owned || [];
@@ -1726,6 +1761,16 @@ class UrouroController {
       case 'wave-chain': return (ach.counters.waveChain || 0) > 0;
       case 'crown': return owned.includes('crown');
       case 'shooting-star': return (ach.counters.shootingStars || 0) > 0;
+      case 'sign-read': return (ach.counters.signReads || 0) > 0;
+      case 'history-open': return (ach.counters.historyOpens || 0) > 0;
+      case 'notif-open': return (ach.counters.notifOpens || 0) > 0;
+      case 'jukebox-request': return (ach.counters.jukeboxRequests || 0) > 0
+        // 既にリクエストしたことがある人は、ジュークボックス履歴
+        // （自分が流した分）から遡って解除する
+        || this._ensureJukeboxState().history.some(
+          item => item.by && item.by === this._equipmentPubkey
+        );
+      case 'easy-compose': return (ach.counters.easyComposeClicks || 0) > 0;
       default: return false;
     }
   }
@@ -2444,6 +2489,7 @@ class UrouroController {
       own: true
     });
     if (queued) {
+      this._markTutorialCounter('jukeboxRequests');
       this._jukeboxInputValue = '';
       const inputEl = this.jukeboxPanelEl
         ? this.jukeboxPanelEl.querySelector('.urouro-jukebox-input') : null;
@@ -2655,7 +2701,10 @@ class UrouroController {
     easyComposeLink.target = '_blank';
     easyComposeLink.rel = 'noopener';
     easyComposeLink.textContent = tr('urouro.jukebox.easyCompose');
-    easyComposeLink.addEventListener('click', (e) => e.stopPropagation());
+    easyComposeLink.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this._markTutorialCounter('easyComposeClicks');
+    });
     formWrap.appendChild(easyComposeLink);
 
     if (this._jukeboxError) {
@@ -3252,6 +3301,7 @@ class UrouroController {
     if (this.historyPanelEl) this.historyPanelEl.hidden = true;
     if (this.seasonalGuideEl) this.seasonalGuideEl.hidden = true;
     this.notifPanelEl.hidden = false;
+    this._markTutorialCounter('notifOpens');
     // 事前描画済みならそのまま見せる（変化があれば描き直す）
     this._prerenderNotifPanel(this._mentionsList());
     if (this.notifListEl) this.notifListEl.scrollTop = 0;
@@ -3569,6 +3619,7 @@ class UrouroController {
     if (this.notifPanelEl) this.notifPanelEl.hidden = true;
     if (this.seasonalGuideEl) this.seasonalGuideEl.hidden = true;
     this.historyPanelEl.hidden = false;
+    this._markTutorialCounter('historyOpens');
     if (this._historyHeight != null) this._applyHistoryHeight(this._historyHeight);
     this._renderHistoryPanel();
     if (this.historyListEl) this.historyListEl.scrollTop = 0;
