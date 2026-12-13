@@ -1147,17 +1147,19 @@ describe('urouro-view', () => {
       return block.match(new RegExp(`${property}:\\s*([^;]+);`))?.[1];
     };
 
-    // ジュークボックス・看板・通知は上部アイコン行に揃える
+    // もちもの・ジュークボックス・看板・通知は上部アイコン行に揃える
     for (const selector of [
       '.urouro-sign-btn',
+      '.urouro-bag-btn',
       '.urouro-jukebox-btn',
       '.urouro-notif-btn'
     ]) {
       expect(declaration(selector, 'top')).toBe('8px');
     }
-    // 左上にジュークボックス・停止ボタン、右上に看板（お知らせ）と通知、履歴ボタンは下部左へ配置
-    expect(declaration('.urouro-jukebox-btn', 'left')).toBe('10px');
-    expect(declaration('.urouro-jukebox-stop-btn', 'left')).toBe('60px');
+    // 左上にもちもの・ジュークボックス・停止ボタン、右上に看板（お知らせ）と通知、履歴ボタンは下部左へ配置
+    expect(declaration('.urouro-bag-btn', 'left')).toBe('10px');
+    expect(declaration('.urouro-jukebox-btn', 'left')).toBe('60px');
+    expect(declaration('.urouro-jukebox-stop-btn', 'left')).toBe('110px');
     expect(declaration('.urouro-sign-btn', 'right')).toBe('60px');
     expect(declaration('.urouro-sign-btn', 'left')).toBeUndefined();
     expect(declaration('.urouro-notif-btn', 'right')).toBe('10px');
@@ -1172,15 +1174,19 @@ describe('urouro-view', () => {
     expect(declaration('.urouro-bottom-left', 'left')).toBe('max(27px, calc(50vw - 403px))');
     expect(declaration('.urouro-compose-btn', 'right')).toBe('max(27px, calc(50vw - 403px))');
     // 上部ボタンは白背景統一・線色のみほんのり差別化、履歴は黒半透明・白アイコン
+    expect(declaration('.urouro-bag-btn', 'background')).toBe('rgba(255, 255, 255, 0.92)');
     expect(declaration('.urouro-jukebox-btn', 'background')).toBe('rgba(255, 255, 255, 0.92)');
     expect(declaration('.urouro-sign-btn', 'background')).toBe('rgba(255, 255, 255, 0.92)');
     expect(declaration('.urouro-notif-btn', 'background')).toBe('rgba(255, 255, 255, 0.92)');
+    expect(declaration('.urouro-bag-btn', 'color')).toBe('#2f6f5e');
     expect(declaration('.urouro-jukebox-btn', 'color')).toBe('#5b4b8a');
     expect(declaration('.urouro-sign-btn', 'color')).toBe('#7c5836');
     expect(declaration('.urouro-notif-btn', 'color')).toBe('#9a6714');
     expect(declaration('.urouro-history-btn', 'background')).toBe('rgba(15, 23, 42, 0.58)');
     expect(declaration('.urouro-history-btn', 'color')).toBe('#ffffff');
-    // パネルはボタンの下あたり（ジュークボックスは左、看板・通知は右）
+    // パネルはボタンの下あたり（もちもの・ジュークボックスは左、看板・通知は右）
+    expect(declaration('.urouro-item-box', 'left')).toBe('10px');
+    expect(declaration('.urouro-item-box', 'top')).toBe('54px');
     expect(declaration('.urouro-jukebox-panel', 'left')).toBe('10px');
     expect(declaration('.urouro-jukebox-panel', 'top')).toBe('54px');
     expect(declaration('.urouro-sign-panel', 'right')).toBe('10px');
@@ -1226,10 +1232,14 @@ describe('urouro-view', () => {
     // PC全画面でも上部ボタン・パネル・履歴は最大幅860pxの枠に揃える
     expect(declaration('.urouro-shell.urouro-fullscreen', '--urouro-plaza-edge'))
       .toBe('max(0px, calc(50vw - 430px))');
-    expect(declaration('.urouro-shell.urouro-fullscreen .urouro-jukebox-btn', 'left'))
+    expect(declaration('.urouro-shell.urouro-fullscreen .urouro-bag-btn', 'left'))
       .toBe('calc(var(--urouro-plaza-edge) + 10px)');
-    expect(declaration('.urouro-shell.urouro-fullscreen .urouro-jukebox-stop-btn', 'left'))
+    expect(declaration('.urouro-shell.urouro-fullscreen .urouro-jukebox-btn', 'left'))
       .toBe('calc(var(--urouro-plaza-edge) + 60px)');
+    expect(declaration('.urouro-shell.urouro-fullscreen .urouro-jukebox-stop-btn', 'left'))
+      .toBe('calc(var(--urouro-plaza-edge) + 110px)');
+    expect(declaration('.urouro-shell.urouro-fullscreen .urouro-item-box', 'left'))
+      .toBe('calc(var(--urouro-plaza-edge) + 10px)');
     expect(declaration('.urouro-shell.urouro-fullscreen .urouro-sign-btn', 'right'))
       .toBe('calc(var(--urouro-plaza-edge) + 60px)');
     expect(declaration('.urouro-shell.urouro-fullscreen .urouro-notif-btn', 'right'))
@@ -1256,7 +1266,7 @@ describe('urouro-view', () => {
     expect(declaration('.urouro-shell.urouro-fullscreen .urouro-toolbar', 'padding-right'))
       .toBe('calc(var(--urouro-plaza-edge) + 14px)');
     // 全画面切替で上部ボタンが滑らない（全体の button transition:all を打ち消す）
-    for (const sel of ['.urouro-jukebox-btn', '.urouro-jukebox-stop-btn', '.urouro-sign-btn', '.urouro-notif-btn']) {
+    for (const sel of ['.urouro-bag-btn', '.urouro-jukebox-btn', '.urouro-jukebox-stop-btn', '.urouro-sign-btn', '.urouro-notif-btn']) {
       expect(declaration(sel, 'transition')).toBe('none');
     }
   });
@@ -1379,9 +1389,9 @@ it('resizes history overlay by dragging its top handle within min/max', () => {
     expect(stage.classList.contains('is-highfive-targeting')).toBe(false);
     expect(panel.hidden).toBe(false);
 
-    // アイテムボックス等が開いていても、オーバーレイ余白でそちらは閉じる。
+    // もちものパネル等が開いていても、オーバーレイ余白でそちらは閉じる。
     // 履歴自体は開いたまま
-    container.querySelector('.urouro-itembox-item').click();
+    container.querySelector('.urouro-bag-btn').click();
     expect(itemBox.hidden).toBe(false);
     panel.click();
     expect(panel.hidden).toBe(false);
@@ -1496,8 +1506,9 @@ it('resizes history overlay by dragging its top handle within min/max', () => {
       signReads: 1, historyOpens: 1, notifOpens: 1, easyComposeClicks: 1
     });
 
-    // 実績帳: チュートリアル系が先、条件秘密・隠しは後ろ（隠しは未達成で出ない）
-    container.querySelector('.urouro-achievements-item').click();
+    // 実績帳: もちものボタン→実績タブ。チュートリアル系が先、条件秘密・隠しは後ろ（隠しは未達成で出ない）
+    container.querySelector('.urouro-bag-btn').click();
+    container.querySelector('.urouro-item-box-tab[data-mode="achievements"]').click();
     const titles = [...container.querySelectorAll('.urouro-ach-title')]
       .map(el => el.textContent);
     expect(titles.slice(0, 7)).toEqual([
@@ -1610,7 +1621,8 @@ it('resizes history overlay by dragging its top handle within min/max', () => {
     const container = document.getElementById('feed-urouro');
     initUrouroView(container, state, sm);
     resumeUrouroView();
-    container.querySelector('.urouro-achievements-item').click();
+    container.querySelector('.urouro-bag-btn').click();
+    container.querySelector('.urouro-item-box-tab[data-mode="achievements"]').click();
 
     await vi.waitFor(() => {
       const names = [...container.querySelectorAll('.urouro-badge-name')].map(el => el.textContent);
@@ -1719,6 +1731,7 @@ it('resizes history overlay by dragging its top handle within min/max', () => {
     const actionBtn = container.querySelector('.urouro-action-btn');
     const composeBtn = container.querySelector('.urouro-compose-btn');
     const signBtn = container.querySelector('.urouro-sign-btn');
+    const bagBtn = container.querySelector('.urouro-bag-btn');
     const jukeboxBtn = container.querySelector('.urouro-jukebox-btn');
     const stopBtn = container.querySelector('.urouro-jukebox-stop-btn');
     const notifBtn = container.querySelector('.urouro-notif-btn');
@@ -1728,6 +1741,12 @@ it('resizes history overlay by dragging its top handle within min/max', () => {
     expect(actionWrap.parentElement).toBe(bottomLeft);
     expect(bottomLeft.children[0]).toBe(actionWrap);
     expect(bottomLeft.children[1]).toBe(historyBtn);
+    // アクションメニューからアイテム・実績が外れ、左上のジュークボックス左に bagBtn がある
+    expect(container.querySelector('.urouro-action-menu .urouro-itembox-item')).toBeNull();
+    expect(container.querySelector('.urouro-action-menu .urouro-achievements-item')).toBeNull();
+    const stageChildren = [...container.querySelector('.urouro-stage').children];
+    expect(stageChildren.indexOf(bagBtn)).toBeGreaterThanOrEqual(0);
+    expect(stageChildren.indexOf(bagBtn)).toBeLessThan(stageChildren.indexOf(jukeboxBtn));
 
     const iconSrc = (el) => {
       const icon = el.querySelector('.urouro-btn-icon');
@@ -1738,9 +1757,24 @@ it('resizes history overlay by dragging its top handle within min/max', () => {
     expect(iconSrc(composeBtn)).toBe('icon/edit.png');
     expect(iconSrc(historyBtn)).toBe('icon/history.png');
     expect(iconSrc(signBtn)).toBe('icon/signboard.png');
+    expect(iconSrc(bagBtn)).toBe('icon/bag.png');
     expect(iconSrc(jukeboxBtn)).toBe('icon/music.png');
     expect(iconSrc(stopBtn)).toBe('icon/stop.png');
     expect(iconSrc(notifBtn)).toBe('icon/bell.png');
+
+    // もちものボタンから 3 タブ（アイテム・図鑑・実績）を切り替えられる
+    bagBtn.click();
+    expect(bagBtn.classList.contains('is-active')).toBe(true);
+    expect(bagBtn.getAttribute('aria-pressed')).toBe('true');
+    const bagTabs = [...container.querySelectorAll('.urouro-item-box-tab')].map(el => el.dataset.mode);
+    expect(bagTabs).toEqual(['items', 'zukan', 'achievements']);
+    container.querySelector('.urouro-item-box-tab[data-mode="zukan"]').click();
+    expect(container.querySelector('.urouro-item-box-tab[data-mode="zukan"]').getAttribute('aria-selected')).toBe('true');
+    container.querySelector('.urouro-item-box-tab[data-mode="achievements"]').click();
+    expect(container.querySelector('.urouro-item-box-tab[data-mode="achievements"]').getAttribute('aria-selected')).toBe('true');
+    bagBtn.click();
+    expect(bagBtn.classList.contains('is-active')).toBe(false);
+    expect(bagBtn.getAttribute('aria-pressed')).toBe('false');
 
     // ジュークボックスモード・キュー状態により PNG アイコンが切り替わる
     const controller = _getUrouroControllerForTest();
@@ -1772,11 +1806,12 @@ it('resizes history overlay by dragging its top handle within min/max', () => {
     expect(actionBtn.getAttribute('aria-label')).toBeTruthy();
     expect(composeBtn.getAttribute('aria-label')).toBeTruthy();
 
-    // ゲスト（未ログイン）でアクション枠が隠れても履歴ボタンは使える
+    // ゲスト（未ログイン）でアクション枠・もちものボタンが隠れても履歴ボタンは使える
     localStorage.removeItem('pubkey');
     state.pubkey = null;
     controller._syncComposeButtonState();
     expect(actionWrap.hidden).toBe(true);
+    expect(bagBtn.hidden).toBe(true);
     expect(historyBtn.hidden).toBe(false);
 
     pauseUrouroView();

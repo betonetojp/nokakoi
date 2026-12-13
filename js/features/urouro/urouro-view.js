@@ -97,6 +97,7 @@ const FALLBACK_TEXT = {
   'urouro.event.christmas.name': 'クリスマスイベント',
   'urouro.event.christmas.guide': '12月20日から25日まで、クリスマス限定のアイテムが広場に落ちるよ。拾ったものはイベントが終わっても使えるよ。',
   'urouro.highfiveHint': 'ハイタッチしたい人をタップ',
+  'urouro.bag': 'もちもの',
   'urouro.itemBox': 'アイテム',
   'urouro.itemBoxEmpty': 'まだ何も拾ってないよ。広場に落ちてるものを拾ってみて',
   'urouro.equipped': '装備中',
@@ -403,6 +404,7 @@ class UrouroController {
     this._jukeboxError = '';
     this._jukeboxInputValue = '';
     this._jukeboxTab = null;
+    this.bagBtnEl = null;
     // 通知パネル（mentions フィードの流用。新規常時購読は張らない）
     this.notifBtnEl = null;
     this.notifBadgeEl = null;
@@ -875,26 +877,6 @@ class UrouroController {
     // クールダウン表示（disabled）を効かせるため通常アクションと同じ登録にする
     actionButtons.set('highfive', highfiveBtn);
     actionMenu.appendChild(highfiveBtn);
-    // アイテムボックス（集めた装備から選んで付け替える）
-    const itemBoxBtn = document.createElement('button');
-    itemBoxBtn.type = 'button';
-    itemBoxBtn.className = 'urouro-action-item is-collection urouro-itembox-item';
-    itemBoxBtn.textContent = tr('urouro.itemBox');
-    itemBoxBtn.addEventListener('click', () => {
-      if (this._itemBoxMode === 'achievements') this._itemBoxMode = 'items';
-      this._toggleItemBox();
-    });
-    actionMenu.appendChild(itemBoxBtn);
-    const achievementsBtn = document.createElement('button');
-    achievementsBtn.type = 'button';
-    achievementsBtn.className = 'urouro-action-item is-collection urouro-achievements-item';
-    achievementsBtn.textContent = tr('urouro.achievements');
-    achievementsBtn.addEventListener('click', () => {
-      this._itemBoxMode = 'achievements';
-      this._toggleItemBox(true);
-    });
-    this.achievementsBtn = achievementsBtn;
-    actionMenu.appendChild(achievementsBtn);
     const actionBtn = document.createElement('button');
     actionBtn.type = 'button';
     actionBtn.className = 'urouro-action-btn';
@@ -953,14 +935,16 @@ class UrouroController {
     plazaBalanceEl.hidden = true;
     stage.appendChild(plazaBalanceEl);
 
-    // アイテムボックス本体（アクションボタンの上に浮く）
+    // もちものパネル（左上のバッグボタンのすぐ下に浮く）
     const itemBox = document.createElement('div');
     itemBox.className = 'urouro-item-box';
     itemBox.hidden = true;
+    itemBox.addEventListener('click', (e) => e.stopPropagation());
     const itemBoxHeader = document.createElement('div');
     itemBoxHeader.className = 'urouro-item-box-header';
     const itemBoxTabs = document.createElement('div');
     itemBoxTabs.className = 'urouro-item-box-tabs';
+    itemBoxTabs.setAttribute('role', 'tablist');
     const itemBoxTitle = document.createElement('span');
     itemBoxTitle.className = 'urouro-item-box-title';
     const itemBoxClose = document.createElement('button');
@@ -968,7 +952,6 @@ class UrouroController {
     itemBoxClose.className = 'urouro-item-box-close';
     itemBoxClose.textContent = '×';
     itemBoxClose.addEventListener('click', () => this._toggleItemBox(false));
-    itemBoxHeader.appendChild(itemBoxTabs);
     itemBoxHeader.appendChild(itemBoxTitle);
     itemBoxHeader.appendChild(itemBoxClose);
     const itemBoxGrid = document.createElement('div');
@@ -999,6 +982,7 @@ class UrouroController {
     itemBoxBalanceRow.className = 'urouro-item-box-balance';
     itemBoxBalanceRow.appendChild(uroBalanceEl);
     itemBox.appendChild(itemBoxHeader);
+    itemBox.appendChild(itemBoxTabs);
     itemBox.appendChild(itemBoxGrid);
     itemBox.appendChild(itemBoxEmpty);
     itemBox.appendChild(itemBoxShop);
@@ -1020,7 +1004,6 @@ class UrouroController {
     shell.appendChild(composeBtn);
     bottomLeft.appendChild(actionWrap);
     shell.appendChild(bottomLeft);
-    shell.appendChild(itemBox);
     container.appendChild(shell);
 
     // 案内看板（べたみゅの手書き。お知らせ／遊び方の切替）
@@ -1033,6 +1016,7 @@ class UrouroController {
       this._setHighfiveTargeting(false);
       if (this.jukeboxPanelEl) this.jukeboxPanelEl.hidden = true;
       if (this.notifPanelEl) this.notifPanelEl.hidden = true;
+      this._toggleItemBox(false);
       this._toggleHistoryPanel(false);
       if (this.signPanelEl) {
         this.signPanelEl.hidden = !this.signPanelEl.hidden;
@@ -1051,7 +1035,25 @@ class UrouroController {
     this.signPanelEl = signPanel;
     this._signTab = 'news';
 
-    // ジュークボックス（左上のアイコン行。naddr を貼ると広場に曲が流れる）
+    // もちもの（左上のアイコン行の左端。アイテム・図鑑・実績・お店をまとめる）
+    const bagBtn = document.createElement('button');
+    bagBtn.type = 'button';
+    bagBtn.className = 'urouro-bag-btn';
+    bagBtn.appendChild(createPlazaIcon('icon/bag.png'));
+    bagBtn.setAttribute('aria-pressed', 'false');
+    bagBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this._setHighfiveTargeting(false);
+      if (this.signPanelEl) this.signPanelEl.hidden = true;
+      if (this.jukeboxPanelEl) this.jukeboxPanelEl.hidden = true;
+      if (this.notifPanelEl) this.notifPanelEl.hidden = true;
+      if (this.seasonalGuideEl) this.seasonalGuideEl.hidden = true;
+      this._toggleItemBox();
+    });
+    stage.appendChild(bagBtn);
+    this.bagBtnEl = bagBtn;
+
+    // ジュークボックス（左上のアイコン行、もちものの右。naddr を貼ると広場に曲が流れる）
     const jukeboxBtn = document.createElement('button');
     jukeboxBtn.type = 'button';
     jukeboxBtn.className = 'urouro-jukebox-btn';
@@ -1061,6 +1063,7 @@ class UrouroController {
       this._setHighfiveTargeting(false);
       if (this.signPanelEl) this.signPanelEl.hidden = true;
       if (this.notifPanelEl) this.notifPanelEl.hidden = true;
+      this._toggleItemBox(false);
       this._toggleHistoryPanel(false);
       if (this.jukeboxPanelEl) {
         this.jukeboxPanelEl.hidden = !this.jukeboxPanelEl.hidden;
@@ -1230,6 +1233,7 @@ class UrouroController {
     historyList.className = 'urouro-history-list';
     historyPanel.appendChild(historyList);
     stage.appendChild(historyPanel);
+    stage.appendChild(itemBox);
     this.historyPanelEl = historyPanel;
     this.historyListEl = historyList;
     this.historyHandleEl = historyHandle;
@@ -1254,7 +1258,6 @@ class UrouroController {
     this.actionBtn = actionBtn;
     this.actionMenu = actionMenu;
     this.actionButtons = actionButtons;
-    this.itemBoxBtn = itemBoxBtn;
     this.itemBoxEl = itemBox;
     this.itemBoxTitle = itemBoxTitle;
     this.itemBoxGrid = itemBoxGrid;
@@ -1927,28 +1930,44 @@ class UrouroController {
     if (!this.itemBoxEl) return;
     const open = typeof force === 'boolean' ? force : this.itemBoxEl.hidden;
     this.itemBoxEl.hidden = !open;
+    if (this.bagBtnEl) {
+      this.bagBtnEl.classList.toggle('is-active', open);
+      this.bagBtnEl.setAttribute('aria-pressed', open ? 'true' : 'false');
+    }
     if (open) {
       this._ensureOwnEquipment();
       this._renderItemBox();
     }
   }
 
-  /** 集めた装備を並べる。タップで装備、装備中をタップで外す。図鑑では未所持がシルエット */
+  /** 集めた装備・図鑑・実績をタブ切替で表示する。図鑑では未所持がシルエット */
   _renderItemBox() {
     if (!this.itemBoxGrid) return;
     const owned = new Set(this._equipment.owned);
-    const zukan = this._itemBoxMode === 'zukan';
-    const achMode = this._itemBoxMode === 'achievements';
+    const activeMode = this._itemBoxMode === 'zukan'
+      ? 'zukan'
+      : this._itemBoxMode === 'achievements'
+        ? 'achievements'
+        : 'items';
+    const zukan = activeMode === 'zukan';
+    const achMode = activeMode === 'achievements';
     const items = zukan ? UROURO_ITEMS : UROURO_ITEMS.filter(item => owned.has(item.id));
     if (this.itemBoxTabs) {
       this.itemBoxTabs.replaceChildren();
-      this.itemBoxTabs.hidden = achMode;
-      for (const mode of ['items', 'zukan']) {
+      this.itemBoxTabs.hidden = false;
+      for (const mode of ['items', 'zukan', 'achievements']) {
         const tab = document.createElement('button');
         tab.type = 'button';
-        const active = mode === 'zukan' ? zukan : !zukan;
+        tab.dataset.mode = mode;
+        const active = mode === activeMode;
         tab.className = `urouro-item-box-tab${active ? ' is-active' : ''}`;
-        tab.textContent = mode === 'zukan' ? tr('urouro.zukan') : tr('urouro.itemBox');
+        tab.setAttribute('role', 'tab');
+        tab.setAttribute('aria-selected', active ? 'true' : 'false');
+        tab.textContent = mode === 'zukan'
+          ? tr('urouro.zukan')
+          : mode === 'achievements'
+            ? tr('urouro.achievements')
+            : tr('urouro.itemBox');
         tab.addEventListener('click', () => {
           this._itemBoxMode = mode;
           this._renderItemBox();
@@ -1964,8 +1983,8 @@ class UrouroController {
         this.itemBoxTitle.textContent = `${tr('urouro.achievements')} ${done} / ${visible.length}`;
       } else {
         this.itemBoxTitle.textContent = zukan
-          ? `${owned.size} / ${UROURO_ITEMS.length}`
-          : `（${items.length}）`;
+          ? `${tr('urouro.zukan')} ${owned.size} / ${UROURO_ITEMS.length}`
+          : `${tr('urouro.bag')}（${items.length}）`;
       }
     }
     if (this.itemBoxEmpty) {
@@ -3266,10 +3285,14 @@ class UrouroController {
       readOnly = !!isReadOnlyAccount(this.state || getAppState());
     } catch (_e) { }
     this.composeBtn.hidden = readOnly;
+    const loggedIn = !!getCurrentPubkey(this.state || getAppState());
     if (this.actionWrap) {
-      const loggedIn = !!getCurrentPubkey(this.state || getAppState());
       this.actionWrap.hidden = readOnly || !loggedIn;
       if (this.actionWrap.hidden) this._closeActionMenu();
+    }
+    if (this.bagBtnEl) {
+      this.bagBtnEl.hidden = readOnly || !loggedIn;
+      if (this.bagBtnEl.hidden) this._toggleItemBox(false);
     }
     const composerOpen = !!isUrouroComposerOpen();
     this.composeBtn.classList.toggle('is-active', composerOpen);
@@ -3298,8 +3321,11 @@ class UrouroController {
         btn.textContent = tr(btn.dataset.labelKey);
       }
     }
-    if (this.itemBoxBtn) this.itemBoxBtn.textContent = tr('urouro.itemBox');
-    if (this.achievementsBtn) this.achievementsBtn.textContent = tr('urouro.achievements');
+    if (this.bagBtnEl) {
+      const bagLabel = tr('urouro.bag');
+      this.bagBtnEl.title = bagLabel;
+      this.bagBtnEl.setAttribute('aria-label', bagLabel);
+    }
     if (this.jukeboxBtnEl) this.jukeboxBtnEl.title = tr('urouro.jukebox.title');
     if (this.signBtnEl) {
       const signTitle = tr('urouro.sign.news');
@@ -3557,6 +3583,7 @@ class UrouroController {
     this._setHighfiveTargeting(false);
     if (this.signPanelEl) this.signPanelEl.hidden = true;
     if (this.jukeboxPanelEl) this.jukeboxPanelEl.hidden = true;
+    this._toggleItemBox(false);
     this._toggleHistoryPanel(false);
     if (this.seasonalGuideEl) this.seasonalGuideEl.hidden = true;
     this.notifPanelEl.hidden = false;
