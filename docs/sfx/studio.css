@@ -269,3 +269,11 @@ body.studio-page #toTop { display: none; }
 .track-settings-row { align-items: center; }
 .track-settings-row .trackctl { padding: 2px 0; border-bottom: none; }
 #songAddTrack { min-width: 44px; font-weight: 600; }
+
+/* common JSON import accordion above the mode tabs (studio page) */
+.json-import { background: var(--panel); margin: 10px 0 2px; }
+.json-import textarea { width: 100%; font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: .8rem;
+  background: var(--code-bg); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; }
+.json-import button { font: inherit; cursor: pointer; border: 1px solid var(--border); background: var(--panel2);
+  color: var(--text); border-radius: 999px; padding: 4px 12px; font-size: .82rem; }
+.json-import button:active { transform: translateY(1px); }

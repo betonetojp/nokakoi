@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>サウンドスタジオ — nokakoi sfx</title>
-<link rel="stylesheet" href="../studio.css?v=70">
+<link rel="stylesheet" href="../studio.css?v=71">
 <style>
   html[lang="ja"] .en-only { display: none; }
   html[lang="en"] .ja-only { display: none; }
@@ -33,6 +33,16 @@
 </header>
 
 <div class="studio-scroll">
+<details class="editor-details json-import" id="jsonImport">
+  <summary data-i18n="jsonImport">JSON から読み込む</summary>
+  <div class="crow"><span class="clbl" data-i18n="jsonImportLabel">パック／曲の content、またはイベント JSON 丸ごとでも可。内容で判定してタブを切り替えます:</span></div>
+  <textarea id="jsonPasteBox" rows="4" placeholder='{"version":1,"sounds":{"publish":[[523.25,0.045]]}} / {"version":1,"bpm":120,"tracks":[{"wave":"square","steps":[[440,0.5]]}]}'></textarea>
+  <div class="crow">
+    <button id="jsonPasteLoad" data-i18n="pasteLoad">貼り付けた JSON を読み込む</button>
+    <span class="status" id="jsonImportStatus"></span>
+  </div>
+</details>
+
 <div class="modetabs">
   <button id="modePackBtn" type="button" class="on"><span class="ja-only">効果音パック</span><span class="en-only">SFX Pack</span></button>
   <button id="modeSongBtn" type="button"><span class="ja-only">曲</span><span class="en-only">Song</span></button>
@@ -42,11 +52,6 @@
 <div id="packMode">
   <div class="composer" id="composer">
     <div class="crow"><span class="status" id="packDraftStatus"></span><button id="packDraftClear" data-i18n="draftClear" disabled>保存した進捗を消す</button></div>
-    <div class="crow"><span class="clbl" data-i18n="pasteLabel">JSON から読み込む:</span></div>
-    <textarea id="pasteBox" rows="4" placeholder='{"version":1,"wave":"square","volume":0.06,"sounds":{"publish":[[523.25,0.045]]}}'></textarea>
-    <div class="crow">
-      <button id="pasteLoad" data-i18n="pasteLoad">貼り付けた JSON を読み込む</button>
-    </div>
     <div class="crow"><span class="clbl" id="presetLabel" data-i18n="preset">プリセット:</span>
       <span id="presetBtns"><button data-preset="publish">publish</button>
       <button data-preset="zap">zap</button>
@@ -148,16 +153,11 @@
 <div id="songMode" style="display:none">
   <div class="composer" id="songStudio">
     <div class="crow"><span class="status" id="songDraftStatus"></span><button id="songDraftClear" data-i18n="draftClear" disabled>保存した進捗を消す</button></div>
-    <div class="crow"><span class="clbl" data-i18n="songPasteLabel">JSON から読み込む:</span></div>
-    <textarea id="songPasteBox" rows="4" placeholder='{"version":1,"title":"Test Drive","bpm":160,"tracks":[{"wave":"square","volume":0.2,"steps":[[440,0.5],[0,0.5]]}]}'></textarea>
-    <div class="crow">
-      <button id="songPasteLoad" data-i18n="pasteLoad">貼り付けた JSON を読み込む</button>
-      <span class="status" id="songEditStatus"></span>
-    </div>
     <h3 data-i18n="editorTitle">曲エディタ</h3>
     <div class="crow">
       <button id="songNew" data-i18n="newSong">新規作成</button>
       <label class="relaylbl"><input type="checkbox" id="songLoop"> <span data-i18n="loop">全体ループ</span></label>
+      <span class="status" id="songEditStatus"></span>
     </div>
     <div class="crow editor-common track-row"><span class="clbl" data-i18n="trackLabel">トラック:</span>
       <span class="crow editor-inline" id="songTrackTabs"></span>
@@ -292,6 +292,6 @@
     <div id="helperHintWrap"><div class="crow"><span class="status helperHint" data-i18n="helperHint">スペースキーで再生/停止</span></div></div>
   </div>
 </div>
-<script src="../studio.js?v=70"></script>
+<script src="../studio.js?v=71"></script>
 </body>
 </html>

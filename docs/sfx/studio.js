@@ -17,6 +17,9 @@
       waveSquare: 'square（矩形波）', waveTriangle: 'triangle（三角波）', waveSine: 'sine（正弦波）', waveSaw: 'sawtooth（のこぎり波）', waveNoise: 'noise（ノイズ）',
       copyPack: 'パック JSON をコピー', copySong: '曲 JSON をコピー', copyFailed: 'コピーできませんでした',
       pasteLabel: 'JSON から読み込む（パックの content、またはイベント JSON 丸ごとでも可）:',
+      jsonImport: 'JSON から読み込む',
+      jsonImportLabel: 'パック／曲の content、またはイベント JSON 丸ごとでも可。内容で判定してタブを切り替えます:',
+      jsonUnknown: 'パック（sounds）としても曲（tracks）としても読み取れませんでした',
       pasteLoad: '貼り付けた JSON を読み込む',
       nip07: 'NIP-07 で公開', connect: 'NIP-07 で接続', notConnected: '未接続',
       pubTo: '公開先:', publish: '署名して公開',
@@ -51,7 +54,6 @@
       delConfirm: 'パック「{n}」を削除します。\n削除リクエスト（kind:5）と空パックでの上書きを全リレーに送信します。\n非対応リレーや保存済みのコピーには残る場合があります。よろしいですか？',
       delNeedConnect: '先に「NIP-07 で接続」してください', deleting: '削除中…', delSent: '削除を送信しました（再検索で確認）',
       delFail: '署名がキャンセルされたか、失敗しました',
-      songPasteLabel: 'JSON から読み込む（曲の content、またはイベント JSON 丸ごとでも可）:',
       mmlLabel: 'MML を貼り付け:', mmlLoad: 'MML から変換して読み込む', mmlBad: 'MML を解釈できませんでした',
       mmlDone: 'MML から変換しました（{t} トラック・{n} 音）', mmlDropped: '4 トラックを超えた分は省略しました',
       songName: '登録名:', songTitlePh: 'テストドライブ（任意・日本語OK）',
@@ -86,6 +88,9 @@
       waveSquare: 'square', waveTriangle: 'triangle', waveSine: 'sine', waveSaw: 'sawtooth', waveNoise: 'noise',
       copyPack: 'Copy pack JSON', copySong: 'Copy song JSON', copyFailed: 'Could not copy',
       pasteLabel: 'Load from JSON (pack content, or a whole event JSON):',
+      jsonImport: 'Load from JSON',
+      jsonImportLabel: 'Pack or song content, or a whole event JSON. The type is detected and the tab switches to match:',
+      jsonUnknown: 'Could not read this as a pack (sounds) or a song (tracks)',
       pasteLoad: 'Load pasted JSON',
       nip07: 'Publish with NIP-07', connect: 'Connect with NIP-07', notConnected: 'Not connected',
       pubTo: 'Publish to:', publish: 'Sign & publish',
@@ -120,7 +125,6 @@
       delConfirm: 'Delete pack "{n}"?\nA deletion request (kind:5) and an empty-pack overwrite will be sent to all relays.\nCopies on non-supporting relays or saved elsewhere may remain. Continue?',
       delNeedConnect: 'Connect with NIP-07 first', deleting: 'Deleting…', delSent: 'Deletion sent (search again to confirm)',
       delFail: 'Signing was canceled or failed',
-      songPasteLabel: 'Load from JSON (song content, or a whole event JSON):',
       mmlLabel: 'Paste MML:', mmlLoad: 'Convert from MML and load', mmlBad: 'Could not parse that MML',
       mmlDone: 'Converted from MML ({t} tracks, {n} notes)', mmlDropped: 'Tracks beyond 4 were dropped',
       songName: 'Registered name:', songTitlePh: 'Test Drive (optional)',
@@ -959,22 +963,8 @@
       st.className = 'status ok';
       renderPack();
     };
-    $('pasteLoad').onclick = function () {
-      var st = $('editStatus');
-      var raw = ($('pasteBox').value || '').trim();
-      if (!raw) { st.textContent = t('jsonEmpty'); st.className = 'status err'; return; }
-      var obj;
-      try { obj = JSON.parse(raw); } catch (e) { st.textContent = t('jsonBad'); st.className = 'status err'; return; }
-      var name = '';
-      if (obj && typeof obj.content === 'string') {
-        (obj.tags || []).forEach(function (tg) {
-          if (tg[0] === 'd' && String(tg[1]).indexOf('sfx-pack/') === 0) name = String(tg[1]).slice('sfx-pack/'.length);
-        });
-        try { obj = JSON.parse(obj.content); } catch (e) { st.textContent = t('contentBad'); st.className = 'status err'; return; }
-      }
-      var pack = sanitizePack(obj);
-      if (!pack) { st.textContent = t('packBad'); st.className = 'status err'; return; }
-      loadPackIntoEditor(name, pack);
+    if ($('pasteLoad')) $('pasteLoad').onclick = function () {
+      loadPackFromJsonText($('pasteBox').value, $('editStatus'));
     };
     $('copyPack').onclick = function () {
       copyTextWithStatus(fmtPackText(), $('packCopyStatus') || $('editStatus'), 'packCopied');
@@ -1019,7 +1009,7 @@
     runPackSearch();
   }
 
-  function loadPackIntoEditor(name, pack) {
+  function loadPackIntoEditor(name, pack, noScroll) {
     packSounds = JSON.parse(JSON.stringify(pack.sounds));
     $('waveSel').value = pack.wave;
     $('vol').value = pack.volume;
@@ -1033,9 +1023,11 @@
     }
     renderPack();
     var st = $('editStatus');
-    st.textContent = t('loadedPack', { n: pack.title || name || (lang === 'en' ? 'Untitled' : '無題') });
-    st.className = 'status ok';
-    $('composer').scrollIntoView({ behavior: 'smooth' });
+    if (st) {
+      st.textContent = t('loadedPack', { n: pack.title || name || (lang === 'en' ? 'Untitled' : '無題') });
+      st.className = 'status ok';
+    }
+    if (!noScroll && $('composer')) $('composer').scrollIntoView({ behavior: 'smooth' });
   }
 
   /* ================= NIP-07 ================= */
@@ -1254,11 +1246,11 @@
     var h = null;
     try { h = JSON.parse(raw); } catch (e) { return; }
     if (!h) return;
-    if (h.type === 'pack' && $('pasteBox')) {
+    if (h.type === 'pack' && $('composer')) {
       var pack = null;
       try { pack = sanitizePack(JSON.parse(h.content)); } catch (e) {}
       if (pack) loadPackIntoEditor(h.name || 'pack', pack);
-    } else if (h.type === 'song' && $('songPasteBox')) {
+    } else if (h.type === 'song' && $('songStudio')) {
       var song = null;
       try { song = sanitizeSong(JSON.parse(h.content)); } catch (e) {}
       if (song) {
@@ -1349,7 +1341,7 @@
     });
   }
   function initGalleryPage() {
-    if ($('pasteBox') || $('songPasteBox')) return; // pages with editors wire their own galleries
+    if ($('composer') || $('songStudio')) return; // pages with editors wire their own galleries
     if (!$('galleryList') && !$('songGalleryList')) return;
     if ($('search')) $('search').onclick = runPackSearch;
     if ($('songSearch')) $('songSearch').onclick = runSongSearch;
@@ -1418,7 +1410,7 @@
       cb.textContent = t('copyJson');
       cb.onclick = function () { if (navigator.clipboard) navigator.clipboard.writeText(ev.content); cb.textContent = t('copied'); setTimeout(function () { cb.textContent = t('copyJson'); }, 1500); };
       var eb = document.createElement('button');
-      if ($('pasteBox')) {
+      if ($('composer')) {
         eb.textContent = t('loadEditor');
         eb.onclick = function () { loadPackIntoEditor(name, pack); };
       } else {
@@ -1934,37 +1926,99 @@
     if (scroll && $('songStudio')) $('songStudio').scrollIntoView({ behavior: 'smooth' });
   }
 
-  function loadSongFromJsonText(rawText, st) {
+  // Parse pasted JSON: either a pack/song content object, or a whole
+  // kind:30078 event whose d tag (sfx-pack/… / sfx-song/…) hints the type
+  // and gives the registered name. Returns { obj, name, hint } or null
+  // after reporting the error into st.
+  function parseJsonImport(rawText, st) {
     var raw = String(rawText || '').trim();
     function fail(key) {
       if (st) { st.textContent = t(key); st.className = 'status err'; }
-      return false;
+      return null;
     }
     if (!raw) return fail('jsonEmpty');
     var obj;
     try { obj = JSON.parse(raw); } catch (e) { return fail('jsonBad'); }
-    var name = '';
+    var name = '', hint = '';
     if (obj && typeof obj.content === 'string') {
       (obj.tags || []).forEach(function (tg) {
-        if (tg[0] === 'd' && String(tg[1]).indexOf('sfx-song/') === 0) name = String(tg[1]).slice('sfx-song/'.length);
+        if (!tg || tg[0] !== 'd') return;
+        var d = String(tg[1] || '');
+        if (d.indexOf('sfx-pack/') === 0) { hint = 'pack'; name = d.slice('sfx-pack/'.length); }
+        else if (d.indexOf('sfx-song/') === 0) { hint = 'song'; name = d.slice('sfx-song/'.length); }
       });
       try { obj = JSON.parse(obj.content); } catch (e) { return fail('contentBad'); }
     }
-    var song = sanitizeSong(obj);
-    if (!song) return fail('songBad');
-    loadSong(name, song, false);
-    // loadSong reports into songEditStatus; mirror that message to the
-    // caller's status element when it is a different one.
-    var editSt = $('songEditStatus');
+    return { obj: obj, name: name, hint: hint };
+  }
+  function mirrorStatus(st, editSt) {
     if (st && editSt && st !== editSt) { st.textContent = editSt.textContent; st.className = editSt.className; }
+  }
+  function loadPackFromJsonText(rawText, st, noScroll) {
+    var parsed = parseJsonImport(rawText, st);
+    if (!parsed) return false;
+    var pack = sanitizePack(parsed.obj);
+    if (!pack) {
+      if (st) { st.textContent = t('packBad'); st.className = 'status err'; }
+      return false;
+    }
+    loadPackIntoEditor(parsed.name, pack, noScroll);
+    mirrorStatus(st, $('editStatus'));
     return true;
+  }
+  function loadSongFromJsonText(rawText, st) {
+    var parsed = parseJsonImport(rawText, st);
+    if (!parsed) return false;
+    var song = sanitizeSong(parsed.obj);
+    if (!song) {
+      if (st) { st.textContent = t('songBad'); st.className = 'status err'; }
+      return false;
+    }
+    loadSong(parsed.name, song, false);
+    mirrorStatus(st, $('songEditStatus'));
+    return true;
+  }
+  // Common import box above the mode tabs: detect pack vs song from the
+  // content (event d tag first, then tracks/sounds shape), switch to that
+  // tab, and load. The status message names what was loaded where.
+  function loadAnyJsonText(rawText, st) {
+    var parsed = parseJsonImport(rawText, st);
+    if (!parsed) return false;
+    var obj = parsed.obj;
+    var order;
+    if (parsed.hint) order = [parsed.hint, parsed.hint === 'pack' ? 'song' : 'pack'];
+    else if (obj && Array.isArray(obj.tracks)) order = ['song', 'pack'];
+    else order = ['pack', 'song'];
+    for (var i = 0; i < order.length; i++) {
+      if (order[i] === 'song') {
+        var song = sanitizeSong(obj);
+        if (!song) continue;
+        var ms = $('modeSongBtn');
+        if (ms && !ms.classList.contains('on')) ms.click();
+        loadSong(parsed.name, song, false);
+        mirrorStatus(st, $('songEditStatus'));
+        return true;
+      }
+      var pack = sanitizePack(obj);
+      if (!pack) continue;
+      var mp = $('modePackBtn');
+      if (mp && !mp.classList.contains('on')) mp.click();
+      loadPackIntoEditor(parsed.name, pack, true);
+      mirrorStatus(st, $('editStatus'));
+      return true;
+    }
+    if (st) { st.textContent = t('jsonUnknown'); st.className = 'status err'; }
+    return false;
+  }
+  function initJsonImport() {
+    if (!$('jsonPasteLoad')) return;
+    $('jsonPasteLoad').onclick = function () {
+      loadAnyJsonText($('jsonPasteBox').value, $('jsonImportStatus'));
+    };
   }
 
   function initSongStudio() {
-    if (!$('songPasteLoad')) return;
-    $('songPasteLoad').onclick = function () {
-      loadSongFromJsonText($('songPasteBox').value, $('songEditStatus'));
-    };
+    if (!$('songStudio')) return;
     if ($('songMmlLoad')) $('songMmlLoad').onclick = function () {
       var st = $('songMmlStatus');
       var raw = ($('songMmlBox').value || '').trim();
@@ -2061,7 +2115,7 @@
       card.className = 'gcard' + (myPubkey && ev.pubkey === myPubkey ? ' mine' : '');
       var sTitle = (song && song.title) ? song.title : name;
       var titleHref = null;
-      if (!isSingle && song && !$('songPasteBox') && !$('pasteBox')) {
+      if (!isSingle && song && !$('songStudio') && !$('composer')) {
         var dVal = dTagOf(item);
         if (dVal) titleHref = './?song=' + encodeURIComponent(naddrOf(ev.kind, ev.pubkey, dVal));
       }
@@ -2174,7 +2228,7 @@
       cb.textContent = t('copyJson');
       cb.onclick = function () { if (navigator.clipboard) navigator.clipboard.writeText(ev.content); cb.textContent = t('copied'); setTimeout(function () { cb.textContent = t('copyJson'); }, 1500); };
       var lb = document.createElement('button');
-      if ($('songPasteBox')) {
+      if ($('songStudio')) {
         lb.textContent = t('loadPlayer');
         lb.onclick = function () { loadSong(name, song, true); };
       } else {
@@ -3974,6 +4028,7 @@
   initChrome();
   initNip07();
   initDrafts();
+  initJsonImport();
   initPackStudio();
   initSongStudio();
   initSongEditor();
