@@ -78,8 +78,8 @@
       draftAuto: '進捗はこのブラウザに自動保存されます', draftSaved: '進捗を保存しました（{time}）', draftRestored: '保存した進捗を復元しました（{time}）', draftClear: '保存した進捗を消す', draftCleared: '保存した進捗を消しました',
       bgMode: 'かんたん作曲', bgDesc: 'コード進行を選ぶとベース・ノイズ・アルペジオが自動で入ります。色の付いた行にメロディを置くだけで曲になります。',
       bgTitlePh: 'はじめての曲（任意・日本語OK）', bgKey: 'キー:', bgProg: 'コード進行:',
-      bgProg0: '王道進行 IV–V–iii–vi', bgProg1: '小室進行 vi–IV–V–I', bgProg2: '定番進行 I–V–vi–IV',
-      bgProg3: 'カノン進行 I–V–vi–iii–IV–I–IV–V', bgProg4: 'ii–V–I–vi',
+      bgProg0: 'きらきら', bgProg1: 'どきどき', bgProg2: 'のんびり',
+      bgProg3: 'ゆらゆら', bgProg4: 'しっとり',
       bgDice: '🎲 ベースとノイズを振り直す', bgSnapLabel: '置ける音:', bgSnapChord: 'コード', bgSnapPenta: 'ペンタ', bgSnapFree: '自由',
       bgUndo: 'やり直し', bgClearMelody: '編集中のメロディを消す',
       bgEditTrack: '編集:', bgMelody1: 'メロディ1', bgMelody2: 'メロディ2',
@@ -158,8 +158,8 @@
       draftAuto: 'Progress is auto-saved in this browser', draftSaved: 'Progress saved ({time})', draftRestored: 'Restored saved progress ({time})', draftClear: 'Clear saved progress', draftCleared: 'Saved progress cleared',
       bgMode: 'Easy compose', bgDesc: 'Pick a chord progression and the bass, noise and arpeggio fill in automatically. Just place melody notes on the colored rows.',
       bgTitlePh: 'My first song (optional)', bgKey: 'Key:', bgProg: 'Chords:',
-      bgProg0: 'Royal road IV–V–iii–vi', bgProg1: 'Komuro vi–IV–V–I', bgProg2: 'Pop standard I–V–vi–IV',
-      bgProg3: 'Canon I–V–vi–iii–IV–I–IV–V', bgProg4: 'ii–V–I–vi',
+      bgProg0: 'Twinkle', bgProg1: 'Excited', bgProg2: 'Easygoing',
+      bgProg3: 'Swaying', bgProg4: 'Mellow',
       bgDice: '🎲 Re-roll bass & noise', bgSnapLabel: 'Notes:', bgSnapChord: 'Chord', bgSnapPenta: 'Penta', bgSnapFree: 'Free',
       bgUndo: 'Undo', bgClearMelody: 'Clear current melody',
       bgEditTrack: 'Edit:', bgMelody1: 'Melody 1', bgMelody2: 'Melody 2',
@@ -4284,23 +4284,31 @@
     { name: 'C', semi: 0 }, { name: 'G', semi: 7 }, { name: 'F', semi: 5 },
     { name: 'D', semi: 2 }, { name: 'A', semi: 9 }
   ];
+  // bass/noise: default generated patterns matching each progression's mood
+  // (bass 0=root eighths, 1=root/fifth, 2=octave bounce, 3=arpeggio;
+  //  noise 0=offbeat hat, 1=eighth hats, 2=on the beat, 3=16th offbeats).
+  // Switching progression resets to these; the dice can still re-roll.
   var BG_PROGS = [
-    { degrees: [3, 4, 2, 5], beats: 4 },          // IV–V–iii–vi
-    { degrees: [5, 3, 4, 0], beats: 4 },          // vi–IV–V–I
-    { degrees: [0, 4, 5, 3], beats: 4 },          // I–V–vi–IV
-    { degrees: [0, 4, 5, 2, 3, 0, 3, 4], beats: 2 }, // canon
-    { degrees: [1, 4, 0, 5], beats: 4 }           // ii–V–I–vi
+    { degrees: [3, 4, 2, 5], beats: 4, bass: 2, noise: 1 },          // IV–V–iii–vi きらきら
+    { degrees: [5, 3, 4, 0], beats: 4, bass: 0, noise: 3 },          // vi–IV–V–I どきどき
+    { degrees: [0, 4, 5, 3], beats: 4, bass: 1, noise: 2 },          // I–V–vi–IV のんびり
+    { degrees: [0, 4, 5, 2, 3, 0, 3, 4], beats: 2, bass: 3, noise: 0 }, // canon ゆらゆら
+    { degrees: [1, 4, 0, 5], beats: 4, bass: 1, noise: 0 }           // ii–V–I–vi しっとり
   ];
   var BG_DEG_SEMI = [0, 2, 4, 5, 7, 9, 11];
   var BG_DEG_MINOR = [false, true, true, false, false, true, false];
   var BG_PC_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
   var BG_BEATS = 16, BG_TOP_MIDI = 84, BG_ROWS = 25; // C6 down to C4
   var bg = {
-    active: false, keyIdx: 0, progIdx: 0, bassPattern: 0, noisePattern: 0,
+    active: false, keyIdx: 0, progIdx: 0, bassPattern: BG_PROGS[0].bass, noisePattern: BG_PROGS[0].noise,
     notes: [], notes2: [], editTrack: 0, track2Edited: false,
     dur: 0.5, snapMode: 'chord', bpm: 120
   };
   function bgNotesKey() { return bg.editTrack === 1 ? 'notes2' : 'notes'; }
+  function bgApplyProgDefaults() {
+    bg.bassPattern = BG_PROGS[bg.progIdx].bass;
+    bg.noisePattern = BG_PROGS[bg.progIdx].noise;
+  }
   var bgLoopRef = { on: true };
   var bgGeom = null, bgDrag = null, bgRafId = null;
 
@@ -4734,7 +4742,10 @@
         b.className = 'chip' + (i === bg.progIdx ? ' on' : '');
         b.textContent = t('bgProg' + i);
         b.onclick = function () {
-          bg.progIdx = i;
+          if (i !== bg.progIdx) {
+            bg.progIdx = i;
+            bgApplyProgDefaults();
+          }
           if (!bg.track2Edited) bg.notes2 = bgArpNotes();
           bgRenderChoiceButtons();
           bgRender(bgIsPlaying() ? currentPlayBeat() : null);
@@ -4764,6 +4775,7 @@
     if ($('helperToggle')) $('helperToggle').style.display = 'none';
     if ($('helperWin')) $('helperWin').style.display = 'none';
     bgSetUrlMode('beginner');
+    bgApplyProgDefaults();
     bgRenderChoiceButtons();
     bgRender();
     bgSyncFloatPlay();
