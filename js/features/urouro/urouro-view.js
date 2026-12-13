@@ -188,6 +188,8 @@ const FALLBACK_TEXT = {
   'urouro.ach.rain-shelter.desc': '条件は秘密',
   'urouro.ach.dance-circle': 'ダンスの輪',
   'urouro.ach.dance-circle.desc': '条件は秘密',
+  'urouro.ach.wave-chain': 'あいさつ連鎖',
+  'urouro.ach.wave-chain.desc': 'あいさつ連鎖に参加する',
   'urouro.ach.uro-100': 'ウーロ長者',
   'urouro.ach.crown': '王冠を手に入れた',
   'urouro.ach.shooting-star': '流れ星を見た',
@@ -230,6 +232,7 @@ const UROURO_ACHIEVEMENTS = [
   { id: 'bump-10', local: true },
   { id: 'rain-shelter', local: true },
   { id: 'dance-circle', local: true },
+  { id: 'wave-chain', local: true },
   { id: 'shooting-star', local: true }
 ];
 
@@ -488,6 +491,7 @@ class UrouroController {
         onPickup: (itemId, drop) => this._onPickup(itemId, drop),
         onBump: (pk) => this._onBump(pk),
         onDanceSpread: (pk, count) => this._onDanceSpread(pk, count),
+        onWaveChain: (pks) => this._onWaveChain(pks),
         onRemoteAchievement: (pk, id) => this._onRemoteAchievement(pk, id),
         onRemoteJukebox: (pk, naddr) => this._onRemoteJukebox(pk, naddr)
       });
@@ -1524,6 +1528,18 @@ class UrouroController {
     this._checkAchievements();
   }
 
+  // あいさつ連鎖に参加したら実績。自分が振って振り返された場合も、
+  // 他人のあいさつに自分が振って参加した場合も、参加者に入っていればよい
+  _onWaveChain(pks) {
+    if (!this._equipmentPubkey || !Array.isArray(pks)) return;
+    if (!pks.includes(this._equipmentPubkey)) return;
+    const ach = this._ensureAchievements();
+    if (!ach || ach.counters.waveChain) return;
+    ach.counters.waveChain = 1;
+    this._saveAchievements();
+    this._checkAchievements();
+  }
+
   _achievementMet(id) {
     const ach = this._achievements;
     const owned = this._equipment.owned || [];
@@ -1543,6 +1559,7 @@ class UrouroController {
       case 'uro-100': return uroBalance(this._equipment.uro) >= 100;
       case 'rain-shelter': return (ach.counters.rainShelter || 0) > 0;
       case 'dance-circle': return (ach.counters.danceCircle || 0) > 0;
+      case 'wave-chain': return (ach.counters.waveChain || 0) > 0;
       case 'crown': return owned.includes('crown');
       case 'shooting-star': return (ach.counters.shootingStars || 0) > 0;
       default: return false;

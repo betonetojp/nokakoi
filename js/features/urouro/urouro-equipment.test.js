@@ -117,6 +117,10 @@ describe('urouro-equipment', () => {
     const content = buildEquipmentContent({}, [], null, [], { pickups: 3, shootingStars: 1 });
     expect(parseEquipmentState(content).counters).toEqual({ pickups: 3, shootingStars: 1 });
 
+    // あいさつ連鎖カウンタも同期対象（参加したかどうかだけで、相手は分からない）
+    expect(sanitizeCounters({ waveChain: 1 })).toEqual({ waveChain: 1 });
+    expect(mergeCounters({ waveChain: 1 }, {})).toEqual({ waveChain: 1 });
+
     const merged = mergeEquipmentState(
       { counters: { pickups: 5 } }, { counters: { pickups: 2, fireworks: 1 } }, 1000, 2000
     );

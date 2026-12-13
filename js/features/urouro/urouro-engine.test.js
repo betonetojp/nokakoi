@@ -817,6 +817,39 @@ describe('UrouroEngine', () => {
       .toEqual([['urouroHighfive', me, { targetPubkey: third }]]);
   });
 
+  it('notifies onWaveChain with all participants when a wave chain forms', () => {
+    const chains = [];
+    const engine = new UrouroEngine({
+      width: 900, height: 600, now: BASE_MS, random: makeDeterministicRandom(),
+      onWaveChain: (pks) => chains.push(pks)
+    });
+    const me = 'a'.repeat(64);
+    const other = 'b'.repeat(64);
+    const third = 'c'.repeat(64);
+
+    // 一人で振っただけでは連鎖にならない
+    engine.handleAction(me, 'wave', BASE_MS);
+    expect(chains).toEqual([]);
+
+    // 5秒以内に別の人が振ったら成立し、参加者全員が渡る
+    engine.handleAction(other, 'wave', BASE_MS + 2000);
+    expect(chains).toEqual([[me, other]]);
+
+    // 同じ人の振り直しでは再通知しない
+    engine.handleAction(me, 'wave', BASE_MS + 3000);
+    expect(chains).toHaveLength(1);
+
+    // 新しい人が加わったら参加者全員で再通知（受付も延長される）
+    engine.handleAction(third, 'wave', BASE_MS + 4000);
+    expect(chains).toEqual([[me, other], [me, other, third]]);
+
+    // 5秒空くと連鎖は切れ、次の一振りは新しい連鎖の始まりになる
+    engine.handleAction(third, 'wave', BASE_MS + 20_000);
+    expect(chains).toHaveLength(2);
+    engine.handleAction(me, 'wave', BASE_MS + 21_000);
+    expect(chains[2]).toEqual([third, me]);
+  });
+
   it('counts a close encounter once until the person moves away', () => {
     const bumps = [];
     const engine = new UrouroEngine({

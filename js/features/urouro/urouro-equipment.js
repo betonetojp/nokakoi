@@ -198,7 +198,7 @@ export function sanitizeAchievements(input) {
 export const UROURO_COUNTER_KEYS = [
   'pickups', 'fireworks', 'bonfires', 'crackers',
   'plazaPosts', 'plazaReacts', 'shootingStars',
-  'rainShelter', 'danceCircle'
+  'rainShelter', 'danceCircle', 'waveChain'
 ];
 export const UROURO_COUNTER_MAX = 10_000_000;
 

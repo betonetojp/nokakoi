@@ -348,6 +348,8 @@ export class UrouroEngine {
     // 自分の近くに来た人の通知先（実績帳のすれ違いカウント用）
     this.onBump = typeof options.onBump === 'function' ? options.onBump : null;
     this.onDanceSpread = typeof options.onDanceSpread === 'function' ? options.onDanceSpread : null;
+    // あいさつ連鎖が成立したときの通知先（実績帳用。参加者全員の pubkey を渡す）
+    this.onWaveChain = typeof options.onWaveChain === 'function' ? options.onWaveChain : null;
     this.onRemoteAchievement = typeof options.onRemoteAchievement === 'function' ? options.onRemoteAchievement : null;
     this.onRemoteJukebox = typeof options.onRemoteJukebox === 'function' ? options.onRemoteJukebox : null;
     this._nearSelf = new Set();
@@ -773,6 +775,9 @@ export class UrouroEngine {
             other.action = { type: 'wave', startedAt: now, until: now + def.durationMs };
             other.touchedUntil = now + 30_000;
           }
+        }
+        if (this.onWaveChain) {
+          try { this.onWaveChain([...this._waveChain.pks]); } catch (_e) { }
         }
       }
     }
