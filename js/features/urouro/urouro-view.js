@@ -10,8 +10,7 @@ import { isReadOnlyAccount } from '../../core/account-manager.js';
 import { loadProfile, nameFromMeta, npubShort } from '../profile/profile.js';
 import { evaluateMuteState } from '../../ui/renderers/render-helpers.js';
 import { shouldDisplayGlobalEvent } from '../timeline/lang-filter.js';
-import { resolveGlobalRelays, setupSingleFeed, getRenderSettingsWithUiState } from '../timeline/feed-manager.js';
-import { feedLoadState } from '../timeline/feed-renderer.js';
+import { resolveGlobalRelays, getRenderSettingsWithUiState } from '../timeline/feed-manager.js';
 import { renderEvent } from '../../ui/renderer.js';
 import { readMentionLastViewed, writeMentionLastViewed } from '../../utils/mention-last-viewed.js';
 import { shouldLightForMentionEvent } from '../../utils/mention-notification-policy.js';
@@ -219,8 +218,7 @@ const FALLBACK_TEXT = {
   'urouro.jukebox.loading': '読み込み中…',
   'urouro.jukebox.error.sfxOff': '「8-bit 効果音を鳴らす」がオフだよ',
   'urouro.notifications.title': '通知',
-  'urouro.notifications.empty': '通知はまだないよ',
-  'urouro.notifications.loading': '読み込み中…'
+  'urouro.notifications.empty': '通知はまだないよ'
 };
 
 // 実績帳。hidden は達成するまで存在が見えない
@@ -349,10 +347,6 @@ class UrouroController {
     this.notifPanelEl = null;
     this.notifTitleEl = null;
     this.notifListEl = null;
-    this._notifHistRequestedAt = 0;
-    this._notifHistRequestedFor = '';
-    this._notifHistWaitDoneFor = '';
-    this._notifPanelLoading = false;
     this._notifPanelTopId = '';
     this._notifRenderedKey = null;
     this._lastNotifCheckAt = 0;
@@ -3039,26 +3033,9 @@ class UrouroController {
   // --- 通知パネル ---
   // 通知の正体は mentions フィード。home の live/hist 購読に #p フィルタが
   // 統合されていてマルチキャストで mentions にも入るため、ここでは新規の
-  // 常時購読を張らない。履歴が未取得のときだけ、通知タブを開いたときと
-  // 同じ setupSingleFeed('mentions') の oneshot 履歴取得を一度走らせる。
-
-  // 履歴が確定したか。確定前は自分の古い分だけ先に見えるため一覧を出さない。
-  // mentions 履歴取得はリレーごとの EOSE 待ち（安全タイムアウト5秒）＋
-  // 未完了リレーの取り直し（もう5秒）で最大10秒ほどかかることがあり、
-  // 固定3秒で待ちを打ち切ると、他人の分がバッファ未マージのまま
-  // 自分の分だけ先に表示されてしまう。そのため取得中（histLoading）は
-  // 確定まで待ち、上限（12秒）を過ぎた場合だけ手元の分で表示する。
-  _mentionsHistReady() {
-    const loadState = feedLoadState.mentions;
-    if (loadState && loadState.histLoaded === true) return true;
-    const pk = getCurrentPubkey(this.state || getAppState());
-    if (!pk) return false;
-    if (loadState && loadState.histLoading === true) {
-      return this._notifHistRequestedFor === pk
-        && Date.now() - this._notifHistRequestedAt >= 12_000;
-    }
-    return this._notifHistWaitDoneFor === pk;
-  }
+  // 購読も履歴取得もしない。手元にある直近分＋live 新着だけを即表示する
+  // （一番軽く、待ちもない）。履歴を遡りたいときは通知タブ側で取得される。
+  // 通知タブを開いて履歴が入れば、パネルにも自然に反映される。
 
   _mentionsList() {
     const state = this.state || getAppState();
@@ -3120,16 +3097,10 @@ class UrouroController {
       this.notifBadgeEl.textContent = badgeCount > 99 ? '99+' : String(badgeCount);
     }
     const panelOpen = !!(this.notifPanelEl && !this.notifPanelEl.hidden);
-    // 読み込み中表示のまま履歴が確定したら、一覧表示＋既読化に切り替える
-    if (panelOpen && this._notifPanelLoading && this._mentionsHistReady()) {
-      this._renderNotifPanel();
-      this._markMentionsRead(this._mentionsList());
-      if (this.notifBadgeEl) this.notifBadgeEl.hidden = true;
-    } else if (!panelOpen || this._notifPanelLoading) {
-      // 閉じている間も新着分をパネル内に事前描画しておき、開いた瞬間に
-      // 表示されるようにする。履歴未確定の間は確定している新着だけを上に
-      // 積み、その下に読み込み中表示を置く（_renderNotifPanel 側で切り分け）。
-      // 変化があったときだけ描き直すので常時コストはかからない。
+    if (!panelOpen) {
+      // 閉じている間も手元分をパネル内に事前描画しておき、開いた瞬間に
+      // 表示されるようにする。変化があったときだけ描き直すので常時
+      // コストはかからない。
       this._prerenderNotifPanel(list);
     } else if (this.notifListEl) {
       // パネルを開いている間に新着が来たら、先頭付近を見ているときだけ追従する
@@ -3152,62 +3123,11 @@ class UrouroController {
     if (this.jukeboxPanelEl) this.jukeboxPanelEl.hidden = true;
     if (this.seasonalGuideEl) this.seasonalGuideEl.hidden = true;
     this.notifPanelEl.hidden = false;
-    this._ensureMentionsHist();
     // 事前描画済みならそのまま見せる（変化があれば描き直す）
     this._prerenderNotifPanel(this._mentionsList());
     if (this.notifListEl) this.notifListEl.scrollTop = 0;
-    // 履歴未確定の間は既読にしない（確定後に _syncNotifUi 側で既読化）
-    if (this._mentionsHistReady()) this._markMentionsRead(this._mentionsList());
+    this._markMentionsRead(this._mentionsList());
     this._syncNotifUi();
-  }
-
-  _ensureMentionsHist() {
-    const pk = getCurrentPubkey(this.state || getAppState());
-    if (!pk) return;
-    if (feedLoadState.mentions && feedLoadState.mentions.histLoaded === true) return;
-    const now = Date.now();
-    // 取得中だけ再取得を抑える。バックグラウンド復帰等で取得が中断され
-    // histLoaded も立っていない場合は、60秒以内でも取り直す
-    if (this._notifHistRequestedFor === pk && now - this._notifHistRequestedAt < 60_000
-      && feedLoadState.mentions && feedLoadState.mentions.histLoading === true) return;
-    this._notifHistRequestedFor = pk;
-    this._notifHistRequestedAt = now;
-    // 前回の待ち完了フラグが残っていると、再取得中でも部分表示になるため消す
-    if (this._notifHistWaitDoneFor === pk) this._notifHistWaitDoneFor = '';
-    // 履歴の到着で点滅・ブラウザ通知が暴発しないよう、起動時と同じガードを張る
-    try { window.__mentionsInitialLoading = true; } catch (_e) { }
-    // 裏の先読み等で既に取得中なら、取得を再起動せず確定を待つだけにする
-    const alreadyLoading = !!(feedLoadState.mentions
-      && feedLoadState.mentions.histLoading === true);
-    if (!alreadyLoading) {
-      try {
-        setupSingleFeed('mentions');
-      } catch (_e) { }
-    }
-    // 履歴確定（histLoaded）か取得終了まで待ちを延ばす。取り直し込みで
-    // 最大10秒ほどかかるため、3秒固定で打ち切らない（上限12秒）。
-    const finishWait = () => {
-      const loadState = feedLoadState.mentions;
-      const stillLoading = loadState && loadState.histLoading === true
-        && loadState.histLoaded !== true;
-      if (stillLoading && Date.now() - this._notifHistRequestedAt < 12_000
-        && this._notifHistRequestedFor === pk) {
-        setTimeout(finishWait, 1000);
-        return;
-      }
-      this._notifHistWaitDoneFor = pk;
-      try { window.__mentionsInitialLoading = false; } catch (_e) { }
-      if (this.notifPanelEl && !this.notifPanelEl.hidden && this._mentionsHistReady()) {
-        this._renderNotifPanel();
-        this._markMentionsRead(this._mentionsList());
-      }
-      this._syncNotifUi();
-      // 既読位置と点滅表示を通常判定に戻す
-      import('../../ui/setup/mention-blink.js')
-        .then(m => { if (m && typeof m.checkMentionBlink === 'function') m.checkMentionBlink(); })
-        .catch(() => { });
-    };
-    setTimeout(finishWait, 3000);
   }
 
   _markMentionsRead(list) {
@@ -3241,22 +3161,11 @@ class UrouroController {
     } catch (_e) { }
   }
 
-  // 履歴未確定の間でも表示してよい「確定している新着」。
-  // live 購読で受け取った分には __receivedAt が付く（feed-fetcher が付与）。
-  // 履歴取得でバッファをバイパスして先に入る自分の古いリアクション・
-  // Zap レシート等には付かないので、そちらは確定まで出さない。
-  // 投稿時刻が受信時刻から大きく離れているものも新着とはみなさない。
-  _confirmedNewMentions(list) {
-    return list.filter(ev => ev
-      && typeof ev.__receivedAt === 'number'
-      && (ev.created_at || 0) * 1000 >= ev.__receivedAt - 600_000);
-  }
-
-  // 事前描画の要否判定キー。表示対象の顔ぶれ・履歴確定状態・作者
-  // プロフィールの取得状況が変わったときだけ描き直す。
-  _notifRenderKey(list, ready) {
+  // 事前描画の要否判定キー。表示対象の顔ぶれ・作者プロフィールの
+  // 取得状況が変わったときだけ描き直す。
+  _notifRenderKey(list) {
     const state = this.state || getAppState();
-    const visible = (ready ? list : this._confirmedNewMentions(list)).slice(0, 30);
+    const visible = list.slice(0, 30);
     const profFlags = visible.map(ev => {
       const prof = state && state.profiles && ev.pubkey
         ? (state.profiles.get(ev.pubkey) || state.profiles.get(String(ev.pubkey).toLowerCase()))
@@ -3264,13 +3173,12 @@ class UrouroController {
       return prof && prof.loaded ? '1' : '0';
     }).join('');
     const pk = getCurrentPubkey(state) || '';
-    return [pk, ready ? 'ready' : 'loading', visible.map(ev => ev.id).join(','), profFlags].join('|');
+    return [pk, visible.map(ev => ev.id).join(','), profFlags].join('|');
   }
 
   _prerenderNotifPanel(list) {
     if (!this.notifListEl) return;
-    const ready = this._mentionsHistReady();
-    if (this._notifRenderKey(list, ready) === this._notifRenderedKey) return;
+    if (this._notifRenderKey(list) === this._notifRenderedKey) return;
     this._renderNotifPanel();
   }
 
@@ -3285,14 +3193,10 @@ class UrouroController {
     const sm = this.settingsManager || getSettingsManager();
     const list = this._mentionsList();
     this._notifPanelTopId = list.length ? list[0].id : '';
-    const ready = this._mentionsHistReady();
-    this._notifRenderedKey = this._notifRenderKey(list, ready);
+    this._notifRenderedKey = this._notifRenderKey(list);
     this.notifListEl.replaceChildren();
-    // 履歴未確定の間は、確定している新着だけを上に積み、その下に
-    // 読み込み中表示を置く（自分の古い分だけ先に見える問題の再発防止）
-    this._notifPanelLoading = !ready;
-    const visible = (ready ? list : this._confirmedNewMentions(list)).slice(0, 30);
-    if (ready && visible.length === 0) {
+    const visible = list.slice(0, 30);
+    if (visible.length === 0) {
       const empty = document.createElement('p');
       empty.className = 'urouro-notif-empty';
       empty.textContent = tr('urouro.notifications.empty');
@@ -3316,12 +3220,6 @@ class UrouroController {
         );
         if (node) this.notifListEl.appendChild(node);
       } catch (_e) { }
-    }
-    if (this._notifPanelLoading) {
-      const loadingEl = document.createElement('p');
-      loadingEl.className = 'urouro-notif-empty';
-      loadingEl.textContent = tr('urouro.notifications.loading');
-      this.notifListEl.appendChild(loadingEl);
     }
   }
 

@@ -57,19 +57,6 @@ const SimplePoolProvider = function () {
 const _feedUiStateById = new Map();
 let _feedGeneration = 0;
 let _delayedBitchatTimer = null;
-let _mentionsPrefetchTimer = null;
-let _mentionsPrefetchToken = '';
-let _mentionsPrefetchVisibilityHandler = null;
-
-function clearMentionsPrefetchVisibilityHandler() {
-  if (!_mentionsPrefetchVisibilityHandler) return;
-  try {
-    if (typeof document !== 'undefined' && typeof document.removeEventListener === 'function') {
-      document.removeEventListener('visibilitychange', _mentionsPrefetchVisibilityHandler);
-    }
-  } catch (e) { }
-  _mentionsPrefetchVisibilityHandler = null;
-}
 const _poolIds = new WeakMap();
 let _nextPoolId = 1;
 
@@ -1467,97 +1454,9 @@ export function setupAuthedFeeds(generation = _feedGeneration) {
   if (_followWatch && _followWatch.generation === generation && _followWatch.event) {
     state._applyFollowEvent(_followWatch.event);
   }
-  // mentions 履歴は通知タブ／うろうろ通知パネルを開くまで取得しないため、
-  // 初回オープンで待ち時間が出る。初期表示と競合しないよう遅らせて裏で
-  // 先読みしておく（新規の常時購読は増やさず oneshot 履歴取得のみ）。
-  scheduleMentionsPrefetch(15_000, generation);
+  // mentions 履歴は通知タブを開いたときに取得する（うろうろ通知パネルは
+  // 手元の直近分＋新着だけ表示するので履歴取得も先読みもしない）。
   return true;
-}
-
-function isReadOnlySession() {
-  try {
-    if (state && state.signer === 'read-only') return true;
-    if (typeof localStorage !== 'undefined'
-      && localStorage.getItem('lastLoginMethod') === 'read-only') return true;
-  } catch (e) { }
-  return false;
-}
-
-/**
- * mentions 履歴の遅延先読みを予約する。
- * ログイン済み・閲覧専用でない場合のみ、指定時間後に一度だけ
- * setupSingleFeed('mentions') の oneshot 履歴取得を走らせる。
- * 取得済み・取得中なら何もしない。バックグラウンドタブでは実行せず、
- * 復帰後に回す。アカウント切替・フィード再起動（generation 変化）で
- * 古い予約は無効になる。
- */
-export function scheduleMentionsPrefetch(delayMs = 15_000, generation = _feedGeneration) {
-  const pubkey = (() => {
-    try { return localStorage.getItem('pubkey'); } catch (e) { return null; }
-  })();
-  if (!pubkey || isReadOnlySession()) return null;
-  const token = pubkey + '|' + generation;
-  if (_mentionsPrefetchToken === token && _mentionsPrefetchTimer) return _mentionsPrefetchTimer;
-  if (_mentionsPrefetchTimer) {
-    clearTimeout(_mentionsPrefetchTimer);
-    _mentionsPrefetchTimer = null;
-  }
-  clearMentionsPrefetchVisibilityHandler();
-  _mentionsPrefetchToken = token;
-
-  const run = () => {
-    _mentionsPrefetchTimer = null;
-    if (generation !== _feedGeneration) return;
-    let currentPubkey = null;
-    try { currentPubkey = localStorage.getItem('pubkey'); } catch (e) { }
-    if (currentPubkey !== pubkey || isReadOnlySession()) return;
-    // バックグラウンドでは無駄打ちしない。復帰したら少し置いて実行する
-    if (typeof document !== 'undefined' && document.visibilityState === 'hidden'
-      && typeof document.addEventListener === 'function') {
-      const onVisible = () => {
-        if (document.visibilityState === 'hidden') return;
-        clearMentionsPrefetchVisibilityHandler();
-        if (_mentionsPrefetchToken !== token || generation !== _feedGeneration) return;
-        _mentionsPrefetchTimer = setTimeout(run, 1000);
-      };
-      clearMentionsPrefetchVisibilityHandler();
-      _mentionsPrefetchVisibilityHandler = onVisible;
-      document.addEventListener('visibilitychange', onVisible);
-      return;
-    }
-    const loadState = feedLoadState.mentions;
-    if (loadState && (loadState.histLoaded === true || loadState.histLoading === true)) return;
-    // 履歴の到着で点滅・ブラウザ通知が暴発しないよう、起動時・
-    // うろうろ通知パネルと同じガードを張る。確定後に解除して点滅を
-    // 通常判定に戻す（未読があればドットが点く。既読化はしない）。
-    try { window.__mentionsInitialLoading = true; } catch (e) { }
-    try {
-      setupSingleFeed('mentions');
-    } catch (e) {
-      try { window.__mentionsInitialLoading = false; } catch (_e) { }
-      return;
-    }
-    const startedAt = Date.now();
-    const finishWait = () => {
-      if (generation !== _feedGeneration) return;
-      let pk = null;
-      try { pk = localStorage.getItem('pubkey'); } catch (e) { }
-      if (pk !== pubkey) return;
-      const ls = feedLoadState.mentions;
-      const stillLoading = ls && ls.histLoading === true && ls.histLoaded !== true;
-      // 取り直し込みで最大10秒ほどかかるため、確定まで待ち上限12秒
-      if (stillLoading && Date.now() - startedAt < 12_000) {
-        setTimeout(finishWait, 1000);
-        return;
-      }
-      try { window.__mentionsInitialLoading = false; } catch (e) { }
-      try { checkMentionBlink(); } catch (e) { }
-    };
-    setTimeout(finishWait, 1000);
-  };
-
-  _mentionsPrefetchTimer = setTimeout(run, delayMs);
-  return _mentionsPrefetchTimer;
 }
 
 /**
@@ -1623,12 +1522,6 @@ export function restartFeeds(fullReset = false) {
     clearTimeout(_delayedBitchatTimer);
     _delayedBitchatTimer = null;
   }
-  if (_mentionsPrefetchTimer) {
-    clearTimeout(_mentionsPrefetchTimer);
-    _mentionsPrefetchTimer = null;
-  }
-  clearMentionsPrefetchVisibilityHandler();
-  _mentionsPrefetchToken = '';
   try {
     const fetcherKeys = ['_globalFetcher', '_homeFetcher', '_homeOmochatFetcher', '_mentionsFetcher', '_meFetcher', '_bitchatFetcher'];
     for (const k of fetcherKeys) {
