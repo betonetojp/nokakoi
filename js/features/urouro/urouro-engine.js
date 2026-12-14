@@ -22,6 +22,26 @@ export const SEPARATION_SHARE_MIN = 0.15;
 export const SEPARATION_SHARE_MAX = 0.85;
 /** 1体が受ける反発速度の合計上限（混雑時に弾き飛ばされないため） */
 export const SEPARATION_MAX_SPEED = 110;
+/** 走り回る衝突のエネルギー係数: キック初速（2体合計）= 衝突軸方向の相対速度 × この係数。
+ *  相対速度は両者の速さの和に比例するので、走行同士の正面衝突が一番派手になる */
+export const RUN_BOUNCE_CLOSING_FACTOR = 2.4;
+/** キック初速（2体合計）の下限・上限（上限はステージ外へ飛ばない範囲） */
+export const RUN_BOUNCE_MIN_SPEED = 120;
+export const RUN_BOUNCE_MAX_SPEED = 640;
+/** キックが発動する相対速度の下限（かすめただけでは弾かない） */
+export const RUN_BOUNCE_MIN_CLOSING_SPEED = 50;
+/** 弾かれて飛んでいる体が次を弾ける速さの下限（集団への連鎖） */
+export const RUN_BOUNCE_CHAIN_MIN_SPEED = 120;
+/** ぼよーんのバネ定数（1/s^2）と減衰（1/s）。行き過ぎて少し戻り、約1秒で収まる */
+export const RUN_BOUNCE_SPRING_K = 60;
+export const RUN_BOUNCE_SPRING_C = 5.5;
+/** 弾かれ状態の最長持続時間と、弾かれた直後の再キック防止時間 */
+export const RUN_BOUNCE_DURATION_MS = 1000;
+export const RUN_BOUNCE_COOLDOWN_MS = 400;
+/** 弾かれ速度の上限（1体あたり） */
+export const RUN_BOUNCE_MAX_KNOCK_SPEED = 460;
+/** バネの変位として扱う上限（ステージ端で引っ張られすぎないため） */
+export const RUN_BOUNCE_MAX_OFFSET = 140;
 /** 太り具合バランスの基準幅（デフォルト体型。ここでは従来どおりの速さ・範囲） */
 export const BODY_WIDTH_REFERENCE = 18;
 /** 移動速度倍率: 最も痩せたとき（幅6） */
@@ -424,6 +444,20 @@ export function getSeparationShares(widthA, widthB) {
   return { a: shareA, b: 1 - shareA };
 }
 
+/**
+ * 走り回る衝突で弾くキックの初速（2体合計、px/s）。
+ * 衝突軸方向の相対速度に比例する（走行同士の正面衝突では両者の速さの和になる）。
+ * 配分は getSeparationShares と同じで、細い側が大きく弾かれ、太い側は少しだけ動く。
+ */
+export function getRunBounceSpeed(closingSpeed) {
+  const closing = Number.isFinite(closingSpeed) ? Math.max(0, closingSpeed) : 0;
+  return clamp(
+    closing * RUN_BOUNCE_CLOSING_FACTOR,
+    RUN_BOUNCE_MIN_SPEED,
+    RUN_BOUNCE_MAX_SPEED
+  );
+}
+
 /** 食べ物・飲み物の絵文字か（カスタム絵文字は対象外）。Unicodeの食品ブロック中心に判定する */
 export function isFoodEmoji(text) {
   if (!text) return false;
@@ -492,6 +526,8 @@ export class UrouroEngine {
     this.drops = [];
     // 焚き火（消費アイテム）。置かれるとみんなが周りに集まってくる。夜ほど強い
     this.bonfires = [];
+    // 走り回る衝突の再キック防止はペア単位（太いランナーが集団を次々弾けるように）
+    this._runBouncePairs = new Map();
     this.selfPubkey = '';
     this.equipmentByPubkey = new Map();
     this._dropContext = { sky: 'day', season: 'rain', falling: false };
@@ -642,10 +678,45 @@ export class UrouroEngine {
     av.targetY = clamp(av.homeY + Math.sin(angle) * radius, b.minY, b.maxY);
   }
 
+  /**
+   * 走り回る衝突のキックを1体へ与える。弾かれ速度はバネ運動として
+   * step 内で積分され、行き過ぎて少し戻ってから収まる（ぼよーん）。
+   */
+  _applyRunBounce(av, kickVx, kickVy, now, followRate = 0) {
+    const kickSpeed = Math.hypot(kickVx, kickVy);
+    if (kickSpeed <= 0) return;
+    if (!av.knockUntil || now >= av.knockUntil) {
+      // 新しい弾かれ: アンカーは今の位置（ここから行き過ぎて戻ってくる）。
+      // アンカーの追従率は配分で決まる: 大きく弾かれる細い側ほど追従が弱く
+      // 強く弾き戻り、少しだけ動く太い側はほぼ止まらず進み続ける
+      av.knockAnchorX = av.x;
+      av.knockAnchorY = av.y;
+      av.knockVx = 0;
+      av.knockVy = 0;
+      av.knockFollow = clamp(followRate, 0, 1);
+    }
+    av.knockVx += kickVx;
+    av.knockVy += kickVy;
+    const speed = Math.hypot(av.knockVx, av.knockVy);
+    if (speed > RUN_BOUNCE_MAX_KNOCK_SPEED) {
+      const scale = RUN_BOUNCE_MAX_KNOCK_SPEED / speed;
+      av.knockVx *= scale;
+      av.knockVy *= scale;
+    }
+    av.knockUntil = now + RUN_BOUNCE_DURATION_MS;
+    // 弾かれた瞬間に小さく跳ねる（既存の hop 表現を流用）
+    if (kickSpeed > 80) {
+      av.hopTimer = Math.max(av.hopTimer || 0, 320);
+    }
+  }
+
   _startLeaving(av) {
     av.state = 'leaving';
     av.approachTargetPubkey = null;
     av.approachDesiredDist = 0;
+    av.knockVx = 0;
+    av.knockVy = 0;
+    av.knockUntil = 0;
 
     const dLeft = av.x;
     const dRight = this.width - av.x;
@@ -744,7 +815,15 @@ export class UrouroEngine {
       orbitSpin: this.random() * Math.PI * 2,
       equipment: this.equipmentByPubkey.get(pubkey) || {},
       action: null,
-      pendingDanceAt: 0
+      pendingDanceAt: 0,
+      // 走り回る衝突で弾かれたときのバネ運動（ぼよーん）。アンカーは
+      // 「弾かれなければ居たはずの位置」で、本来の移動に追従する
+      knockVx: 0,
+      knockVy: 0,
+      knockAnchorX: x,
+      knockAnchorY: y,
+      knockFollow: 0,
+      knockUntil: 0
     };
     this._pickWanderTarget(av, now);
     this.avatars.set(pubkey, av);
@@ -1414,11 +1493,45 @@ export class UrouroEngine {
           dy = (j % 2 === 0 ? 1 : -1) * 0.7;
           dist = Math.hypot(dx, dy);
         }
-        // 同体型同士では従来どおり1体あたり SEPARATION_PUSH_SPEED × 重なり率
-        const totalPush = ((sepDist - dist) / sepDist) * SEPARATION_PUSH_SPEED * 2;
         const shares = getSeparationShares(widthA, widthC);
         const ux = dx / dist;
         const uy = dy / dist;
+        // 走り回る中の衝突は、弱い押し合いではなくインパルスでぼよーんと弾く。
+        // エネルギーは衝突軸方向の相対速度に比例する（正面衝突では両者の速さの和）。
+        // 接近中（返信・ハイタッチ等）やダンス中の相手は巻き込まない
+        const aRunning = !!(a.action && a.action.type === 'run');
+        const cRunning = !!(c.action && c.action.type === 'run');
+        const aBusy = a.state.startsWith('approach_') || !!(a.action && a.action.type === 'dance');
+        const cBusy = c.state.startsWith('approach_') || !!(c.action && c.action.type === 'dance');
+        // 弾かれて飛んでいる体も運動量を持つ（集団への連鎖）。相対速度に含める
+        const aKnockSpeed = Math.hypot(a.knockVx || 0, a.knockVy || 0);
+        const cKnockSpeed = Math.hypot(c.knockVx || 0, c.knockVy || 0);
+        const aEffVx = a.vx + (a.knockVx || 0);
+        const aEffVy = a.vy + (a.knockVy || 0);
+        const cEffVx = c.vx + (c.knockVx || 0);
+        const cEffVy = c.vy + (c.knockVy || 0);
+        // 近づく速さ（衝突方向への相対速度。離れていくときは負）
+        const closingSpeed = -((aEffVx - cEffVx) * ux + (aEffVy - cEffVy) * uy);
+        const pairKey = a.pubkey < c.pubkey ? `${a.pubkey}|${c.pubkey}` : `${c.pubkey}|${a.pubkey}`;
+        const pairCooldownUntil = this._runBouncePairs.get(pairKey) || 0;
+        if (
+          (aRunning || cRunning ||
+            aKnockSpeed > RUN_BOUNCE_CHAIN_MIN_SPEED || cKnockSpeed > RUN_BOUNCE_CHAIN_MIN_SPEED) &&
+          !aBusy && !cBusy &&
+          closingSpeed > RUN_BOUNCE_MIN_CLOSING_SPEED &&
+          now >= pairCooldownUntil
+        ) {
+          const totalKick = getRunBounceSpeed(closingSpeed);
+          this._applyRunBounce(a, ux * totalKick * shares.a, uy * totalKick * shares.a, now, 1 - shares.a);
+          this._applyRunBounce(c, -ux * totalKick * shares.b, -uy * totalKick * shares.b, now, 1 - shares.b);
+          this._runBouncePairs.set(pairKey, now + RUN_BOUNCE_COOLDOWN_MS);
+          continue;
+        }
+        if (pairCooldownUntil && now >= pairCooldownUntil) {
+          this._runBouncePairs.delete(pairKey);
+        }
+        // 同体型同士では従来どおり1体あたり SEPARATION_PUSH_SPEED × 重なり率
+        const totalPush = ((sepDist - dist) / sepDist) * SEPARATION_PUSH_SPEED * 2;
         a._sepVx += ux * totalPush * shares.a;
         a._sepVy += uy * totalPush * shares.a;
         c._sepVx -= ux * totalPush * shares.b;
@@ -1435,6 +1548,49 @@ export class UrouroEngine {
       }
       av.vx += av._sepVx;
       av.vy += av._sepVy;
+    }
+
+    // 2.2 走り回る衝突で弾かれたバネ運動（ぼよーん）
+    // アンカーは「弾かれなければ居たはずの位置」で本来の移動に追従し、
+    // 変位に対してバネ＋減衰を掛ける。行き過ぎて少し戻り、約1秒で収まる
+    for (const av of avatarList) {
+      if (av.state === 'leaving' || !av.knockUntil) continue;
+      if (now >= av.knockUntil) {
+        av.knockVx = 0;
+        av.knockVy = 0;
+        av.knockUntil = 0;
+        continue;
+      }
+      const follow = av.knockFollow || 0;
+      av.knockAnchorX = clamp(av.knockAnchorX + av.vx * follow * dt, b.minX, b.maxX);
+      av.knockAnchorY = clamp(av.knockAnchorY + av.vy * follow * dt, b.minY, b.maxY);
+      let ox = av.x - av.knockAnchorX;
+      let oy = av.y - av.knockAnchorY;
+      const offsetDist = Math.hypot(ox, oy);
+      if (offsetDist > RUN_BOUNCE_MAX_OFFSET) {
+        const scale = RUN_BOUNCE_MAX_OFFSET / offsetDist;
+        ox *= scale;
+        oy *= scale;
+      }
+      av.knockVx += (-RUN_BOUNCE_SPRING_K * ox - RUN_BOUNCE_SPRING_C * av.knockVx) * dt;
+      av.knockVy += (-RUN_BOUNCE_SPRING_K * oy - RUN_BOUNCE_SPRING_C * av.knockVy) * dt;
+      const knockSpeed = Math.hypot(av.knockVx, av.knockVy);
+      if (knockSpeed > RUN_BOUNCE_MAX_KNOCK_SPEED) {
+        const scale = RUN_BOUNCE_MAX_KNOCK_SPEED / knockSpeed;
+        av.knockVx *= scale;
+        av.knockVy *= scale;
+      }
+      if (offsetDist < 1.5 && knockSpeed < 8) {
+        av.knockVx = 0;
+        av.knockVy = 0;
+        av.knockUntil = 0;
+        continue;
+      }
+      // 弾かれている間は足がもつれて本来の移動が弱まる（運動量が勝つ）。
+      // 弾かれ速度が収まるにつれて通常の移動へ戻る
+      const blend = clamp(knockSpeed / 220, 0, 0.92);
+      av.vx = av.vx * (1 - blend) + av.knockVx;
+      av.vy = av.vy * (1 - blend) + av.knockVy;
     }
 
     // 2.5 焚き火の当たり判定（火の中に入らないよう押し返す）

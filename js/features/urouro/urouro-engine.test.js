@@ -27,6 +27,10 @@ import {
   getSeparationDistance,
   getSeparationShares,
   getSeparationWidth,
+  getRunBounceSpeed,
+  RUN_BOUNCE_CLOSING_FACTOR,
+  RUN_BOUNCE_MAX_SPEED,
+  RUN_BOUNCE_MIN_SPEED,
   getCrowdStayMultiplier,
   isFoodEmoji,
   resolveReactionVisual
@@ -483,6 +487,134 @@ describe('UrouroEngine', () => {
     const movedB = avB.x - 460;
     expect(movedA).toBeGreaterThan(0);
     expect(Math.abs(movedA - movedB)).toBeLessThan(0.5);
+  });
+
+  it('run bounce energy is proportional to relative speed along the collision axis', () => {
+    expect(getRunBounceSpeed(100)).toBeCloseTo(100 * RUN_BOUNCE_CLOSING_FACTOR);
+    expect(getRunBounceSpeed(200)).toBeCloseTo(200 * RUN_BOUNCE_CLOSING_FACTOR);
+    // 正面衝突（両者の速さの和）は片方だけ走っているときより大きい
+    expect(getRunBounceSpeed(132 + 132)).toBeGreaterThan(getRunBounceSpeed(132));
+    // 下限・上限で丸める
+    expect(getRunBounceSpeed(10)).toBe(RUN_BOUNCE_MIN_SPEED);
+    expect(getRunBounceSpeed(1000)).toBe(RUN_BOUNCE_MAX_SPEED);
+  });
+
+  function placeBounceAvatar(engine, pk, { x, y = 320, width, postCount, state = 'idle', targetX = null, running = false }) {
+    engine.handleEvent({ id: `bounce_${pk.slice(0, 4)}_${x}`, pubkey: pk, kind: 1, created_at: BASE_SEC, content: 'さんぽ', tags: [] }, BASE_MS);
+    const av = engine.avatars.get(pk);
+    av.x = x;
+    av.y = y;
+    av.homeX = x;
+    av.homeY = y;
+    av.postCount = postCount;
+    av.bodyWidth = width;
+    av.state = state;
+    av.idleTimer = 1_000_000;
+    av.approachTargetPubkey = null;
+    av.vx = 0;
+    av.vy = 0;
+    if (targetX !== null) {
+      av.targetX = targetX;
+      av.targetY = y;
+    }
+    if (running) {
+      av.action = { type: 'run', startedAt: BASE_MS, until: BASE_MS + 60_000 };
+    }
+    return av;
+  }
+
+  it('bounces a slim runner back off a fat stationary avatar, unlike normal separation', () => {
+    const engine = new UrouroEngine({ width: 900, height: 600, now: BASE_MS, random: makeDeterministicRandom() });
+    const slim = placeBounceAvatar(engine, 'b'.repeat(64), { x: 300, width: 6, postCount: -6, state: 'wander', targetX: 800, running: true });
+    const fat = placeBounceAvatar(engine, 'a'.repeat(64), { x: 360, width: BODY_MAX_WIDTH, postCount: 100 });
+
+    engine.step(33, BASE_MS + 1000);
+    // 細いランナーは大きく弾かれ、太い側は少しだけ
+    expect(slim.knockVx).toBeLessThan(-120);
+    expect(fat.knockVx).toBeGreaterThan(0);
+    expect(fat.knockVx).toBeLessThan(80);
+    // 弾かれた瞬間に小さく跳ねる
+    expect(slim.hopTimer).toBeGreaterThan(0);
+
+    let slimMinX = slim.x;
+    for (let i = 0; i < 30; i++) {
+      engine.step(33, BASE_MS + 1033 + i * 33);
+      slimMinX = Math.min(slimMinX, slim.x);
+    }
+    // ぼよーんと後ろへ行き過ぎる
+    expect(slimMinX).toBeLessThan(292);
+
+    // 対照: 走っていないと同じ配置でも弾かれず、近づき続ける
+    const control = new UrouroEngine({ width: 900, height: 600, now: BASE_MS, random: makeDeterministicRandom() });
+    const cSlim = placeBounceAvatar(control, 'b'.repeat(64), { x: 300, width: 6, postCount: -6, state: 'wander', targetX: 800 });
+    placeBounceAvatar(control, 'a'.repeat(64), { x: 360, width: BODY_MAX_WIDTH, postCount: 100 });
+    for (let i = 0; i < 30; i++) control.step(33, BASE_MS + 1000 + i * 33);
+    expect(cSlim.knockVx).toBe(0);
+    expect(cSlim.x).toBeGreaterThan(300);
+  });
+
+  it('head-on runners bounce harder than a single runner', () => {
+    const engine = new UrouroEngine({ width: 900, height: 600, now: BASE_MS, random: makeDeterministicRandom() });
+    const avA = placeBounceAvatar(engine, 'a'.repeat(64), { x: 300, width: 6, postCount: -6, state: 'wander', targetX: 800, running: true });
+    const avB = placeBounceAvatar(engine, 'b'.repeat(64), { x: 340, width: 6, postCount: -6, state: 'wander', targetX: 100, running: true });
+
+    engine.step(33, BASE_MS + 1000);
+    // 両者とも強く弾かれる（相対速度＝速さの和）
+    expect(avA.knockVx).toBeLessThan(-150);
+    expect(avB.knockVx).toBeGreaterThan(150);
+    const headOnTotal = Math.abs(avA.knockVx) + Math.abs(avB.knockVx);
+    expect(headOnTotal).toBeGreaterThan(getRunBounceSpeed(132) * 0.8);
+  });
+
+  it('a fat runner plows through a group of slim avatars', () => {
+    const engine = new UrouroEngine({ width: 900, height: 600, now: BASE_MS, random: makeDeterministicRandom() });
+    const fat = placeBounceAvatar(engine, 'a'.repeat(64), { x: 300, width: BODY_MAX_WIDTH, postCount: 100, state: 'wander', targetX: 800, running: true });
+    const slim1 = placeBounceAvatar(engine, 'b'.repeat(64), { x: 360, width: 6, postCount: -6 });
+    const slim2 = placeBounceAvatar(engine, 'c'.repeat(64), { x: 430, width: 6, postCount: -6 });
+
+    let slim1MaxX = slim1.x;
+    let slim2MaxX = slim2.x;
+    for (let i = 0; i < 60; i++) {
+      engine.step(33, BASE_MS + 1000 + i * 33);
+      slim1MaxX = Math.max(slim1MaxX, slim1.x);
+      slim2MaxX = Math.max(slim2MaxX, slim2.x);
+    }
+    // 細い2人とも弾き飛ばされ、太いランナーは進み続ける
+    expect(slim1MaxX).toBeGreaterThan(370);
+    expect(slim2MaxX).toBeGreaterThan(440);
+    expect(fat.x).toBeGreaterThan(400);
+    // ステージ外へは飛ばない
+    expect(slim2.x).toBeLessThan(900);
+  });
+
+  it('does not bounce avatars that are approaching for a reply or highfive', () => {
+    const engine = new UrouroEngine({ width: 900, height: 600, now: BASE_MS, random: makeDeterministicRandom() });
+    const avA = placeBounceAvatar(engine, 'a'.repeat(64), { x: 300, width: BODY_MAX_WIDTH, postCount: 100, state: 'approach_reply', running: true });
+    const avB = placeBounceAvatar(engine, 'b'.repeat(64), { x: 380, width: BODY_MAX_WIDTH, postCount: 100 });
+    avA.approachTargetPubkey = avB.pubkey;
+
+    engine.step(33, BASE_MS + 1000);
+    expect(avA.knockVx).toBe(0);
+    expect(avB.knockVx).toBe(0);
+  });
+
+  it('bounce settles within about a second and stays on stage', () => {
+    const engine = new UrouroEngine({ width: 900, height: 600, now: BASE_MS, random: makeDeterministicRandom() });
+    // 太いランナーに弾かれた細い側で見る（走り続ける側は再衝突しうるため）
+    placeBounceAvatar(engine, 'a'.repeat(64), { x: 300, width: BODY_MAX_WIDTH, postCount: 100, state: 'wander', targetX: 800, running: true });
+    const slim = placeBounceAvatar(engine, 'b'.repeat(64), { x: 360, width: 6, postCount: -6 });
+
+    let slimMaxX = slim.x;
+    for (let i = 0; i < 60; i++) {
+      engine.step(33, BASE_MS + 1000 + i * 33);
+      slimMaxX = Math.max(slimMaxX, slim.x);
+    }
+    // 弾かれて行き過ぎ、約1秒で収まって元のあたりへ戻る
+    expect(slimMaxX).toBeGreaterThan(375);
+    expect(slim.knockUntil).toBe(0);
+    expect(Math.abs(slim.x - 360)).toBeLessThan(20);
+    expect(slim.x).toBeGreaterThanOrEqual(56);
+    expect(slim.x).toBeLessThanOrEqual(844);
   });
 
   it('counts posts per avatar and keeps the count when returning within grace period', () => {
