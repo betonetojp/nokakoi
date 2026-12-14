@@ -54,7 +54,9 @@ const SFX_PATTERNS = {
   urouroBonfire: [[130.81, 0.05], [196, 0.06], [261.63, 0.08], [392, 0.1]],
   // 走り回る衝突のぼよーん反発。バネのように音程が一度沈んで戻る固定の物音
   // （人ごとの音程は付けない。強さは呼び出し側の音量で表す）
-  urouroBounce: [[523.25, 0.03], [392, 0.03], [293.66, 0.04], [392, 0.03], [523.25, 0.03], [659.25, 0.06]]
+  urouroBounce: [[523.25, 0.03], [392, 0.03], [293.66, 0.04], [392, 0.03], [523.25, 0.03], [659.25, 0.06]],
+  // アクションメニューのホイール回転。初代iPodのクリックホイール風の短いカチッ
+  urouroWheelTick: [[2637.02, 0.008], [0, 0.004]]
 };
 
 // 設定 UI で個別に ON/OFF できるグループ（select 系・うろうろ系は1グループ）
@@ -75,7 +77,8 @@ const SFX_KIND_GROUPS = {
   urouroCracker: 'urouro',
   urouroFireworks: 'urouro',
   urouroBonfire: 'urouro',
-  urouroBounce: 'urouro'
+  urouroBounce: 'urouro',
+  urouroWheelTick: 'urouro'
 };
 
 export function sfxKindGroup(kind) {

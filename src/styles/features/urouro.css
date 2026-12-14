@@ -352,6 +352,45 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   align-items: flex-start;
   gap: 8px;
   z-index: 1;
+  /* ホイール式: 表示窓の外は隠し、スクロールバーは出さない。
+     スワイプでページが一緒に動かないよう touch-action を止める */
+  overflow: hidden;
+  touch-action: none;
+}
+
+.urouro-action-item.is-wheel-hidden {
+  display: none;
+}
+
+/* 回転の滑り: 全体が回る向きへ軽く流れて収まる */
+.urouro-action-wrap.is-open .urouro-action-menu.is-wheel-up .urouro-action-item {
+  animation: urouro-wheel-up 0.16s ease both;
+}
+
+.urouro-action-wrap.is-open .urouro-action-menu.is-wheel-down .urouro-action-item {
+  animation: urouro-wheel-down 0.16s ease both;
+}
+
+.urouro-action-wrap.is-open .urouro-action-menu .urouro-action-item.is-wheel-enter {
+  animation: urouro-action-pop 0.18s ease both;
+}
+
+@keyframes urouro-wheel-up {
+  from { transform: translateY(12px); opacity: 0.45; }
+  to { transform: translateY(0); opacity: 1; }
+}
+
+@keyframes urouro-wheel-down {
+  from { transform: translateY(-12px); opacity: 0.45; }
+  to { transform: translateY(0); opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .urouro-action-wrap.is-open .urouro-action-menu.is-wheel-up .urouro-action-item,
+  .urouro-action-wrap.is-open .urouro-action-menu.is-wheel-down .urouro-action-item,
+  .urouro-action-wrap.is-open .urouro-action-menu .urouro-action-item.is-wheel-enter {
+    animation: none;
+  }
 }
 
 .urouro-action-menu[hidden] {

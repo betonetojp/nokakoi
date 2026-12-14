@@ -299,6 +299,58 @@ const UROURO_ACTION_BUTTONS = [
   { action: 'snowball', labelKey: 'urouro.action.snowball', category: 'social' }
 ];
 
+// アクションメニューのホイール式回転。スクロールバーの代わりに、
+// 表示窓（最大7件）の中で順序が循環する。将来の子メニューでも同じ
+// 仕組みを使えるよう、回転の計算はメニュー単位の純粋関数に切り出す。
+const ACTION_WHEEL_MAX_VISIBLE = 7;
+const ACTION_WHEEL_MIN_VISIBLE = 2;
+const ACTION_WHEEL_ITEM_STEP_PX = 52; // ボタン44px + gap 8px
+const ACTION_WHEEL_BOTTOM_RESERVE_PX = 76; // アクションボタン行の分
+const ACTION_WHEEL_WHEEL_STEP = 40; // マウスホイール deltaY の蓄積量（1件分）
+const ACTION_WHEEL_DRAG_STEP_PX = 36; // スワイプのドラッグ量（1件分）
+const ACTION_WHEEL_TICK_MIN_MS = 40; // カチカチ音の最小間隔
+
+/** ステージ高さから表示窓の件数を決める（縦が狭い画面では減らす） */
+export function actionWheelVisibleCount(stageHeight, total) {
+  const count = Number.isFinite(total) ? Math.max(0, Math.floor(total)) : 0;
+  if (count === 0) return 0;
+  if (!Number.isFinite(stageHeight) || stageHeight <= 0) {
+    return Math.min(ACTION_WHEEL_MAX_VISIBLE, count);
+  }
+  const available = stageHeight - ACTION_WHEEL_BOTTOM_RESERVE_PX;
+  const fit = Math.floor((available + 8) / ACTION_WHEEL_ITEM_STEP_PX);
+  return Math.max(ACTION_WHEEL_MIN_VISIBLE, Math.min(ACTION_WHEEL_MAX_VISIBLE, fit, count));
+}
+
+/** 回転後の開始位置（循環） */
+export function actionWheelRotateStart(start, steps, total) {
+  const count = Number.isFinite(total) ? Math.floor(total) : 0;
+  if (count <= 0) return 0;
+  const from = Number.isFinite(start) ? Math.floor(start) : 0;
+  const move = Number.isFinite(steps) ? Math.trunc(steps) : 0;
+  return (((from + move) % count) + count) % count;
+}
+
+/** 表示窓に入るアイテムの添字を、表示順に返す */
+export function actionWheelOrder(total, start, visible) {
+  const count = Number.isFinite(total) ? Math.floor(total) : 0;
+  if (count <= 0) return [];
+  const shown = Math.max(0, Math.min(count, Math.floor(visible) || 0));
+  const head = actionWheelRotateStart(start, 0, count);
+  const order = [];
+  for (let i = 0; i < shown; i++) order.push((head + i) % count);
+  return order;
+}
+
+/** ホイール／スワイプの蓄積量から回転ステップ数を切り出す */
+export function actionWheelAccumulate(acc, delta, step) {
+  const size = Number.isFinite(step) && step > 0 ? step : ACTION_WHEEL_WHEEL_STEP;
+  let rest = (Number.isFinite(acc) ? acc : 0) + (Number.isFinite(delta) ? delta : 0);
+  const steps = Math.trunc(rest / size);
+  rest -= steps * size;
+  return { steps, acc: rest };
+}
+
 function tr(key, params) {
   const val = t(key, params);
   if (val && val !== key) return val;
@@ -479,6 +531,20 @@ class UrouroController {
               return;
             }
           }
+        }
+      }
+      // アクションメニューが開いている間は上下キーでもホイールを回せる
+      if (this.active && (key === 'ArrowUp' || key === 'ArrowDown')
+        && this.actionMenu && !this.actionMenu.hidden && !e.isComposing
+        && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        const tag = document.activeElement ? document.activeElement.tagName : '';
+        const typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT'
+          || (document.activeElement && document.activeElement.isContentEditable);
+        if (!typing && !document.querySelector('.modal:not([hidden])') && !isUrouroComposerOpen()) {
+          e.preventDefault();
+          e.stopPropagation();
+          this._rotateActionWheel(key === 'ArrowDown' ? 1 : -1);
+          return;
         }
       }
       if (e.key !== 'Escape') return;
@@ -863,6 +929,7 @@ class UrouroController {
     // クールダウン表示（disabled）を効かせるため通常アクションと同じ登録にする
     actionButtons.set('highfive', highfiveBtn);
     actionMenu.appendChild(highfiveBtn);
+    this._setupActionWheel(actionMenu, [...actionButtons.values()]);
     const actionBtn = document.createElement('button');
     actionBtn.type = 'button';
     actionBtn.className = 'urouro-action-btn';
@@ -1395,11 +1462,146 @@ class UrouroController {
     try { localStorage.setItem('urouro-source', source); } catch (_e) { }
   }
 
+  /**
+   * アクションメニューのホイール式回転を仕込む。マウスホイールと
+   * 縦スワイプで順序が循環し、表示窓の外は隠れる。子メニューを
+   * 足すときも同じ形でメニューごとに完結させる。
+   */
+  _setupActionWheel(menuEl, items) {
+    if (!menuEl || !Array.isArray(items) || items.length === 0) return;
+    const wheel = {
+      items,
+      start: 0,
+      wheelAcc: 0,
+      dragAcc: 0,
+      pointerId: null,
+      lastY: 0,
+      dragDistance: 0,
+      suppressClickUntil: 0,
+      lastTickAt: 0,
+      animToken: 0
+    };
+    this._actionWheel = wheel;
+
+    menuEl.addEventListener('wheel', (e) => {
+      if (menuEl.hidden) return;
+      e.preventDefault();
+      const unit = e.deltaMode === 1 ? 16 : (e.deltaMode === 2 ? 400 : 1);
+      const result = actionWheelAccumulate(wheel.wheelAcc, e.deltaY * unit, ACTION_WHEEL_WHEEL_STEP);
+      wheel.wheelAcc = result.acc;
+      if (result.steps !== 0) this._rotateActionWheel(result.steps);
+    }, { passive: false });
+
+    menuEl.addEventListener('pointerdown', (e) => {
+      if (menuEl.hidden) return;
+      wheel.pointerId = e.pointerId;
+      wheel.lastY = e.clientY;
+      wheel.dragAcc = 0;
+      wheel.dragDistance = 0;
+      // キャプチャは押した要素自身に付ける（メニューに付けると click の
+      // 宛先が変わってボタンのタップが効かなくなるため）
+      try { e.target.setPointerCapture(e.pointerId); } catch (_err) { }
+    });
+    menuEl.addEventListener('pointermove', (e) => {
+      if (wheel.pointerId === null || e.pointerId !== wheel.pointerId) return;
+      const dy = e.clientY - wheel.lastY;
+      wheel.lastY = e.clientY;
+      wheel.dragDistance += Math.abs(dy);
+      // 上へスワイプ（dy<0）でアイテムが上へ流れ、先頭が末尾へ回る
+      const result = actionWheelAccumulate(wheel.dragAcc, -dy, ACTION_WHEEL_DRAG_STEP_PX);
+      wheel.dragAcc = result.acc;
+      if (result.steps !== 0) this._rotateActionWheel(result.steps);
+    });
+    const endDrag = (e) => {
+      if (wheel.pointerId === null || (e && e.pointerId !== wheel.pointerId)) return;
+      wheel.pointerId = null;
+      wheel.dragAcc = 0;
+      // ドラッグした場合は直後の click をタップとして扱わない
+      if (wheel.dragDistance > 6) wheel.suppressClickUntil = Date.now() + 350;
+      wheel.dragDistance = 0;
+    };
+    menuEl.addEventListener('pointerup', endDrag);
+    menuEl.addEventListener('pointercancel', endDrag);
+    menuEl.addEventListener('click', (e) => {
+      if (Date.now() < wheel.suppressClickUntil) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    }, true);
+
+    this._renderActionWheel(0);
+  }
+
+  /** ホイールに出すアイテム。季節アクション（雪玉）は条件を満たす時だけ出す */
+  _activeWheelItems() {
+    const wheel = this._actionWheel;
+    if (!wheel) return [];
+    const sky = computeSky(new Date());
+    const snowing = sky.season === 'snow' && sky.falling;
+    return wheel.items.filter((btn) => btn !== this.snowballBtn || snowing);
+  }
+
+  _rotateActionWheel(steps) {
+    const wheel = this._actionWheel;
+    if (!wheel || !steps) return;
+    const total = this._activeWheelItems().length;
+    if (total <= 1) return;
+    wheel.start = actionWheelRotateStart(wheel.start, steps, total);
+    this._renderActionWheel(Math.sign(steps));
+    const now = Date.now();
+    if (now - wheel.lastTickAt >= ACTION_WHEEL_TICK_MIN_MS) {
+      wheel.lastTickAt = now;
+      playFamicomSfx('urouroWheelTick', { volumeScale: 0.5 });
+    }
+  }
+
+  _renderActionWheel(direction = 0) {
+    const wheel = this._actionWheel;
+    const menuEl = this.actionMenu;
+    if (!wheel || !menuEl) return;
+    const active = this._activeWheelItems();
+    const total = active.length;
+    if (total > 0) wheel.start = ((wheel.start % total) + total) % total;
+    const stageHeight = this.stageEl ? this.stageEl.clientHeight : 0;
+    const visible = actionWheelVisibleCount(stageHeight, total);
+    const order = actionWheelOrder(total, wheel.start, visible);
+    const shown = new Set(order);
+    wheel.items.forEach((btn) => {
+      const index = active.indexOf(btn);
+      const pos = index >= 0 ? order.indexOf(index) : -1;
+      if (shown.has(index)) {
+        btn.classList.remove('is-wheel-hidden');
+        btn.style.order = String(pos);
+      } else {
+        btn.classList.add('is-wheel-hidden');
+        btn.style.order = '';
+      }
+      btn.classList.remove('is-wheel-enter');
+    });
+    if (direction !== 0 && order.length > 0) {
+      const enterIndex = direction > 0 ? order[order.length - 1] : order[0];
+      const enterBtn = active[enterIndex];
+      if (enterBtn) enterBtn.classList.add('is-wheel-enter');
+      menuEl.classList.remove('is-wheel-up', 'is-wheel-down');
+      // アニメーションを再発火させる
+      void menuEl.offsetWidth;
+      menuEl.classList.add(direction > 0 ? 'is-wheel-up' : 'is-wheel-down');
+      const token = ++wheel.animToken;
+      setTimeout(() => {
+        if (wheel.animToken !== token) return;
+        menuEl.classList.remove('is-wheel-up', 'is-wheel-down');
+        if (enterBtn) enterBtn.classList.remove('is-wheel-enter');
+      }, 200);
+    }
+  }
+
   _openActionMenu() {
     if (!this.actionMenu || !this.actionBtn) return;
     this.actionMenu.hidden = false;
     this.actionBtn.setAttribute('aria-expanded', 'true');
     this.actionWrap.classList.add('is-open');
+    // 開き直しは前回の回転位置の続き（ホイールの止まった位置を保つ）
+    this._renderActionWheel(0);
   }
 
   _closeActionMenu() {
@@ -1413,14 +1615,13 @@ class UrouroController {
    * アクションは押した瞬間に自分の画面で実行し、エフェメラルで周りへ伝える。
    * 自分のエコーは event id の重複排除で二重実行にならない。
    */
-  /** 雪玉ボタンの有効・無効を天気に合わせる（雪が降っていない時は無効表示） */
+  /** 雪玉ボタンは雪が降っている時だけメニューに出す（降っていない時は消す） */
   _updateSnowballButton() {
     if (!this.snowballBtn) return;
-    const sky = computeSky(new Date());
-    const snowing = sky.season === 'snow' && sky.falling;
     const cooling = (this._actionCooldownUntil && this._actionCooldownUntil.get('snowball') || 0) > Date.now();
-    this.snowballBtn.disabled = !snowing || cooling;
-    this.snowballBtn.title = snowing ? '' : tr('urouro.snowballHint');
+    this.snowballBtn.disabled = cooling;
+    this.snowballBtn.title = '';
+    if (this._actionWheel) this._renderActionWheel(0);
   }
 
   /** 雪玉: 向いている側の近い人を狙い、向きと距離をタグに載せて投げる */
@@ -3501,6 +3702,8 @@ class UrouroController {
       this.engine.setStageSize(rect.width, rect.height);
     }
     this._syncSmallStageNote();
+    // ステージの高さが変わったらホイールの表示窓も合わせ直す
+    if (this.actionMenu && !this.actionMenu.hidden) this._renderActionWheel(0);
   }
 
   _syncSmallStageNote() {

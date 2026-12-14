@@ -133,7 +133,11 @@ import {
   pauseUrouroView,
   isUrouroActive,
   _getUrouroControllerForTest,
-  _resetUrouroControllerForTest
+  _resetUrouroControllerForTest,
+  actionWheelVisibleCount,
+  actionWheelRotateStart,
+  actionWheelOrder,
+  actionWheelAccumulate
 } from './urouro-view.js';
 import { getAppState, getSettingsManager } from '../../core/app-context.js';
 import {
@@ -560,6 +564,54 @@ describe('urouro-view', () => {
     }
     expect(rainCount).toBeGreaterThan(0);
     expect(rainCount).toBeLessThan(fallingCount);
+  });
+
+  it('action wheel: order cycles and the window never exceeds its size', () => {
+    // 先頭が末尾へ回る循環
+    expect(actionWheelOrder(7, 0, 7)).toEqual([0, 1, 2, 3, 4, 5, 6]);
+    expect(actionWheelOrder(7, 1, 7)).toEqual([1, 2, 3, 4, 5, 6, 0]);
+    expect(actionWheelOrder(7, 6, 4)).toEqual([6, 0, 1, 2]);
+    // 逆回転で戻る
+    expect(actionWheelRotateStart(0, -1, 7)).toBe(6);
+    expect(actionWheelRotateStart(6, 1, 7)).toBe(0);
+    expect(actionWheelRotateStart(3, 9, 7)).toBe(5);
+    // 窓の件数を超えない・重複しない
+    for (let start = 0; start < 9; start++) {
+      const order = actionWheelOrder(9, start, 5);
+      expect(order.length).toBe(5);
+      expect(new Set(order).size).toBe(5);
+    }
+    expect(actionWheelOrder(0, 0, 7)).toEqual([]);
+  });
+
+  it('action wheel: visible count follows stage height within 2..7', () => {
+    expect(actionWheelVisibleCount(800, 9)).toBe(7);
+    expect(actionWheelVisibleCount(600, 9)).toBe(7);
+    expect(actionWheelVisibleCount(420, 9)).toBe(6);
+    expect(actionWheelVisibleCount(300, 9)).toBe(4);
+    expect(actionWheelVisibleCount(240, 9)).toBe(3);
+    // 件数が窓より少なければ全件
+    expect(actionWheelVisibleCount(800, 5)).toBe(5);
+    expect(actionWheelVisibleCount(300, 3)).toBe(3);
+    expect(actionWheelVisibleCount(0, 9)).toBe(7);
+    expect(actionWheelVisibleCount(600, 0)).toBe(0);
+  });
+
+  it('action wheel: wheel and swipe accumulation fire one step per threshold', () => {
+    // マウスホイール: 小さい delta は蓄積し、閾値で1件回る
+    let acc = 0;
+    let result = actionWheelAccumulate(acc, 25, 40);
+    expect(result.steps).toBe(0);
+    acc = result.acc;
+    result = actionWheelAccumulate(acc, 25, 40);
+    expect(result.steps).toBe(1);
+    expect(result.acc).toBe(10);
+    // 大きい delta は複数件、逆向きも対称
+    expect(actionWheelAccumulate(0, 130, 40).steps).toBe(3);
+    expect(actionWheelAccumulate(0, -85, 40).steps).toBe(-2);
+    // スワイプ: 上方向のドラッグ（-dy を渡す）で正のステップになる
+    expect(actionWheelAccumulate(0, 36, 36).steps).toBe(1);
+    expect(actionWheelAccumulate(20, 20, 36).steps).toBe(1);
   });
 
   it('computeNextShootingStar: deterministic, night only, not while falling', () => {
