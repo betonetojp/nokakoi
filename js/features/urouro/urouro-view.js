@@ -844,7 +844,6 @@ class UrouroController {
         this._syncUiAfterStep();
       }
       this._setHighfiveTargeting(!this._highfiveTargeting);
-      if (this._highfiveTargeting) this._closeActionMenu();
     });
     this.highfiveBtn = highfiveBtn;
     // クールダウン表示（disabled）を効かせるため通常アクションと同じ登録にする
@@ -997,7 +996,6 @@ class UrouroController {
       if (this.notifPanelEl) this.notifPanelEl.hidden = true;
       if (this.seasonalGuideEl) this.seasonalGuideEl.hidden = true;
       this._toggleItemBox(false);
-      this._toggleHistoryPanel(false);
       if (this.signPanelEl) {
         this.signPanelEl.hidden = !this.signPanelEl.hidden;
         if (!this.signPanelEl.hidden) {
@@ -1011,6 +1009,7 @@ class UrouroController {
     const signPanel = document.createElement('div');
     signPanel.className = 'urouro-sign-panel';
     signPanel.hidden = true;
+    signPanel.addEventListener('click', (e) => e.stopPropagation());
     stage.appendChild(signPanel);
     this.signPanelEl = signPanel;
     this._signTab = 'news';
@@ -1045,7 +1044,6 @@ class UrouroController {
       if (this.notifPanelEl) this.notifPanelEl.hidden = true;
       if (this.seasonalGuideEl) this.seasonalGuideEl.hidden = true;
       this._toggleItemBox(false);
-      this._toggleHistoryPanel(false);
       if (this.jukeboxPanelEl) {
         this.jukeboxPanelEl.hidden = !this.jukeboxPanelEl.hidden;
         if (!this.jukeboxPanelEl.hidden) this._renderJukeboxPanel();
@@ -1111,6 +1109,7 @@ class UrouroController {
     const seasonalGuide = document.createElement('div');
     seasonalGuide.className = 'urouro-seasonal-guide';
     seasonalGuide.hidden = true;
+    seasonalGuide.addEventListener('click', (e) => e.stopPropagation());
     stage.appendChild(seasonalGuide);
     this.seasonalGuideEl = seasonalGuide;
 
@@ -3612,7 +3611,6 @@ class UrouroController {
     if (this.signPanelEl) this.signPanelEl.hidden = true;
     if (this.jukeboxPanelEl) this.jukeboxPanelEl.hidden = true;
     this._toggleItemBox(false);
-    this._toggleHistoryPanel(false);
     if (this.seasonalGuideEl) this.seasonalGuideEl.hidden = true;
     this.notifPanelEl.hidden = false;
     this._markTutorialCounter('notifOpens');
@@ -3933,10 +3931,6 @@ class UrouroController {
       return;
     }
     this._setHighfiveTargeting(false);
-    if (this.signPanelEl) this.signPanelEl.hidden = true;
-    if (this.jukeboxPanelEl) this.jukeboxPanelEl.hidden = true;
-    if (this.notifPanelEl) this.notifPanelEl.hidden = true;
-    if (this.seasonalGuideEl) this.seasonalGuideEl.hidden = true;
     this.historyPanelEl.hidden = false;
     this._markTutorialCounter('historyOpens');
     if (this._historyHeight != null) this._applyHistoryHeight(this._historyHeight);

@@ -1064,13 +1064,20 @@ describe('urouro-view', () => {
     expect(rows.length).toBe(3);
     expect(rows[0].dataset.eventId).toBe('h3');
 
-    // 通知パネルとは排他
-    container.querySelector('.urouro-notif-btn').click();
+    // 通知パネルと履歴オーバーレイは開いたまま共存する
+    const notifBtn = container.querySelector('.urouro-notif-btn');
+    const notifPanel = container.querySelector('.urouro-notif-panel');
+    notifBtn.click();
+    expect(panel.hidden).toBe(false);
+    expect(notifPanel.hidden).toBe(false);
+    btn.click();
     expect(panel.hidden).toBe(true);
-    expect(container.querySelector('.urouro-notif-panel').hidden).toBe(false);
+    expect(notifPanel.hidden).toBe(false);
     btn.click();
     expect(panel.hidden).toBe(false);
-    expect(container.querySelector('.urouro-notif-panel').hidden).toBe(true);
+    expect(notifPanel.hidden).toBe(false);
+    notifBtn.click();
+    expect(notifPanel.hidden).toBe(true);
 
     // トグル再押しと Esc で閉じる
     btn.click();
@@ -1859,13 +1866,18 @@ it('resizes history overlay by dragging its top handle within min/max', () => {
     expect(iconSrc(jukeboxBtn)).toBe('icon/mute.png');
     expect(iconSrc(stopBtn)).toBe('icon/stop.png');
 
-    // 履歴ボタンの is-active / aria-pressed と他パネル開時の解除、多言語更新後の PNG 保持
+    // 履歴ボタンの is-active / aria-pressed と他パネル開時の保持・再押下解除、多言語更新後の PNG 保持
     expect(historyBtn.getAttribute('aria-pressed')).toBe('false');
     historyBtn.click();
     expect(historyBtn.classList.contains('is-active')).toBe(true);
     expect(historyBtn.getAttribute('aria-pressed')).toBe('true');
 
     signBtn.click();
+    expect(historyBtn.classList.contains('is-active')).toBe(true);
+    expect(historyBtn.getAttribute('aria-pressed')).toBe('true');
+    signBtn.click();
+
+    historyBtn.click();
     expect(historyBtn.classList.contains('is-active')).toBe(false);
     expect(historyBtn.getAttribute('aria-pressed')).toBe('false');
 
@@ -1982,6 +1994,8 @@ it('resizes history overlay by dragging its top handle within min/max', () => {
     const jukeboxPanel = container.querySelector('.urouro-jukebox-panel');
     const signBtn = container.querySelector('.urouro-sign-btn');
     const signPanel = container.querySelector('.urouro-sign-panel');
+    const notifBtn = container.querySelector('.urouro-notif-btn');
+    const notifPanel = container.querySelector('.urouro-notif-panel');
     const seasonalDecor = container.querySelector('.urouro-seasonal-decor');
     const seasonalGuide = container.querySelector('.urouro-seasonal-guide');
     const actionBtn = container.querySelector('.urouro-action-btn');
@@ -2051,38 +2065,49 @@ it('resizes history overlay by dragging its top handle within min/max', () => {
     stage.click();
     expect(jukeboxPanel.hidden).toBe(true);
 
-    // 5. 季節案内は他のパネル類と排他で、履歴よりは上（1回目で季節案内、2回目で履歴が閉じる）
-    bagBtn.click();
-    expect(itemBox.hidden).toBe(false);
-    seasonalDecor.click();
-    expect(itemBox.hidden).toBe(true);
-    expect(seasonalGuide.hidden).toBe(false);
-
-    signBtn.click();
-    expect(seasonalGuide.hidden).toBe(true);
-    expect(signPanel.hidden).toBe(false);
-
-    seasonalDecor.click();
-    expect(signPanel.hidden).toBe(true);
-    expect(seasonalGuide.hidden).toBe(false);
-
-    jukeboxBtn.click();
-    expect(seasonalGuide.hidden).toBe(true);
-    expect(jukeboxPanel.hidden).toBe(false);
-    jukeboxBtn.click();
-    expect(jukeboxPanel.hidden).toBe(true);
+    // 5. 5種パネルすべて: 履歴を開いたまま切替でき、パネル内クリックで閉じず、余白クリックはパネル→履歴の順に1種ずつ閉じる
+    const panels = [
+      { btn: bagBtn, panel: itemBox },
+      { btn: notifBtn, panel: notifPanel },
+      { btn: seasonalDecor, panel: seasonalGuide },
+      { btn: jukeboxBtn, panel: jukeboxPanel },
+      { btn: signBtn, panel: signPanel }
+    ];
 
     historyBtn.click();
-    seasonalDecor.click();
     expect(historyPanel.hidden).toBe(false);
-    expect(seasonalGuide.hidden).toBe(false);
-
+    for (const entry of panels) {
+      entry.btn.click();
+      expect(entry.panel.hidden).toBe(false);
+      expect(historyPanel.hidden).toBe(false);
+      for (const other of panels) {
+        if (other !== entry) expect(other.panel.hidden).toBe(true);
+      }
+    }
     stage.click();
-    expect(seasonalGuide.hidden).toBe(true);
+    expect(signPanel.hidden).toBe(true);
     expect(historyPanel.hidden).toBe(false);
-
     stage.click();
     expect(historyPanel.hidden).toBe(true);
+
+    for (const entry of panels) {
+      entry.btn.click();
+      expect(entry.panel.hidden).toBe(false);
+      historyBtn.click();
+      expect(entry.panel.hidden).toBe(false);
+      expect(historyPanel.hidden).toBe(false);
+
+      entry.panel.click();
+      expect(entry.panel.hidden).toBe(false);
+      expect(historyPanel.hidden).toBe(false);
+
+      stage.click();
+      expect(entry.panel.hidden).toBe(true);
+      expect(historyPanel.hidden).toBe(false);
+
+      stage.click();
+      expect(historyPanel.hidden).toBe(true);
+    }
 
     // 6. Esc キーでも同様に Z順で1種ずつ (アクションメニュー → もちもの → 履歴) 閉じる
     historyBtn.click();
@@ -2099,6 +2124,30 @@ it('resizes history overlay by dragging its top handle within min/max', () => {
 
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     expect(historyPanel.hidden).toBe(true);
+
+    // 7. ハイタッチを選んでもアクションメニューを閉じず、トグル・Z順キャンセルが効く
+    const highfiveBtn = container.querySelector('.urouro-highfive-item');
+    actionBtn.click();
+    expect(actionMenu.hidden).toBe(false);
+
+    highfiveBtn.click();
+    expect(stage.classList.contains('is-highfive-targeting')).toBe(true);
+    expect(highfiveBtn.classList.contains('is-active')).toBe(true);
+    expect(actionMenu.hidden).toBe(false);
+
+    highfiveBtn.click();
+    expect(stage.classList.contains('is-highfive-targeting')).toBe(false);
+    expect(highfiveBtn.classList.contains('is-active')).toBe(false);
+    expect(actionMenu.hidden).toBe(false);
+
+    highfiveBtn.click();
+    expect(stage.classList.contains('is-highfive-targeting')).toBe(true);
+    stage.click();
+    expect(actionMenu.hidden).toBe(true);
+    expect(stage.classList.contains('is-highfive-targeting')).toBe(true);
+
+    stage.click();
+    expect(stage.classList.contains('is-highfive-targeting')).toBe(false);
 
     pauseUrouroView();
   });
