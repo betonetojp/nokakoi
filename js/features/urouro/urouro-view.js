@@ -379,7 +379,7 @@ class UrouroController {
     this._lastSoundAt = {
       urouroBubble: 0, urouroArrive: 0, urouroGrow: 0, urouroReact: 0,
       urouroJump: 0, urouroWave: 0, urouroHighfive: 0,
-      urouroCracker: 0, urouroFireworks: 0, urouroBonfire: 0
+      urouroCracker: 0, urouroFireworks: 0, urouroBonfire: 0, urouroBounce: 0
     };
     this._lastPersonSoundAt = new Map();
     this._lastBackfillAt = 0;
@@ -4236,7 +4236,7 @@ class UrouroController {
   }
 
   // 広場の空気音（吹き出し・到着・太る・周回開始）とアクション音
-  // （ジャンプ・手を振る・ハイタッチ・クラッカー・花火・焚き火）。
+  // （ジャンプ・手を振る・ハイタッチ・クラッカー・花火・焚き火・ぼよーん反発）。
   // 空気音は自分関連だと publish / notify /
   // react 等の既存音が鳴るためここでは鳴らさない（例外: notify を切っている人への
   // 自分宛て周回音の代替）。アクション音は自分の分も鳴らす。
@@ -4292,6 +4292,23 @@ class UrouroController {
             ? (kind === 'urouroHighfive' ? 0.7 : 0.55)
             : (kind === 'urouroHighfive' ? 0.55 : 0.4)
         });
+        return;
+      }
+      if (kind === 'urouroBounce') {
+        // 走り回る衝突のぼよーん: 人ごとの音程なしの固定の物音。
+        // 自分が当事者なら短めの間隔で確実に、他人同士は長めに間引く。
+        // 音量は衝突の強さ（strength 0〜1）でスケールし、他人分は控えめに
+        const aPk = detail && detail.aPubkey ? String(detail.aPubkey).toLowerCase() : '';
+        const cPk = detail && detail.cPubkey ? String(detail.cPubkey).toLowerCase() : '';
+        const isSelf = !!(myPubkey && (aPk === myPubkey || cPk === myPubkey));
+        const nowBounce = Date.now();
+        const minIntervalMs = isSelf ? 250 : 500;
+        if (nowBounce - (this._lastSoundAt[kind] || 0) < minIntervalMs) return;
+        this._lastSoundAt[kind] = nowBounce;
+        const strength = detail && typeof detail.strength === 'number'
+          ? Math.min(1, Math.max(0, detail.strength)) : 0.5;
+        const volumeScale = 0.3 + 0.3 * strength;
+        playFamicomSfx(kind, { volumeScale: isSelf ? volumeScale : Math.min(0.45, volumeScale) });
         return;
       }
       if (kind === 'urouroCracker' || kind === 'urouroFireworks' || kind === 'urouroBonfire') {

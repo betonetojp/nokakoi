@@ -1525,6 +1525,13 @@ export class UrouroEngine {
           this._applyRunBounce(a, ux * totalKick * shares.a, uy * totalKick * shares.a, now, 1 - shares.a);
           this._applyRunBounce(c, -ux * totalKick * shares.b, -uy * totalKick * shares.b, now, 1 - shares.b);
           this._runBouncePairs.set(pairKey, now + RUN_BOUNCE_COOLDOWN_MS);
+          // ぼよーん成立時のみ1回発音（通常の押し合いでは鳴らさない）。
+          // 強さは相対速度由来の totalKick を上限で割った 0〜1
+          this._emitSound('urouroBounce', shares.a >= shares.b ? a.pubkey : c.pubkey, {
+            aPubkey: a.pubkey,
+            cPubkey: c.pubkey,
+            strength: totalKick / RUN_BOUNCE_MAX_SPEED
+          });
           continue;
         }
         if (pairCooldownUntil && now >= pairCooldownUntil) {

@@ -566,6 +566,63 @@ describe('UrouroEngine', () => {
     expect(headOnTotal).toBeGreaterThan(getRunBounceSpeed(132) * 0.8);
   });
 
+  it('emits the bounce sound once when a run bounce happens, and never for normal separation', () => {
+    const sounds = [];
+    const engine = new UrouroEngine({
+      width: 900, height: 600, now: BASE_MS, random: makeDeterministicRandom(),
+      onSound: (kind, pk, detail) => sounds.push(detail ? [kind, pk, detail] : [kind, pk])
+    });
+    const slimPk = 'b'.repeat(64);
+    const fatPk = 'a'.repeat(64);
+    placeBounceAvatar(engine, slimPk, { x: 300, width: 6, postCount: -6, state: 'wander', targetX: 800, running: true });
+    placeBounceAvatar(engine, fatPk, { x: 360, width: BODY_MAX_WIDTH, postCount: 100 });
+    sounds.length = 0;
+
+    engine.step(33, BASE_MS + 1000);
+    const bounces = sounds.filter(([kind]) => kind === 'urouroBounce');
+    expect(bounces.length).toBe(1);
+    // より大きく弾かれた側（細いランナー）の pubkey で、当事者と強さが渡る
+    expect(bounces[0][1]).toBe(slimPk);
+    expect(bounces[0][2].aPubkey).toBeDefined();
+    expect([bounces[0][2].aPubkey, bounces[0][2].cPubkey].sort()).toEqual([fatPk, slimPk].sort());
+    expect(bounces[0][2].strength).toBeGreaterThan(0);
+    expect(bounces[0][2].strength).toBeLessThanOrEqual(1);
+
+    // 対照: 走っていない通常の押し合いでは鳴らない
+    const controlSounds = [];
+    const control = new UrouroEngine({
+      width: 900, height: 600, now: BASE_MS, random: makeDeterministicRandom(),
+      onSound: (kind, pk, detail) => controlSounds.push(detail ? [kind, pk, detail] : [kind, pk])
+    });
+    placeBounceAvatar(control, slimPk, { x: 300, width: 6, postCount: -6, state: 'wander', targetX: 800 });
+    placeBounceAvatar(control, fatPk, { x: 360, width: BODY_MAX_WIDTH, postCount: 100 });
+    controlSounds.length = 0;
+    for (let i = 0; i < 30; i++) control.step(33, BASE_MS + 1000 + i * 33);
+    expect(controlSounds.filter(([kind]) => kind === 'urouroBounce')).toEqual([]);
+  });
+
+  it('bounce sound strength grows with relative speed', () => {
+    function bounceStrength({ bothRunning }) {
+      const sounds = [];
+      const engine = new UrouroEngine({
+        width: 900, height: 600, now: BASE_MS, random: makeDeterministicRandom(),
+        onSound: (kind, pk, detail) => sounds.push(detail ? [kind, pk, detail] : [kind, pk])
+      });
+      placeBounceAvatar(engine, 'a'.repeat(64), { x: 300, width: 6, postCount: -6, state: 'wander', targetX: 800, running: true });
+      placeBounceAvatar(engine, 'b'.repeat(64), { x: 340, width: 6, postCount: -6, state: 'wander', targetX: 100, running: bothRunning });
+      sounds.length = 0;
+      engine.step(33, BASE_MS + 1000);
+      const bounce = sounds.find(([kind]) => kind === 'urouroBounce');
+      expect(bounce).toBeDefined();
+      return bounce[2].strength;
+    }
+    const single = bounceStrength({ bothRunning: false });
+    const headOn = bounceStrength({ bothRunning: true });
+    expect(single).toBeGreaterThan(0);
+    expect(headOn).toBeGreaterThan(single);
+    expect(headOn).toBeLessThanOrEqual(1);
+  });
+
   it('a fat runner plows through a group of slim avatars', () => {
     const engine = new UrouroEngine({ width: 900, height: 600, now: BASE_MS, random: makeDeterministicRandom() });
     const fat = placeBounceAvatar(engine, 'a'.repeat(64), { x: 300, width: BODY_MAX_WIDTH, postCount: 100, state: 'wander', targetX: 800, running: true });
