@@ -40,6 +40,13 @@ export const RUN_BOUNCE_DURATION_MS = 1000;
 export const RUN_BOUNCE_COOLDOWN_MS = 400;
 /** 弾かれ速度の上限（1体あたり） */
 export const RUN_BOUNCE_MAX_KNOCK_SPEED = 460;
+/** 雪玉: 飛ぶ速さ（px/s）・既定の飛距離・着弾点で当たる半径 */
+export const SNOWBALL_SPEED = 380;
+export const SNOWBALL_DEFAULT_DIST = 220;
+export const SNOWBALL_MAX_DIST = 420;
+export const SNOWBALL_HIT_RADIUS = 56;
+/** 雪玉が当たったときのキック初速（ぼよーんの弱い版。体型比で配分される） */
+export const SNOWBALL_KICK_SPEED = 150;
 /** バネの変位として扱う上限（ステージ端で引っ張られすぎないため） */
 export const RUN_BOUNCE_MAX_OFFSET = 140;
 /** 太り具合バランスの基準幅（デフォルト体型。ここでは従来どおりの速さ・範囲） */
@@ -101,6 +108,10 @@ export const UROURO_ACTION_KIND = 20777;
 export const UROURO_ACTIONS = {
   jump: { durationMs: 700, cooldownMs: 1_000 },
   wave: { durationMs: 1_600, cooldownMs: 3_000 },
+  // 拍手（伝播・連鎖なしの単発）
+  clap: { durationMs: 1_200, cooldownMs: 2_000 },
+  // 雪玉（雪が降っている時間帯だけ。向き・距離はタグで渡す）
+  snowball: { durationMs: 900, cooldownMs: 3_000 },
   run: { durationMs: 5_000, cooldownMs: 10_000 },
   dance: { durationMs: 8_000, cooldownMs: 15_000 },
   firework: { durationMs: 2_600, cooldownMs: 3_000 },
@@ -514,6 +525,7 @@ export class UrouroEngine {
 
     this.avatars = new Map();
     this.projectiles = [];
+    this.snowballs = [];
     this.pops = [];
     this.seenEventIds = new Set();
     this.recentEventAuthors = new Map();
@@ -615,6 +627,7 @@ export class UrouroEngine {
   reset(now = Date.now()) {
     this.avatars.clear();
     this.projectiles = [];
+    this.snowballs = [];
     this.pops = [];
     this.seenEventIds.clear();
     this.recentEventAuthors.clear();
@@ -707,6 +720,85 @@ export class UrouroEngine {
     // 弾かれた瞬間に小さく跳ねる（既存の hop 表現を流用）
     if (kickSpeed > 80) {
       av.hopTimer = Math.max(av.hopTimer || 0, 320);
+    }
+  }
+
+  /** 雪が降っている時間帯か（雪玉が使える条件） */
+  isSnowing() {
+    return this._dropContext.season === 'snow' && !!this._dropContext.falling;
+  }
+
+  /**
+   * 雪玉を投げる。位置は各端末ローカルなので、20777 には向きと距離だけを
+   * 載せ、各端末で投げた人の現在位置から再現する。
+   */
+  _throwSnowball(av, now, options = {}) {
+    if (!this.isSnowing()) return false;
+    const dir = options.snowballDir;
+    let dx = dir && Number.isFinite(dir.x) ? dir.x : (av.facing || 1);
+    let dy = dir && Number.isFinite(dir.y) ? dir.y : 0;
+    const len = Math.hypot(dx, dy);
+    if (len < 0.01) { dx = av.facing || 1; dy = 0; } else { dx /= len; dy /= len; }
+    const dist = clamp(
+      Number.isFinite(options.snowballDist) ? options.snowballDist : SNOWBALL_DEFAULT_DIST,
+      40, SNOWBALL_MAX_DIST
+    );
+    const b = getStageBounds(this.width, this.height);
+    const endX = clamp(av.x + dx * dist, b.minX, b.maxX);
+    const endY = clamp(av.y + dy * dist, b.minY, b.maxY);
+    const actualDist = Math.hypot(endX - av.x, endY - av.y);
+    this.snowballs.push({
+      id: `snow_${this._nextEntityId++}`,
+      fromPubkey: av.pubkey,
+      startX: av.x,
+      startY: av.y - 30,
+      endX,
+      endY,
+      x: av.x,
+      y: av.y - 30,
+      progress: 0,
+      durationMs: Math.max(180, (actualDist / SNOWBALL_SPEED) * 1000),
+      arcHeight: 26 + actualDist * 0.12
+    });
+    return true;
+  }
+
+  /** 雪玉の飛行と着弾。着弾点の近くのアバターに当たると軽く弾く */
+  _stepSnowballs(safeDtMs, now) {
+    for (let i = this.snowballs.length - 1; i >= 0; i--) {
+      const s = this.snowballs[i];
+      s.progress += safeDtMs / s.durationMs;
+      const t = Math.min(1, Math.max(0, s.progress));
+      s.x = s.startX + (s.endX - s.startX) * t;
+      s.y = s.startY + (s.endY - s.startY) * t - Math.sin(t * Math.PI) * s.arcHeight;
+      if (s.progress < 1) continue;
+      this.snowballs.splice(i, 1);
+      // 着弾点に一番近いアバター（投げた本人と退場中を除く）に当たる
+      let hit = null;
+      let hitDist = Infinity;
+      for (const av of this.avatars.values()) {
+        if (av.pubkey === s.fromPubkey || av.state === 'leaving') continue;
+        const d = Math.hypot(av.x - s.endX, av.y - s.endY);
+        if (d < hitDist) { hitDist = d; hit = av; }
+      }
+      this.pops.push({
+        id: `pop_${this._nextEntityId++}`,
+        x: s.endX,
+        y: s.endY,
+        ageMs: 0,
+        durationMs: POP_DURATION_MS,
+        visual: { type: 'emoji', text: '❄️' }
+      });
+      if (hit && hitDist <= SNOWBALL_HIT_RADIUS) {
+        // ぼよーんの弱い版: 飛んできた向きへ、体型比で配分して軽く弾く
+        const dirLen = Math.hypot(s.endX - s.startX, s.endY - s.startY) || 1;
+        const ux = (s.endX - s.startX) / dirLen;
+        const uy = (s.endY - s.startY) / dirLen;
+        const shares = getSeparationShares(getSeparationWidth(hit), BODY_WIDTH_REFERENCE);
+        const kick = SNOWBALL_KICK_SPEED * (0.5 + shares.a);
+        this._applyRunBounce(hit, ux * kick, uy * kick, now, 1 - shares.a);
+        this._emitSound('urouroSnowball', s.fromPubkey, { targetPubkey: hit.pubkey });
+      }
     }
   }
 
@@ -894,6 +986,21 @@ export class UrouroEngine {
           options.achievementId = String(tag[1]);
         }
       }
+      if (action === 'snowball' && Array.isArray(ev.tags)) {
+        // 向き（単位ベクトル）と距離だけを相対情報として受け取る
+        const dirTag = ev.tags.find(t => Array.isArray(t) && t[0] === 'dir');
+        const distTag = ev.tags.find(t => Array.isArray(t) && t[0] === 'dist');
+        if (dirTag) {
+          const [dxRaw, dyRaw] = String(dirTag[1] || '').split(',');
+          const dx = Number(dxRaw);
+          const dy = Number(dyRaw);
+          if (Number.isFinite(dx) && Number.isFinite(dy) && Math.hypot(dx, dy) > 0.01) {
+            options.snowballDir = { x: dx, y: dy };
+          }
+        }
+        const dist = Number(distTag ? distTag[1] : NaN);
+        if (Number.isFinite(dist)) options.snowballDist = dist;
+      }
       if (action === 'jukebox' && Array.isArray(ev.tags)) {
         const tag = ev.tags.find(t => Array.isArray(t) && t[0] === 'naddr');
         const naddr = tag ? String(tag[1] || '') : '';
@@ -971,6 +1078,7 @@ export class UrouroEngine {
     // ここを通らない）。ハイタッチは成立した瞬間に1回だけ
     if (action === 'jump') this._emitSound('urouroJump', pk);
     else if (action === 'wave') this._emitSound('urouroWave', pk);
+    else if (action === 'clap') this._emitSound('urouroClap', pk);
     else if (action === 'highfive' && highfiveEstablished) {
       this._emitSound('urouroHighfive', pk, { targetPubkey: options.targetPubkey });
     }
@@ -1007,6 +1115,9 @@ export class UrouroEngine {
         av.state = 'wander';
         this._pickWanderTarget(av, now);
       }
+    }
+    if (action === 'snowball') {
+      this._throwSnowball(av, now, options);
     }
     if (action === 'bonfire') {
       this.bonfires = this.bonfires.filter(f => f.owner !== pk && f.until > now);
@@ -1704,6 +1815,9 @@ export class UrouroEngine {
         this.projectiles.splice(i, 1);
       }
     }
+
+    // 4.5 雪玉の飛行と着弾
+    this._stepSnowballs(safeDtMs, now);
 
     // 5. 着弾ポップ演出の寿命更新
     for (let i = this.pops.length - 1; i >= 0; i--) {

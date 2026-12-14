@@ -36,7 +36,8 @@ export function activeSeasonalEvents(date = new Date()) {
   return active;
 }
 
-// rarity: common / rare / super。条件で重みが変わる（pickDropItem 参照）。
+// rarity: common / rare / super / legendary。条件で重みが変わる（pickDropItem 参照）。
+// legendary は王冠だけの最上位表示（重み・変換額は super と同じで、見た目だけ特別）
 // event: 季節イベント限定（期間外はドロップしない。拾ったものは装備し続けられる）
 // render: 装備時の位置微調整（dx, dy は px、size は font-size、rotate は deg）
 export const UROURO_ITEMS = [
@@ -46,7 +47,7 @@ export const UROURO_ITEMS = [
   { id: 'sakura', slot: 'head', emoji: '🌸', rarity: 'common', render: { dx: 14, dy: 4, size: 22, rotate: 0 } },
   { id: 'star-hairpin', slot: 'head', emoji: '⭐', rarity: 'rare', render: { dx: -14, dy: 2, size: 22, rotate: -12 } },
   { id: 'top-hat', slot: 'head', emoji: '🎩', rarity: 'rare', render: { dx: 0, dy: -2, size: 32, rotate: -4 } },
-  { id: 'crown', slot: 'head', emoji: '👑', rarity: 'super', render: { dx: 0, dy: 0, size: 32, rotate: 0 } },
+  { id: 'crown', slot: 'head', emoji: '👑', rarity: 'legendary', render: { dx: 0, dy: 0, size: 32, rotate: 0 } },
   // --- 手持ち ---
   { id: 'balloon', slot: 'hand', emoji: '🎈', rarity: 'common', render: { dx: 0, dy: -16, size: 30, rotate: 0 } },
   { id: 'flag', slot: 'hand', emoji: '🚩', rarity: 'common', render: { dx: 0, dy: -6, size: 28, rotate: 0 } },
@@ -177,7 +178,7 @@ export function uroBalance(uro) {
 /** 重複アイテムを拾ったときのウーロ変換額 */
 export function duplicateUroValue(item) {
   if (!item) return 1;
-  if (item.rarity === 'super') return 3;
+  if (item.rarity === 'super' || item.rarity === 'legendary') return 3;
   if (item.rarity === 'rare') return 2;
   return 1;
 }
@@ -330,7 +331,7 @@ export function mergeEquipmentState(local, remote, localAt = 0, remoteAt = 0) {
   };
 }
 
-const RARITY_WEIGHT = { common: 10, rare: 4, super: 1 };
+const RARITY_WEIGHT = { common: 10, rare: 4, super: 1, legendary: 1 };
 
 /**
  * ドロップ抽選の重み。時間帯・季節・天気・人数・ダンスで寄る。

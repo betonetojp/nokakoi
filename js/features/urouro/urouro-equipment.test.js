@@ -190,6 +190,10 @@ describe('urouro-equipment', () => {
     const crown = getUrouroItem('crown');
     expect(dropWeight(crown, { crowd: 10 }))
       .toBeGreaterThan(dropWeight(crown, { crowd: 1 }));
+    // 王冠は最上位の legendary 表示（重み・変換額は super と同じ）
+    expect(crown.rarity).toBe('legendary');
+    expect(dropWeight(crown, { crowd: 1 })).toBe(1);
+    expect(duplicateUroValue(crown)).toBe(3);
 
     const mic = getUrouroItem('microphone');
     expect(dropWeight(mic, { dancing: true }))

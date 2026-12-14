@@ -34,6 +34,10 @@ const SFX_PATTERNS = {
   urouroJump: [[523.25, 0.04], [783.99, 0.04], [1046.5, 0.07]],
   urouroWave: [[987.77, 0.04], [1174.66, 0.04], [987.77, 0.04], [1174.66, 0.06]],
   urouroHighfive: [[1318.51, 0.03], [2093, 0.05], [2637.02, 0.09]],
+  // 拍手: 短い破裂音を2回（人ごとの音程は呼び出し側で付ける）
+  urouroClap: [[1567.98, 0.02], [0, 0.03], [1567.98, 0.02], [2093, 0.05]],
+  // 雪玉が当たったときの小さな「ぽふ」（固定の物音）
+  urouroSnowball: [[196, 0.03], [147, 0.05], [98, 0.07]],
   // 消費アイテムの物音。人ごとの音程は付けず固定で鳴らす。
   // クラッカーは低い破裂＋紙吹雪のきらめき、花火は打ち上がる上昇音のあと
   // 見た目の3連発（0/420/840ms）に合わせて開く音を3回、焚き火は点火の
@@ -66,6 +70,8 @@ const SFX_KIND_GROUPS = {
   urouroJump: 'urouro',
   urouroWave: 'urouro',
   urouroHighfive: 'urouro',
+  urouroClap: 'urouro',
+  urouroSnowball: 'urouro',
   urouroCracker: 'urouro',
   urouroFireworks: 'urouro',
   urouroBonfire: 'urouro',

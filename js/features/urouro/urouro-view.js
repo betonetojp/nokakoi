@@ -88,6 +88,9 @@ const FALLBACK_TEXT = {
   'urouro.action.wave': '手を振る',
   'urouro.action.run': '走り回る',
   'urouro.action.dance': 'ダンス',
+  'urouro.action.clap': '拍手',
+  'urouro.action.snowball': '雪玉',
+  'urouro.snowballHint': '雪が降っているときに投げられるよ',
   'urouro.action.highfive': 'ハイタッチ',
   'urouro.sign.news': 'お知らせ',
   'urouro.sign.howto': '遊び方',
@@ -165,6 +168,7 @@ const FALLBACK_TEXT = {
   'urouro.rarity.common': '★',
   'urouro.rarity.rare': '★★',
   'urouro.rarity.super': '★★★',
+  'urouro.rarity.legendary': '★★★★',
   'urouro.achievements': '実績',
   'urouro.ach.badges': 'バッジ',
   'urouro.ach.ranking': '一番近くに来た人',
@@ -289,7 +293,9 @@ const UROURO_ACTION_BUTTONS = [
   { action: 'jump', labelKey: 'urouro.action.jump', category: 'move' },
   { action: 'run', labelKey: 'urouro.action.run', category: 'move' },
   { action: 'wave', labelKey: 'urouro.action.wave', category: 'social' },
-  { action: 'dance', labelKey: 'urouro.action.dance', category: 'social' }
+  { action: 'clap', labelKey: 'urouro.action.clap', category: 'social' },
+  { action: 'dance', labelKey: 'urouro.action.dance', category: 'social' },
+  { action: 'snowball', labelKey: 'urouro.action.snowball', category: 'social' }
 ];
 
 function tr(key, params) {
@@ -378,8 +384,8 @@ class UrouroController {
     // 広場の空気音の間引き状態（種類ごとの最終再生時刻と、人別クールダウン）
     this._lastSoundAt = {
       urouroBubble: 0, urouroArrive: 0, urouroGrow: 0, urouroReact: 0,
-      urouroJump: 0, urouroWave: 0, urouroHighfive: 0,
-      urouroCracker: 0, urouroFireworks: 0, urouroBonfire: 0, urouroBounce: 0
+      urouroJump: 0, urouroWave: 0, urouroHighfive: 0, urouroClap: 0,
+      urouroCracker: 0, urouroFireworks: 0, urouroBonfire: 0, urouroBounce: 0, urouroSnowball: 0
     };
     this._lastPersonSoundAt = new Map();
     this._lastBackfillAt = 0;
@@ -647,6 +653,7 @@ class UrouroController {
         !!this._equipmentPubkey && hasLocalActivity(this._equipmentPubkey)
       );
     }
+    this._updateSnowballButton();
     this._updateSeasonalDecoration();
     if (this._equipmentPubkey) {
       const ach = this._ensureAchievements();
@@ -826,8 +833,13 @@ class UrouroController {
       btn.textContent = tr(labelKey);
       btn.addEventListener('click', () => {
         // メニューは開閉トグル式。アクションを押しても閉じない
+        if (action === 'snowball') {
+          this._performSnowball();
+          return;
+        }
         this._performAction(action);
       });
+      if (action === 'snowball') this.snowballBtn = btn;
       actionButtons.set(action, btn);
       actionMenu.appendChild(btn);
     }
@@ -1244,6 +1256,7 @@ class UrouroController {
     this.actionBtn = actionBtn;
     this.actionMenu = actionMenu;
     this.actionButtons = actionButtons;
+    this._updateSnowballButton();
     this.itemBoxEl = itemBox;
     this.itemBoxTitle = itemBoxTitle;
     this.itemBoxGrid = itemBoxGrid;
@@ -1399,7 +1412,53 @@ class UrouroController {
    * アクションは押した瞬間に自分の画面で実行し、エフェメラルで周りへ伝える。
    * 自分のエコーは event id の重複排除で二重実行にならない。
    */
-  async _performAction(action, extraTags = []) {
+  /** 雪玉ボタンの有効・無効を天気に合わせる（雪が降っていない時は無効表示） */
+  _updateSnowballButton() {
+    if (!this.snowballBtn) return;
+    const sky = computeSky(new Date());
+    const snowing = sky.season === 'snow' && sky.falling;
+    const cooling = (this._actionCooldownUntil && this._actionCooldownUntil.get('snowball') || 0) > Date.now();
+    this.snowballBtn.disabled = !snowing || cooling;
+    this.snowballBtn.title = snowing ? '' : tr('urouro.snowballHint');
+  }
+
+  /** 雪玉: 向いている側の近い人を狙い、向きと距離をタグに載せて投げる */
+  _performSnowball() {
+    const sky = computeSky(new Date());
+    if (!(sky.season === 'snow' && sky.falling)) return;
+    let dirX = 1;
+    let dirY = 0;
+    let dist = 220;
+    const self = this.engine && this._equipmentPubkey
+      ? this.engine.avatars.get(this._equipmentPubkey) : null;
+    if (self) {
+      dirX = self.facing || 1;
+      // 向いている側で一番近い人を狙う（いなければ向いている方向へ）
+      let best = null;
+      let bestDist = Infinity;
+      for (const av of this.engine.avatars.values()) {
+        if (av.pubkey === self.pubkey || av.state === 'leaving') continue;
+        const dx = av.x - self.x;
+        const dy = av.y - self.y;
+        const d = Math.hypot(dx, dy);
+        if (d < 60 || d > 420) continue;
+        if (dx * dirX < 0) continue;
+        if (d < bestDist) { bestDist = d; best = { dx, dy, d }; }
+      }
+      if (best) {
+        dirX = best.dx / best.d;
+        dirY = best.dy / best.d;
+        dist = Math.round(best.d);
+      }
+    }
+    const tags = [
+      ['dir', `${dirX.toFixed(3)},${dirY.toFixed(3)}`],
+      ['dist', String(dist)]
+    ];
+    this._performAction('snowball', tags, { snowballDir: { x: dirX, y: dirY }, snowballDist: dist });
+  }
+
+  async _performAction(action, extraTags = [], actionOptions = null) {
     const state = this.state || getAppState();
     const myPubkey = getCurrentPubkey(state);
     if (!state || !myPubkey || !UROURO_ACTIONS[action]) return;
@@ -1410,7 +1469,11 @@ class UrouroController {
     const btn = this.actionButtons ? this.actionButtons.get(action) : null;
     if (btn) {
       btn.disabled = true;
-      setTimeout(() => { btn.disabled = false; }, UROURO_ACTIONS[action].cooldownMs);
+      setTimeout(() => {
+        // 雪玉は天気で有効・無効が変わるので、戻すときも天気を見て決める
+        if (action === 'snowball') this._updateSnowballButton();
+        else btn.disabled = false;
+      }, UROURO_ACTIONS[action].cooldownMs);
     }
 
     let signed = null;
@@ -1443,7 +1506,7 @@ class UrouroController {
       } catch (_e) { }
     } else if (this.engine) {
       // 署名できなくても自分の画面では動く（周りには届かない）
-      this.engine.handleAction(myPubkey, action, Date.now());
+      this.engine.handleAction(myPubkey, action, Date.now(), actionOptions || {});
       this._syncUiAfterStep();
     }
   }
@@ -4275,7 +4338,7 @@ class UrouroController {
         });
         return;
       }
-      if (kind === 'urouroJump' || kind === 'urouroWave' || kind === 'urouroHighfive') {
+      if (kind === 'urouroJump' || kind === 'urouroWave' || kind === 'urouroHighfive' || kind === 'urouroClap') {
         // アクション音: 自分のアクション（ハイタッチはされた側も）は確実に、
         // 他人の分は人数が多いとき間引く。人ごとの音程で誰の音か分かるように
         const targetPk = detail && detail.targetPubkey ? String(detail.targetPubkey).toLowerCase() : '';
@@ -4292,6 +4355,17 @@ class UrouroController {
             ? (kind === 'urouroHighfive' ? 0.7 : 0.55)
             : (kind === 'urouroHighfive' ? 0.55 : 0.4)
         });
+        return;
+      }
+      if (kind === 'urouroSnowball') {
+        // 雪玉が当たった「ぽふ」: 固定の物音。当てた人・当たった人が自分なら
+        // 確実に、他人同士は間引いて控えめに
+        const targetPk = detail && detail.targetPubkey ? String(detail.targetPubkey).toLowerCase() : '';
+        const isSelf = !!(myPubkey && (pk === myPubkey || targetPk === myPubkey));
+        const nowSnow = Date.now();
+        if (!isSelf && nowSnow - (this._lastSoundAt[kind] || 0) < 400) return;
+        this._lastSoundAt[kind] = nowSnow;
+        playFamicomSfx(kind, { volumeScale: isSelf ? 0.55 : 0.4 });
         return;
       }
       if (kind === 'urouroBounce') {

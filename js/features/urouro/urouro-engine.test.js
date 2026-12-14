@@ -623,6 +623,80 @@ describe('UrouroEngine', () => {
     expect(headOn).toBeLessThanOrEqual(1);
   });
 
+  it('clap emits its sound once and sets the action, via action and 20777', () => {
+    const sounds = [];
+    const engine = new UrouroEngine({
+      width: 900, height: 600, now: BASE_MS, random: makeDeterministicRandom(),
+      onSound: (kind, pk, detail) => sounds.push(detail ? [kind, pk, detail] : [kind, pk])
+    });
+    const pk = 'a'.repeat(64);
+    const av = placeBounceAvatar(engine, pk, { x: 300, width: 18, postCount: 1 });
+    sounds.length = 0;
+    engine.handleAction(pk, 'clap', BASE_MS + 1000);
+    expect(av.action.type).toBe('clap');
+    expect(sounds.filter(([kind]) => kind === 'urouroClap').length).toBe(1);
+
+    // 20777 経由でも同じ
+    sounds.length = 0;
+    const pk2 = 'b'.repeat(64);
+    engine.handleEvent({
+      id: 'clap_ev', pubkey: pk2, kind: 20777, created_at: Math.floor((BASE_MS + 2000) / 1000),
+      content: '', tags: [['t', 'nokakoi-urouro'], ['action', 'clap']]
+    }, BASE_MS + 2000);
+    expect(engine.avatars.get(pk2).action.type).toBe('clap');
+    expect(sounds.filter(([kind]) => kind === 'urouroClap').length).toBe(1);
+  });
+
+  it('snowball only flies while snowing, and a hit lightly bounces the target', () => {
+    const sounds = [];
+    const engine = new UrouroEngine({
+      width: 900, height: 600, now: BASE_MS, random: makeDeterministicRandom(),
+      onSound: (kind, pk, detail) => sounds.push(detail ? [kind, pk, detail] : [kind, pk])
+    });
+    const throwerPk = 'a'.repeat(64);
+    const targetPk = 'b'.repeat(64);
+    placeBounceAvatar(engine, throwerPk, { x: 300, width: 18, postCount: 1 });
+    const target = placeBounceAvatar(engine, targetPk, { x: 500, width: 18, postCount: 1 });
+
+    // 雪が降っていないときは投げられない
+    engine.setDropContext({ season: 'snow', falling: false });
+    engine.handleAction(throwerPk, 'snowball', BASE_MS + 1000, { snowballDir: { x: 1, y: 0 }, snowballDist: 200 });
+    expect(engine.snowballs.length).toBe(0);
+    engine.setDropContext({ season: 'rain', falling: true });
+    engine.handleAction(throwerPk, 'snowball', BASE_MS + 1000, { snowballDir: { x: 1, y: 0 }, snowballDist: 200 });
+    expect(engine.snowballs.length).toBe(0);
+
+    // 雪のときは飛んで、当たると軽く弾く
+    engine.setDropContext({ season: 'snow', falling: true });
+    sounds.length = 0;
+    engine.handleAction(throwerPk, 'snowball', BASE_MS + 2000, { snowballDir: { x: 1, y: 0 }, snowballDist: 200 });
+    expect(engine.snowballs.length).toBe(1);
+    let targetMaxX = target.x;
+    for (let i = 0; i < 40; i++) {
+      engine.step(33, BASE_MS + 2000 + i * 33);
+      targetMaxX = Math.max(targetMaxX, target.x);
+    }
+    expect(engine.snowballs.length).toBe(0);
+    expect(targetMaxX).toBeGreaterThan(505);
+    const hits = sounds.filter(([kind]) => kind === 'urouroSnowball');
+    expect(hits.length).toBe(1);
+    expect(hits[0][2].targetPubkey).toBe(targetPk);
+
+    // 着弾点から遠い人には当たらない
+    const miss = new UrouroEngine({
+      width: 900, height: 600, now: BASE_MS, random: makeDeterministicRandom(),
+      onSound: (kind, pk, detail) => sounds.push(detail ? [kind, pk, detail] : [kind, pk])
+    });
+    placeBounceAvatar(miss, throwerPk, { x: 300, width: 18, postCount: 1 });
+    const far = placeBounceAvatar(miss, targetPk, { x: 700, width: 18, postCount: 1 });
+    miss.setDropContext({ season: 'snow', falling: true });
+    sounds.length = 0;
+    miss.handleAction(throwerPk, 'snowball', BASE_MS + 2000, { snowballDir: { x: 1, y: 0 }, snowballDist: 200 });
+    for (let i = 0; i < 40; i++) miss.step(33, BASE_MS + 2000 + i * 33);
+    expect(far.knockVx).toBe(0);
+    expect(sounds.filter(([kind]) => kind === 'urouroSnowball')).toEqual([]);
+  });
+
   it('a fat runner plows through a group of slim avatars', () => {
     const engine = new UrouroEngine({ width: 900, height: 600, now: BASE_MS, random: makeDeterministicRandom() });
     const fat = placeBounceAvatar(engine, 'a'.repeat(64), { x: 300, width: BODY_MAX_WIDTH, postCount: 100, state: 'wander', targetX: 800, running: true });

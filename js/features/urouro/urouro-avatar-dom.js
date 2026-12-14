@@ -427,6 +427,7 @@ export class UrouroRenderer {
     this.dropEls = new Map();
     this.bonfireEls = new Map();
     this.projectileEls = new Map();
+    this.snowballEls = new Map();
     this.popEls = new Map();
     this.footprintEls = [];
     this.symbolEls = [];
@@ -511,6 +512,8 @@ export class UrouroRenderer {
     const SYMBOLS = {
       jump: ['✨'],
       wave: ['👋', '✨'],
+      clap: ['👏', '✨'],
+      snowball: ['❄️', '✨'],
       run: ['💨'],
       dance: ['🎵', '🎶', '✨'],
       post: ['✨', '✨'],
@@ -521,7 +524,7 @@ export class UrouroRenderer {
       achievement: ['🏅', '✨'],
       jukebox: ['🎵', '✨']
     };
-    const INTERVALS = { jump: 0, wave: 520, run: 300, dance: 430, post: 380, react: 380, equip: 380, highfive: 380, cracker: 420, achievement: 380, jukebox: 380 };
+    const INTERVALS = { jump: 0, wave: 520, clap: 300, snowball: 380, run: 300, dance: 430, post: 380, react: 380, equip: 380, highfive: 380, cracker: 420, achievement: 380, jukebox: 380 };
     const symbols = SYMBOLS[act.type];
     if (!symbols) return;
     if (entry.lastActionStartedAt !== act.startedAt) {
@@ -627,6 +630,11 @@ export class UrouroRenderer {
       try { el.remove(); } catch (_e) { }
     }
     this.projectileEls.clear();
+
+    for (const el of this.snowballEls.values()) {
+      try { el.remove(); } catch (_e) { }
+    }
+    this.snowballEls.clear();
 
     for (const el of this.popEls.values()) {
       try { el.remove(); } catch (_e) { }
@@ -1424,6 +1432,27 @@ export class UrouroRenderer {
       }
       const arcScale = 0.92 + Math.sin(Math.min(1, proj.progress) * Math.PI) * 0.42;
       el.style.transform = `translate3d(${proj.x.toFixed(1)}px, ${proj.y.toFixed(1)}px, 0) scale(${arcScale.toFixed(2)}) rotate(${proj.rotation.toFixed(1)}deg)`;
+    }
+
+    // 3.5 雪玉の同期
+    const activeSnowIds = new Set((engine.snowballs || []).map(s => s.id));
+    for (const [id, el] of this.snowballEls.entries()) {
+      if (!activeSnowIds.has(id)) {
+        try { el.remove(); } catch (_e) { }
+        this.snowballEls.delete(id);
+      }
+    }
+    for (const s of engine.snowballs || []) {
+      let el = this.snowballEls.get(s.id);
+      if (!el) {
+        el = document.createElement('div');
+        el.className = 'urouro-snowball';
+        el.textContent = '⚪';
+        this.fxLayer.appendChild(el);
+        this.snowballEls.set(s.id, el);
+      }
+      const arcScale = 0.8 + Math.sin(Math.min(1, s.progress) * Math.PI) * 0.35;
+      el.style.transform = `translate3d(${s.x.toFixed(1)}px, ${s.y.toFixed(1)}px, 0) translate(-50%, -50%) scale(${arcScale.toFixed(2)})`;
     }
 
     // 4. 着弾ポップ演出の同期

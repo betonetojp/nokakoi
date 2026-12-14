@@ -1267,6 +1267,18 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   line-height: 1;
 }
 
+/* --- 飛んでいく雪玉 --- */
+.urouro-snowball {
+  position: absolute;
+  left: 0;
+  top: 0;
+  font-size: 15px;
+  line-height: 1;
+  pointer-events: none;
+  will-change: transform;
+  filter: drop-shadow(0 3px 5px rgba(71, 85, 105, 0.25));
+}
+
 .urouro-projectile-img {
   width: 26px;
   height: 26px;
@@ -1774,7 +1786,8 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   color: #94a3b8;
 }
 .urouro-item-box-rarity.is-rare { color: #38bdf8; }
-.urouro-item-box-rarity.is-super { color: #f59e0b; }
+.urouro-item-box-rarity.is-super { color: #facc15; }
+.urouro-item-box-rarity.is-legendary { color: #f97316; }
 
 /* 実績帳 */
 .urouro-item-box-grid.is-achievements {
