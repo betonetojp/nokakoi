@@ -1209,6 +1209,22 @@ export class UrouroEngine {
   beginBackfill(now = Date.now(), windowSec = 90) {
     this._backfillSinceSec = Math.floor(now / 1000) - windowSec;
     this._backfillUntilMs = now + 15_000;
+    // 離れている間に滞在時間が切れたアバターは「不在の間に退場した」ものとして
+    // 復帰時に描画せず片付ける（退場アニメーションを一斉に再生して重くしない）。
+    // 体型（投稿数）は通常の退場と同じく departedStats に残す
+    let activeCount = 0;
+    for (const av of this.avatars.values()) {
+      if (av.state !== 'leaving') activeCount += 1;
+    }
+    const stayMultiplier = getCrowdStayMultiplier(activeCount, this.maxAvatars);
+    for (const av of [...this.avatars.values()]) {
+      if (av.pubkey === this.selfPubkey) continue;
+      if ((now - av.lastActiveAt) >= av.stayDurationMs * stayMultiplier) {
+        this._rememberDeparted(av, now);
+        this._nearSelf.delete(av.pubkey);
+        this.avatars.delete(av.pubkey);
+      }
+    }
     // 復帰直後に全員が一斉に現れると描画と取得が集中して重くなるため、
     // バックフィルで新規に現れる人は新しい投稿順に少しずつ出す。
     // アバターとして描くのは表示上限人数まででよい（履歴・通知は別に残る）
@@ -1221,13 +1237,25 @@ export class UrouroEngine {
   _releaseBackfillSpawn(now) {
     const queue = this._backfillSpawnQueue;
     if (!queue || queue.length === 0) return;
-    if (this.avatars.size >= this.maxAvatars) {
+    let activeCount = 0;
+    for (const av of this.avatars.values()) {
+      if (av.state !== 'leaving') activeCount += 1;
+    }
+    if (activeCount >= this.maxAvatars) {
       this._backfillSpawnQueue = [];
       return;
     }
+    // 退場中を含めた総数が硬い上限に達している間は、退場が終わるまで待つ（キューは捨てない）
+    if (this.avatars.size >= this.maxAvatars + 12) return;
     if (now < (this._nextBackfillSpawnAt || 0)) return;
     queue.sort((a, b) => b.evMs - a.evMs);
-    const item = queue.shift();
+    // 出しても滞在時間が切れていて即退場する分は出さない
+    const stayMultiplier = getCrowdStayMultiplier(activeCount, this.maxAvatars);
+    this._backfillSpawnQueue = queue.filter(
+      item => (now - item.evMs) < DEFAULT_STAY_MS * stayMultiplier
+    );
+    if (this._backfillSpawnQueue.length === 0) return;
+    const item = this._backfillSpawnQueue.shift();
     this._nextBackfillSpawnAt = now + BACKFILL_SPAWN_INTERVAL_MS;
     if (this.avatars.has(item.pk)) return;
     const pt = this._pickSpawnPoint(item.pk);

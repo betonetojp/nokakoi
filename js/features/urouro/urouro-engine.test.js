@@ -1539,6 +1539,43 @@ describe('UrouroEngine', () => {
     expect(engine.avatars.has((29).toString(16).padStart(64, '0'))).toBe(true);
   });
 
+  it('expires avatars whose stay elapsed while away instead of replaying their exit on resume', () => {
+    const engine = new UrouroEngine({
+      width: 390,
+      height: 600,
+      now: BASE_MS,
+      random: makeDeterministicRandom()
+    });
+    const stalePk = 'c'.repeat(64);
+    const freshPk = 'd'.repeat(64);
+    engine.handleEvent({
+      id: 'stale', pubkey: stalePk, kind: 1, created_at: BASE_SEC, content: 'hi', tags: []
+    }, BASE_MS);
+    engine.handleEvent({
+      id: 'fresh', pubkey: freshPk, kind: 1, created_at: BASE_SEC, content: 'hi', tags: []
+    }, BASE_MS);
+    expect(engine.avatars.size).toBe(2);
+
+    // 10分離れて復帰: 滞在切れの2人は描画されず、投稿数は departedStats に残る
+    const resumeMs = BASE_MS + 600_000;
+    engine.beginBackfill(resumeMs, 90);
+    expect(engine.avatars.size).toBe(0);
+    expect(engine.departedStats.get(stalePk)?.postCount).toBeGreaterThan(0);
+    expect(engine.departedStats.get(freshPk)?.postCount).toBeGreaterThan(0);
+
+    // 復帰後のバックフィルで新しい投稿者が上限まで出る（古い退場者に枠を食われない）
+    for (let i = 0; i < 30; i++) {
+      const pk = i.toString(16).padStart(64, '0');
+      engine.handleEvent({
+        id: `bf${i}`, pubkey: pk, kind: 1,
+        created_at: Math.floor(resumeMs / 1000) - 30 + i, content: 'bf', tags: [],
+        __backfill: true
+      }, resumeMs);
+    }
+    for (let t = 0; t <= 4000; t += 200) engine.step(33, resumeMs + t);
+    expect(engine.avatars.size).toBe(engine.maxAvatars);
+  });
+
   it('rejects self-highfive and clamps future timestamps while preserving departed postCount on backfill', () => {
     const sounds = [];
     const engine = new UrouroEngine({
