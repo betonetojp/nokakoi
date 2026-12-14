@@ -2799,6 +2799,13 @@ class UrouroController {
     }
   }
 
+  // ハイタッチ範囲（体型＋ステージ短辺の画面比率連動）
+  _highfiveRangeFor(self) {
+    if (!self || !this.engine) return 0;
+    const shortSide = Math.min(this.engine.width, this.engine.height);
+    return getHighfiveRange(getAvatarBodyWidth(self), shortSide);
+  }
+
   // ハイタッチ対象選択中だけアバタータップを横取りする
   _onAvatarTap(pk) {
     if (!this._highfiveTargeting) return false;
@@ -2807,7 +2814,7 @@ class UrouroController {
       ? this.engine.avatars.get(this._equipmentPubkey) : null;
     const target = this.engine ? this.engine.avatars.get(pk) : null;
     if (self && target
-      && Math.hypot(self.x - target.x, self.y - target.y) > getHighfiveRange(getAvatarBodyWidth(self))) {
+      && Math.hypot(self.x - target.x, self.y - target.y) > this._highfiveRangeFor(self)) {
       return true;
     }
     this._setHighfiveTargeting(false);
@@ -4873,8 +4880,8 @@ class UrouroController {
       if (this._highfiveTargeting) {
         const self = this._equipmentPubkey
           ? this.engine.avatars.get(this._equipmentPubkey) : null;
-        // 太いほどハイタッチで選べる範囲が広い（範囲の円も合わせて広げる）
-        const highfiveRange = self ? getHighfiveRange(getAvatarBodyWidth(self)) : 0;
+        // 太いほどハイタッチで選べる範囲が広い（範囲の円も合わせて広げる。画面比率でも変わる）
+        const highfiveRange = this._highfiveRangeFor(self);
         if (this.highfiveRangeEl) {
           if (self) {
             const sig = `${self.x.toFixed(1)}:${self.y.toFixed(1)}:${highfiveRange}`;

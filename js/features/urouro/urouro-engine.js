@@ -62,6 +62,10 @@ export const DROP_PICKUP_RADIUS_MAX = 58;
 /** ハイタッチ範囲: 基準240px、幅1pxあたり3px増減（幅6で204px、幅46で324px。メリハリ強め） */
 export const HIGHFIVE_RANGE = 240;
 export const HIGHFIVE_RANGE_PER_WIDTH = 3;
+/** ハイタッチ範囲の画面比率連動: ステージ短辺520pxで係数1.0、0.6〜1.15に丸める */
+export const HIGHFIVE_RANGE_STAGE_REFERENCE = 520;
+export const HIGHFIVE_RANGE_SCALE_MIN = 0.6;
+export const HIGHFIVE_RANGE_SCALE_MAX = 1.15;
 export const DEFAULT_STAY_MS = 72_000;
 // バックフィルで新規に現れる人の出現間隔（復帰直後の集中を避ける）
 export const BACKFILL_SPAWN_INTERVAL_MS = 200;
@@ -426,13 +430,26 @@ export function getDropPickupRadius(width) {
   );
 }
 
+/** ステージ短辺からハイタッチ範囲の係数を返す（小さい画面ほど範囲も小さく、相対的な広さを揃える） */
+export function getHighfiveRangeScale(stageShortSide) {
+  const shortSide = Number(stageShortSide);
+  if (!Number.isFinite(shortSide) || shortSide <= 0) return 1;
+  return clamp(
+    shortSide / HIGHFIVE_RANGE_STAGE_REFERENCE,
+    HIGHFIVE_RANGE_SCALE_MIN,
+    HIGHFIVE_RANGE_SCALE_MAX
+  );
+}
+
 /**
  * 胴体幅からハイタッチの選択範囲（半径px）を返す。
  * 基準幅18で従来の240px、太いほど遠くの相手を選べる。
+ * stageShortSide（ステージの短い辺）を渡すと画面比率で係数がかかる。
  */
-export function getHighfiveRange(width) {
+export function getHighfiveRange(width, stageShortSide) {
   const w = clampBodyWidth(width);
-  return HIGHFIVE_RANGE + (w - BODY_WIDTH_REFERENCE) * HIGHFIVE_RANGE_PER_WIDTH;
+  const base = HIGHFIVE_RANGE + (w - BODY_WIDTH_REFERENCE) * HIGHFIVE_RANGE_PER_WIDTH;
+  return Math.round(base * getHighfiveRangeScale(stageShortSide));
 }
 
 /**

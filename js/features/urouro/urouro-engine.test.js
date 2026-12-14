@@ -24,6 +24,7 @@ import {
   getBodySpeedMultiplier,
   getDropPickupRadius,
   getHighfiveRange,
+  getHighfiveRangeScale,
   getSeparationDistance,
   getSeparationShares,
   getSeparationWidth,
@@ -383,6 +384,22 @@ describe('UrouroEngine', () => {
     expect(getBodySpeedMultiplier(100)).toBeCloseTo(0.88);
     expect(getDropPickupRadius(0)).toBe(36);
     expect(getHighfiveRange(100)).toBe(324);
+  });
+
+  it('scales the highfive range with the stage short side', () => {
+    // 基準520pxでは係数1.0（従来どおり）
+    expect(getHighfiveRange(BODY_WIDTH_REFERENCE, 520)).toBe(HIGHFIVE_RANGE);
+    expect(getHighfiveRangeScale(520)).toBe(1);
+    // スマホ相当（短辺390）では0.75倍
+    expect(getHighfiveRangeScale(390)).toBeCloseTo(0.75);
+    expect(getHighfiveRange(BODY_WIDTH_REFERENCE, 390)).toBe(180);
+    expect(getHighfiveRange(BODY_MAX_WIDTH, 390)).toBe(243);
+    // 小さすぎ・大きすぎは0.6〜1.15で丸める
+    expect(getHighfiveRangeScale(200)).toBe(0.6);
+    expect(getHighfiveRangeScale(2000)).toBe(1.15);
+    // 短辺が渡されなければ従来どおり
+    expect(getHighfiveRangeScale(undefined)).toBe(1);
+    expect(getHighfiveRange(BODY_WIDTH_REFERENCE, 0)).toBe(HIGHFIVE_RANGE);
   });
 
   it('moves a slim avatar faster than a fat one while wandering', () => {
