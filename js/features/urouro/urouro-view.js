@@ -4771,7 +4771,6 @@ class UrouroController {
         // 太いほどハイタッチで選べる範囲が広い（範囲の円も合わせて広げる）
         const highfiveRange = self ? getHighfiveRange(getAvatarBodyWidth(self)) : 0;
         if (this.highfiveRangeEl) {
-          this.highfiveRangeEl.hidden = !self;
           if (self) {
             const sig = `${self.x.toFixed(1)}:${self.y.toFixed(1)}:${highfiveRange}`;
             if (this._hfRangeSig !== sig) {
@@ -4782,6 +4781,8 @@ class UrouroController {
               this.highfiveRangeEl.style.height = `${highfiveRange * 2}px`;
             }
           }
+          // 位置と大きさを決めてから出す（既定位置・既定色の一瞬の表示を防ぐ）
+          this.highfiveRangeEl.hidden = !self;
         }
         for (const [pk, entry] of this.renderer.avatarEntries) {
           const av = this.engine.avatars.get(pk);

@@ -1351,11 +1351,18 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   position: absolute;
   left: 0;
   top: 0;
-  font-size: 15px;
-  line-height: 1;
   pointer-events: none;
   will-change: transform;
-  filter: drop-shadow(0 3px 5px rgba(71, 85, 105, 0.25));
+}
+
+.urouro-snowball-ball {
+  display: block;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #ffffff 0%, #f1f5f9 55%, #cbd5e1 100%);
+  border: 1px solid rgba(148, 163, 184, 0.55);
+  box-shadow: 0 3px 5px rgba(71, 85, 105, 0.25);
 }
 
 .urouro-projectile-img {
@@ -1938,10 +1945,9 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   position: absolute;
   width: 480px;
   height: 480px;
-  border: 2px dashed rgba(99, 102, 241, 0.45);
-  border: 2px dashed color-mix(in srgb, var(--accent) 45%, transparent);
-  background: rgba(99, 102, 241, 0.06);
-  background: color-mix(in srgb, var(--accent) 6%, transparent);
+  /* 広場はライト固定パレット。テーマ変数に寄せると環境でグレーに寄るため固定色にする */
+  border: 2px dashed rgba(219, 39, 119, 0.45);
+  background: rgba(219, 39, 119, 0.06);
   border-radius: 50%;
   transform: translate(-50%, -50%) scaleY(0.55);
   pointer-events: none;

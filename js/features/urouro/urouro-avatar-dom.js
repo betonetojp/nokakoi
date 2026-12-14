@@ -1563,7 +1563,10 @@ export class UrouroRenderer {
       if (!el) {
         el = document.createElement('div');
         el.className = 'urouro-snowball';
-        el.textContent = '⚪';
+        // 絵文字は環境でグレーの丸になることがあるため、CSSの白い丸で描く
+        const ball = document.createElement('span');
+        ball.className = 'urouro-snowball-ball';
+        el.appendChild(ball);
         this.fxLayer.appendChild(el);
         this.snowballEls.set(s.id, el);
       }
