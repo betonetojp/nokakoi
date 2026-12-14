@@ -357,6 +357,12 @@ describe('famicom 8-bit sound effects', () => {
     expect(oscs.length).toBe(16);
     expect(playFamicomSfx('urouroHighfive')).toBe(true);
     expect(oscs.length).toBe(19);
+    expect(playFamicomSfx('urouroCracker')).toBe(true);
+    expect(oscs.length).toBe(24);
+    expect(playFamicomSfx('urouroFireworks')).toBe(true);
+    expect(oscs.length).toBe(36);
+    expect(playFamicomSfx('urouroBonfire')).toBe(true);
+    expect(oscs.length).toBe(40);
 
     // pitch multiplies frequencies, volumeScale scales the gain
     oscs.length = 0;
@@ -377,6 +383,9 @@ describe('famicom 8-bit sound effects', () => {
     expect(playFamicomSfx('urouroJump')).toBe(false);
     expect(playFamicomSfx('urouroWave')).toBe(false);
     expect(playFamicomSfx('urouroHighfive')).toBe(false);
+    expect(playFamicomSfx('urouroCracker')).toBe(false);
+    expect(playFamicomSfx('urouroFireworks')).toBe(false);
+    expect(playFamicomSfx('urouroBonfire')).toBe(false);
     expect(playFamicomSfx('tab')).toBe(true);
   });
 

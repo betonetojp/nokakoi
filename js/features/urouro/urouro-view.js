@@ -378,7 +378,8 @@ class UrouroController {
     // 広場の空気音の間引き状態（種類ごとの最終再生時刻と、人別クールダウン）
     this._lastSoundAt = {
       urouroBubble: 0, urouroArrive: 0, urouroGrow: 0, urouroReact: 0,
-      urouroJump: 0, urouroWave: 0, urouroHighfive: 0
+      urouroJump: 0, urouroWave: 0, urouroHighfive: 0,
+      urouroCracker: 0, urouroFireworks: 0, urouroBonfire: 0
     };
     this._lastPersonSoundAt = new Map();
     this._lastBackfillAt = 0;
@@ -4235,7 +4236,8 @@ class UrouroController {
   }
 
   // 広場の空気音（吹き出し・到着・太る・周回開始）とアクション音
-  // （ジャンプ・手を振る・ハイタッチ）。空気音は自分関連だと publish / notify /
+  // （ジャンプ・手を振る・ハイタッチ・クラッカー・花火・焚き火）。
+  // 空気音は自分関連だと publish / notify /
   // react 等の既存音が鳴るためここでは鳴らさない（例外: notify を切っている人への
   // 自分宛て周回音の代替）。アクション音は自分の分も鳴らす。
   // タブ表示中のみ・間引き・人ごとの音程。
@@ -4290,6 +4292,17 @@ class UrouroController {
             ? (kind === 'urouroHighfive' ? 0.7 : 0.55)
             : (kind === 'urouroHighfive' ? 0.55 : 0.4)
         });
+        return;
+      }
+      if (kind === 'urouroCracker' || kind === 'urouroFireworks' || kind === 'urouroBonfire') {
+        // 消費アイテムの物音: 人ごとの音程は付けず固定。自分の分は確実に、
+        // 他人の分は同時多発しうるのでやや長めの間隔で間引き、音量は控えめに
+        const isSelf = !!(myPubkey && pk === myPubkey);
+        const nowFx = Date.now();
+        const minIntervalMs = kind === 'urouroFireworks' ? 900 : kind === 'urouroCracker' ? 600 : 500;
+        if (!isSelf && nowFx - (this._lastSoundAt[kind] || 0) < minIntervalMs) return;
+        this._lastSoundAt[kind] = nowFx;
+        playFamicomSfx(kind, { volumeScale: isSelf ? 0.6 : 0.45 });
         return;
       }
       if (kind === 'urouroReact') {

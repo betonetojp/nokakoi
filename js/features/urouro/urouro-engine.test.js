@@ -915,6 +915,31 @@ describe('UrouroEngine', () => {
       .toEqual([['urouroHighfive', me, { targetPubkey: third }]]);
   });
 
+  it('emits cracker/firework/bonfire sounds once per action', () => {
+    const sounds = [];
+    const engine = new UrouroEngine({
+      width: 900, height: 600, now: BASE_MS, random: makeDeterministicRandom(),
+      onSound: (kind, pk, detail) => sounds.push(detail ? [kind, pk, detail] : [kind, pk])
+    });
+    const me = 'a'.repeat(64);
+    const other = 'b'.repeat(64);
+
+    engine.handleAction(me, 'cracker', BASE_MS);
+    expect(sounds).toEqual([['urouroCracker', me]]);
+
+    sounds.length = 0;
+    engine.handleAction(other, 'firework', BASE_MS + 1000);
+    expect(sounds).toEqual([['urouroFireworks', other]]);
+
+    // 焚き火は点火の瞬間に1回だけ（燃えている間の再発音はない）
+    sounds.length = 0;
+    engine.handleAction(me, 'bonfire', BASE_MS + 2000);
+    expect(sounds).toEqual([['urouroBonfire', me]]);
+    sounds.length = 0;
+    engine.step(50, BASE_MS + 2050);
+    expect(sounds.filter(([kind]) => kind === 'urouroBonfire')).toEqual([]);
+  });
+
   it('notifies onWaveChain with all participants when a wave chain forms', () => {
     const chains = [];
     const engine = new UrouroEngine({

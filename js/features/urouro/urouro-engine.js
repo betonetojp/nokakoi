@@ -795,6 +795,10 @@ export class UrouroEngine {
     else if (action === 'highfive' && highfiveEstablished) {
       this._emitSound('urouroHighfive', pk, { targetPubkey: options.targetPubkey });
     }
+    // 消費アイテムの物音。焚き火は点火の瞬間だけ（燃えている間は鳴らさない）
+    else if (action === 'cracker') this._emitSound('urouroCracker', pk);
+    else if (action === 'firework') this._emitSound('urouroFireworks', pk);
+    else if (action === 'bonfire') this._emitSound('urouroBonfire', pk);
     // 運動したら痩せる。無言で動き続けるとデフォルトより細くなる
     const SLIM_AMOUNT = { run: 0.75, dance: 0.4, jump: 0.15 };
     if (SLIM_AMOUNT[action]) {
