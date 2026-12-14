@@ -397,7 +397,7 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   display: none;
 }
 
-.urouro-action-wrap.is-open .urouro-action-item {
+.urouro-action-wrap.is-open:not(.is-wheel-settled) .urouro-action-item {
   animation: urouro-action-pop 0.22s ease both;
 }
 

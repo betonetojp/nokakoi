@@ -1600,6 +1600,15 @@ class UrouroController {
     this.actionMenu.hidden = false;
     this.actionBtn.setAttribute('aria-expanded', 'true');
     this.actionWrap.classList.add('is-open');
+    this.actionWrap.classList.remove('is-wheel-settled');
+    // 開くアニメーションが終わったら基本のpopを外し、回転アニメーション終了時の
+    // 点滅（アニメーション切り替えでpopが再発火する）を防ぐ
+    const token = (this._actionOpenToken = (this._actionOpenToken || 0) + 1);
+    setTimeout(() => {
+      if (this._actionOpenToken === token && this.actionWrap) {
+        this.actionWrap.classList.add('is-wheel-settled');
+      }
+    }, 260);
     // 開き直しは前回の回転位置の続き（ホイールの止まった位置を保つ）
     this._renderActionWheel(0);
   }
@@ -1608,7 +1617,7 @@ class UrouroController {
     if (!this.actionMenu || !this.actionBtn) return;
     this.actionMenu.hidden = true;
     this.actionBtn.setAttribute('aria-expanded', 'false');
-    if (this.actionWrap) this.actionWrap.classList.remove('is-open');
+    if (this.actionWrap) this.actionWrap.classList.remove('is-open', 'is-wheel-settled');
   }
 
   /**
