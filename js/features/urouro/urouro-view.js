@@ -611,6 +611,56 @@ class UrouroController {
         }
       }
     };
+    this._onStorageSync = (e) => {
+      // 同じブラウザの別窓で装備・実績が変わったら即時に取り込む。
+      // storage イベントは書き込んだ窓自身には届かないので、自分の保存では発火しない
+      const pk = this._equipmentPubkey;
+      if (!pk || !e || !e.key || !e.newValue) return;
+      if (e.key === `urouro-equipment:${pk}`) {
+        let incoming = null;
+        try { incoming = JSON.parse(e.newValue); } catch (_err) { }
+        if (!incoming || typeof incoming !== 'object') return;
+        const merged = mergeEquipmentState(
+          this._equipment, incoming,
+          this._equipment.updatedAt || 0, Number(incoming.updatedAt) || 0
+        );
+        const next = {
+          equipped: merged.equipped,
+          owned: merged.owned,
+          uro: merged.uro,
+          achievements: merged.achievements,
+          counters: merged.counters,
+          updatedAt: merged.updatedAt
+        };
+        if (JSON.stringify(next) === JSON.stringify(this._equipment)) return;
+        this._equipment = next;
+        this._applyOwnEquipment();
+        // 統合結果が相手の保存分より進んでいる時だけ書き戻して公開する（無限往復を防ぐ）
+        if (merged.differsFromRemote) {
+          this._saveOwnEquipment();
+          this._scheduleEquipmentPublish();
+        }
+      } else if (e.key === `urouro-achievements:${pk}`) {
+        if (!this._achievements || this._achievementsPubkey !== pk) return;
+        let incoming = null;
+        try { incoming = JSON.parse(e.newValue); } catch (_err) { }
+        if (!incoming || typeof incoming !== 'object') return;
+        const unlocked = { ...this._achievements.unlocked };
+        for (const [id, at] of Object.entries(incoming.unlocked || {})) {
+          if (!(id in unlocked)) unlocked[id] = at;
+        }
+        const bumps = { ...this._achievements.bumps };
+        for (const [bpk, cnt] of Object.entries(incoming.bumps || {})) {
+          bumps[bpk] = Math.max(Number(bumps[bpk]) || 0, Number(cnt) || 0);
+        }
+        const counters = mergeCounters(this._achievements.counters, incoming.counters);
+        const next = { unlocked, bumps, counters };
+        if (JSON.stringify(next) === JSON.stringify(this._achievements)) return;
+        this._achievements = next;
+        this._syncCountersFromAchievements();
+        this._applyOwnEquipment();
+      }
+    };
     this._onFeedsRestarted = () => {
       // フィード再起動の unsubscribeAll でうろうろの購読も解除されるため張り直す
       if (!this.active) return;
@@ -1460,6 +1510,7 @@ class UrouroController {
       window.visualViewport.addEventListener('resize', this._onResize);
     }
     window.addEventListener('keydown', this._onKeyDown, true);
+    window.addEventListener('storage', this._onStorageSync);
     window.addEventListener('nokakoi:followsUpdated', this._onFollowsUpdated);
     window.addEventListener('nokakoi:feedsRestarted', this._onFeedsRestarted);
     window.addEventListener('nokakoi:eventPublished', this._onEventPublished);

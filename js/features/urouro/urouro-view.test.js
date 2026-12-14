@@ -253,6 +253,45 @@ describe('urouro-view', () => {
     expect(mocks.unsub).toHaveBeenCalledTimes(1);
   });
 
+  it('reflects equipment changes from another window via the storage event', () => {
+    const myPk = 'a'.repeat(64);
+    localStorage.setItem('pubkey', myPk);
+    const state = makeState({ pubkey: myPk });
+    const sm = makeSettingsManager();
+    getAppState.mockReturnValue(state);
+    getSettingsManager.mockReturnValue(sm);
+
+    const container = document.getElementById('feed-urouro');
+    initUrouroView(container, state, sm);
+    resumeUrouroView();
+
+    const balanceText = () => container.querySelector('.urouro-uro-balance')?.textContent || '';
+    expect(balanceText()).toContain('0');
+
+    const incoming = {
+      equipped: {},
+      owned: ['crown'],
+      uro: { earned: 12, spent: 2 },
+      achievements: [],
+      counters: {},
+      updatedAt: Date.now() + 1000
+    };
+    window.dispatchEvent(new StorageEvent('storage', {
+      key: `urouro-equipment:${myPk}`,
+      newValue: JSON.stringify(incoming)
+    }));
+    expect(balanceText()).toContain('10');
+
+    // 別アカウントのキーは無視する
+    window.dispatchEvent(new StorageEvent('storage', {
+      key: `urouro-equipment:${'b'.repeat(64)}`,
+      newValue: JSON.stringify({ ...incoming, uro: { earned: 99, spent: 0 } })
+    }));
+    expect(balanceText()).toContain('10');
+
+    pauseUrouroView();
+  });
+
   it('uses the first petname character as the fallback face, not the 📛 badge', () => {
     const pk = 'c'.repeat(64);
     const state = makeState({
