@@ -488,36 +488,7 @@ class UrouroController {
         if (ni && document.activeElement === ni) ni.blur();
         return;
       }
-      if (this.active && this.notifPanelEl && !this.notifPanelEl.hidden) {
-        this._toggleNotifPanel(false);
-        return;
-      }
-      if (this.active && this.historyPanelEl && !this.historyPanelEl.hidden) {
-        this._toggleHistoryPanel(false);
-        return;
-      }
-      if (this.active && this.itemBoxEl && !this.itemBoxEl.hidden) {
-        this._toggleItemBox(false);
-        return;
-      }
-      if (this.active && this.jukeboxPanelEl && !this.jukeboxPanelEl.hidden) {
-        this.jukeboxPanelEl.hidden = true;
-        return;
-      }
-      if (this.active && this.signPanelEl && !this.signPanelEl.hidden) {
-        this.signPanelEl.hidden = true;
-        return;
-      }
-      if (this.active && this.seasonalGuideEl && !this.seasonalGuideEl.hidden) {
-        this.seasonalGuideEl.hidden = true;
-        return;
-      }
-      if (this.active && this.actionMenu && !this.actionMenu.hidden) {
-        this._closeActionMenu();
-        return;
-      }
-      if (this.active && this._highfiveTargeting) {
-        this._setHighfiveTargeting(false);
+      if (this.active && this._cancelPlazaTransientUi({ includeHistory: true })) {
         return;
       }
       if (this.isFullscreen) {
@@ -999,15 +970,12 @@ class UrouroController {
     itemBox.appendChild(itemBoxShop);
     itemBox.appendChild(itemBoxBalanceRow);
 
-    // 広場の空きスペースをクリックしたら、メニューとアイテムボックスを閉じる。
-    // 履歴オーバーレイは下半分表示なので、上半分の空きクリックでは履歴も閉じる。
-    // ただしハイタッチ対象選択のキャンセル時は履歴を開いたままにする
-    // （下半分のオーバーレイ余白クリックは地面扱いで、履歴は閉じない）
+    // 広場の空きスペースをクリックしたら、Z位置の高い表に見えているものから
+    // 1種ずつ閉じる（アクションメニュー→ハイタッチ選択→パネル類→履歴の順）。
+    // （下半分の履歴オーバーレイ余白クリックは履歴自身を閉じず、より上の要素だけ1種ずつ閉じる）
     stage.addEventListener('click', (e) => {
       if (e.target.closest('.urouro-character, button')) return;
-      const wasHighfiveTargeting = this._highfiveTargeting;
-      this._cancelPlazaTransientUi();
-      if (!wasHighfiveTargeting) this._toggleHistoryPanel(false);
+      this._cancelPlazaTransientUi({ includeHistory: true });
     });
 
     shell.appendChild(toolbar);
@@ -1027,6 +995,7 @@ class UrouroController {
       this._setHighfiveTargeting(false);
       if (this.jukeboxPanelEl) this.jukeboxPanelEl.hidden = true;
       if (this.notifPanelEl) this.notifPanelEl.hidden = true;
+      if (this.seasonalGuideEl) this.seasonalGuideEl.hidden = true;
       this._toggleItemBox(false);
       this._toggleHistoryPanel(false);
       if (this.signPanelEl) {
@@ -1074,6 +1043,7 @@ class UrouroController {
       this._setHighfiveTargeting(false);
       if (this.signPanelEl) this.signPanelEl.hidden = true;
       if (this.notifPanelEl) this.notifPanelEl.hidden = true;
+      if (this.seasonalGuideEl) this.seasonalGuideEl.hidden = true;
       this._toggleItemBox(false);
       this._toggleHistoryPanel(false);
       if (this.jukeboxPanelEl) {
@@ -1127,6 +1097,11 @@ class UrouroController {
     seasonalDecor.hidden = true;
     seasonalDecor.addEventListener('click', (e) => {
       e.stopPropagation();
+      this._setHighfiveTargeting(false);
+      if (this.signPanelEl) this.signPanelEl.hidden = true;
+      if (this.jukeboxPanelEl) this.jukeboxPanelEl.hidden = true;
+      if (this.notifPanelEl) this.notifPanelEl.hidden = true;
+      this._toggleItemBox(false);
       if (this.seasonalGuideEl) {
         this.seasonalGuideEl.hidden = !this.seasonalGuideEl.hidden;
       }
@@ -1214,7 +1189,7 @@ class UrouroController {
       if (t === historyPanel
         || t.classList.contains('urouro-history-list')
         || t.classList.contains('urouro-history-empty')) {
-        this._cancelPlazaTransientUi();
+        this._cancelPlazaTransientUi({ includeHistory: false });
       }
     });
     // 上端のドラッグハンドル（上下ドラッグで高さ変更。タッチ・マウス両対応。
@@ -2330,17 +2305,43 @@ class UrouroController {
     this._performAction('equip', tags);
   }
 
-  // 余白クリックでのキャンセル一式。広場の空きスペースでも、
-  // 履歴オーバーレイの余白でも同じ扱いにする。
-  // 履歴自体はここでは閉じない（上半分の空きクリック側で閉じる）
-  _cancelPlazaTransientUi() {
-    this._setHighfiveTargeting(false);
-    this._closeActionMenu();
-    this._toggleItemBox(false);
-    if (this.signPanelEl) this.signPanelEl.hidden = true;
-    if (this.jukeboxPanelEl) this.jukeboxPanelEl.hidden = true;
-    if (this.notifPanelEl) this.notifPanelEl.hidden = true;
-    if (this.seasonalGuideEl) this.seasonalGuideEl.hidden = true;
+  // 余白クリック・Esc でのキャンセル処理。
+  // Z位置の高い表に見えているものから 1 種ずつ閉じ、閉じたら true を返す。
+  // （履歴オーバーレイ余白クリック時は includeHistory: false で履歴自身を除外する）
+  _cancelPlazaTransientUi({ includeHistory = false } = {}) {
+    if (this.actionMenu && !this.actionMenu.hidden) {
+      this._closeActionMenu();
+      return true;
+    }
+    if (this._highfiveTargeting) {
+      this._setHighfiveTargeting(false);
+      return true;
+    }
+    if (this.itemBoxEl && !this.itemBoxEl.hidden) {
+      this._toggleItemBox(false);
+      return true;
+    }
+    if (this.notifPanelEl && !this.notifPanelEl.hidden) {
+      this._toggleNotifPanel(false);
+      return true;
+    }
+    if (this.seasonalGuideEl && !this.seasonalGuideEl.hidden) {
+      this.seasonalGuideEl.hidden = true;
+      return true;
+    }
+    if (this.jukeboxPanelEl && !this.jukeboxPanelEl.hidden) {
+      this.jukeboxPanelEl.hidden = true;
+      return true;
+    }
+    if (this.signPanelEl && !this.signPanelEl.hidden) {
+      this.signPanelEl.hidden = true;
+      return true;
+    }
+    if (includeHistory && this.historyPanelEl && !this.historyPanelEl.hidden) {
+      this._toggleHistoryPanel(false);
+      return true;
+    }
+    return false;
   }
 
   _setHighfiveTargeting(on) {

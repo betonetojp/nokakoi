@@ -1417,7 +1417,7 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
 }
 
 /* 広場右上の残高（アイコン行の下。枠・背景なし）。
-   パネル類（看板・ジュークボックスz3、通知・履歴z4）より下に置き、
+   履歴オーバーレイ（z3）・パネル類（z4）より下に置き、
    パネルが開いたら残高はパネルの下に隠れる。ボタン類はz5で上 */
 .urouro-plaza-balance {
   position: absolute;
@@ -1880,7 +1880,7 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   color: #2f3542;
   box-shadow: 0 4px 16px rgb(0 0 0 / 18%);
   font-size: 0.85rem;
-  z-index: 3;
+  z-index: 4;
 }
 
 /* 案内看板（べたみゅの手書き） */
@@ -1914,7 +1914,7 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   color: #2f3542;
   box-shadow: 0 4px 16px rgb(0 0 0 / 18%);
   font-size: 0.85rem;
-  z-index: 3;
+  z-index: 4;
 }
 .urouro-sign-tabs {
   display: flex;
@@ -2033,7 +2033,7 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   color: #2f3542;
   box-shadow: 0 4px 16px rgb(0 0 0 / 18%);
   font-size: 0.85rem;
-  z-index: 3;
+  z-index: 4;
 }
 .urouro-jukebox-title {
   font-weight: 700;
@@ -2572,7 +2572,7 @@ body.color-theme-okramodoki:not(.theme-light) .urouro-notif-panel .reply-to-cont
   background: rgba(0, 0, 0, 0.45);
   color: #f1f5f9;
   font-size: 0.85rem;
-  z-index: 4;
+  z-index: 3;
 }
 .urouro-history-panel[hidden] { display: none; }
 /* 上端のドラッグハンドル（つかめる見た目の横棒） */
@@ -2645,7 +2645,7 @@ body.famicom-mode .urouro-notif-panel .event {
 }
 
 /* ハイタッチ対象選択中は、相手選択だけ履歴オーバーレイより上のZ位置に置く。
-   アバター層（通常z2）をパネル（z4）・範囲サークル（z5）より上へ上げ、
+   アバター層（通常z2）を履歴（z3）・パネル類（z4）・範囲サークル（z5）より上へ上げ、
    パネル自体は半透明＋クリック透過にして、余白クリックは広場の
    空きスペース扱い（キャンセル）になるようにする。
    上部のボタン類はアバターよりさらに上に残して押せるようにする */

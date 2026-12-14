@@ -1199,13 +1199,19 @@ describe('urouro-view', () => {
     expect(declaration('.urouro-plaza-balance', 'top')).toBe('56px');
     expect(declaration('.urouro-plaza-balance', 'bottom')).toBeUndefined();
     expect(declaration('.urouro-plaza-balance', 'right')).toBe('14px');
-    // 残高はパネル類（看板・ジュークボックスz3、通知・履歴z4）より下
-    expect(Number(declaration('.urouro-plaza-balance', 'z-index')))
-      .toBeLessThan(Number(declaration('.urouro-sign-panel', 'z-index')));
-    expect(Number(declaration('.urouro-plaza-balance', 'z-index')))
-      .toBeLessThan(Number(declaration('.urouro-jukebox-panel', 'z-index')));
-    expect(Number(declaration('.urouro-plaza-balance', 'z-index')))
-      .toBeLessThan(Number(declaration('.urouro-notif-panel', 'z-index')));
+    // 残高（z2） < 履歴オーバーレイ（z3） < パネル類5種（z4）
+    const balanceZ = Number(declaration('.urouro-plaza-balance', 'z-index'));
+    const historyZ = Number(declaration('.urouro-history-panel', 'z-index'));
+    expect(balanceZ).toBeLessThan(historyZ);
+    for (const panelSel of [
+      '.urouro-item-box',
+      '.urouro-notif-panel',
+      '.urouro-seasonal-guide',
+      '.urouro-jukebox-panel',
+      '.urouro-sign-panel'
+    ]) {
+      expect(historyZ).toBeLessThan(Number(declaration(panelSel, 'z-index')));
+    }
     // 履歴オーバーレイは既定で下半分、上端ドラッグで高さ変更。
     // 最大でもアイコン行・曲名表示・残高行（上96px）に被らない
     expect(declaration('.urouro-history-panel', 'height')).toBe('calc(50% - 74px)');
@@ -1951,6 +1957,148 @@ it('resizes history overlay by dragging its top handle within min/max', () => {
     expect(actionWrap.hidden).toBe(true);
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', bubbles: true }));
     expect(actionMenu.hidden).toBe(true);
+
+    pauseUrouroView();
+  });
+
+  it('closes transient plaza layers one at a time in descending Z-order on whitespace click and Escape', () => {
+    const myPk = 'a'.repeat(64);
+    localStorage.setItem('pubkey', myPk);
+    const state = makeState({ pubkey: myPk });
+    const sm = makeSettingsManager();
+    getAppState.mockReturnValue(state);
+    getSettingsManager.mockReturnValue(sm);
+
+    const container = document.getElementById('feed-urouro');
+    initUrouroView(container, state, sm);
+    resumeUrouroView();
+
+    const stage = container.querySelector('.urouro-stage');
+    const historyBtn = container.querySelector('.urouro-history-btn');
+    const historyPanel = container.querySelector('.urouro-history-panel');
+    const bagBtn = container.querySelector('.urouro-bag-btn');
+    const itemBox = container.querySelector('.urouro-item-box');
+    const jukeboxBtn = container.querySelector('.urouro-jukebox-btn');
+    const jukeboxPanel = container.querySelector('.urouro-jukebox-panel');
+    const signBtn = container.querySelector('.urouro-sign-btn');
+    const signPanel = container.querySelector('.urouro-sign-panel');
+    const seasonalDecor = container.querySelector('.urouro-seasonal-decor');
+    const seasonalGuide = container.querySelector('.urouro-seasonal-guide');
+    const actionBtn = container.querySelector('.urouro-action-btn');
+    const actionMenu = container.querySelector('.urouro-action-menu');
+
+    // 1. 履歴 + アクションメニュー: 1回目でアクションメニューのみ閉じ、2回目で履歴が閉じる
+    historyBtn.click();
+    actionBtn.click();
+    expect(historyPanel.hidden).toBe(false);
+    expect(actionMenu.hidden).toBe(false);
+
+    stage.click();
+    expect(actionMenu.hidden).toBe(true);
+    expect(historyPanel.hidden).toBe(false);
+
+    stage.click();
+    expect(historyPanel.hidden).toBe(true);
+
+    // 2. 履歴 + もちもの + アクションメニュー: 表から1種ずつ (アクションメニュー → もちもの → 履歴)
+    historyBtn.click();
+    bagBtn.click();
+    actionBtn.click();
+    expect(historyPanel.hidden).toBe(false);
+    expect(itemBox.hidden).toBe(false);
+    expect(actionMenu.hidden).toBe(false);
+
+    stage.click();
+    expect(actionMenu.hidden).toBe(true);
+    expect(itemBox.hidden).toBe(false);
+    expect(historyPanel.hidden).toBe(false);
+
+    stage.click();
+    expect(itemBox.hidden).toBe(true);
+    expect(historyPanel.hidden).toBe(false);
+
+    stage.click();
+    expect(historyPanel.hidden).toBe(true);
+
+    // 3. 履歴オーバーレイ内の余白クリックでも上から1種ずつ閉じ、履歴自身は閉じない
+    historyBtn.click();
+    bagBtn.click();
+    actionBtn.click();
+    historyPanel.click();
+    expect(actionMenu.hidden).toBe(true);
+    expect(itemBox.hidden).toBe(false);
+    expect(historyPanel.hidden).toBe(false);
+
+    historyPanel.click();
+    expect(itemBox.hidden).toBe(true);
+    expect(historyPanel.hidden).toBe(false);
+
+    historyPanel.click();
+    expect(historyPanel.hidden).toBe(false);
+    stage.click();
+    expect(historyPanel.hidden).toBe(true);
+
+    // 4. ジュークボックス + アクションメニュー: アクションメニューが先に閉じ、次でジュークボックスが閉じる
+    jukeboxBtn.click();
+    actionBtn.click();
+    expect(jukeboxPanel.hidden).toBe(false);
+    expect(actionMenu.hidden).toBe(false);
+
+    stage.click();
+    expect(actionMenu.hidden).toBe(true);
+    expect(jukeboxPanel.hidden).toBe(false);
+
+    stage.click();
+    expect(jukeboxPanel.hidden).toBe(true);
+
+    // 5. 季節案内は他のパネル類と排他で、履歴よりは上（1回目で季節案内、2回目で履歴が閉じる）
+    bagBtn.click();
+    expect(itemBox.hidden).toBe(false);
+    seasonalDecor.click();
+    expect(itemBox.hidden).toBe(true);
+    expect(seasonalGuide.hidden).toBe(false);
+
+    signBtn.click();
+    expect(seasonalGuide.hidden).toBe(true);
+    expect(signPanel.hidden).toBe(false);
+
+    seasonalDecor.click();
+    expect(signPanel.hidden).toBe(true);
+    expect(seasonalGuide.hidden).toBe(false);
+
+    jukeboxBtn.click();
+    expect(seasonalGuide.hidden).toBe(true);
+    expect(jukeboxPanel.hidden).toBe(false);
+    jukeboxBtn.click();
+    expect(jukeboxPanel.hidden).toBe(true);
+
+    historyBtn.click();
+    seasonalDecor.click();
+    expect(historyPanel.hidden).toBe(false);
+    expect(seasonalGuide.hidden).toBe(false);
+
+    stage.click();
+    expect(seasonalGuide.hidden).toBe(true);
+    expect(historyPanel.hidden).toBe(false);
+
+    stage.click();
+    expect(historyPanel.hidden).toBe(true);
+
+    // 6. Esc キーでも同様に Z順で1種ずつ (アクションメニュー → もちもの → 履歴) 閉じる
+    historyBtn.click();
+    bagBtn.click();
+    actionBtn.click();
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(actionMenu.hidden).toBe(true);
+    expect(itemBox.hidden).toBe(false);
+    expect(historyPanel.hidden).toBe(false);
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(itemBox.hidden).toBe(true);
+    expect(historyPanel.hidden).toBe(false);
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(historyPanel.hidden).toBe(true);
 
     pauseUrouroView();
   });
