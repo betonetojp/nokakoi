@@ -126,15 +126,10 @@ describe('crowd caps', () => {
     expect(frameIntervalMsFor(0)).toBe(33);
     expect(frameIntervalMsFor(UROURO_CROWD_THRESHOLD)).toBe(33);
     expect(frameIntervalMsFor(30)).toBe(33);
-    expect(armUpdateStrideFor(UROURO_CROWD_THRESHOLD - 1)).toBe(1);
-    expect(armUpdateStrideFor(UROURO_CROWD_THRESHOLD)).toBe(3);
+    // 腕の間引きは常時3フレームに1回（実機確認で味があると好評）
+    expect(armUpdateStrideFor(1)).toBe(3);
+    expect(armUpdateStrideFor(9, 14)).toBe(3);
     expect(armUpdateStrideFor(30)).toBe(3);
-    // スマホ（上限14人）では10人から混雑扱いになり、間引きが効く
-    expect(armUpdateStrideFor(9, 14)).toBe(1);
-    expect(armUpdateStrideFor(10, 14)).toBe(3);
-    expect(armUpdateStrideFor(14, 14)).toBe(3);
-    expect(armUpdateStrideFor(15, 22)).toBe(1);
-    expect(armUpdateStrideFor(16, 22)).toBe(3);
   });
 });
 

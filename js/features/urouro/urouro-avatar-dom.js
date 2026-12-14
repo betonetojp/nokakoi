@@ -156,9 +156,10 @@ export function frameIntervalMsFor(_avatarCount) {
   return 33;
 }
 
-/** 混雑時に腕パスを何フレームに1回更新するか（通常時は毎フレーム） */
-export function armUpdateStrideFor(avatarCount, maxAvatars) {
-  return isCrowdedPlaza(avatarCount, maxAvatars) ? 3 : 1;
+/** 腕パスを何フレームに1回更新するか。常時3フレームに1回でよい
+ * （べったん実機確認: 気にならず味がある。アクション中の腕は毎フレーム） */
+export function armUpdateStrideFor(_avatarCount, _maxAvatars) {
+  return 3;
 }
 
 /** 腕を波打つパスで描く（伸びるほど波が大きくなる） */
