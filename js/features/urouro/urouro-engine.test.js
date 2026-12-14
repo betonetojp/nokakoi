@@ -6,6 +6,7 @@ import {
   BODY_MIN_WIDTH,
   DEFAULT_STAY_MS,
   MAX_ORBITERS,
+  MIN_DROP_STAGE_HEIGHT,
   ORBIT_DURATION_MS,
   RETURN_GRACE_MS,
   POP_DURATION_MS,
@@ -729,6 +730,79 @@ describe('UrouroEngine', () => {
     engine._nextDropAt = drop2.expiresAt + 60_000;
     engine.step(16, drop2.expiresAt + 1);
     expect(engine.drops.length).toBe(0);
+  });
+
+  it('pauses drop spawning and its schedule while the stage is too short', () => {
+    const engine = new UrouroEngine({
+      width: 900,
+      height: MIN_DROP_STAGE_HEIGHT - 1,
+      now: BASE_MS,
+      random: makeDeterministicRandom()
+    });
+    const pkSelf = 'a'.repeat(64);
+    engine.setSelfPubkey(pkSelf);
+    engine.handleAction(pkSelf, 'wave', BASE_MS);
+
+    expect(engine.isDropPaused()).toBe(true);
+    engine.step(16, BASE_MS + 31_000);
+    expect(engine.drops.length).toBe(0);
+    // 停止中の31秒分だけ、最初の出現予定も後ろへずれる
+    expect(engine._nextDropAt).toBe(BASE_MS + 51_000);
+
+    // 社交アクションは小さい間も通常どおり
+    engine.handleAction(pkSelf, 'jump', BASE_MS + 32_000);
+    expect(engine.avatars.get(pkSelf).action?.type).toBe('jump');
+
+    engine.setStageSize(900, MIN_DROP_STAGE_HEIGHT);
+    expect(engine.isDropPaused()).toBe(false);
+    engine.step(16, BASE_MS + 50_000);
+    expect(engine.drops.length).toBe(0);
+    engine.step(16, BASE_MS + 51_000);
+    expect(engine.drops.length).toBe(1);
+  });
+
+  it('keeps existing drops unpickable and unexpired while the stage is too short', () => {
+    const pickups = [];
+    const engine = new UrouroEngine({
+      width: 900,
+      height: 600,
+      now: BASE_MS,
+      random: makeDeterministicRandom(),
+      onPickup: (itemId) => pickups.push(itemId)
+    });
+    const pkSelf = 'a'.repeat(64);
+    engine.setSelfPubkey(pkSelf);
+    engine.handleAction(pkSelf, 'wave', BASE_MS);
+    engine.step(16, BASE_MS + 31_000);
+    expect(engine.drops.length).toBe(1);
+
+    const drop = engine.drops[0];
+    const self = engine.avatars.get(pkSelf);
+    drop.x = 450;
+    drop.y = 150;
+    self.x = drop.x;
+    self.y = drop.y + 24;
+    self.targetX = self.x;
+    self.targetY = self.y;
+    self.homeX = self.x;
+    self.homeY = self.y;
+    self.state = 'idle';
+    self.idleTimer = 600_000;
+    const originalExpiresAt = drop.expiresAt;
+    const originalSpawnedAt = drop.spawnedAt;
+
+    engine.setStageSize(900, 300);
+    expect(drop.y).toBe(150);
+    engine.step(16, BASE_MS + 101_000);
+    expect(engine.drops.length).toBe(1);
+    expect(pickups).toEqual([]);
+    expect(drop.expiresAt).toBe(originalExpiresAt + 70_000);
+    expect(drop.spawnedAt).toBe(originalSpawnedAt + 70_000);
+
+    engine.setStageSize(900, MIN_DROP_STAGE_HEIGHT);
+    engine.step(16, BASE_MS + 101_001);
+    expect(engine.drops.length).toBe(0);
+    expect(pickups).toEqual([drop.itemId]);
   });
 
   it('keeps avatar equipment across appearances', () => {

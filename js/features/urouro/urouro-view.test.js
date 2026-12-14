@@ -1325,6 +1325,58 @@ it('resizes history overlay by dragging its top handle within min/max', () => {
     pauseUrouroView();
   });
 
+  it('shows a small note only while the stage is too short for drops', () => {
+    const state = makeState({ pubkey: null });
+    const sm = makeSettingsManager();
+    getAppState.mockReturnValue(state);
+    getSettingsManager.mockReturnValue(sm);
+
+    const container = document.getElementById('feed-urouro');
+    initUrouroView(container, state, sm);
+    resumeUrouroView();
+
+    const controller = _getUrouroControllerForTest();
+    const stage = container.querySelector('.urouro-stage');
+    const note = container.querySelector('.urouro-small-stage-note');
+    let stageHeight = 300;
+    Object.defineProperty(stage, 'getBoundingClientRect', {
+      configurable: true,
+      value: () => ({
+        width: 800,
+        height: stageHeight,
+        top: 0,
+        left: 0,
+        right: 800,
+        bottom: stageHeight
+      })
+    });
+    controller.isFullscreen = true;
+
+    controller._measureStage();
+    expect(controller.engine.height).toBe(300);
+    expect(controller.engine.isDropPaused()).toBe(true);
+    expect(note.hidden).toBe(false);
+    expect(note.textContent).toBe('広場が小さい間はアイテムは落ちてこないよ');
+
+    stageHeight = 500;
+    controller._measureStage();
+    expect(controller.engine.height).toBe(500);
+    expect(controller.engine.isDropPaused()).toBe(false);
+    expect(note.hidden).toBe(true);
+
+    const ja = JSON.parse(readFileSync(join(process.cwd(), 'public/i18n/ja.json'), 'utf8'));
+    const en = JSON.parse(readFileSync(join(process.cwd(), 'public/i18n/en.json'), 'utf8'));
+    expect(ja['urouro.smallStageDropsPaused']).toBe('広場が小さい間はアイテムは落ちてこないよ');
+    expect(en['urouro.smallStageDropsPaused']).toBe("Items won't drop while the plaza is this small");
+
+    const css = readFileSync(join(process.cwd(), 'src/styles/features/urouro.css'), 'utf8');
+    const noteBlock = css.match(/\.urouro-small-stage-note \{([^}]*)\}/)?.[1] || '';
+    expect(noteBlock).toContain('pointer-events: none;');
+    expect(css).toContain('.urouro-small-stage-note[hidden]');
+
+    pauseUrouroView();
+  });
+
   it('caps plaza history at 50 posts', () => {
     const myPk = 'a'.repeat(64);
     localStorage.setItem('pubkey', myPk);

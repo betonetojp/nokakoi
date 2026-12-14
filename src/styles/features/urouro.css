@@ -1438,6 +1438,29 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   display: none;
 }
 
+/* ステージが低くドロップだけ止まっている間の小さな案内 */
+.urouro-small-stage-note {
+  position: absolute;
+  top: 92px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2;
+  max-width: min(420px, calc(100% - 24px));
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid rgba(203, 213, 225, 0.9);
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.12);
+  color: #475569;
+  font-size: 0.78rem;
+  line-height: 1.35;
+  text-align: center;
+  pointer-events: none;
+}
+
+.urouro-small-stage-note[hidden] {
+  display: none;
+}
 
 .urouro-stage[data-sky='night'] .urouro-plaza-balance {
   color: #fde68a;

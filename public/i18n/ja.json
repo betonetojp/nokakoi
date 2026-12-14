@@ -1090,5 +1090,6 @@
   "urouro.notifications.fetchPast": "過去の通知を取得",
   "urouro.notifications.loading": "読み込み中…",
   "urouro.history.title": "広場の履歴",
-  "urouro.history.empty": "まだ投稿がないよ"
+  "urouro.history.empty": "まだ投稿がないよ",
+  "urouro.smallStageDropsPaused": "広場が小さい間はアイテムは落ちてこないよ"
 }

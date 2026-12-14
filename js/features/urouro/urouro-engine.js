@@ -86,6 +86,14 @@ export const DROP_INTERVAL_BASE_MS = 90_000;
 export const DROP_INTERVAL_SPAN_MS = 90_000;
 export const DROP_INTERVAL_CROWD_BASE_MS = 60_000;
 export const DROP_INTERVAL_CROWD_SPAN_MS = 60_000;
+/**
+ * ドロップを遊べる最小ステージ高さ。
+ * ドロップY範囲は上余白（最大144px）から「高さ-90px」までで、
+ * 420pxなら186px、360pxで126px、240pxでは約49pxになる。拾い半径42px（直径84px）に対して
+ * 186pxあれば縦方向にも十分な逃げ場があり、狭い帯へ全ドロップが寄る状態を避けられる。
+ * 480pxまで上げるとiPhone SE縦持ち（ステージ約430px前後）でも止まってしまうため420pxとした。
+ */
+export const MIN_DROP_STAGE_HEIGHT = 420;
 
 /**
  * pubkey から可愛らしいパステルカラーを安定生成する
@@ -381,6 +389,7 @@ export class UrouroEngine {
     this._equippedItemIds = new Set();
     // 最初の1個は少し早めに落として「拾えるものがある」と気づけるように
     this._nextDropAt = initialNow + 20_000;
+    this._lastDropStepAt = initialNow;
   }
 
   /** 拾える人（ログイン中・署名できる自分）を設定する。空なら誰も拾えない */
@@ -440,10 +449,18 @@ export class UrouroEngine {
       av.targetX = clamp(av.targetX, b.minX, b.maxX);
       av.targetY = clamp(av.targetY, b.minY, b.maxY);
     }
-    for (const drop of this.drops) {
-      drop.x = clamp(drop.x, b.minX, b.maxX);
-      drop.y = clamp(drop.y, b.minY, Math.max(b.minY, h - 90));
+    // 小さい間はドロップを狭い帯へ寄せない。高さが戻ったとき元の位置で再開する
+    if (!this.isDropPaused()) {
+      for (const drop of this.drops) {
+        drop.x = clamp(drop.x, b.minX, b.maxX);
+        drop.y = clamp(drop.y, b.minY, Math.max(b.minY, h - 90));
+      }
     }
+  }
+
+  /** ステージが低く、ドロップの縦範囲が狭すぎる間は出現・拾い・寿命を止める */
+  isDropPaused() {
+    return this.height < MIN_DROP_STAGE_HEIGHT;
   }
 
   /**
@@ -461,6 +478,7 @@ export class UrouroEngine {
     this._nearSelf.clear();
     this._waveChain = null;
     this._nextDropAt = now + 20_000;
+    this._lastDropStepAt = now;
     this._backfillSinceSec = null;
     this._backfillUntilMs = 0;
     this.startedAtSec = Math.floor(now / 1000);
@@ -1474,6 +1492,23 @@ export class UrouroEngine {
   }
 
   _stepDrops(now, activeCount) {
+    const lastStepAt = Number.isFinite(this._lastDropStepAt) ? this._lastDropStepAt : now;
+    const elapsedMs = Math.max(0, now - lastStepAt);
+    this._lastDropStepAt = now;
+
+    if (this.isDropPaused()) {
+      // 小さい間の経過時間を寿命と次回出現から差し引かず、両方を同じだけ後ろへずらす。
+      // これで高さが戻ったとき、停止前と同じ残り時間から再開できる。
+      if (elapsedMs > 0) {
+        this._nextDropAt += elapsedMs;
+        for (const drop of this.drops) {
+          drop.spawnedAt += elapsedMs;
+          drop.expiresAt += elapsedMs;
+        }
+      }
+      return;
+    }
+
     // 寿命切れを片付ける
     for (let i = this.drops.length - 1; i >= 0; i--) {
       if (now >= this.drops[i].expiresAt) this.drops.splice(i, 1);

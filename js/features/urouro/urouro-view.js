@@ -25,7 +25,7 @@ import {
 } from '../post/composer.js';
 import { t } from '../../utils/i18n.js';
 import { playFamicomSfx, sfxPitchForPubkey, isFamicomSfxKindEnabled, isFamicomSfxEnabled } from '../../utils/famicom-sfx.js';
-import { UrouroEngine, UROURO_ACTION_KIND, UROURO_ACTIONS, RETURN_GRACE_MS, pubkeyToPastelColor } from './urouro-engine.js';
+import { UrouroEngine, UROURO_ACTION_KIND, UROURO_ACTIONS, RETURN_GRACE_MS, MIN_DROP_STAGE_HEIGHT, pubkeyToPastelColor } from './urouro-engine.js';
 import { UrouroRenderer, computeSky, computeNextShootingStar } from './urouro-avatar-dom.js';
 import {
   UROURO_ITEMS,
@@ -235,7 +235,8 @@ const FALLBACK_TEXT = {
   'urouro.notifications.fetchPast': '過去の通知を取得',
   'urouro.notifications.loading': '読み込み中…',
   'urouro.history.title': '広場の履歴',
-  'urouro.history.empty': 'まだ投稿がないよ'
+  'urouro.history.empty': 'まだ投稿がないよ',
+  'urouro.smallStageDropsPaused': '広場が小さい間はアイテムは落ちてこないよ'
 };
 
 // 実績帳。hidden は達成するまで存在が見えない
@@ -345,6 +346,7 @@ class UrouroController {
 
     this.shellEl = null;
     this.stageEl = null;
+    this.smallStageNoteEl = null;
     this.emptyHintEl = null;
     this.emptyTextEl = null;
     this.emptySwitchBtn = null;
@@ -934,6 +936,15 @@ class UrouroController {
     plazaBalanceEl.className = 'urouro-plaza-balance';
     plazaBalanceEl.hidden = true;
     stage.appendChild(plazaBalanceEl);
+
+    // ステージが低い間だけ出す小さな案内（ドロップだけ止まり、社交は通常どおり）
+    const smallStageNote = document.createElement('div');
+    smallStageNote.className = 'urouro-small-stage-note';
+    smallStageNote.hidden = true;
+    smallStageNote.setAttribute('role', 'status');
+    smallStageNote.textContent = tr('urouro.smallStageDropsPaused');
+    stage.appendChild(smallStageNote);
+    this.smallStageNoteEl = smallStageNote;
 
     // もちものパネル（左上のバッグボタンのすぐ下に浮く）
     const itemBox = document.createElement('div');
@@ -3354,6 +3365,9 @@ class UrouroController {
     if (this.jukeboxPanelEl && !this.jukeboxPanelEl.hidden) this._renderJukeboxPanel();
     if (this.itemBoxEl && !this.itemBoxEl.hidden) this._renderItemBox();
     if (this.emptySwitchBtn) this.emptySwitchBtn.textContent = tr('urouro.switchToGlobal');
+    if (this.smallStageNoteEl) {
+      this.smallStageNoteEl.textContent = tr('urouro.smallStageDropsPaused');
+    }
     if (this.fullscreenBtn) {
       this.fullscreenBtn.textContent = this.isFullscreen ? tr('urouro.exitFullscreen') : tr('urouro.fullscreen');
     }
@@ -3420,6 +3434,18 @@ class UrouroController {
     const rect = this.stageEl.getBoundingClientRect();
     if (rect.width > 0 && rect.height > 0) {
       this.engine.setStageSize(rect.width, rect.height);
+    }
+    this._syncSmallStageNote();
+  }
+
+  _syncSmallStageNote() {
+    if (!this.smallStageNoteEl) return;
+    const paused = this.engine
+      ? this.engine.isDropPaused()
+      : (this.stageEl ? this.stageEl.clientHeight < MIN_DROP_STAGE_HEIGHT : false);
+    this.smallStageNoteEl.hidden = !paused;
+    if (paused) {
+      this.smallStageNoteEl.textContent = tr('urouro.smallStageDropsPaused');
     }
   }
 
