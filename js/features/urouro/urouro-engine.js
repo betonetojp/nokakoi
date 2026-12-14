@@ -550,6 +550,9 @@ export class UrouroEngine {
     // 最初の1個は少し早めに落として「拾えるものがある」と気づけるように
     this._nextDropAt = initialNow + 20_000;
     this._lastDropStepAt = initialNow;
+    // 同じブラウザの複数窓ではドロップ担当の1窓だけが抽選・拾いを行う。
+    // 担当でない窓では出現・拾い・寿命を止め、ドロップも表示しない
+    this._dropLeaderEnabled = true;
   }
 
   /** 拾える人（ログイン中・署名できる自分）を設定する。空なら誰も拾えない */
@@ -621,6 +624,23 @@ export class UrouroEngine {
   /** ステージが小さく、ドロップの範囲が狭すぎる間は出現・拾い・寿命を止める */
   isDropPaused() {
     return this.height < MIN_DROP_STAGE_HEIGHT || this.width < MIN_DROP_STAGE_WIDTH;
+  }
+
+  /**
+   * この窓がドロップ担当かどうかを設定する。担当でない窓（同じブラウザの別窓が担当中）では
+   * 出現・拾い・寿命を止め、ドロップも表示しない。担当が移ってくれば止まっていた分から再開する
+   */
+  setDropLeaderEnabled(enabled) {
+    this._dropLeaderEnabled = !!enabled;
+  }
+
+  isDropLeaderEnabled() {
+    return this._dropLeaderEnabled !== false;
+  }
+
+  /** 表示してよいドロップ。担当でない窓では拾えないドロップを見せない */
+  getVisibleDrops() {
+    return this.isDropLeaderEnabled() ? this.drops : [];
   }
 
   /**
@@ -2033,9 +2053,9 @@ export class UrouroEngine {
     const elapsedMs = Math.max(0, now - lastStepAt);
     this._lastDropStepAt = now;
 
-    if (this.isDropPaused()) {
-      // 小さい間の経過時間を寿命と次回出現から差し引かず、両方を同じだけ後ろへずらす。
-      // これで高さが戻ったとき、停止前と同じ残り時間から再開できる。
+    if (this.isDropPaused() || !this.isDropLeaderEnabled()) {
+      // 小さい間・ドロップ担当でない間の経過時間を寿命と次回出現から差し引かず、
+      // 両方を同じだけ後ろへずらす。これで再開したとき、停止前と同じ残り時間から続けられる。
       if (elapsedMs > 0) {
         this._nextDropAt += elapsedMs;
         for (const drop of this.drops) {

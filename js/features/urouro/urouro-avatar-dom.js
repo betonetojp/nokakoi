@@ -1668,7 +1668,10 @@ export class UrouroRenderer {
     }
 
     // 5. 装備ドロップの同期（地面できらめく。消える前は点滅）
-    const drops = Array.isArray(engine.drops) ? engine.drops : [];
+    // ドロップ担当でない窓では拾えないドロップを表示しない
+    const drops = (typeof engine.getVisibleDrops === 'function')
+      ? engine.getVisibleDrops()
+      : (Array.isArray(engine.drops) ? engine.drops : []);
     const activeDropIds = new Set(drops.map(d => d.id));
     for (const [id, el] of this.dropEls.entries()) {
       if (!activeDropIds.has(id)) {

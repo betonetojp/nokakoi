@@ -27,6 +27,7 @@ import { t } from '../../utils/i18n.js';
 import { playFamicomSfx, sfxPitchForPubkey, isFamicomSfxKindEnabled, isFamicomSfxEnabled } from '../../utils/famicom-sfx.js';
 import { UrouroEngine, UROURO_ACTION_KIND, UROURO_ACTIONS, RETURN_GRACE_MS, MIN_DROP_STAGE_HEIGHT, MIN_DROP_STAGE_WIDTH, getAvatarBodyWidth, getHighfiveRange, pubkeyToPastelColor } from './urouro-engine.js';
 import { UrouroRenderer, computeSky, computeNextShootingStar, frameIntervalMsFor } from './urouro-avatar-dom.js';
+import { DropLeader } from './urouro-drop-leader.js';
 import {
   UROURO_ITEMS,
   UROURO_EQUIPMENT_KIND,
@@ -467,6 +468,7 @@ class UrouroController {
     // 装備ドロップ: 自分の所持・装備（ローカル保存）と、他人の装備キャッシュ
     this._equipment = { equipped: {}, owned: [], uro: { earned: 0, spent: 0 }, achievements: [], counters: {}, updatedAt: 0 };
     this._equipmentPubkey = '';
+    this._dropLeader = null;
     this._equipmentCache = new Map();
     this._urouroBadges = null; // { pubkey, badges: [{d,name,image}], fetchedAt }
     this._urouroBadgesInFlight = false;
@@ -597,9 +599,12 @@ class UrouroController {
         this._hiddenAt = Date.now();
         this._flushEquipmentPublish();
         if (this.engine) this.engine.setBackgroundMode(true);
+        // 見えていない窓はドロップ担当を譲る（見えている別窓が引き継げるように）
+        this._syncDropLeader();
         this._stopLoop();
       } else {
         if (this.engine) this.engine.setBackgroundMode(false);
+        this._syncDropLeader();
         this._lastFrameTs = 0;
         this._startLoop();
         // 離れている間の投稿は購読で拾えないので、しばらく離れていたら
@@ -1909,6 +1914,34 @@ class UrouroController {
       // 読み取り専用・未ログインではドロップは見えるが拾えない
       this.engine.setSelfPubkey(pk && !this._isReadOnly() ? pk : '');
     }
+    this._syncDropLeader();
+  }
+
+  /**
+   * 同じブラウザで複数窓を開いているとき、ドロップの抽選・拾いを担当する窓を1つに絞る。
+   * 拾える窓（ログイン中・読み取り専用でない）だけが担当を競い、担当でない窓では
+   * ドロップの出現・拾い・寿命と表示を止める。拾えない窓は競わず、従来どおり表示だけする
+   */
+  _syncDropLeader() {
+    if (!this.engine) return;
+    const eligible = !!this.active
+      && !!this._equipmentPubkey
+      && !this._isReadOnly()
+      && !(typeof document !== 'undefined' && document.hidden);
+    if (!eligible) {
+      if (this._dropLeader) this._dropLeader.stop();
+      this.engine.setDropLeaderEnabled(true);
+      return;
+    }
+    if (!this._dropLeader) {
+      this._dropLeader = new DropLeader({
+        onChange: (isLeader) => {
+          if (this.engine) this.engine.setDropLeaderEnabled(isLeader);
+        }
+      });
+    }
+    this._dropLeader.start();
+    this.engine.setDropLeaderEnabled(this._dropLeader.isLeader);
   }
 
   _saveOwnEquipment() {
@@ -4943,6 +4976,7 @@ class UrouroController {
     if (!this._skyTimer) {
       this._skyTimer = setInterval(() => this._updateSky(), 30_000);
     }
+    this._syncDropLeader();
     this._startLoop();
   }
 
@@ -4953,6 +4987,8 @@ class UrouroController {
     if (!this.active && !this._unsub && this._unsubs.length === 0) return;
     this._flushEquipmentPublish();
     this.active = false;
+    // うろうろを離れた窓はドロップ担当を譲る
+    this._syncDropLeader();
     if (this._measureRafId != null && typeof cancelAnimationFrame === 'function') {
       cancelAnimationFrame(this._measureRafId);
       this._measureRafId = null;

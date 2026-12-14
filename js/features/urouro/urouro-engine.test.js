@@ -1336,6 +1336,53 @@ describe('UrouroEngine', () => {
     expect(pickups).toEqual([drop.itemId]);
   });
 
+  it('pauses drops while this window is not the drop leader, and resumes on takeover', () => {
+    const pickups = [];
+    const engine = new UrouroEngine({
+      width: 900,
+      height: 600,
+      now: BASE_MS,
+      random: makeDeterministicRandom(),
+      onPickup: (itemId) => pickups.push(itemId)
+    });
+    const pkSelf = 'a'.repeat(64);
+    engine.setSelfPubkey(pkSelf);
+    engine.handleAction(pkSelf, 'wave', BASE_MS);
+
+    // 担当でない間は出現せず、予定も後ろへずれる。表示対象にもならない
+    engine.setDropLeaderEnabled(false);
+    expect(engine.isDropLeaderEnabled()).toBe(false);
+    engine.step(16, BASE_MS + 31_000);
+    expect(engine.drops.length).toBe(0);
+    expect(engine._nextDropAt).toBe(BASE_MS + 51_000);
+    expect(engine.getVisibleDrops()).toEqual([]);
+
+    // 担当が移ってくれば、ずれた予定どおりに出現する
+    engine.setDropLeaderEnabled(true);
+    engine.step(16, BASE_MS + 51_000);
+    expect(engine.drops.length).toBe(1);
+    expect(engine.getVisibleDrops().length).toBe(1);
+
+    // 担当を失うと既存ドロップも拾えず、寿命も止まる
+    const drop = engine.drops[0];
+    const self = engine.avatars.get(pkSelf);
+    self.x = drop.x;
+    self.y = drop.y + 24;
+    self.targetX = self.x;
+    self.targetY = self.y;
+    self.homeX = self.x;
+    self.homeY = self.y;
+    self.state = 'idle';
+    self.idleTimer = 600_000;
+    const originalExpiresAt = drop.expiresAt;
+    engine.setDropLeaderEnabled(false);
+    engine.step(16, BASE_MS + 121_000);
+    expect(engine.drops.length).toBe(1);
+    expect(pickups).toEqual([]);
+    expect(drop.expiresAt).toBe(originalExpiresAt + 70_000);
+    expect(engine.getVisibleDrops()).toEqual([]);
+  });
+
   it('keeps avatar equipment across appearances', () => {
     const engine = new UrouroEngine({
       width: 900,
