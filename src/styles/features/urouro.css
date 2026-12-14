@@ -369,7 +369,8 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   align-items: flex-end;
   padding-bottom: 5px;
   overflow: hidden;
-  pointer-events: none;
+  /* スワイプの起点にできるようポインタは受ける（タップはJS側で止める） */
+  pointer-events: auto;
   box-shadow: none;
   -webkit-mask-image:
     linear-gradient(to top, #000 0%, #000 38%, rgba(0, 0, 0, 0.62) 62%, rgba(0, 0, 0, 0.28) 84%, transparent 100%),
@@ -1357,12 +1358,13 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
 
 .urouro-snowball-ball {
   display: block;
-  width: 15px;
-  height: 15px;
+  width: 16px;
+  height: 16px;
   border-radius: 50%;
-  background: radial-gradient(circle at 35% 30%, #ffffff 0%, #f1f5f9 55%, #cbd5e1 100%);
-  border: 1px solid rgba(148, 163, 184, 0.55);
-  box-shadow: 0 3px 5px rgba(71, 85, 105, 0.25);
+  /* 昼間の明るい空でも見えるよう、輪郭と陰影を強める */
+  background: radial-gradient(circle at 35% 30%, #ffffff 0%, #e2e8f0 45%, #94a3b8 100%);
+  border: 1.5px solid rgba(100, 116, 139, 0.85);
+  box-shadow: 0 2px 6px rgba(51, 65, 85, 0.4);
 }
 
 .urouro-projectile-img {

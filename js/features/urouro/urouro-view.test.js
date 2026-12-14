@@ -617,6 +617,67 @@ describe('urouro-view', () => {
     }
   });
 
+  it('action wheel: snowball joins the rotation when snow starts', () => {
+    // 雪が降る時刻と降らない時刻を探す（決定的な空計算に合わせる）
+    const findTime = (wantSnow) => {
+      const base = new Date(2026, 11, 14, 0, 0, 0).getTime();
+      for (let m = 0; m < 60 * 24; m += 7) {
+        const t = new Date(base + m * 60 * 1000);
+        const sky = computeSky(t);
+        if ((sky.season === 'snow' && sky.falling) === wantSnow) return t;
+      }
+      return null;
+    };
+    const dryTime = findTime(false);
+    const snowTime = findTime(true);
+    expect(dryTime).not.toBeNull();
+    expect(snowTime).not.toBeNull();
+
+    vi.useFakeTimers();
+    vi.setSystemTime(dryTime);
+    const state = makeState({ pubkey: null });
+    const sm = makeSettingsManager();
+    getAppState.mockReturnValue(state);
+    getSettingsManager.mockReturnValue(sm);
+    const container = document.getElementById('feed-urouro');
+    initUrouroView(container, state, sm);
+    resumeUrouroView();
+    const view = _getUrouroControllerForTest();
+    // 縦が狭いステージ（窓6件・全7件で1件隠れる状態）
+    Object.defineProperty(view.stageEl, 'clientHeight', { value: 420, configurable: true });
+
+    view._openActionMenu();
+    // 雪が降っていない間は雪玉は回転に入らない
+    expect(view._activeWheelItems()).not.toContain(view.snowballBtn);
+    view._rotateActionWheel(2);
+
+    // 雪が降り始めたら雪玉が回転に加わる
+    vi.setSystemTime(snowTime);
+    view._updateSnowballButton();
+    expect(view._activeWheelItems()).toContain(view.snowballBtn);
+
+    // 加わった直後から窓の中に入ってタップできる状態になる（ピークに埋もれない）
+    expect(view.snowballBtn.classList.contains('is-wheel-hidden')).toBe(false);
+    expect(view.snowballBtn.classList.contains('is-wheel-peek-top')).toBe(false);
+    // 回転を続けても雪玉は窓へ出入りする
+    let snowballShown = true;
+    for (let i = 0; i < 10 && !snowballShown; i++) {
+      view._rotateActionWheel(1);
+      snowballShown = !view.snowballBtn.classList.contains('is-wheel-hidden')
+        && !view.snowballBtn.classList.contains('is-wheel-peek-top');
+    }
+    expect(snowballShown).toBe(true);
+    // さらに回すと雪玉は窓の外へ回り、ピークや非表示になる（固定されない）
+    let snowballLeft = false;
+    for (let i = 0; i < 10 && !snowballLeft; i++) {
+      view._rotateActionWheel(1);
+      snowballLeft = view.snowballBtn.classList.contains('is-wheel-hidden')
+        || view.snowballBtn.classList.contains('is-wheel-peek-top');
+    }
+    expect(snowballLeft).toBe(true);
+    vi.useRealTimers();
+  });
+
   it('action wheel: wheel and swipe accumulation fire one step per threshold', () => {
     // マウスホイール: 小さい delta は蓄積し、閾値で1件回る
     let acc = 0;

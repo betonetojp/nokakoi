@@ -1545,7 +1545,10 @@ class UrouroController {
     menuEl.addEventListener('pointerup', endDrag);
     menuEl.addEventListener('pointercancel', endDrag);
     menuEl.addEventListener('click', (e) => {
-      if (Date.now() < wheel.suppressClickUntil) {
+      // ピークは合図専用。スワイプの起点にはなるが、タップでは実行しない
+      const peek = e.target && typeof e.target.closest === 'function'
+        ? e.target.closest('.is-wheel-peek-top') : null;
+      if (peek || Date.now() < wheel.suppressClickUntil) {
         e.preventDefault();
         e.stopPropagation();
       }
@@ -1689,7 +1692,23 @@ class UrouroController {
     const cooling = (this._actionCooldownUntil && this._actionCooldownUntil.get('snowball') || 0) > Date.now();
     this.snowballBtn.disabled = cooling;
     this.snowballBtn.title = '';
-    if (this._actionWheel) this._renderActionWheel(0);
+    if (!this._actionWheel) return;
+    // 雪玉が新たに加わった時は、窓の裏（ピークや非表示）に埋もれないよう
+    // 窓の中へ入る位置まで回転位置を進める
+    const active = this._activeWheelItems();
+    const snowIndex = active.indexOf(this.snowballBtn);
+    const wasActive = this._snowballWasActive === true;
+    this._snowballWasActive = snowIndex >= 0;
+    if (snowIndex >= 0 && !wasActive) {
+      const total = active.length;
+      const stageHeight = this.stageEl ? this.stageEl.clientHeight : 0;
+      const visible = actionWheelVisibleCount(stageHeight, total);
+      const order = actionWheelOrder(total, this._actionWheel.start, visible);
+      if (!order.includes(snowIndex)) {
+        this._actionWheel.start = snowIndex;
+      }
+    }
+    this._renderActionWheel(0);
   }
 
   /** 雪玉: 向いている側の近い人を狙い、向きと距離をタグに載せて投げる */
