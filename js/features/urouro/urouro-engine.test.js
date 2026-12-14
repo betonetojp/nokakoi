@@ -1511,6 +1511,34 @@ describe('UrouroEngine', () => {
     expect(bumps).toEqual([other, other]);
   });
 
+  it('does not accumulate avatars while backgrounded; resume releases newest up to capacity', () => {
+    const engine = new UrouroEngine({
+      width: 390,
+      height: 600,
+      now: BASE_MS,
+      random: makeDeterministicRandom()
+    });
+    engine.setBackgroundMode(true);
+    // バックグラウンド中に30人が投稿してもアバターは溜まらない
+    for (let i = 0; i < 30; i++) {
+      const pk = i.toString(16).padStart(64, '0');
+      engine.handleEvent({
+        id: `bg${i}`, pubkey: pk, kind: 1,
+        created_at: BASE_SEC - 30 + i, content: 'bg', tags: []
+      }, BASE_MS);
+    }
+    expect(engine.avatars.size).toBe(0);
+
+    // 復帰: step で新しい順に少しずつ出て、表示上限（スマホ14人）で止まる
+    engine.setBackgroundMode(false);
+    engine.beginBackfill(BASE_MS, 90);
+    for (let t = 0; t <= 4000; t += 200) engine.step(33, BASE_MS + t);
+    expect(engine.avatars.size).toBeLessThanOrEqual(engine.maxAvatars);
+    expect(engine.avatars.size).toBeGreaterThan(0);
+    // 一番新しい投稿者（i=29）が含まれる
+    expect(engine.avatars.has((29).toString(16).padStart(64, '0'))).toBe(true);
+  });
+
   it('rejects self-highfive and clamps future timestamps while preserving departed postCount on backfill', () => {
     const sounds = [];
     const engine = new UrouroEngine({

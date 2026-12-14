@@ -869,6 +869,18 @@ export class UrouroEngine {
       this._startLeaving(av);
       excess -= 1;
     }
+    // 退場中も含めた総数に硬い上限を置く。step が止まっている間（バックグラウンド）に
+    // 退場中アバターが溜まって復帰時に一斉表示されるのを防ぐ
+    const hardCap = this.maxAvatars + 12;
+    if (this.avatars.size > hardCap) {
+      const leaving = [...this.avatars.values()]
+        .filter(av => av.state === 'leaving' && !protectedPubkeys.has(av.pubkey))
+        .sort((a, b) => a.lastActiveAt - b.lastActiveAt);
+      for (const av of leaving) {
+        if (this.avatars.size <= hardCap) break;
+        this.avatars.delete(av.pubkey);
+      }
+    }
   }
 
   _enforceBubbleLimit(preferredPubkey) {
@@ -981,6 +993,8 @@ export class UrouroEngine {
     if (ev.kind === 7) {
       // 過去のリアクションが飛んでくるのは不自然なのでバックフィルでは扱わない
       if (isBackfill) return false;
+      // バックグラウンド中に新しいリアクターを出現させない（溜まるため）
+      if (this._backgroundMode && !this.avatars.has(pk)) return false;
       this._handleReaction(ev, pk, now);
       return true;
     }
@@ -1050,6 +1064,8 @@ export class UrouroEngine {
     const pk = normalizePubkey(pubkey);
     const def = UROURO_ACTIONS[action];
     if (!pk || !def) return false;
+    // バックグラウンド中に新しい人を出現させない（復帰時に溜まって一斉表示になるため）
+    if (this._backgroundMode && !this.avatars.has(pk)) return false;
     let av = this.avatars.get(pk);
     if (!av) {
       const pt = this._pickSpawnPoint(pk);
@@ -1185,13 +1201,20 @@ export class UrouroEngine {
    * 直近 windowSec 秒の投稿をバックフィルとして受け付ける許可を出す。
    * 許可自体は短時間で失効し、通常のライブ判定に戻る。
    */
+  /** バックグラウンド中は新規アバターを出現させず、復帰時のキューに回す */
+  setBackgroundMode(enabled) {
+    this._backgroundMode = !!enabled;
+  }
+
   beginBackfill(now = Date.now(), windowSec = 90) {
     this._backfillSinceSec = Math.floor(now / 1000) - windowSec;
     this._backfillUntilMs = now + 15_000;
     // 復帰直後に全員が一斉に現れると描画と取得が集中して重くなるため、
     // バックフィルで新規に現れる人は新しい投稿順に少しずつ出す。
     // アバターとして描くのは表示上限人数まででよい（履歴・通知は別に残る）
-    this._backfillSpawnQueue = [];
+    const sinceMs = this._backfillSinceSec * 1000;
+    this._backfillSpawnQueue = (this._backfillSpawnQueue || [])
+      .filter(item => item.evMs >= sinceMs);
     this._nextBackfillSpawnAt = now;
   }
 
@@ -1225,8 +1248,10 @@ export class UrouroEngine {
   _handlePost(ev, pk, now, isBackfill = false) {
     setBoundedMap(this.recentEventAuthors, ev.id, pk, MAX_RECENT_AUTHORS);
     const tokens = extractMatchWords(ev);
+    // バックグラウンド中は吹き出し・出現をせず、復帰時に新しい順で出すキューへ回す
+    const treatAsBackfill = isBackfill || this._backgroundMode === true;
 
-    if (isBackfill) {
+    if (treatAsBackfill) {
       // 直近の投稿から「今ここにいるはずの人」を復元する。
       // 滞在時間は投稿時刻から数え、吹き出し・音・接近行動は付けない。
       const rawEvMs = typeof ev.created_at === 'number' ? ev.created_at * 1000 : now;
@@ -1245,6 +1270,11 @@ export class UrouroEngine {
           }
         } else {
           queue.push({ pk, evMs, tokens, ev, postCount: 1 });
+          // キューは新しい順に上限まで（古い分は復帰時に出してもすぐ退場する）
+          if (queue.length > 40) {
+            queue.sort((a, b) => b.evMs - a.evMs);
+            queue.length = 40;
+          }
         }
         return;
       } else {

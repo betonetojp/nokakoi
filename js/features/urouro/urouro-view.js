@@ -596,8 +596,10 @@ class UrouroController {
       if (typeof document !== 'undefined' && document.hidden) {
         this._hiddenAt = Date.now();
         this._flushEquipmentPublish();
+        if (this.engine) this.engine.setBackgroundMode(true);
         this._stopLoop();
       } else {
+        if (this.engine) this.engine.setBackgroundMode(false);
         this._lastFrameTs = 0;
         this._startLoop();
         // 離れている間の投稿は購読で拾えないので、しばらく離れていたら
