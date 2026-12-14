@@ -36,8 +36,8 @@ export function activeSeasonalEvents(date = new Date()) {
   return active;
 }
 
-// rarity: common / rare / super / legendary。条件で重みが変わる（pickDropItem 参照）。
-// legendary は王冠だけの最上位表示（重み・変換額は super と同じで、見た目だけ特別）
+// rarity: common / rare / super / epic / legendary。条件で重みが変わる（pickDropItem 参照）。
+// 5段階: ★グレー / ★★空色 / ★★★黄色 / ★★★★紫（お供） / ★★★★★橙（王冠だけ）
 // event: 季節イベント限定（期間外はドロップしない。拾ったものは装備し続けられる）
 // render: 装備時の位置微調整（dx, dy は px、size は font-size、rotate は deg）
 export const UROURO_ITEMS = [
@@ -45,29 +45,29 @@ export const UROURO_ITEMS = [
   { id: 'straw-hat', slot: 'head', emoji: '👒', rarity: 'common', render: { dx: 0, dy: 0, size: 34, rotate: -6 } },
   { id: 'cap', slot: 'head', emoji: '🧢', rarity: 'common', render: { dx: 2, dy: 2, size: 30, rotate: 4 } },
   { id: 'sakura', slot: 'head', emoji: '🌸', rarity: 'common', render: { dx: 14, dy: 4, size: 22, rotate: 0 } },
-  { id: 'star-hairpin', slot: 'head', emoji: '⭐', rarity: 'rare', render: { dx: -14, dy: 2, size: 22, rotate: -12 } },
+  { id: 'star-hairpin', slot: 'head', emoji: '⭐', rarity: 'super', render: { dx: -14, dy: 2, size: 22, rotate: -12 } },
   { id: 'top-hat', slot: 'head', emoji: '🎩', rarity: 'rare', render: { dx: 0, dy: -2, size: 32, rotate: -4 } },
   { id: 'crown', slot: 'head', emoji: '👑', rarity: 'legendary', render: { dx: 0, dy: 0, size: 32, rotate: 0 } },
   // --- 手持ち ---
   { id: 'balloon', slot: 'hand', emoji: '🎈', rarity: 'common', render: { dx: 0, dy: -16, size: 30, rotate: 0 } },
   { id: 'flag', slot: 'hand', emoji: '🚩', rarity: 'common', render: { dx: 0, dy: -6, size: 28, rotate: 0 } },
   { id: 'umbrella', slot: 'hand', emoji: '☂️', rarity: 'common', render: { dx: 0, dy: -4, size: 30, rotate: -24 } },
-  { id: 'lantern', slot: 'hand', emoji: '🏮', rarity: 'rare', render: { dx: 0, dy: -2, size: 30, rotate: 0 } },
-  { id: 'microphone', slot: 'hand', emoji: '🎤', rarity: 'rare', render: { dx: 0, dy: 0, size: 26, rotate: -10 } },
-  { id: 'teddy', slot: 'hand', emoji: '🧸', rarity: 'rare', render: { dx: 0, dy: 0, size: 28, rotate: 0 } },
+  { id: 'lantern', slot: 'hand', emoji: '🏮', rarity: 'super', render: { dx: 0, dy: -2, size: 30, rotate: 0 } },
+  { id: 'microphone', slot: 'hand', emoji: '🎤', rarity: 'super', render: { dx: 0, dy: 0, size: 26, rotate: -10 } },
+  { id: 'teddy', slot: 'hand', emoji: '🧸', rarity: 'super', render: { dx: 0, dy: 0, size: 28, rotate: 0 } },
   // --- お供（1匹だけ連れて歩ける） ---
-  { id: 'cat', slot: 'companion', emoji: '🐈', rarity: 'super', render: { size: 27, face: 'left' } },
-  { id: 'dog', slot: 'companion', emoji: '🐕', rarity: 'super', render: { size: 27, face: 'left' } },
-  { id: 'bird', slot: 'companion', emoji: '🐦', rarity: 'super', render: { size: 23, face: 'left' } },
-  { id: 'owl', slot: 'companion', emoji: '🦉', rarity: 'super', render: { size: 25, face: 'front' } },
+  { id: 'cat', slot: 'companion', emoji: '🐈', rarity: 'epic', render: { size: 27, face: 'left' } },
+  { id: 'dog', slot: 'companion', emoji: '🐕', rarity: 'epic', render: { size: 27, face: 'left' } },
+  { id: 'bird', slot: 'companion', emoji: '🐦', rarity: 'epic', render: { size: 23, face: 'left' } },
+  { id: 'owl', slot: 'companion', emoji: '🦉', rarity: 'epic', render: { size: 25, face: 'front' } },
   // かたつむりは Windows/Android が左向き、Apple 系だけ右向き（実機確認済み）
-  { id: 'snail', slot: 'companion', emoji: '🐌', rarity: 'super', render: { size: 25, face: 'left', faceApple: 'right' } },
+  { id: 'snail', slot: 'companion', emoji: '🐌', rarity: 'epic', render: { size: 25, face: 'left', faceApple: 'right' } },
   // --- クリスマス限定（12/20〜12/25） ---
   { id: 'reindeer-hat', slot: 'head', emoji: '🦌', rarity: 'rare', event: 'christmas', render: { dx: 0, dy: -2, size: 28, rotate: 0 } },
   { id: 'christmas-tree', slot: 'hand', emoji: '🎄', rarity: 'common', event: 'christmas', render: { dx: 0, dy: -8, size: 30, rotate: 0 } },
   { id: 'present', slot: 'hand', emoji: '🎁', rarity: 'common', event: 'christmas', render: { dx: 0, dy: 0, size: 28, rotate: 0 } },
   { id: 'bell', slot: 'hand', emoji: '🔔', rarity: 'rare', event: 'christmas', render: { dx: 0, dy: 0, size: 26, rotate: 10 } },
-  { id: 'snowman', slot: 'companion', emoji: '⛄', rarity: 'super', event: 'christmas', render: { size: 27, face: 'front' } }
+  { id: 'snowman', slot: 'companion', emoji: '⛄', rarity: 'epic', event: 'christmas', render: { size: 27, face: 'front' } }
 ];
 
 const ITEM_BY_ID = new Map(UROURO_ITEMS.map(item => [item.id, item]));
@@ -178,8 +178,8 @@ export function uroBalance(uro) {
 /** 重複アイテムを拾ったときのウーロ変換額 */
 export function duplicateUroValue(item) {
   if (!item) return 1;
-  if (item.rarity === 'super' || item.rarity === 'legendary') return 3;
-  if (item.rarity === 'rare') return 2;
+  if (item.rarity === 'epic' || item.rarity === 'legendary') return 3;
+  if (item.rarity === 'rare' || item.rarity === 'super') return 2;
   return 1;
 }
 
@@ -331,7 +331,7 @@ export function mergeEquipmentState(local, remote, localAt = 0, remoteAt = 0) {
   };
 }
 
-const RARITY_WEIGHT = { common: 10, rare: 4, super: 1, legendary: 1 };
+const RARITY_WEIGHT = { common: 10, rare: 4, super: 4, epic: 1, legendary: 0.22 };
 
 /**
  * ドロップ抽選の重み。時間帯・季節・天気・人数・ダンスで寄る。

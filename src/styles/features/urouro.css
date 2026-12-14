@@ -1787,6 +1787,7 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
 }
 .urouro-item-box-rarity.is-rare { color: #38bdf8; }
 .urouro-item-box-rarity.is-super { color: #facc15; }
+.urouro-item-box-rarity.is-epic { color: #a855f7; }
 .urouro-item-box-rarity.is-legendary { color: #f97316; }
 
 /* 実績帳 */

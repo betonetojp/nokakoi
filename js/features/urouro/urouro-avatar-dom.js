@@ -512,7 +512,7 @@ export class UrouroRenderer {
     const SYMBOLS = {
       jump: ['✨'],
       wave: ['👋', '✨'],
-      clap: ['👏', '✨'],
+      clap: ['👏', '👏', '👏', '👏', '✨'],
       snowball: ['❄️', '✨'],
       run: ['💨'],
       dance: ['🎵', '🎶', '✨'],
@@ -524,7 +524,7 @@ export class UrouroRenderer {
       achievement: ['🏅', '✨'],
       jukebox: ['🎵', '✨']
     };
-    const INTERVALS = { jump: 0, wave: 520, clap: 300, snowball: 380, run: 300, dance: 430, post: 380, react: 380, equip: 380, highfive: 380, cracker: 420, achievement: 380, jukebox: 380 };
+    const INTERVALS = { jump: 0, wave: 520, clap: 220, snowball: 380, run: 300, dance: 430, post: 380, react: 380, equip: 380, highfive: 380, cracker: 420, achievement: 380, jukebox: 380 };
     const symbols = SYMBOLS[act.type];
     if (!symbols) return;
     if (entry.lastActionStartedAt !== act.startedAt) {
