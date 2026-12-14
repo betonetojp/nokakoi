@@ -951,8 +951,11 @@ describe('UrouroEngine', () => {
 
     engine.beginBackfill(BASE_MS, 90);
 
-    // 60秒前の投稿: 人は現れるが吹き出し・音はなし、滞在は投稿時刻から数える
+    // 60秒前の投稿: 人は現れるが吹き出し・音はなし、滞在は投稿時刻から数える。
+    // 出現は step で少しずつ解放される（復帰直後の集中を避ける）
     expect(engine.handleEvent(oldPost, BASE_MS)).toBe(true);
+    expect(engine.avatars.has(pkA)).toBe(false);
+    engine.step(33, BASE_MS);
     const avA = engine.avatars.get(pkA);
     expect(avA).toBeTruthy();
     expect(avA.speech).toBeNull();
@@ -1534,6 +1537,7 @@ describe('UrouroEngine', () => {
       content: 'hello',
       __backfill: true
     }, BASE_MS);
+    engine.step(33, BASE_MS);
     const av = engine.avatars.get(pk);
     expect(av.postCount).toBe(4);
     expect(av.lastActiveAt).toBe(BASE_MS);

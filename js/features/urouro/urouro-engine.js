@@ -63,6 +63,8 @@ export const DROP_PICKUP_RADIUS_MAX = 58;
 export const HIGHFIVE_RANGE = 240;
 export const HIGHFIVE_RANGE_PER_WIDTH = 3;
 export const DEFAULT_STAY_MS = 72_000;
+// バックフィルで新規に現れる人の出現間隔（復帰直後の集中を避ける）
+export const BACKFILL_SPAWN_INTERVAL_MS = 200;
 export const REACTOR_ONLY_STAY_MS = 32_000;
 export const SPEECH_MIN_MS = 12_000;
 export const SPEECH_MAX_MS = 22_000;
@@ -1186,6 +1188,33 @@ export class UrouroEngine {
   beginBackfill(now = Date.now(), windowSec = 90) {
     this._backfillSinceSec = Math.floor(now / 1000) - windowSec;
     this._backfillUntilMs = now + 15_000;
+    // 復帰直後に全員が一斉に現れると描画と取得が集中して重くなるため、
+    // バックフィルで新規に現れる人は新しい投稿順に少しずつ出す。
+    // アバターとして描くのは表示上限人数まででよい（履歴・通知は別に残る）
+    this._backfillSpawnQueue = [];
+    this._nextBackfillSpawnAt = now;
+  }
+
+  _releaseBackfillSpawn(now) {
+    const queue = this._backfillSpawnQueue;
+    if (!queue || queue.length === 0) return;
+    if (this.avatars.size >= this.maxAvatars) {
+      this._backfillSpawnQueue = [];
+      return;
+    }
+    if (now < (this._nextBackfillSpawnAt || 0)) return;
+    queue.sort((a, b) => b.evMs - a.evMs);
+    const item = queue.shift();
+    this._nextBackfillSpawnAt = now + BACKFILL_SPAWN_INTERVAL_MS;
+    if (this.avatars.has(item.pk)) return;
+    const pt = this._pickSpawnPoint(item.pk);
+    const av = this._createAvatar(item.pk, pt.x, pt.y, now, DEFAULT_STAY_MS);
+    av.lastActiveAt = item.evMs;
+    av.lastSpokenAt = item.evMs;
+    av.postCount = Math.max(av.postCount || 0, item.postCount || 1);
+    av.recentTokens = item.tokens;
+    av.lastEvent = item.ev;
+    this._enforceAvatarCapacity(new Set([item.pk]));
   }
 
   _emitSound(kind, pubkey, detail = null) {
@@ -1204,13 +1233,20 @@ export class UrouroEngine {
       const evMs = Math.min(rawEvMs, now);
       let av = this.avatars.get(pk);
       if (!av) {
-        const pt = this._pickSpawnPoint(pk);
-        av = this._createAvatar(pk, pt.x, pt.y, now, DEFAULT_STAY_MS);
-        av.lastActiveAt = evMs;
-        av.lastSpokenAt = evMs;
-        av.postCount = Math.max(1, av.postCount || 0);
-        av.recentTokens = tokens;
-        av.lastEvent = ev;
+        // 新規出現はキューへ回し、step で少しずつ出す（復帰直後の集中を避ける）
+        const queue = this._backfillSpawnQueue || (this._backfillSpawnQueue = []);
+        const queued = queue.find(item => item.pk === pk);
+        if (queued) {
+          queued.postCount = (queued.postCount || 1) + 1;
+          if (evMs >= queued.evMs) {
+            queued.evMs = evMs;
+            queued.tokens = tokens;
+            queued.ev = ev;
+          }
+        } else {
+          queue.push({ pk, evMs, tokens, ev, postCount: 1 });
+        }
+        return;
       } else {
         av.postCount = (av.postCount || 0) + 1;
         if (evMs >= av.lastActiveAt) {
@@ -1467,6 +1503,7 @@ export class UrouroEngine {
    * @param {number} [now]
    */
   step(dtMs, now = Date.now()) {
+    this._releaseBackfillSpawn(now);
     const safeDtMs = Math.min(Math.max(Number(dtMs) || 0, 0), 50);
     const dt = safeDtMs / 1000;
     const b = getStageBounds(this.width, this.height);
