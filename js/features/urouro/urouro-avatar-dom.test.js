@@ -1,0 +1,225 @@
+// @vitest-environment jsdom
+
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  UrouroRenderer,
+  writeStyleCached,
+  writeAttrCached,
+  buildArmPathD,
+  isCrowdedPlaza,
+  footprintCapFor,
+  orbiterRenderLimitFor,
+  skyParticleVisibleCount,
+  UROURO_CROWD_THRESHOLD
+} from './urouro-avatar-dom.js';
+
+const PALETTE = {
+  bodyStroke: '#123456',
+  bodyHighlight: '#abcdef',
+  bodyBg: '#fedcba'
+};
+
+function makeAvatar(pubkey, overrides = {}) {
+  return {
+    pubkey,
+    x: 200,
+    y: 300,
+    vx: 0,
+    vy: 0,
+    facing: 1,
+    enterProgress: 1,
+    opacity: 1,
+    speech: null,
+    walkPhase: 0,
+    hopTimer: 0,
+    action: null,
+    touchedUntil: 0,
+    equipment: {},
+    bodyWidth: 18,
+    orbiters: [],
+    orbitSpin: 0,
+    eating: null,
+    palette: PALETTE,
+    ...overrides
+  };
+}
+
+function makeEngine(avatars) {
+  return {
+    avatars: new Map(avatars.map(av => [av.pubkey, av])),
+    projectiles: [],
+    pops: [],
+    drops: [],
+    bonfires: [],
+    snowballs: [],
+    width: 860,
+    height: 600
+  };
+}
+
+describe('writeStyleCached / writeAttrCached', () => {
+  it('writes only when the value changes', () => {
+    const el = document.createElement('div');
+    expect(writeStyleCached(el, 'transform', 'translate3d(1px, 2px, 0)')).toBe(true);
+    expect(el.style.transform).toBe('translate3d(1px, 2px, 0)');
+    expect(writeStyleCached(el, 'transform', 'translate3d(1px, 2px, 0)')).toBe(false);
+    expect(writeStyleCached(el, 'transform', 'translate3d(3px, 2px, 0)')).toBe(true);
+    // 別のプロパティは独立に判定する
+    expect(writeStyleCached(el, 'opacity', '1')).toBe(true);
+    expect(writeStyleCached(el, 'opacity', '1')).toBe(false);
+  });
+
+  it('supports custom properties', () => {
+    const el = document.createElement('div');
+    expect(writeStyleCached(el, '--urouro-touch', '0.500')).toBe(true);
+    expect(el.style.getPropertyValue('--urouro-touch')).toBe('0.500');
+    expect(writeStyleCached(el, '--urouro-touch', '0.500')).toBe(false);
+  });
+
+  it('caches attributes per element', () => {
+    const el = document.createElement('div');
+    const spy = vi.spyOn(el, 'setAttribute');
+    expect(writeAttrCached(el, 'transform', 'translate(0 0.00)')).toBe(true);
+    expect(writeAttrCached(el, 'transform', 'translate(0 0.00)')).toBe(false);
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(writeAttrCached(el, 'transform', 'translate(0 -1.50)')).toBe(true);
+    expect(spy).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('buildArmPathD quantization', () => {
+  it('returns the same path for changes inside the quantum', () => {
+    const base = buildArmPathD(10, 30, 18, 1.0, 2.0);
+    // 角度0.2°・長さ0.1・波0.05・位相0.05 の変化は量子化で吸収される
+    expect(buildArmPathD(10, 30.2, 18.1, 1.05, 2.05)).toBe(base);
+    expect(buildArmPathD(10, 29.8, 17.9, 0.95, 1.95)).toBe(base);
+  });
+
+  it('returns a different path for larger changes', () => {
+    const base = buildArmPathD(10, 30, 18, 1.0, 2.0);
+    expect(buildArmPathD(10, 36, 18, 1.0, 2.0)).not.toBe(base);
+    expect(buildArmPathD(10, 30, 22, 1.0, 2.0)).not.toBe(base);
+    expect(buildArmPathD(10, 30, 18, 2.5, 2.0)).not.toBe(base);
+  });
+});
+
+describe('crowd caps', () => {
+  it('switches at the crowd threshold', () => {
+    expect(isCrowdedPlaza(UROURO_CROWD_THRESHOLD - 1)).toBe(false);
+    expect(isCrowdedPlaza(UROURO_CROWD_THRESHOLD)).toBe(true);
+    expect(footprintCapFor(15)).toBe(120);
+    expect(footprintCapFor(16)).toBe(60);
+    expect(orbiterRenderLimitFor(15)).toBe(6);
+    expect(orbiterRenderLimitFor(22)).toBe(3);
+  });
+
+  it('thins sky particles when crowded', () => {
+    expect(skyParticleVisibleCount('snow', false)).toBe(20);
+    expect(skyParticleVisibleCount('snow', true)).toBe(12);
+    expect(skyParticleVisibleCount('rain', false)).toBe(28);
+    expect(skyParticleVisibleCount('rain', true)).toBe(16);
+  });
+});
+
+describe('UrouroRenderer write skipping', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-14T21:00:00+09:00'));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    document.body.replaceChildren();
+  });
+
+  function makeRenderer() {
+    const stage = document.createElement('div');
+    document.body.appendChild(stage);
+    return new UrouroRenderer(stage, {
+      resolveProfile: () => ({ name: 'tester', picture: '' })
+    });
+  }
+
+  it('does not rewrite arm paths or foot transforms for a standing avatar', () => {
+    const renderer = makeRenderer();
+    const av = makeAvatar('a'.repeat(64));
+    const engine = makeEngine([av]);
+    renderer.sync(engine);
+    const entry = renderer.avatarEntries.get(av.pubkey);
+    const armSpies = [
+      vi.spyOn(entry.bodyParts.armLParts.outline, 'setAttribute'),
+      vi.spyOn(entry.bodyParts.armLParts.inner, 'setAttribute'),
+      vi.spyOn(entry.bodyParts.armRParts.outline, 'setAttribute'),
+      vi.spyOn(entry.bodyParts.armRParts.inner, 'setAttribute'),
+      vi.spyOn(entry.bodyParts.footL, 'setAttribute'),
+      vi.spyOn(entry.bodyParts.footR, 'setAttribute')
+    ];
+    // 同じ時刻・同じ状態で再同期しても書き込みが起きない
+    renderer.sync(engine);
+    for (const spy of armSpies) expect(spy).not.toHaveBeenCalled();
+  });
+
+  it('skips arm path writes across nearby frames while idle', () => {
+    const renderer = makeRenderer();
+    const av = makeAvatar('b'.repeat(64));
+    const engine = makeEngine([av]);
+    renderer.sync(engine);
+    const entry = renderer.avatarEntries.get(av.pubkey);
+    // 腕を伸ばす待機パターンの間は実際に動くので、静かな時間帯まで進める
+    const base = Date.parse('2026-12-14T21:00:00+09:00');
+    let quietAt = base;
+    for (let step = 0; step < 40; step++) {
+      vi.setSystemTime(new Date(base + step * 500));
+      renderer.sync(engine);
+      if (entry.idleStretchL === 1 && entry.idleStretchR === 1) {
+        quietAt = base + step * 500;
+        break;
+      }
+    }
+    const spy = vi.spyOn(entry.bodyParts.armLParts.outline, 'setAttribute');
+    // 33ms後のフレーム: 待機ゆらゆらは量子化で吸収され、たいてい書き込みなし
+    vi.setSystemTime(new Date(quietAt + 33));
+    renderer.sync(engine);
+    const writesAfterOneFrame = spy.mock.calls.length;
+    // 1秒（30フレーム）進めても、毎フレーム書くよりは確実に少ない
+    for (let i = 2; i <= 30; i++) {
+      vi.setSystemTime(new Date(quietAt + i * 33));
+      renderer.sync(engine);
+    }
+    expect(spy.mock.calls.length).toBeLessThan(30);
+    expect(writesAfterOneFrame).toBeLessThanOrEqual(1);
+  });
+
+  it('renders only the newest orbiters when crowded', () => {
+    const renderer = makeRenderer();
+    const orbiters = Array.from({ length: 6 }, (_, i) => ({
+      id: `orb${i}`,
+      offset: i,
+      ageMs: 500,
+      durationMs: 9000,
+      visual: { kind: 'emoji', value: '❤️' }
+    }));
+    const av = makeAvatar('c'.repeat(64), { orbiters });
+    const others = Array.from({ length: 15 }, (_, i) =>
+      makeAvatar(String(i).padStart(64, '0')));
+    renderer.sync(makeEngine([av, ...others]));
+    const entry = renderer.avatarEntries.get(av.pubkey);
+    const visible = [...entry.orbiterEls.values()]
+      .filter(el => el.style.display !== 'none');
+    expect(visible.length).toBe(3);
+  });
+
+  it('thins sky particles when the plaza gets crowded', () => {
+    const renderer = makeRenderer();
+    renderer.setSky({ sky: 'night', season: 'snow', falling: true });
+    const countVisible = () => renderer._skyParticles
+      .filter(p => p.style.display !== 'none').length;
+    expect(countVisible()).toBe(20);
+    const avatars = Array.from({ length: 16 }, (_, i) =>
+      makeAvatar(String(i).padStart(64, '0')));
+    renderer.sync(makeEngine(avatars));
+    expect(countVisible()).toBe(12);
+    renderer.sync(makeEngine(avatars.slice(0, 3)));
+    expect(countVisible()).toBe(20);
+  });
+});

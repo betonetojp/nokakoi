@@ -102,23 +102,103 @@ function createBodySvg(palette) {
 }
 
 
+// --- 描画の書き込み削減（電池対策） ---
+// 同じ値を毎フレーム書き直すとスタイル再計算・再描画が走るため、
+// 前回書いた値と同じなら書かない。値は要素ごとの WeakMap に保持する。
+const _styleWriteCache = new WeakMap();
+export function writeStyleCached(el, prop, value) {
+  if (!el || !el.style) return false;
+  let cache = _styleWriteCache.get(el);
+  if (!cache) { cache = Object.create(null); _styleWriteCache.set(el, cache); }
+  if (cache[prop] === value) return false;
+  cache[prop] = value;
+  if (prop.startsWith('--')) el.style.setProperty(prop, value);
+  else el.style[prop] = value;
+  return true;
+}
+
+const _attrWriteCache = new WeakMap();
+export function writeAttrCached(el, name, value) {
+  if (!el || typeof el.setAttribute !== 'function') return false;
+  let cache = _attrWriteCache.get(el);
+  if (!cache) { cache = Object.create(null); _attrWriteCache.set(el, cache); }
+  if (cache[name] === value) return false;
+  cache[name] = value;
+  el.setAttribute(name, value);
+  return true;
+}
+
+// 人数が多い時は描画量を少し抑える（足跡・空の粒子・リアクション周回）。
+// 16人以上で混雑扱い。見た目の変化は小さい範囲に留める。
+export const UROURO_CROWD_THRESHOLD = 16;
+export function isCrowdedPlaza(avatarCount) {
+  return avatarCount >= UROURO_CROWD_THRESHOLD;
+}
+export function footprintCapFor(avatarCount) {
+  return isCrowdedPlaza(avatarCount) ? 60 : 120;
+}
+export function orbiterRenderLimitFor(avatarCount) {
+  return isCrowdedPlaza(avatarCount) ? 3 : 6;
+}
+export function skyParticleVisibleCount(season, crowded) {
+  if (!crowded) return season === 'rain' ? 28 : 20;
+  return season === 'rain' ? 16 : 12;
+}
+
 /** 腕を波打つパスで描く（伸びるほど波が大きくなる） */
-function setArmPath(armParts, pivotX, angleDeg, length, waveAmp, phase) {
-  const a = angleDeg * Math.PI / 180;
+// 角度・長さ・波・位相を量子化し、止まっている腕は数フレームに1回しか
+// パスが変わらないようにする（SVG の再描画を減らすため）。
+const ARM_ANGLE_QUANTUM = 0.75;
+const ARM_LENGTH_QUANTUM = 0.5;
+const ARM_WAVE_QUANTUM = 0.2;
+const ARM_PHASE_QUANTUM = 0.35;
+function quantizeTo(value, quantum) {
+  return Math.round(value / quantum) * quantum;
+}
+export function buildArmPathPoints(pivotX, angleDeg, length, waveAmp, phase) {
+  const a = quantizeTo(angleDeg, ARM_ANGLE_QUANTUM) * Math.PI / 180;
+  const len = quantizeTo(length, ARM_LENGTH_QUANTUM);
+  const waveAmpQ = quantizeTo(waveAmp, ARM_WAVE_QUANTUM);
+  const phaseQ = quantizeTo(phase, ARM_PHASE_QUANTUM);
   const dx = -Math.sin(a);
   const dy = Math.cos(a);
   const px = -dy;
   const py = dx;
   const seg = 10;
-  let d = '';
+  const points = [];
   for (let i = 0; i <= seg; i++) {
     const t = i / seg;
-    const wave = Math.sin(t * Math.PI * 2.2 - phase) * waveAmp * t;
+    const wave = Math.sin(t * Math.PI * 2.2 - phaseQ) * waveAmpQ * t;
     const sag = Math.sin(t * Math.PI) * Math.abs(dx) * 2.2;
-    const x = pivotX + dx * length * t + px * wave;
-    const y = 9 + dy * length * t + py * wave + sag;
-    d += `${i === 0 ? 'M' : 'L'}${x.toFixed(1)} ${y.toFixed(1)}`;
+    points.push([
+      pivotX + dx * len * t + px * wave,
+      9 + dy * len * t + py * wave + sag
+    ]);
   }
+  return points;
+}
+export function buildArmPathD(pivotX, angleDeg, length, waveAmp, phase) {
+  return buildArmPathPoints(pivotX, angleDeg, length, waveAmp, phase)
+    .map(([x, y], i) => `${i === 0 ? 'M' : 'L'}${x.toFixed(1)} ${y.toFixed(1)}`)
+    .join('');
+}
+// 前回書いたパスから全ての点がこの距離未満しか動いていなければ書かない
+const ARM_WRITE_MIN_MOVE_PX = 0.6;
+function setArmPath(armParts, pivotX, angleDeg, length, waveAmp, phase) {
+  const points = buildArmPathPoints(pivotX, angleDeg, length, waveAmp, phase);
+  const last = armParts.lastPoints;
+  if (last && last.length === points.length) {
+    let maxMove = 0;
+    for (let i = 0; i < points.length; i++) {
+      const move = Math.hypot(points[i][0] - last[i][0], points[i][1] - last[i][1]);
+      if (move > maxMove) maxMove = move;
+    }
+    if (maxMove < ARM_WRITE_MIN_MOVE_PX) return;
+  }
+  armParts.lastPoints = points;
+  const d = points
+    .map(([x, y], i) => `${i === 0 ? 'M' : 'L'}${x.toFixed(1)} ${y.toFixed(1)}`)
+    .join('');
   armParts.outline.setAttribute('d', d);
   armParts.inner.setAttribute('d', d);
 }
@@ -433,6 +513,9 @@ export class UrouroRenderer {
     this.symbolEls = [];
     this._fxTimers = new Set();
     this._skySeason = 'none';
+    this._skyParticles = [];
+    this._crowded = false;
+    this._avatarCount = 0;
   }
 
   /** 空の状態を反映する（時刻・季節・間欠の降雪/桜吹雪） */
@@ -447,6 +530,7 @@ export class UrouroRenderer {
     if (this._skySeason !== season) {
       this._skySeason = season;
       this.skyLayer.replaceChildren();
+      this._skyParticles = [];
       if (season === 'snow' || season === 'sakura' || season === 'rain') {
         const count = season === 'rain' ? 28 : 20;
         for (let i = 0; i < count; i++) {
@@ -467,10 +551,20 @@ export class UrouroRenderer {
             p.style.setProperty('--urouro-sway', `${(10 + Math.random() * 26).toFixed(0)}px`);
           }
           this.skyLayer.appendChild(p);
+          this._skyParticles.push(p);
         }
       }
+      this._applySkyParticleCrowd();
     }
     this.skyLayer.classList.toggle('is-falling', !!falling);
+  }
+
+  /** 混雑時は空の粒子を間引く（要素は残し、表示だけ切り替える） */
+  _applySkyParticleCrowd() {
+    const visible = skyParticleVisibleCount(this._skySeason, this._crowded);
+    this._skyParticles.forEach((p, i) => {
+      writeStyleCached(p, 'display', i < visible ? '' : 'none');
+    });
   }
 
   /** アクションの漫符（🎵🎶✨💨👋）を頭の上あたりにふわっと出す */
@@ -590,7 +684,7 @@ export class UrouroRenderer {
     });
     this.footprintsLayer.appendChild(el);
     this.footprintEls.push(el);
-    while (this.footprintEls.length > 120) {
+    while (this.footprintEls.length > footprintCapFor(this._avatarCount)) {
       const old = this.footprintEls.shift();
       try { old.remove(); } catch (_e) { }
     }
@@ -902,7 +996,10 @@ export class UrouroRenderer {
       }
     }
     const centerY = -70 + bodyOffsetY;
-    for (const orb of orbiters) {
+    // 混雑時は新しいものから上限まで描く（古いものは隠すだけ）
+    const renderLimit = orbiterRenderLimitFor(this._avatarCount);
+    const renderFrom = Math.max(0, orbiters.length - renderLimit);
+    orbiters.forEach((orb, orbIndex) => {
       let el = entry.orbiterEls.get(orb.id);
       if (!el) {
         el = document.createElement('span');
@@ -912,6 +1009,11 @@ export class UrouroRenderer {
         entry.root.appendChild(el);
         entry.orbiterEls.set(orb.id, el);
       }
+      if (orbIndex < renderFrom) {
+        writeStyleCached(el, 'display', 'none');
+        return;
+      }
+      writeStyleCached(el, 'display', '');
       const angle = (av.orbitSpin || 0) + orb.offset;
       const depth = Math.sin(angle); // 1 = 手前, -1 = 奥
       const x = Math.cos(angle) * 30;
@@ -920,10 +1022,10 @@ export class UrouroRenderer {
       const remain = orb.durationMs - orb.ageMs;
       const fade = Math.min(1, Math.max(0, remain / 900));
       const scale = (0.78 + 0.22 * (depth + 1) / 2) * (0.4 + 0.6 * appear);
-      el.style.opacity = ((0.7 + 0.3 * (depth + 1) / 2) * fade).toFixed(3);
-      el.style.zIndex = depth >= 0 ? '2' : '-1';
-      el.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-50%, -50%) scale(${scale.toFixed(3)})`;
-    }
+      writeStyleCached(el, 'opacity', ((0.7 + 0.3 * (depth + 1) / 2) * fade).toFixed(3));
+      writeStyleCached(el, 'zIndex', depth >= 0 ? '2' : '-1');
+      writeStyleCached(el, 'transform', `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-50%, -50%) scale(${scale.toFixed(3)})`);
+    });
   }
 
   /** 装備オーバーレイの同期（絵文字・位置はカタログの render 指定） */
@@ -967,17 +1069,17 @@ export class UrouroRenderer {
   }
 
   /** お供の追従（進行方向の逆側に、少し遅れて付いてくる） */
-  _syncCompanion(entry, av) {
+  _syncCompanion(entry, av, nowMs = Date.now()) {
     const equipped = av.equipment || {};
     const item = getUrouroItem(equipped.companion);
     const el = entry.companionEl;
     if (!item || item.slot !== 'companion') {
       el.hidden = true;
       if (entry.companionShadowEl) entry.companionShadowEl.hidden = true;
-      if (entry.armSvg) { entry.armSvg.hidden = true; entry.armSvg.style.display = 'none'; }
+      if (entry.armSvg) { entry.armSvg.hidden = true; writeStyleCached(entry.armSvg, 'display', 'none'); }
       if (entry.bodyParts) {
-        entry.bodyParts.armL.style.display = '';
-        entry.bodyParts.armR.style.display = '';
+        writeStyleCached(entry.bodyParts.armL, 'display', '');
+        writeStyleCached(entry.bodyParts.armR, 'display', '');
       }
       entry.lastCompanionId = '';
       entry.companionWorld = null;
@@ -992,26 +1094,26 @@ export class UrouroRenderer {
       entry.companionWorld = null;
       entry.companionLift = { height: 0, velocity: 0 };
     }
-    el.hidden = false;
+    if (el.hidden) el.hidden = false;
     if (entry.bodyParts) {
       // 紐が出てる側の腕は消す（手が3本に見えないように）
-      entry.bodyParts.armL.style.display = av.facing > 0 ? 'none' : '';
-      entry.bodyParts.armR.style.display = av.facing > 0 ? '' : 'none';
+      writeStyleCached(entry.bodyParts.armL, 'display', av.facing > 0 ? 'none' : '');
+      writeStyleCached(entry.bodyParts.armR, 'display', av.facing > 0 ? '' : 'none');
     }
     const flying = item.id === 'bird' || item.id === 'owl';
     // お供自身もうろうろする: 数秒ごとに目標位置を少しずらす
     let wander = entry.companionWander;
     if (!wander) wander = entry.companionWander = { x: 0, y: 0, nextAt: 0 };
-    if (Date.now() >= wander.nextAt) {
+    if (nowMs >= wander.nextAt) {
       wander.x = (Math.random() * 2 - 1) * 22;
       wander.y = flying ? (Math.random() * 2 - 1) * 10 : (Math.random() * 2 - 1) * 5;
-      wander.nextAt = Date.now() + 2600 + Math.random() * 3600;
+      wander.nextAt = nowMs + 2600 + Math.random() * 3600;
     }
     const targetX = -av.facing * 42 + wander.x;
     const targetY = (flying ? -36 : 0) + wander.y;
     const off = entry.companionOffset;
     const speed = Math.hypot(av.vx, av.vy);
-    const now = Date.now();
+    const now = nowMs;
     // 生き物っぽい間: たまに立ち止まってからダッシュで追いつく／止まってる時に反対を向く
     let mood = entry.companionMood;
     if (!mood) {
@@ -1083,28 +1185,28 @@ export class UrouroRenderer {
     const nativeFace = (IS_APPLE && render.faceApple) || render.face || 'left';
     let flip = nativeFace === 'right' ? av.facing : -av.facing;
     if (mood.kind === 'look') flip = -flip;
-    el.style.transform = `translate3d(${off.x.toFixed(1)}px, ${(off.y + vertical).toFixed(1)}px, 0) translate(-50%, -100%) scaleX(${flip})`;
+    writeStyleCached(el, 'transform', `translate3d(${off.x.toFixed(1)}px, ${(off.y + vertical).toFixed(1)}px, 0) translate(-50%, -100%) scaleX(${flip})`);
     // 地上・浮遊どちらのお供にも地面影を出す。X はお供に合わせ、
     // Y は浮遊系ならアバターの足元、地上系ならお供の足元の地面に残す。
     // reduced-motion では上下動を影の濃淡・大きさに反映しない。
     if (entry.companionShadowEl) {
       const shadowEl = entry.companionShadowEl;
-      shadowEl.hidden = false;
+      if (shadowEl.hidden) shadowEl.hidden = false;
       const altitude = flying
         ? -(off.y + (this.reducedMotion ? 0 : vertical))
         : (this.reducedMotion ? 0 : -vertical);
       const shadow = computeFlyingCompanionShadow(altitude);
       const groundY = (flying ? 0 : off.y) + shadow.groundOffsetY;
-      shadowEl.style.opacity = shadow.opacity.toFixed(3);
-      shadowEl.style.transform = `translate3d(${off.x.toFixed(1)}px, ${groundY.toFixed(1)}px, 0) translate(-50%, -50%) scale(${shadow.scale.toFixed(3)})`;
+      writeStyleCached(shadowEl, 'opacity', shadow.opacity.toFixed(3));
+      writeStyleCached(shadowEl, 'transform', `translate3d(${off.x.toFixed(1)}px, ${groundY.toFixed(1)}px, 0) translate(-50%, -50%) scale(${shadow.scale.toFixed(3)})`);
     }
     // 腕: 体の横からお供へ。距離が近いほどたるむ。浮遊系は引っ張らない
     if (entry.armSvg && flying) {
-      entry.armSvg.hidden = true;
-      entry.armSvg.style.display = 'none';
+      if (!entry.armSvg.hidden) entry.armSvg.hidden = true;
+      writeStyleCached(entry.armSvg, 'display', 'none');
       if (entry.bodyParts) {
-        entry.bodyParts.armL.style.display = '';
-        entry.bodyParts.armR.style.display = '';
+        writeStyleCached(entry.bodyParts.armL, 'display', '');
+        writeStyleCached(entry.bodyParts.armR, 'display', '');
       }
     } else if (entry.armSvg) {
       const sx = armStartX;
@@ -1115,11 +1217,16 @@ export class UrouroRenderer {
       const sag = Math.max(0, 26 - dist * 0.32);
       const mx = (sx + ex) / 2;
       const my = (sy + ey) / 2 + sag;
-      const d = `M ${sx.toFixed(1)} ${sy} Q ${mx.toFixed(1)} ${my.toFixed(1)} ${ex.toFixed(1)} ${ey.toFixed(1)}`;
-      entry.armPath.setAttribute('d', d);
-      entry.armOutline.setAttribute('d', d);
-      entry.armSvg.hidden = false;
-      entry.armSvg.style.display = '';
+      // 座標を0.5px刻みに丸め、止まっている紐は書き直さない
+      const q = (v) => (Math.round(v * 2) / 2).toFixed(1);
+      const d = `M ${q(sx)} ${q(sy)} Q ${q(mx)} ${q(my)} ${q(ex)} ${q(ey)}`;
+      if (entry.lastLeashD !== d) {
+        entry.lastLeashD = d;
+        entry.armPath.setAttribute('d', d);
+        entry.armOutline.setAttribute('d', d);
+      }
+      if (entry.armSvg.hidden) entry.armSvg.hidden = false;
+      writeStyleCached(entry.armSvg, 'display', '');
     }
   }
 
@@ -1225,6 +1332,13 @@ export class UrouroRenderer {
    */
   sync(engine) {
     if (!engine) return;
+    const nowMs = Date.now();
+    this._avatarCount = engine.avatars.size;
+    const crowded = isCrowdedPlaza(this._avatarCount);
+    if (crowded !== this._crowded) {
+      this._crowded = crowded;
+      this._applySkyParticleCrowd();
+    }
 
     // 1. 退場済みアバターを DOM から削除
     for (const [pk, entry] of this.avatarEntries.entries()) {
@@ -1254,9 +1368,9 @@ export class UrouroRenderer {
       }
 
       const scale = 0.72 + 0.28 * av.enterProgress;
-      entry.root.style.transform = `translate3d(${av.x.toFixed(1)}px, ${av.y.toFixed(1)}px, 0) scale(${scale.toFixed(3)})`;
-      entry.root.style.opacity = av.opacity.toFixed(3);
-      entry.root.style.zIndex = String(Math.round(av.y) + (av.speech ? 25 : 0));
+      writeStyleCached(entry.root, 'transform', `translate3d(${av.x.toFixed(1)}px, ${av.y.toFixed(1)}px, 0) scale(${scale.toFixed(3)})`);
+      writeStyleCached(entry.root, 'opacity', av.opacity.toFixed(3));
+      writeStyleCached(entry.root, 'zIndex', String(Math.round(av.y) + (av.speech ? 25 : 0)));
 
       const speed = Math.hypot(av.vx, av.vy);
       const isWalking = speed > 6;
@@ -1266,7 +1380,6 @@ export class UrouroRenderer {
       const hopY = av.hopTimer > 0 ? -Math.sin((av.hopTimer / 380) * Math.PI) * 12 : 0;
 
       // 広場アクションの見た目
-      const nowMs = Date.now();
       const act = (av.action && av.action.until > nowMs) ? av.action : null;
       let actionY = 0;
       let actionTilt = 0;
@@ -1313,25 +1426,25 @@ export class UrouroRenderer {
       this._spawnActionSymbol(av, entry, act, nowMs);
       this._spawnEatSymbol(av, entry, nowMs);
 
-      entry.bodyWrap.style.transform = `translate3d(0, ${totalY.toFixed(1)}px, 0) rotate(${(walkTilt + actionTilt).toFixed(2)}deg)`;
+      writeStyleCached(entry.bodyWrap, 'transform', `translate3d(0, ${totalY.toFixed(1)}px, 0) rotate(${(walkTilt + actionTilt).toFixed(2)}deg)`);
       entry.bodyOffsetY = totalY;
       entry.bodyTilt = walkTilt + actionTilt;
       // アクション後30秒、名前の背景色が変わる（最後の10秒で戻っていく）
       if (entry.nameEl) {
         const remain = (av.touchedUntil || 0) - nowMs;
         const strength = remain > 0 ? Math.min(1, remain / 10_000) : 0;
-        entry.nameEl.style.setProperty('--urouro-touch', strength.toFixed(3));
+        writeStyleCached(entry.nameEl, '--urouro-touch', strength.toFixed(3));
       }
       this._syncEquipment(entry, av);
-      this._syncCompanion(entry, av);
+      this._syncCompanion(entry, av, nowMs);
 
       // 手足のてくてくアニメーション
       const stride = isWalking ? Math.sin(av.walkPhase) : 0;
       const footLiftL = isWalking ? Math.max(0, stride) * -2.6 : 0;
       const footLiftR = isWalking ? Math.max(0, -stride) * -2.6 : 0;
       const armSwing = isWalking ? stride * 12 : 0;
-      entry.bodyParts.footL.setAttribute('transform', `translate(0 ${footLiftL.toFixed(2)})`);
-      entry.bodyParts.footR.setAttribute('transform', `translate(0 ${footLiftR.toFixed(2)})`);
+      writeAttrCached(entry.bodyParts.footL, 'transform', `translate(0 ${footLiftL.toFixed(2)})`);
+      writeAttrCached(entry.bodyParts.footR, 'transform', `translate(0 ${footLiftR.toFixed(2)})`);
       applyBodyWidth(entry.bodyParts, av.bodyWidth);
       // 待機中は左右別々にゆらゆら。たまに片手を伸ばして揺らす
       let idleL = 0;
@@ -1339,7 +1452,10 @@ export class UrouroRenderer {
       entry.idleStretchL = 1;
       entry.idleStretchR = 1;
       if (!isWalking) {
-        const seed = (av.pubkey || '').split('').reduce((a, c) => a + c.charCodeAt(0), 0);
+        if (entry.idleSeed == null) {
+          entry.idleSeed = (av.pubkey || '').split('').reduce((a, c) => a + c.charCodeAt(0), 0);
+        }
+        const seed = entry.idleSeed;
         const tSec = nowMs / 1000;
         idleL = Math.sin(tSec * 1.7 + seed) * 7;
         idleR = Math.sin(tSec * 1.3 + seed * 1.7) * 7;
@@ -1388,11 +1504,11 @@ export class UrouroRenderer {
       this._syncOrbiters(entry, av, totalY);
 
       const shadowScale = Math.max(0.68, 1 - Math.abs(hopY) * 0.025);
-      entry.shadow.style.transform = `translateX(-50%) scale(${shadowScale.toFixed(2)})`;
+      writeStyleCached(entry.shadow, 'transform', `translateX(-50%) scale(${shadowScale.toFixed(2)})`);
 
       // 吹き出し同期
       if (av.speech) {
-        entry.bubble.hidden = false;
+        if (entry.bubble.hidden) entry.bubble.hidden = false;
         const speechKey = `${av.speech.eventId}:${av.speech.reason}`;
         if (entry.lastSpeechEventId !== speechKey) {
           entry.lastSpeechEventId = speechKey;
@@ -1404,11 +1520,11 @@ export class UrouroRenderer {
         const maxCenter = Math.max(minCenter, engine.width - halfBubble - 8);
         const clampedCenter = Math.max(minCenter, Math.min(maxCenter, av.x));
         const shiftX = clampedCenter - av.x;
-        entry.bubble.style.setProperty('--urouro-bubble-shift', `${shiftX.toFixed(1)}px`);
+        writeStyleCached(entry.bubble, '--urouro-bubble-shift', `${shiftX.toFixed(1)}px`);
         const tailOffset = Math.max(-halfBubble + 20, Math.min(halfBubble - 20, -shiftX));
-        entry.bubble._tailEl.style.transform = `translateX(${tailOffset.toFixed(1)}px) rotate(45deg)`;
+        writeStyleCached(entry.bubble._tailEl, 'transform', `translateX(${tailOffset.toFixed(1)}px) rotate(45deg)`);
       } else {
-        entry.bubble.hidden = true;
+        if (!entry.bubble.hidden) entry.bubble.hidden = true;
         entry.lastSpeechEventId = null;
       }
     }
@@ -1431,7 +1547,7 @@ export class UrouroRenderer {
         this.projectileEls.set(proj.id, el);
       }
       const arcScale = 0.92 + Math.sin(Math.min(1, proj.progress) * Math.PI) * 0.42;
-      el.style.transform = `translate3d(${proj.x.toFixed(1)}px, ${proj.y.toFixed(1)}px, 0) scale(${arcScale.toFixed(2)}) rotate(${proj.rotation.toFixed(1)}deg)`;
+      writeStyleCached(el, 'transform', `translate3d(${proj.x.toFixed(1)}px, ${proj.y.toFixed(1)}px, 0) scale(${arcScale.toFixed(2)}) rotate(${proj.rotation.toFixed(1)}deg)`);
     }
 
     // 3.5 雪玉の同期
@@ -1452,7 +1568,7 @@ export class UrouroRenderer {
         this.snowballEls.set(s.id, el);
       }
       const arcScale = 0.8 + Math.sin(Math.min(1, s.progress) * Math.PI) * 0.35;
-      el.style.transform = `translate3d(${s.x.toFixed(1)}px, ${s.y.toFixed(1)}px, 0) translate(-50%, -50%) scale(${arcScale.toFixed(2)})`;
+      writeStyleCached(el, 'transform', `translate3d(${s.x.toFixed(1)}px, ${s.y.toFixed(1)}px, 0) translate(-50%, -50%) scale(${arcScale.toFixed(2)})`);
     }
 
     // 4. 着弾ポップ演出の同期
@@ -1482,8 +1598,8 @@ export class UrouroRenderer {
       const popOpacity = Math.max(0, 1 - pRatio);
       const liftY = -pRatio * 22;
       const popScale = 0.8 + pRatio * 0.55;
-      el.style.opacity = popOpacity.toFixed(3);
-      el.style.transform = `translate3d(${pop.x.toFixed(1)}px, ${(pop.y + liftY).toFixed(1)}px, 0) scale(${popScale.toFixed(2)})`;
+      writeStyleCached(el, 'opacity', popOpacity.toFixed(3));
+      writeStyleCached(el, 'transform', `translate3d(${pop.x.toFixed(1)}px, ${(pop.y + liftY).toFixed(1)}px, 0) scale(${popScale.toFixed(2)})`);
     }
 
     // 4.5 焚き火の同期（炎＋光の輪。消える前は小さくなる）
@@ -1516,7 +1632,7 @@ export class UrouroRenderer {
       }
       const remainMs = fire.until - Date.now();
       const shrink = remainMs < 12_000 ? Math.max(0.35, remainMs / 12_000) : 1;
-      el.style.transform = `translate3d(${fire.x.toFixed(1)}px, ${fire.y.toFixed(1)}px, 0) scale(${shrink.toFixed(2)})`;
+      writeStyleCached(el, 'transform', `translate3d(${fire.x.toFixed(1)}px, ${fire.y.toFixed(1)}px, 0) scale(${shrink.toFixed(2)})`);
     }
 
     // 5. 装備ドロップの同期（地面できらめく。消える前は点滅）
@@ -1528,7 +1644,6 @@ export class UrouroRenderer {
         this.dropEls.delete(id);
       }
     }
-    const nowMs = Date.now();
     for (const drop of drops) {
       const isCoin = drop.itemId === URO_COIN_DROP_ID;
       const item = isCoin ? null : getUrouroItem(drop.itemId);
@@ -1556,8 +1671,12 @@ export class UrouroRenderer {
         this.dropsLayer.appendChild(el);
         this.dropEls.set(drop.id, el);
       }
-      el.classList.toggle('is-expiring', drop.expiresAt - nowMs < 8_000);
-      el.style.transform = `translate3d(${drop.x.toFixed(1)}px, ${drop.y.toFixed(1)}px, 0)`;
+      const expiring = drop.expiresAt - nowMs < 8_000;
+      if (el._expiring !== expiring) {
+        el._expiring = expiring;
+        el.classList.toggle('is-expiring', expiring);
+      }
+      writeStyleCached(el, 'transform', `translate3d(${drop.x.toFixed(1)}px, ${drop.y.toFixed(1)}px, 0)`);
     }
   }
 }

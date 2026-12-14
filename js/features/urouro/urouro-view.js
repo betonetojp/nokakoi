@@ -1701,10 +1701,10 @@ class UrouroController {
     let dist = 220;
     const self = this.engine && this._equipmentPubkey
       ? this.engine.avatars.get(this._equipmentPubkey) : null;
+    let best = null;
     if (self) {
       dirX = self.facing || 1;
       // 向いている側で一番近い人を狙う（いなければ向いている方向へ）
-      let best = null;
       let bestDist = Infinity;
       for (const av of this.engine.avatars.values()) {
         if (av.pubkey === self.pubkey || av.state === 'leaving') continue;
@@ -1713,7 +1713,7 @@ class UrouroController {
         const d = Math.hypot(dx, dy);
         if (d < 60 || d > 420) continue;
         if (dx * dirX < 0) continue;
-        if (d < bestDist) { bestDist = d; best = { dx, dy, d }; }
+        if (d < bestDist) { bestDist = d; best = { dx, dy, d, pubkey: av.pubkey }; }
       }
       if (best) {
         dirX = best.dx / best.d;
@@ -1725,7 +1725,13 @@ class UrouroController {
       ['dir', `${dirX.toFixed(3)},${dirY.toFixed(3)}`],
       ['dist', String(dist)]
     ];
-    this._performAction('snowball', tags, { snowballDir: { x: dirX, y: dirY }, snowballDist: dist });
+    const actionOptions = { snowballDir: { x: dirX, y: dirY }, snowballDist: dist };
+    if (best && best.pubkey) {
+      // 狙った相手を載せる。相手の画面でもその人の場所へ着弾する（ハイタッチの要領）
+      tags.push(['p', best.pubkey]);
+      actionOptions.snowballTarget = best.pubkey;
+    }
+    this._performAction('snowball', tags, actionOptions);
   }
 
   async _performAction(action, extraTags = [], actionOptions = null) {
@@ -4767,17 +4773,24 @@ class UrouroController {
         if (this.highfiveRangeEl) {
           this.highfiveRangeEl.hidden = !self;
           if (self) {
-            this.highfiveRangeEl.style.left = `${self.x}px`;
-            this.highfiveRangeEl.style.top = `${self.y}px`;
-            this.highfiveRangeEl.style.width = `${highfiveRange * 2}px`;
-            this.highfiveRangeEl.style.height = `${highfiveRange * 2}px`;
+            const sig = `${self.x.toFixed(1)}:${self.y.toFixed(1)}:${highfiveRange}`;
+            if (this._hfRangeSig !== sig) {
+              this._hfRangeSig = sig;
+              this.highfiveRangeEl.style.left = `${self.x}px`;
+              this.highfiveRangeEl.style.top = `${self.y}px`;
+              this.highfiveRangeEl.style.width = `${highfiveRange * 2}px`;
+              this.highfiveRangeEl.style.height = `${highfiveRange * 2}px`;
+            }
           }
         }
         for (const [pk, entry] of this.renderer.avatarEntries) {
           const av = this.engine.avatars.get(pk);
           const near = !!(self && av && pk !== this._equipmentPubkey
             && Math.hypot(self.x - av.x, self.y - av.y) <= highfiveRange);
-          entry.charBtn.classList.toggle('is-highfive-near', near);
+          if (entry._hfNear !== near) {
+            entry._hfNear = near;
+            entry.charBtn.classList.toggle('is-highfive-near', near);
+          }
         }
       }
     }

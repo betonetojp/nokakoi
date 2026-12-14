@@ -697,6 +697,35 @@ describe('UrouroEngine', () => {
     expect(sounds.filter(([kind]) => kind === 'urouroSnowball')).toEqual([]);
   });
 
+  it('targeted snowball homes to the aimed avatar even when positions differ', () => {
+    const sounds = [];
+    const engine = new UrouroEngine({
+      width: 900, height: 600, now: BASE_MS, random: makeDeterministicRandom(),
+      onSound: (kind, pk, detail) => sounds.push(detail ? [kind, pk, detail] : [kind, pk])
+    });
+    const throwerPk = 'a'.repeat(64);
+    const targetPk = 'b'.repeat(64);
+    placeBounceAvatar(engine, throwerPk, { x: 300, width: 18, postCount: 1 });
+    // 相手の画面では狙った人が別の場所にいる（位置ずれ）想定: 着弾点は相手へ追従する
+    const target = placeBounceAvatar(engine, targetPk, { x: 640, width: 18, postCount: 1 });
+    engine.setDropContext({ season: 'snow', falling: true });
+    engine.handleAction(throwerPk, 'snowball', BASE_MS + 2000, {
+      snowballDir: { x: 1, y: 0 }, snowballDist: 200, snowballTarget: targetPk
+    });
+    expect(engine.snowballs.length).toBe(1);
+    expect(engine.snowballs[0].targetPubkey).toBe(targetPk);
+    let targetMaxX = target.x;
+    for (let i = 0; i < 60; i++) {
+      engine.step(33, BASE_MS + 2000 + i * 33);
+      targetMaxX = Math.max(targetMaxX, target.x);
+    }
+    expect(engine.snowballs.length).toBe(0);
+    expect(targetMaxX).toBeGreaterThan(645);
+    const hits = sounds.filter(([kind]) => kind === 'urouroSnowball');
+    expect(hits.length).toBe(1);
+    expect(hits[0][2].targetPubkey).toBe(targetPk);
+  });
+
   it('a fat runner plows through a group of slim avatars', () => {
     const engine = new UrouroEngine({ width: 900, height: 600, now: BASE_MS, random: makeDeterministicRandom() });
     const fat = placeBounceAvatar(engine, 'a'.repeat(64), { x: 300, width: BODY_MAX_WIDTH, postCount: 100, state: 'wander', targetX: 800, running: true });

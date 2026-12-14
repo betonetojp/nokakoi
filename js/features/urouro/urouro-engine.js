@@ -744,12 +744,16 @@ export class UrouroEngine {
       40, SNOWBALL_MAX_DIST
     );
     const b = getStageBounds(this.width, this.height);
-    const endX = clamp(av.x + dx * dist, b.minX, b.maxX);
-    const endY = clamp(av.y + dy * dist, b.minY, b.maxY);
+    // 狙った相手がいる場合は、その人の現在位置へ着弾させる（端末ごとの位置ずれを吸収）
+    const target = options.snowballTarget ? this.avatars.get(options.snowballTarget) : null;
+    const hasTarget = !!(target && target.state !== 'leaving' && target.pubkey !== av.pubkey);
+    const endX = clamp(hasTarget ? target.x : av.x + dx * dist, b.minX, b.maxX);
+    const endY = clamp(hasTarget ? target.y : av.y + dy * dist, b.minY, b.maxY);
     const actualDist = Math.hypot(endX - av.x, endY - av.y);
     this.snowballs.push({
       id: `snow_${this._nextEntityId++}`,
       fromPubkey: av.pubkey,
+      targetPubkey: hasTarget ? target.pubkey : null,
       startX: av.x,
       startY: av.y - 30,
       endX,
@@ -767,19 +771,36 @@ export class UrouroEngine {
   _stepSnowballs(safeDtMs, now) {
     for (let i = this.snowballs.length - 1; i >= 0; i--) {
       const s = this.snowballs[i];
+      // 狙った相手がいる間は着弾点をその人の現在位置へ追従させる
+      if (s.targetPubkey) {
+        const target = this.avatars.get(s.targetPubkey);
+        if (target && target.state !== 'leaving') {
+          s.endX = target.x;
+          s.endY = target.y;
+        }
+      }
       s.progress += safeDtMs / s.durationMs;
       const t = Math.min(1, Math.max(0, s.progress));
       s.x = s.startX + (s.endX - s.startX) * t;
       s.y = s.startY + (s.endY - s.startY) * t - Math.sin(t * Math.PI) * s.arcHeight;
       if (s.progress < 1) continue;
       this.snowballs.splice(i, 1);
-      // 着弾点に一番近いアバター（投げた本人と退場中を除く）に当たる
+      // 狙った相手がいればその人に当たる。いなければ着弾点に一番近いアバター
       let hit = null;
       let hitDist = Infinity;
-      for (const av of this.avatars.values()) {
-        if (av.pubkey === s.fromPubkey || av.state === 'leaving') continue;
-        const d = Math.hypot(av.x - s.endX, av.y - s.endY);
-        if (d < hitDist) { hitDist = d; hit = av; }
+      if (s.targetPubkey) {
+        const target = this.avatars.get(s.targetPubkey);
+        if (target && target.state !== 'leaving') {
+          hit = target;
+          hitDist = Math.hypot(target.x - s.endX, target.y - s.endY);
+        }
+      }
+      if (!hit) {
+        for (const av of this.avatars.values()) {
+          if (av.pubkey === s.fromPubkey || av.state === 'leaving') continue;
+          const d = Math.hypot(av.x - s.endX, av.y - s.endY);
+          if (d < hitDist) { hitDist = d; hit = av; }
+        }
       }
       this.pops.push({
         id: `pop_${this._nextEntityId++}`,
@@ -1000,6 +1021,11 @@ export class UrouroEngine {
         }
         const dist = Number(distTag ? distTag[1] : NaN);
         if (Number.isFinite(dist)) options.snowballDist = dist;
+        const pTag = ev.tags.find(t => Array.isArray(t) && t[0] === 'p');
+        if (pTag) {
+          const target = normalizePubkey(pTag[1]);
+          if (target) options.snowballTarget = target;
+        }
       }
       if (action === 'jukebox' && Array.isArray(ev.tags)) {
         const tag = ev.tags.find(t => Array.isArray(t) && t[0] === 'naddr');
