@@ -526,8 +526,21 @@ describe('urouro-view', () => {
     expect(computeSky(new Date(2026, 5, 15, 22, 0)).sky).toBe('night');
     expect(computeSky(new Date(2026, 5, 15, 3, 0)).sky).toBe('night');
 
-    expect(computeSky(new Date(2026, 11, 15, 12, 0)).season).toBe('snow');
-    expect(computeSky(new Date(2026, 0, 15, 12, 0)).season).toBe('snow');
+    expect(['snow', 'rain']).toContain(computeSky(new Date(2026, 11, 15, 12, 0)).season);
+    expect(['snow', 'rain']).toContain(computeSky(new Date(2026, 0, 15, 12, 0)).season);
+
+    // 冬もたまに雨が降るが、雪のほうが多い
+    let winterSnow = 0;
+    let winterRain = 0;
+    for (let day = 1; day <= 31; day += 1) {
+      for (let min = 0; min < 24 * 60; min += 7) {
+        const s = computeSky(new Date(2026, 11, day, 0, min));
+        if (s.falling && s.season === 'snow') winterSnow += 1;
+        if (s.falling && s.season === 'rain') winterRain += 1;
+      }
+    }
+    expect(winterRain).toBeGreaterThan(0);
+    expect(winterSnow).toBeGreaterThan(winterRain);
     expect(computeSky(new Date(2026, 2, 25, 12, 0)).season).toBe('sakura');
     expect(computeSky(new Date(2026, 3, 10, 12, 0)).season).toBe('sakura');
     expect(computeSky(new Date(2026, 5, 15, 12, 0)).season).toBe('rain');

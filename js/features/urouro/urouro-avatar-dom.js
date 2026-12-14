@@ -298,6 +298,8 @@ export function computeSky(date = new Date()) {
   const hash = (block * 2654435761) >>> 0;
   // 雪・桜は約4割、雨は約2割の時間だけ降る
   const falling = season === 'rain' ? (hash % 5) === 0 : (hash % 5) < 2;
+  // 冬もたまに雨: 雪の降る時間帯のうち約5分の1は雨になる（全体の約8%）
+  if (season === 'snow' && falling && ((hash >>> 5) % 5) === 0) season = 'rain';
   return { sky, season, falling };
 }
 
