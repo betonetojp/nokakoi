@@ -1606,7 +1606,7 @@ class UrouroController {
         btn.style.order = String(pos);
         btn.removeAttribute('aria-hidden');
         btn.removeAttribute('tabindex');
-      } else if (index === peekTopIndex) {
+      } else if (index >= 0 && index === peekTopIndex) {
         // ピークは「裏にまだある」合図。タップ・フォーカスは受け付けない
         btn.classList.remove('is-wheel-hidden', 'is-wheel-peek-top');
         btn.classList.add('is-wheel-peek-top');

@@ -675,6 +675,12 @@ describe('urouro-view', () => {
         || view.snowballBtn.classList.contains('is-wheel-peek-top');
     }
     expect(snowballLeft).toBe(true);
+
+    // 雪が止んだら雪玉はピークにも残らず消える
+    vi.setSystemTime(dryTime);
+    view._updateSnowballButton();
+    expect(view.snowballBtn.classList.contains('is-wheel-hidden')).toBe(true);
+    expect(view.snowballBtn.classList.contains('is-wheel-peek-top')).toBe(false);
     vi.useRealTimers();
   });
 
