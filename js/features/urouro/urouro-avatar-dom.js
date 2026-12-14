@@ -144,6 +144,16 @@ export function skyParticleVisibleCount(season, crowded) {
   if (!crowded) return season === 'rain' ? 28 : 20;
   return season === 'rain' ? 16 : 12;
 }
+// 描画は常に30fps。混雑時の発熱対策は fps ではなく腕の更新の間引きで行う
+// （体の移動を落とすと走りやぼよーんがカクつくため）。
+export function frameIntervalMsFor(_avatarCount) {
+  return 33;
+}
+
+/** 混雑時に腕パスを何フレームに1回更新するか（通常時は毎フレーム） */
+export function armUpdateStrideFor(avatarCount) {
+  return isCrowdedPlaza(avatarCount) ? 3 : 1;
+}
 
 /** 腕を波打つパスで描く（伸びるほど波が大きくなる） */
 // 角度・長さ・波・位相を量子化し、止まっている腕は数フレームに1回しか
@@ -1333,6 +1343,7 @@ export class UrouroRenderer {
   sync(engine) {
     if (!engine) return;
     const nowMs = Date.now();
+    this._syncFrame = (this._syncFrame || 0) + 1;
     this._avatarCount = engine.avatars.size;
     const crowded = isCrowdedPlaza(this._avatarCount);
     if (crowded !== this._crowded) {
@@ -1497,8 +1508,18 @@ export class UrouroRenderer {
       const armLenR = (11 + Math.abs(Math.sin(armR * Math.PI / 180)) * 12) * (entry.idleStretchR || 1);
       const waveL = Math.min(4.5, Math.max(0, (armLenL - 14) * 0.16));
       const waveR = Math.min(4.5, Math.max(0, (armLenR - 14) * 0.16));
-      setArmPath(entry.bodyParts.armLParts, entry.bodyParts.armPivotL, armL, armLenL, waveL, nowMs / 130);
-      setArmPath(entry.bodyParts.armRParts, entry.bodyParts.armPivotR, armR, armLenR, waveR, nowMs / 130 + 2);
+      // 混雑時は腕の形の更新を間引く（体の移動は毎フレームのまま）。
+      // アクション中の腕（手を振る等）は反応が鈍らないよう毎フレーム更新する。
+      // 間引きの位相は人ごとにずらし、全員の腕が同じフレームに集中しないようにする。
+      const armStride = armUpdateStrideFor(this._avatarCount);
+      const armPhase = entry.armPhaseOffset ?? (entry.armPhaseOffset = (parseInt(av.pubkey.slice(0, 2), 16) || 0) % 3);
+      const armDue = armStride <= 1 || (this._syncFrame + armPhase) % armStride === 0;
+      if (armDue || armOverrideL !== null) {
+        setArmPath(entry.bodyParts.armLParts, entry.bodyParts.armPivotL, armL, armLenL, waveL, nowMs / 130);
+      }
+      if (armDue || armOverrideR !== null) {
+        setArmPath(entry.bodyParts.armRParts, entry.bodyParts.armPivotR, armR, armLenR, waveR, nowMs / 130 + 2);
+      }
 
       // 頭の周りを回るリアクション
       this._syncOrbiters(entry, av, totalY);

@@ -26,7 +26,7 @@ import {
 import { t } from '../../utils/i18n.js';
 import { playFamicomSfx, sfxPitchForPubkey, isFamicomSfxKindEnabled, isFamicomSfxEnabled } from '../../utils/famicom-sfx.js';
 import { UrouroEngine, UROURO_ACTION_KIND, UROURO_ACTIONS, RETURN_GRACE_MS, MIN_DROP_STAGE_HEIGHT, MIN_DROP_STAGE_WIDTH, getAvatarBodyWidth, getHighfiveRange, pubkeyToPastelColor } from './urouro-engine.js';
-import { UrouroRenderer, computeSky, computeNextShootingStar } from './urouro-avatar-dom.js';
+import { UrouroRenderer, computeSky, computeNextShootingStar, frameIntervalMsFor } from './urouro-avatar-dom.js';
 import {
   UROURO_ITEMS,
   UROURO_EQUIPMENT_KIND,
@@ -4826,8 +4826,10 @@ class UrouroController {
         this._rafId = null;
         return;
       }
-      // 電池対策: 30fps に落とす（広場の動きはこれで十分滑らか）
-      if (this._lastFrameTs && ts - this._lastFrameTs < 33) {
+      // 電池対策: 30fps に落とす（広場の動きはこれで十分滑らか）。
+      // 混雑時の発熱対策は腕の更新の間引きで行い、fps は落とさない
+      const frameIntervalMs = frameIntervalMsFor(this.engine ? this.engine.avatars.size : 0);
+      if (this._lastFrameTs && ts - this._lastFrameTs < frameIntervalMs) {
         this._rafId = requestAnimationFrame(tick);
         return;
       }

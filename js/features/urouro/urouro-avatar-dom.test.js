@@ -10,6 +10,8 @@ import {
   footprintCapFor,
   orbiterRenderLimitFor,
   skyParticleVisibleCount,
+  frameIntervalMsFor,
+  armUpdateStrideFor,
   UROURO_CROWD_THRESHOLD
 } from './urouro-avatar-dom.js';
 
@@ -118,6 +120,15 @@ describe('crowd caps', () => {
     expect(skyParticleVisibleCount('snow', true)).toBe(12);
     expect(skyParticleVisibleCount('rain', false)).toBe(28);
     expect(skyParticleVisibleCount('rain', true)).toBe(16);
+  });
+
+  it('drops to 20fps when crowded', () => {
+    expect(frameIntervalMsFor(0)).toBe(33);
+    expect(frameIntervalMsFor(UROURO_CROWD_THRESHOLD)).toBe(33);
+    expect(frameIntervalMsFor(30)).toBe(33);
+    expect(armUpdateStrideFor(UROURO_CROWD_THRESHOLD - 1)).toBe(1);
+    expect(armUpdateStrideFor(UROURO_CROWD_THRESHOLD)).toBe(3);
+    expect(armUpdateStrideFor(30)).toBe(3);
   });
 });
 
