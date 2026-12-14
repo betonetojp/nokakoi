@@ -25,7 +25,7 @@ import {
 } from '../post/composer.js';
 import { t } from '../../utils/i18n.js';
 import { playFamicomSfx, sfxPitchForPubkey, isFamicomSfxKindEnabled, isFamicomSfxEnabled } from '../../utils/famicom-sfx.js';
-import { UrouroEngine, UROURO_ACTION_KIND, UROURO_ACTIONS, RETURN_GRACE_MS, MIN_DROP_STAGE_HEIGHT, pubkeyToPastelColor } from './urouro-engine.js';
+import { UrouroEngine, UROURO_ACTION_KIND, UROURO_ACTIONS, RETURN_GRACE_MS, MIN_DROP_STAGE_HEIGHT, MIN_DROP_STAGE_WIDTH, pubkeyToPastelColor } from './urouro-engine.js';
 import { UrouroRenderer, computeSky, computeNextShootingStar } from './urouro-avatar-dom.js';
 import {
   UROURO_ITEMS,
@@ -3442,7 +3442,7 @@ class UrouroController {
     if (!this.smallStageNoteEl) return;
     const paused = this.engine
       ? this.engine.isDropPaused()
-      : (this.stageEl ? this.stageEl.clientHeight < MIN_DROP_STAGE_HEIGHT : false);
+      : (this.stageEl ? (this.stageEl.clientHeight < MIN_DROP_STAGE_HEIGHT || this.stageEl.clientWidth < MIN_DROP_STAGE_WIDTH) : false);
     this.smallStageNoteEl.hidden = !paused;
     if (paused) {
       this.smallStageNoteEl.textContent = tr('urouro.smallStageDropsPaused');

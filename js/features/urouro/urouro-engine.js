@@ -94,6 +94,16 @@ export const DROP_INTERVAL_CROWD_SPAN_MS = 60_000;
  * 480pxまで上げるとiPhone SE縦持ち（ステージ約430px前後）でも止まってしまうため420pxとした。
  */
 export const MIN_DROP_STAGE_HEIGHT = 420;
+/**
+ * ドロップを遊べる最小ステージ幅。
+ * ドロップX範囲は左右余白（幅の14%、最大56px）の内側で、幅300pxなら約216px、
+ * engine最小の240pxでも約174pxある。拾い直径84pxに対して横方向の逃げ場は
+ * 縦より十分にあり、横のチート余地は小さい。それでも念のため、極端に狭い
+ * ウィンドウ／分割画面では止める。420pxにしないのは、スマホ縦持ちのステージ幅が
+ * 360〜430px程度で、420pxだとスマホ縦持ちでも止まってしまうため。
+ * 300pxなら現代のスマホ（最小360px前後）は全て通る。
+ */
+export const MIN_DROP_STAGE_WIDTH = 300;
 
 /**
  * pubkey から可愛らしいパステルカラーを安定生成する
@@ -449,7 +459,7 @@ export class UrouroEngine {
       av.targetX = clamp(av.targetX, b.minX, b.maxX);
       av.targetY = clamp(av.targetY, b.minY, b.maxY);
     }
-    // 小さい間はドロップを狭い帯へ寄せない。高さが戻ったとき元の位置で再開する
+    // 小さい間はドロップを狭い帯へ寄せない。サイズが戻ったとき元の位置で再開する
     if (!this.isDropPaused()) {
       for (const drop of this.drops) {
         drop.x = clamp(drop.x, b.minX, b.maxX);
@@ -458,9 +468,9 @@ export class UrouroEngine {
     }
   }
 
-  /** ステージが低く、ドロップの縦範囲が狭すぎる間は出現・拾い・寿命を止める */
+  /** ステージが小さく、ドロップの範囲が狭すぎる間は出現・拾い・寿命を止める */
   isDropPaused() {
-    return this.height < MIN_DROP_STAGE_HEIGHT;
+    return this.height < MIN_DROP_STAGE_HEIGHT || this.width < MIN_DROP_STAGE_WIDTH;
   }
 
   /**

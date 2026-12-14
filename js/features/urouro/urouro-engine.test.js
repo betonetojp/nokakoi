@@ -7,6 +7,7 @@ import {
   DEFAULT_STAY_MS,
   MAX_ORBITERS,
   MIN_DROP_STAGE_HEIGHT,
+  MIN_DROP_STAGE_WIDTH,
   ORBIT_DURATION_MS,
   RETURN_GRACE_MS,
   POP_DURATION_MS,
@@ -757,6 +758,29 @@ describe('UrouroEngine', () => {
     expect(engine.isDropPaused()).toBe(false);
     engine.step(16, BASE_MS + 50_000);
     expect(engine.drops.length).toBe(0);
+    engine.step(16, BASE_MS + 51_000);
+    expect(engine.drops.length).toBe(1);
+  });
+
+  it('pauses drops while the stage is too narrow, and resumes at the minimum width', () => {
+    const engine = new UrouroEngine({
+      width: MIN_DROP_STAGE_WIDTH - 1,
+      height: 600,
+      now: BASE_MS,
+      random: makeDeterministicRandom()
+    });
+    const pkSelf = 'a'.repeat(64);
+    engine.setSelfPubkey(pkSelf);
+    engine.handleAction(pkSelf, 'wave', BASE_MS);
+
+    expect(engine.isDropPaused()).toBe(true);
+    engine.step(16, BASE_MS + 31_000);
+    expect(engine.drops.length).toBe(0);
+    expect(engine._nextDropAt).toBe(BASE_MS + 51_000);
+
+    // スマホ縦持ち相当の幅（360px）では止まらない
+    engine.setStageSize(360, 600);
+    expect(engine.isDropPaused()).toBe(false);
     engine.step(16, BASE_MS + 51_000);
     expect(engine.drops.length).toBe(1);
   });
