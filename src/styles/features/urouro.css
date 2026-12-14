@@ -372,17 +372,22 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
 }
 
 .urouro-action-wrap.is-open .urouro-action-menu .urouro-action-item.is-wheel-enter {
-  animation: urouro-action-pop 0.18s ease both;
+  animation: urouro-wheel-enter 0.16s ease both;
 }
 
 @keyframes urouro-wheel-up {
-  from { transform: translateY(12px); opacity: 0.45; }
-  to { transform: translateY(0); opacity: 1; }
+  from { transform: translateY(8px); }
+  to { transform: translateY(0); }
 }
 
 @keyframes urouro-wheel-down {
-  from { transform: translateY(-12px); opacity: 0.45; }
-  to { transform: translateY(0); opacity: 1; }
+  from { transform: translateY(-8px); }
+  to { transform: translateY(0); }
+}
+
+@keyframes urouro-wheel-enter {
+  from { opacity: 0.35; transform: translateY(4px) scale(0.97); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
 @media (prefers-reduced-motion: reduce) {
