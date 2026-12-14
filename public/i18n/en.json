@@ -271,6 +271,7 @@
   "channel.info.empty_about": "No description",
   "channel.info.empty_relays": "No relays specified",
   "channel.info.id": "Channel ID",
+  "channel.info.copy_nevent": "Copy nevent",
   "channel.info.copy_id": "Copy",
   "channel.info.copied": "Copied",
   "channel.info.local_only": "Local only",

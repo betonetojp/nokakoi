@@ -309,6 +309,11 @@
   gap: 8px;
 }
 
+.channel-info-copy-nevent {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
 .channel-info-id {
   flex: 1;
   min-width: 0;

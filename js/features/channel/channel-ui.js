@@ -18,6 +18,7 @@ import { sanitizeUrlCandidate } from '../../utils/sanitize-url.js';
 import { showMediaViewer } from '../../ui/media-viewer.js';
 import { displayNameWithUsername, loadProfile } from '../profile/profile.js';
 import { getNip19 } from '../../core/nostr-compat.js';
+import { encodeEventToNevent } from '../../ui/modals/json-modal.js';
 import { linkifyText } from '../../utils/content/linkifier.js';
 import { setupMediaLinkHandlers, updateNostrNpubLinks } from '../../utils/content/dom-utils.js';
 import { getSettingsManager } from '../../core/app-context.js';
@@ -379,6 +380,7 @@ function openChannelInfoModal() {
         <div class="muted text-sm mb-4">${t('channel.info.id') || 'チャンネルID'}</div>
         <div class="channel-info-id-row">
           <code class="channel-info-id" id="channelInfoIdText">${escapeText(rootId)}</code>
+          <button type="button" class="secondary micro-btn channel-info-copy-nevent" id="channelInfoCopyNevent">${t('channel.info.copy_nevent') || 'neventをコピー'}</button>
         </div>
         ${localOnly ? `<div class="channel-info-local-notice muted">${t('channel.info.local_notice') || 'kind:10005 に未反映（この端末のみの参加です）'}</div>` : ''}
       </div>
@@ -403,6 +405,22 @@ function openChannelInfoModal() {
           : `<div class="muted text-sm">${t('channel.info.empty_relays') || 'リレー指定はありません'}</div>`}
       </div>
     `;
+
+    const copyNeventBtn = contentEl.querySelector('#channelInfoCopyNevent');
+    if (copyNeventBtn) {
+      copyNeventBtn.onclick = async () => {
+        const nevent = encodeEventToNevent(
+          rootEv || { id: rootId, kind: 40, pubkey: creatorPubkey || undefined },
+          state,
+          getNip19()
+        );
+        if (!nevent) return;
+        try {
+          await navigator.clipboard.writeText(nevent);
+          showToast(t('json.copy_nevent.done') || 'neventをコピーしました', { type: 'success' });
+        } catch (_err) { }
+      };
+    }
 
     const creatorRow = contentEl.querySelector('#channelInfoCreatorRow');
     if (creatorRow) {

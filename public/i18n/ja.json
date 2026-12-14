@@ -269,6 +269,7 @@
   "channel.info.empty_about": "説明はありません",
   "channel.info.empty_relays": "リレー指定はありません",
   "channel.info.id": "チャンネルID",
+  "channel.info.copy_nevent": "neventをコピー",
   "channel.info.copy_id": "コピー",
   "channel.info.copied": "コピーしました",
   "channel.info.local_only": "端末のみ",
