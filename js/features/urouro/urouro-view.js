@@ -300,12 +300,13 @@ const UROURO_ACTION_BUTTONS = [
 ];
 
 // アクションメニューのホイール式回転。スクロールバーの代わりに、
-// 表示窓（最大7件）の中で順序が循環する。将来の子メニューでも同じ
+// 表示窓（最大10件）の中で順序が循環する。将来の子メニューでも同じ
 // 仕組みを使えるよう、回転の計算はメニュー単位の純粋関数に切り出す。
-const ACTION_WHEEL_MAX_VISIBLE = 7;
+const ACTION_WHEEL_MAX_VISIBLE = 10;
 const ACTION_WHEEL_MIN_VISIBLE = 2;
 const ACTION_WHEEL_ITEM_STEP_PX = 52; // ボタン44px + gap 8px
 const ACTION_WHEEL_BOTTOM_RESERVE_PX = 76; // アクションボタン行の分
+const ACTION_WHEEL_PEEK_RESERVE_PX = 30; // ピーク表示（22px + gap 8px）の分
 const ACTION_WHEEL_WHEEL_STEP = 40; // マウスホイール deltaY の蓄積量（1件分）
 const ACTION_WHEEL_DRAG_STEP_PX = 36; // スワイプのドラッグ量（1件分）
 const ACTION_WHEEL_TICK_MIN_MS = 40; // カチカチ音の最小間隔
@@ -319,7 +320,28 @@ export function actionWheelVisibleCount(stageHeight, total) {
   }
   const available = stageHeight - ACTION_WHEEL_BOTTOM_RESERVE_PX;
   const fit = Math.floor((available + 8) / ACTION_WHEEL_ITEM_STEP_PX);
-  return Math.max(ACTION_WHEEL_MIN_VISIBLE, Math.min(ACTION_WHEEL_MAX_VISIBLE, fit, count));
+  let visible = Math.max(ACTION_WHEEL_MIN_VISIBLE, Math.min(ACTION_WHEEL_MAX_VISIBLE, fit, count));
+  if (count > visible) {
+    // 窓の裏にまだある時は、上端のピーク表示の分だけ窓を詰めて
+    // メニューがステージの上へはみ出さないようにする
+    const fitWithPeek = Math.floor((available + 8 - ACTION_WHEEL_PEEK_RESERVE_PX) / ACTION_WHEEL_ITEM_STEP_PX);
+    visible = Math.max(ACTION_WHEEL_MIN_VISIBLE, Math.min(ACTION_WHEEL_MAX_VISIBLE, fitWithPeek, count));
+  }
+  return visible;
+}
+
+/**
+ * 窓の上端に覗かせるピーク（窓の直前にあるアイテム）の添字。
+ * ピークは上端だけに出す（メニューが上へ伸びる向きに合わせる）。
+ * 全件が窓に収まる時は -1（ピークなし）。
+ */
+export function actionWheelPeekTopIndex(total, start, visible) {
+  const count = Number.isFinite(total) ? Math.floor(total) : 0;
+  if (count <= 0) return -1;
+  const shown = Math.max(0, Math.min(count, Math.floor(visible) || 0));
+  if (shown >= count) return -1;
+  const head = actionWheelRotateStart(start, 0, count);
+  return (head - 1 + count) % count;
 }
 
 /** 回転後の開始位置（循環） */
@@ -1546,6 +1568,8 @@ class UrouroController {
     if (!wheel || !steps) return;
     const total = this._activeWheelItems().length;
     if (total <= 1) return;
+    // 回し始めたら「回せる」ヒントはもう要らない
+    if (this.actionMenu) this.actionMenu.classList.remove('is-wheel-hint');
     wheel.start = actionWheelRotateStart(wheel.start, steps, total);
     this._renderActionWheel(Math.sign(steps));
     const now = Date.now();
@@ -1566,15 +1590,33 @@ class UrouroController {
     const visible = actionWheelVisibleCount(stageHeight, total);
     const order = actionWheelOrder(total, wheel.start, visible);
     const shown = new Set(order);
+    // 窓の裏にまだある時は、窓の直前の1件を上端にピーク表示する
+    const peekTopIndex = actionWheelPeekTopIndex(total, wheel.start, visible);
+    wheel.peekIndex = peekTopIndex;
+    wheel.visibleCount = visible;
+    wheel.totalCount = total;
     wheel.items.forEach((btn) => {
       const index = active.indexOf(btn);
       const pos = index >= 0 ? order.indexOf(index) : -1;
       if (shown.has(index)) {
-        btn.classList.remove('is-wheel-hidden');
+        btn.classList.remove('is-wheel-hidden', 'is-wheel-peek-top');
         btn.style.order = String(pos);
+        btn.removeAttribute('aria-hidden');
+        btn.removeAttribute('tabindex');
+      } else if (index === peekTopIndex) {
+        // ピークは「裏にまだある」合図。タップ・フォーカスは受け付けない
+        btn.classList.remove('is-wheel-hidden', 'is-wheel-peek-top');
+        btn.classList.add('is-wheel-peek-top');
+        btn.style.order = '-1';
+        btn.setAttribute('aria-hidden', 'true');
+        btn.tabIndex = -1;
+        if (typeof document !== 'undefined' && document.activeElement === btn) btn.blur();
       } else {
         btn.classList.add('is-wheel-hidden');
+        btn.classList.remove('is-wheel-peek-top');
         btn.style.order = '';
+        btn.removeAttribute('aria-hidden');
+        btn.removeAttribute('tabindex');
       }
       btn.classList.remove('is-wheel-enter');
     });
@@ -1611,10 +1653,27 @@ class UrouroController {
     }, 260);
     // 開き直しは前回の回転位置の続き（ホイールの止まった位置を保つ）
     this._renderActionWheel(0);
+    // 窓の裏にまだある時だけ、開いた直後にピークを小さく揺らして
+    // 「回せる」ことを伝える（回し始めたら _rotateActionWheel で消える）
+    const wheel = this._actionWheel;
+    const reducedMotion = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (wheel && wheel.peekIndex >= 0 && !reducedMotion) {
+      setTimeout(() => {
+        if (this._actionOpenToken !== token || !this.actionMenu || this.actionMenu.hidden) return;
+        this.actionMenu.classList.add('is-wheel-hint');
+        setTimeout(() => {
+          if (this._actionOpenToken === token && this.actionMenu) {
+            this.actionMenu.classList.remove('is-wheel-hint');
+          }
+        }, 760);
+      }, 340);
+    }
   }
 
   _closeActionMenu() {
     if (!this.actionMenu || !this.actionBtn) return;
+    this.actionMenu.classList.remove('is-wheel-hint');
     this.actionMenu.hidden = true;
     this.actionBtn.setAttribute('aria-expanded', 'false');
     if (this.actionWrap) this.actionWrap.classList.remove('is-open', 'is-wheel-settled');

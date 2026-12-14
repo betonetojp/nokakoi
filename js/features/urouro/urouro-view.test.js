@@ -137,7 +137,8 @@ import {
   actionWheelVisibleCount,
   actionWheelRotateStart,
   actionWheelOrder,
-  actionWheelAccumulate
+  actionWheelAccumulate,
+  actionWheelPeekTopIndex
 } from './urouro-view.js';
 import { getAppState, getSettingsManager } from '../../core/app-context.js';
 import {
@@ -584,17 +585,36 @@ describe('urouro-view', () => {
     expect(actionWheelOrder(0, 0, 7)).toEqual([]);
   });
 
-  it('action wheel: visible count follows stage height within 2..7', () => {
-    expect(actionWheelVisibleCount(800, 9)).toBe(7);
-    expect(actionWheelVisibleCount(600, 9)).toBe(7);
+  it('action wheel: visible count follows stage height within 2..10', () => {
+    // 縦に余裕がある画面では最大10件まで出す
+    expect(actionWheelVisibleCount(800, 12)).toBe(10);
+    expect(actionWheelVisibleCount(800, 9)).toBe(9);
+    expect(actionWheelVisibleCount(600, 9)).toBe(9);
+    // 溢れる時はピーク表示の分だけ窓を詰める
+    expect(actionWheelVisibleCount(600, 12)).toBe(9);
     expect(actionWheelVisibleCount(420, 9)).toBe(6);
-    expect(actionWheelVisibleCount(300, 9)).toBe(4);
-    expect(actionWheelVisibleCount(240, 9)).toBe(3);
+    expect(actionWheelVisibleCount(300, 9)).toBe(3);
+    expect(actionWheelVisibleCount(240, 9)).toBe(2);
     // 件数が窓より少なければ全件
     expect(actionWheelVisibleCount(800, 5)).toBe(5);
     expect(actionWheelVisibleCount(300, 3)).toBe(3);
-    expect(actionWheelVisibleCount(0, 9)).toBe(7);
+    expect(actionWheelVisibleCount(0, 12)).toBe(10);
     expect(actionWheelVisibleCount(600, 0)).toBe(0);
+  });
+
+  it('action wheel: top peek shows the previous item whenever the window overflows', () => {
+    // 全件が窓に収まる時はピークなし
+    expect(actionWheelPeekTopIndex(7, 0, 7)).toBe(-1);
+    expect(actionWheelPeekTopIndex(5, 2, 7)).toBe(-1);
+    // 溢れる時は窓の直前にある1件が上端ピークになる（循環込み）
+    expect(actionWheelPeekTopIndex(6, 0, 5)).toBe(5);
+    expect(actionWheelPeekTopIndex(9, 0, 5)).toBe(8);
+    expect(actionWheelPeekTopIndex(9, 3, 5)).toBe(2);
+    for (let start = 0; start < 9; start++) {
+      const order = actionWheelOrder(9, start, 5);
+      const top = actionWheelPeekTopIndex(9, start, 5);
+      expect(order).not.toContain(top);
+    }
   });
 
   it('action wheel: wheel and swipe accumulation fire one step per threshold', () => {

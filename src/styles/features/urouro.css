@@ -362,6 +362,40 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   display: none;
 }
 
+/* 上端ピーク: 窓の裏にまだある時、窓の直前の1件を上端に覗かせる。
+   下半分が見えて、上へメッシュ影と同じドット格子で溶けていく */
+.urouro-action-item.is-wheel-peek-top {
+  height: 22px;
+  align-items: flex-end;
+  padding-bottom: 5px;
+  overflow: hidden;
+  pointer-events: none;
+  box-shadow: none;
+  -webkit-mask-image:
+    linear-gradient(to top, #000 0%, #000 38%, rgba(0, 0, 0, 0.62) 62%, rgba(0, 0, 0, 0.28) 84%, transparent 100%),
+    radial-gradient(circle, #000 1.9px, transparent 2.3px);
+  -webkit-mask-size: 100% 100%, 4px 4px;
+  -webkit-mask-composite: source-in;
+  mask-image:
+    linear-gradient(to top, #000 0%, #000 38%, rgba(0, 0, 0, 0.62) 62%, rgba(0, 0, 0, 0.28) 84%, transparent 100%),
+    radial-gradient(circle, #000 1.9px, transparent 2.3px);
+  mask-size: 100% 100%, 4px 4px;
+  mask-composite: intersect;
+}
+
+/* 開いた直後のヒント: ピークが小さく揺れて「回せる」ことを伝える */
+.urouro-action-wrap.is-open .urouro-action-menu.is-wheel-hint .urouro-action-item.is-wheel-peek-top {
+  animation: urouro-wheel-hint 0.72s ease;
+}
+
+@keyframes urouro-wheel-hint {
+  0% { transform: translateY(0); }
+  30% { transform: translateY(7px); }
+  55% { transform: translateY(0); }
+  75% { transform: translateY(4px); }
+  100% { transform: translateY(0); }
+}
+
 /* 回転の滑り: 全体が回る向きへ軽く流れて収まる */
 .urouro-action-wrap.is-open .urouro-action-menu.is-wheel-up .urouro-action-item {
   animation: urouro-wheel-up 0.16s ease both;
@@ -393,7 +427,8 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
 @media (prefers-reduced-motion: reduce) {
   .urouro-action-wrap.is-open .urouro-action-menu.is-wheel-up .urouro-action-item,
   .urouro-action-wrap.is-open .urouro-action-menu.is-wheel-down .urouro-action-item,
-  .urouro-action-wrap.is-open .urouro-action-menu .urouro-action-item.is-wheel-enter {
+  .urouro-action-wrap.is-open .urouro-action-menu .urouro-action-item.is-wheel-enter,
+  .urouro-action-wrap.is-open .urouro-action-menu.is-wheel-hint .urouro-action-item.is-wheel-peek-top {
     animation: none;
   }
 }
