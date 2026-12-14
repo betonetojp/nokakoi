@@ -12,6 +12,29 @@ export const REPLY_DISTANCE = 78;
 export const WORD_DISTANCE = 175;
 export const REACT_DISTANCE = 145;
 export const SEPARATION_DISTANCE = 58;
+/** 反発が始まる距離のうち胴体幅によらない分（頭・腕まわり＋少しの間合い）。
+ *  デフォルト体型（幅18）同士で従来の58pxになる: 40 + (18+18)/2 = 58 */
+export const SEPARATION_BASE_GAP = 40;
+/** 完全に重なったときの反発速度（同体型同士では1体あたりこの速さで離れる） */
+export const SEPARATION_PUSH_SPEED = 44;
+/** 反発の配分比率の下限・上限（痩せ側が弾かれすぎず、太い側も少しは動く） */
+export const SEPARATION_SHARE_MIN = 0.15;
+export const SEPARATION_SHARE_MAX = 0.85;
+/** 1体が受ける反発速度の合計上限（混雑時に弾き飛ばされないため） */
+export const SEPARATION_MAX_SPEED = 110;
+/** 太り具合バランスの基準幅（デフォルト体型。ここでは従来どおりの速さ・範囲） */
+export const BODY_WIDTH_REFERENCE = 18;
+/** 移動速度倍率: 最も痩せたとき（幅6） */
+export const BODY_SPEED_MULTIPLIER_SLIM = 1.12;
+/** 移動速度倍率: 最も太いとき（幅46） */
+export const BODY_SPEED_MULTIPLIER_FAT = 0.88;
+/** 拾い範囲: 幅1pxあたりの増減（基準42px、34〜58pxに丸める） */
+export const DROP_PICKUP_RADIUS_PER_WIDTH = 0.5;
+export const DROP_PICKUP_RADIUS_MIN = 34;
+export const DROP_PICKUP_RADIUS_MAX = 58;
+/** ハイタッチ範囲: 基準240px、幅1pxあたり3px増減（幅6で204px、幅46で324px。メリハリ強め） */
+export const HIGHFIVE_RANGE = 240;
+export const HIGHFIVE_RANGE_PER_WIDTH = 3;
 export const DEFAULT_STAY_MS = 72_000;
 export const REACTOR_ONLY_STAY_MS = 32_000;
 export const SPEECH_MIN_MS = 12_000;
@@ -322,6 +345,83 @@ export function getBodyWidth(postCount) {
   }
   const t = 1 - Math.exp(-(n - 1) / BODY_GROWTH_SCALE);
   return BODY_MIN_WIDTH + (BODY_MAX_WIDTH - BODY_MIN_WIDTH) * t;
+}
+
+/** アバターの現在の胴体幅（表示中の幅があればそれ、なければ投稿数から推定） */
+export function getAvatarBodyWidth(av) {
+  const w = av && typeof av.bodyWidth === 'number' && Number.isFinite(av.bodyWidth)
+    ? av.bodyWidth
+    : getBodyWidth(av ? av.postCount : 0);
+  return clamp(w, BODY_SLIM_MIN_WIDTH, BODY_MAX_WIDTH);
+}
+
+/** 反発計算に使う胴体幅 */
+export function getSeparationWidth(av) {
+  return getAvatarBodyWidth(av);
+}
+
+function clampBodyWidth(width) {
+  const w = Number(width);
+  return clamp(Number.isFinite(w) ? w : BODY_WIDTH_REFERENCE, BODY_SLIM_MIN_WIDTH, BODY_MAX_WIDTH);
+}
+
+/**
+ * 胴体幅から移動速度の倍率を返す。
+ * 基準幅18で1.0、幅6で1.12、幅46で0.88（基準の前後で線形に補間）。
+ * 痩せているほど速く、太いほど少しゆっくり。
+ */
+export function getBodySpeedMultiplier(width) {
+  const w = clampBodyWidth(width);
+  if (w <= BODY_WIDTH_REFERENCE) {
+    const t = (BODY_WIDTH_REFERENCE - w) / (BODY_WIDTH_REFERENCE - BODY_SLIM_MIN_WIDTH);
+    return 1 + (BODY_SPEED_MULTIPLIER_SLIM - 1) * t;
+  }
+  const t = (w - BODY_WIDTH_REFERENCE) / (BODY_MAX_WIDTH - BODY_WIDTH_REFERENCE);
+  return 1 - (1 - BODY_SPEED_MULTIPLIER_FAT) * t;
+}
+
+/**
+ * 胴体幅からドロップの拾い範囲（半径px）を返す。
+ * 基準幅18で従来の42px、太いほど広く、痩せているほど狭い。
+ */
+export function getDropPickupRadius(width) {
+  const w = clampBodyWidth(width);
+  return clamp(
+    DROP_PICKUP_RADIUS + (w - BODY_WIDTH_REFERENCE) * DROP_PICKUP_RADIUS_PER_WIDTH,
+    DROP_PICKUP_RADIUS_MIN,
+    DROP_PICKUP_RADIUS_MAX
+  );
+}
+
+/**
+ * 胴体幅からハイタッチの選択範囲（半径px）を返す。
+ * 基準幅18で従来の240px、太いほど遠くの相手を選べる。
+ */
+export function getHighfiveRange(width) {
+  const w = clampBodyWidth(width);
+  return HIGHFIVE_RANGE + (w - BODY_WIDTH_REFERENCE) * HIGHFIVE_RANGE_PER_WIDTH;
+}
+
+/**
+ * 2体の反発が始まる中心間距離。胴体の半幅どうしの和に、
+ * 頭・腕まわりの間合い（SEPARATION_BASE_GAP）を足したもの。
+ * 太い同士は少し早めに、痩せ同士はもう少し近づける。
+ */
+export function getSeparationDistance(widthA, widthB) {
+  const wa = clamp(Number(widthA) || BODY_MIN_WIDTH, BODY_SLIM_MIN_WIDTH, BODY_MAX_WIDTH);
+  const wb = clamp(Number(widthB) || BODY_MIN_WIDTH, BODY_SLIM_MIN_WIDTH, BODY_MAX_WIDTH);
+  return SEPARATION_BASE_GAP + (wa + wb) / 2;
+}
+
+/**
+ * 反発の押し戻し配分。太い側はあまり動かず、痩せた側が多く押し出される。
+ * 戻り値の a は「a が受ける割合」（相手の幅が大きいほど大きくなる）。
+ */
+export function getSeparationShares(widthA, widthB) {
+  const wa = clamp(Number(widthA) || BODY_MIN_WIDTH, BODY_SLIM_MIN_WIDTH, BODY_MAX_WIDTH);
+  const wb = clamp(Number(widthB) || BODY_MIN_WIDTH, BODY_SLIM_MIN_WIDTH, BODY_MAX_WIDTH);
+  const shareA = clamp(wb / (wa + wb), SEPARATION_SHARE_MIN, SEPARATION_SHARE_MAX);
+  return { a: shareA, b: 1 - shareA };
 }
 
 /** 食べ物・飲み物の絵文字か（カスタム絵文字は対象外）。Unicodeの食品ブロック中心に判定する */
@@ -1192,6 +1292,9 @@ export class UrouroEngine {
 
       let desiredVx = 0;
       let desiredVy = 0;
+      // 太り具合で足の速さが変わる（痩せているほど速い）。徘徊・接近・退場の
+      // どの移動にも同じ倍率を掛け、体型と動きがずれないようにする
+      const speedMultiplier = getBodySpeedMultiplier(getAvatarBodyWidth(av));
 
       if (!isDancing && (
         av.state === 'approach_reply' ||
@@ -1236,11 +1339,11 @@ export class UrouroEngine {
             av.approachTargetPubkey = null;
             av.facing = target.x >= av.x ? 1 : -1;
           } else {
-            const speed = av.state === 'approach_reply' || av.state === 'approach_highfive'
+            const speed = (av.state === 'approach_reply' || av.state === 'approach_highfive'
               ? 78
               : av.state === 'approach_react'
                 ? 66
-                : 54;
+                : 54) * speedMultiplier;
             desiredVx = (gdx / gDist) * speed;
             desiredVy = (gdy / gDist) * speed;
           }
@@ -1261,7 +1364,7 @@ export class UrouroEngine {
             av.idleTimer = 1400 + this.random() * 2200;
           }
         } else {
-          const speed = isRunning ? 118 : 42;
+          const speed = (isRunning ? 118 : 42) * speedMultiplier;
           desiredVx = (dx / dist) * speed;
           desiredVy = (dy / dist) * speed;
         }
@@ -1276,7 +1379,7 @@ export class UrouroEngine {
         const dy = av.targetY - av.y;
         const dist = Math.hypot(dx, dy);
         if (dist > 1) {
-          const speed = 54;
+          const speed = 54 * speedMultiplier;
           desiredVx = (dx / dist) * speed;
           desiredVy = (dy / dist) * speed;
         }
@@ -1287,29 +1390,51 @@ export class UrouroEngine {
     }
 
     // 2. 重なり防止の軽い反発（非退場アバター同士）
+    // 太り具合で配分が変わる: 太い側はあまり動かず、痩せた側が多く押し出される。
+    // 反発が始まる距離も胴体幅に応じて少し変わる（同体型のデフォルト同士は従来どおり58px）。
+    for (const av of avatarList) {
+      av._sepVx = 0;
+      av._sepVy = 0;
+    }
     for (let i = 0; i < avatarList.length; i++) {
       const a = avatarList[i];
       if (a.state === 'leaving') continue;
+      const widthA = getSeparationWidth(a);
       for (let j = i + 1; j < avatarList.length; j++) {
         const c = avatarList[j];
         if (c.state === 'leaving') continue;
         let dx = a.x - c.x;
         let dy = a.y - c.y;
         let dist = Math.hypot(dx, dy);
-        if (dist >= SEPARATION_DISTANCE) continue;
+        const widthC = getSeparationWidth(c);
+        const sepDist = getSeparationDistance(widthA, widthC);
+        if (dist >= sepDist) continue;
         if (dist < 0.5) {
           dx = (i % 2 === 0 ? 1 : -1) * 0.7;
           dy = (j % 2 === 0 ? 1 : -1) * 0.7;
           dist = Math.hypot(dx, dy);
         }
-        const push = ((SEPARATION_DISTANCE - dist) / SEPARATION_DISTANCE) * 44;
-        const px = (dx / dist) * push;
-        const py = (dy / dist) * push;
-        a.vx += px;
-        a.vy += py;
-        c.vx -= px;
-        c.vy -= py;
+        // 同体型同士では従来どおり1体あたり SEPARATION_PUSH_SPEED × 重なり率
+        const totalPush = ((sepDist - dist) / sepDist) * SEPARATION_PUSH_SPEED * 2;
+        const shares = getSeparationShares(widthA, widthC);
+        const ux = dx / dist;
+        const uy = dy / dist;
+        a._sepVx += ux * totalPush * shares.a;
+        a._sepVy += uy * totalPush * shares.a;
+        c._sepVx -= ux * totalPush * shares.b;
+        c._sepVy -= uy * totalPush * shares.b;
       }
+    }
+    for (const av of avatarList) {
+      if (av.state === 'leaving') continue;
+      const sepSpeed = Math.hypot(av._sepVx, av._sepVy);
+      if (sepSpeed > SEPARATION_MAX_SPEED) {
+        const scale = SEPARATION_MAX_SPEED / sepSpeed;
+        av._sepVx *= scale;
+        av._sepVy *= scale;
+      }
+      av.vx += av._sepVx;
+      av.vy += av._sepVy;
     }
 
     // 2.5 焚き火の当たり判定（火の中に入らないよう押し返す）
@@ -1546,10 +1671,12 @@ export class UrouroEngine {
     if (!this.selfPubkey || this.drops.length === 0) return;
     const self = this.avatars.get(this.selfPubkey);
     if (!self || self.state === 'leaving') return;
+    // 太いほど拾える範囲が少し広い（足の遅さのバランス）
+    const pickupRadius = getDropPickupRadius(getAvatarBodyWidth(self));
     for (let i = this.drops.length - 1; i >= 0; i--) {
       const drop = this.drops[i];
       const dist = Math.hypot(self.x - drop.x, (self.y - 24) - drop.y);
-      if (dist > DROP_PICKUP_RADIUS) continue;
+      if (dist > pickupRadius) continue;
       this.drops.splice(i, 1);
       this.pops.push({
         id: `pop_${this._nextEntityId++}`,

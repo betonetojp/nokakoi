@@ -25,7 +25,7 @@ import {
 } from '../post/composer.js';
 import { t } from '../../utils/i18n.js';
 import { playFamicomSfx, sfxPitchForPubkey, isFamicomSfxKindEnabled, isFamicomSfxEnabled } from '../../utils/famicom-sfx.js';
-import { UrouroEngine, UROURO_ACTION_KIND, UROURO_ACTIONS, RETURN_GRACE_MS, MIN_DROP_STAGE_HEIGHT, MIN_DROP_STAGE_WIDTH, pubkeyToPastelColor } from './urouro-engine.js';
+import { UrouroEngine, UROURO_ACTION_KIND, UROURO_ACTIONS, RETURN_GRACE_MS, MIN_DROP_STAGE_HEIGHT, MIN_DROP_STAGE_WIDTH, getAvatarBodyWidth, getHighfiveRange, pubkeyToPastelColor } from './urouro-engine.js';
 import { UrouroRenderer, computeSky, computeNextShootingStar } from './urouro-avatar-dom.js';
 import {
   UROURO_ITEMS,
@@ -2363,7 +2363,7 @@ class UrouroController {
       ? this.engine.avatars.get(this._equipmentPubkey) : null;
     const target = this.engine ? this.engine.avatars.get(pk) : null;
     if (self && target
-      && Math.hypot(self.x - target.x, self.y - target.y) > 240) {
+      && Math.hypot(self.x - target.x, self.y - target.y) > getHighfiveRange(getAvatarBodyWidth(self))) {
       return true;
     }
     this._setHighfiveTargeting(false);
@@ -4399,17 +4399,21 @@ class UrouroController {
       if (this._highfiveTargeting) {
         const self = this._equipmentPubkey
           ? this.engine.avatars.get(this._equipmentPubkey) : null;
+        // 太いほどハイタッチで選べる範囲が広い（範囲の円も合わせて広げる）
+        const highfiveRange = self ? getHighfiveRange(getAvatarBodyWidth(self)) : 0;
         if (this.highfiveRangeEl) {
           this.highfiveRangeEl.hidden = !self;
           if (self) {
             this.highfiveRangeEl.style.left = `${self.x}px`;
             this.highfiveRangeEl.style.top = `${self.y}px`;
+            this.highfiveRangeEl.style.width = `${highfiveRange * 2}px`;
+            this.highfiveRangeEl.style.height = `${highfiveRange * 2}px`;
           }
         }
         for (const [pk, entry] of this.renderer.avatarEntries) {
           const av = this.engine.avatars.get(pk);
           const near = !!(self && av && pk !== this._equipmentPubkey
-            && Math.hypot(self.x - av.x, self.y - av.y) <= 240);
+            && Math.hypot(self.x - av.x, self.y - av.y) <= highfiveRange);
           entry.charBtn.classList.toggle('is-highfive-near', near);
         }
       }

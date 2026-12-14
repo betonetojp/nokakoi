@@ -16,7 +16,17 @@ import {
   UrouroEngine,
   UROURO_ACTIONS,
   WORD_DISTANCE,
+  SEPARATION_DISTANCE,
+  BODY_WIDTH_REFERENCE,
+  DROP_PICKUP_RADIUS,
+  HIGHFIVE_RANGE,
   getBodyWidth,
+  getBodySpeedMultiplier,
+  getDropPickupRadius,
+  getHighfiveRange,
+  getSeparationDistance,
+  getSeparationShares,
+  getSeparationWidth,
   getCrowdStayMultiplier,
   isFoodEmoji,
   resolveReactionVisual
@@ -317,6 +327,162 @@ describe('UrouroEngine', () => {
     expect(getBodyWidth(3)).toBeGreaterThan(getBodyWidth(2));
     expect(getBodyWidth(100)).toBeLessThanOrEqual(BODY_MAX_WIDTH);
     expect(getBodyWidth(100)).toBeGreaterThan(BODY_MAX_WIDTH - 0.5);
+  });
+
+  it('separation distance and shares depend on body width', () => {
+    // デフォルト体型同士は従来どおり58px
+    expect(getSeparationDistance(BODY_MIN_WIDTH, BODY_MIN_WIDTH)).toBe(SEPARATION_DISTANCE);
+    // 太い同士は早めに、痩せ同士は近づける
+    expect(getSeparationDistance(BODY_MAX_WIDTH, BODY_MAX_WIDTH)).toBe(86);
+    expect(getSeparationDistance(6, 6)).toBe(46);
+    expect(getSeparationDistance(BODY_MAX_WIDTH, 6)).toBe(66);
+
+    // 同体型は対称
+    expect(getSeparationShares(18, 18)).toEqual({ a: 0.5, b: 0.5 });
+    // 太い側はあまり動かず、痩せた側が多く受ける（上限・下限で弾かれすぎない）
+    const fatVsSlim = getSeparationShares(BODY_MAX_WIDTH, 6);
+    expect(fatVsSlim.a).toBeCloseTo(0.15);
+    expect(fatVsSlim.b).toBeCloseTo(0.85);
+    const slimVsFat = getSeparationShares(6, BODY_MAX_WIDTH);
+    expect(slimVsFat.a).toBeCloseTo(0.85);
+    expect(slimVsFat.b).toBeCloseTo(0.15);
+
+    // 幅の取得: 表示中の幅を優先し、範囲外は丸める
+    expect(getSeparationWidth({ bodyWidth: 30, postCount: 1 })).toBe(30);
+    expect(getSeparationWidth({ bodyWidth: 100, postCount: 1 })).toBe(BODY_MAX_WIDTH);
+    expect(getSeparationWidth({ postCount: 1 })).toBe(BODY_MIN_WIDTH);
+  });
+
+  it('body width changes speed, pickup radius, and highfive range monotonically', () => {
+    // 基準幅18では従来どおり
+    expect(getBodySpeedMultiplier(BODY_WIDTH_REFERENCE)).toBe(1);
+    expect(getDropPickupRadius(BODY_WIDTH_REFERENCE)).toBe(DROP_PICKUP_RADIUS);
+    expect(getHighfiveRange(BODY_WIDTH_REFERENCE)).toBe(HIGHFIVE_RANGE);
+
+    // 端の値
+    expect(getBodySpeedMultiplier(6)).toBeCloseTo(1.12);
+    expect(getBodySpeedMultiplier(BODY_MAX_WIDTH)).toBeCloseTo(0.88);
+    expect(getDropPickupRadius(6)).toBe(36);
+    expect(getDropPickupRadius(BODY_MAX_WIDTH)).toBe(56);
+    expect(getHighfiveRange(6)).toBe(204);
+    expect(getHighfiveRange(BODY_MAX_WIDTH)).toBe(324);
+
+    // 単調: 太いほど遅く、拾い範囲とハイタッチ範囲は広い
+    const widths = [6, 12, 18, 24, 32, BODY_MAX_WIDTH];
+    for (let i = 1; i < widths.length; i++) {
+      expect(getBodySpeedMultiplier(widths[i])).toBeLessThan(getBodySpeedMultiplier(widths[i - 1]));
+      expect(getDropPickupRadius(widths[i])).toBeGreaterThan(getDropPickupRadius(widths[i - 1]));
+      expect(getHighfiveRange(widths[i])).toBeGreaterThan(getHighfiveRange(widths[i - 1]));
+    }
+
+    // 範囲外の幅は丸める
+    expect(getBodySpeedMultiplier(100)).toBeCloseTo(0.88);
+    expect(getDropPickupRadius(0)).toBe(36);
+    expect(getHighfiveRange(100)).toBe(324);
+  });
+
+  it('moves a slim avatar faster than a fat one while wandering', () => {
+    const engine = new UrouroEngine({ width: 900, height: 600, now: BASE_MS, random: makeDeterministicRandom() });
+    const fatPk = 'a'.repeat(64);
+    const slimPk = 'b'.repeat(64);
+    engine.handleEvent({ id: 'spd_fat', pubkey: fatPk, kind: 1, created_at: BASE_SEC, content: 'ごはん', tags: [] }, BASE_MS);
+    engine.handleEvent({ id: 'spd_slim', pubkey: slimPk, kind: 1, created_at: BASE_SEC, content: 'さんぽ', tags: [] }, BASE_MS);
+
+    const fat = engine.avatars.get(fatPk);
+    const slim = engine.avatars.get(slimPk);
+    for (const [av, y, postCount, width] of [
+      [fat, 250, 100, BODY_MAX_WIDTH],
+      [slim, 400, -6, 6]
+    ]) {
+      av.x = 300;
+      av.y = y;
+      av.homeX = 300;
+      av.homeY = y;
+      av.postCount = postCount;
+      av.bodyWidth = width;
+      av.state = 'wander';
+      av.targetX = 800;
+      av.targetY = y;
+      av.approachTargetPubkey = null;
+      av.vx = 0;
+      av.vy = 0;
+    }
+
+    for (let i = 0; i < 30; i++) engine.step(33, BASE_MS + 1000 + i * 33);
+
+    const fatMoved = fat.x - 300;
+    const slimMoved = slim.x - 300;
+    expect(fatMoved).toBeGreaterThan(0);
+    // 速度倍率の比（1.12 / 0.88 ≈ 1.27）に近い差が出る
+    expect(slimMoved / fatMoved).toBeGreaterThan(1.15);
+    expect(slimMoved / fatMoved).toBeLessThan(1.4);
+  });
+
+  it('pushes the slimmer avatar farther when a fat and a slim avatar overlap', () => {
+    const engine = new UrouroEngine({ width: 900, height: 600, now: BASE_MS, random: makeDeterministicRandom() });
+    const fatPk = 'a'.repeat(64);
+    const slimPk = 'b'.repeat(64);
+    engine.handleEvent({ id: 'sep_fat', pubkey: fatPk, kind: 1, created_at: BASE_SEC, content: 'ごはん', tags: [] }, BASE_MS);
+    engine.handleEvent({ id: 'sep_slim', pubkey: slimPk, kind: 1, created_at: BASE_SEC, content: 'さんぽ', tags: [] }, BASE_MS);
+
+    const fat = engine.avatars.get(fatPk);
+    const slim = engine.avatars.get(slimPk);
+    for (const [av, x, postCount, width] of [
+      [fat, 440, 100, BODY_MAX_WIDTH],
+      [slim, 460, -6, 6]
+    ]) {
+      av.x = x;
+      av.y = 320;
+      av.homeX = x;
+      av.homeY = 320;
+      av.postCount = postCount;
+      av.bodyWidth = width;
+      av.state = 'idle';
+      av.idleTimer = 1_000_000;
+      av.approachTargetPubkey = null;
+      av.vx = 0;
+      av.vy = 0;
+    }
+
+    for (let i = 0; i < 30; i++) engine.step(33, BASE_MS + 1000 + i * 33);
+
+    const fatMoved = 440 - fat.x;
+    const slimMoved = slim.x - 460;
+    expect(fatMoved).toBeGreaterThan(0);
+    expect(slimMoved).toBeGreaterThan(fatMoved * 3);
+    // 弾き飛ばされて画面外へ行くことはない
+    expect(slim.x).toBeLessThan(900);
+  });
+
+  it('separates equal-width avatars symmetrically', () => {
+    const engine = new UrouroEngine({ width: 900, height: 600, now: BASE_MS, random: makeDeterministicRandom() });
+    const pkA = 'a'.repeat(64);
+    const pkB = 'b'.repeat(64);
+    engine.handleEvent({ id: 'sym_a', pubkey: pkA, kind: 1, created_at: BASE_SEC, content: 'ごはん', tags: [] }, BASE_MS);
+    engine.handleEvent({ id: 'sym_b', pubkey: pkB, kind: 1, created_at: BASE_SEC, content: 'さんぽ', tags: [] }, BASE_MS);
+
+    const avA = engine.avatars.get(pkA);
+    const avB = engine.avatars.get(pkB);
+    for (const [av, x] of [[avA, 440], [avB, 460]]) {
+      av.x = x;
+      av.y = 320;
+      av.homeX = x;
+      av.homeY = 320;
+      av.postCount = 1;
+      av.bodyWidth = BODY_MIN_WIDTH;
+      av.state = 'idle';
+      av.idleTimer = 1_000_000;
+      av.approachTargetPubkey = null;
+      av.vx = 0;
+      av.vy = 0;
+    }
+
+    for (let i = 0; i < 30; i++) engine.step(33, BASE_MS + 1000 + i * 33);
+
+    const movedA = 440 - avA.x;
+    const movedB = avB.x - 460;
+    expect(movedA).toBeGreaterThan(0);
+    expect(Math.abs(movedA - movedB)).toBeLessThan(0.5);
   });
 
   it('counts posts per avatar and keeps the count when returning within grace period', () => {
@@ -731,6 +897,52 @@ describe('UrouroEngine', () => {
     engine._nextDropAt = drop2.expiresAt + 60_000;
     engine.step(16, drop2.expiresAt + 1);
     expect(engine.drops.length).toBe(0);
+  });
+
+  it('pickup radius grows with body width', () => {
+    const pickups = [];
+    const engine = new UrouroEngine({
+      width: 900,
+      height: 600,
+      now: BASE_MS,
+      random: makeDeterministicRandom(),
+      onPickup: (itemId) => pickups.push(itemId)
+    });
+    const pkSelf = 'a'.repeat(64);
+    engine.setSelfPubkey(pkSelf);
+    engine.handleAction(pkSelf, 'wave', BASE_MS);
+    engine.step(16, BASE_MS + 31_000);
+    expect(engine.drops.length).toBe(1);
+
+    const drop = engine.drops[0];
+    drop.x = 450;
+    drop.y = 300;
+    const self = engine.avatars.get(pkSelf);
+    self.y = drop.y + 24;
+    self.targetY = self.y;
+    self.homeY = self.y;
+    self.state = 'idle';
+    self.idleTimer = 60_000;
+
+    // 痩せている（幅6、拾い範囲36px）と40px先は拾えない
+    self.postCount = -6;
+    self.bodyWidth = 6;
+    self.x = drop.x + 40;
+    self.targetX = self.x;
+    self.homeX = self.x;
+    engine.step(16, BASE_MS + 32_000);
+    expect(engine.drops.length).toBe(1);
+    expect(pickups).toEqual([]);
+
+    // 太い（幅46、拾い範囲56px）と50px先でも拾える
+    self.postCount = 100;
+    self.bodyWidth = BODY_MAX_WIDTH;
+    self.x = drop.x + 50;
+    self.targetX = self.x;
+    self.homeX = self.x;
+    engine.step(16, BASE_MS + 33_000);
+    expect(engine.drops.length).toBe(0);
+    expect(pickups).toEqual([drop.itemId]);
   });
 
   it('pauses drop spawning and its schedule while the stage is too short', () => {
