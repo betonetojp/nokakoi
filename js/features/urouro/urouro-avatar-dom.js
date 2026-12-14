@@ -128,17 +128,23 @@ export function writeAttrCached(el, name, value) {
   return true;
 }
 
-// 人数が多い時は描画量を少し抑える（足跡・空の粒子・リアクション周回）。
-// 16人以上で混雑扱い。見た目の変化は小さい範囲に留める。
+// 人数が多い時は描画量を少し抑える（足跡・空の粒子・リアクション周回・腕の更新）。
+// 混雑の判定はステージの上限人数に対する割合で見る。スマホは上限14人なので、
+// 固定の16人では混雑扱いに永遠にならず、発熱対策が効かなかった。
 export const UROURO_CROWD_THRESHOLD = 16;
-export function isCrowdedPlaza(avatarCount) {
-  return avatarCount >= UROURO_CROWD_THRESHOLD;
+export function crowdThresholdFor(maxAvatars) {
+  const cap = Number(maxAvatars);
+  if (!Number.isFinite(cap) || cap <= 0) return UROURO_CROWD_THRESHOLD;
+  return Math.min(UROURO_CROWD_THRESHOLD, Math.max(8, Math.ceil(cap * 0.7)));
 }
-export function footprintCapFor(avatarCount) {
-  return isCrowdedPlaza(avatarCount) ? 60 : 120;
+export function isCrowdedPlaza(avatarCount, maxAvatars) {
+  return avatarCount >= crowdThresholdFor(maxAvatars);
 }
-export function orbiterRenderLimitFor(avatarCount) {
-  return isCrowdedPlaza(avatarCount) ? 3 : 6;
+export function footprintCapFor(avatarCount, maxAvatars) {
+  return isCrowdedPlaza(avatarCount, maxAvatars) ? 60 : 120;
+}
+export function orbiterRenderLimitFor(avatarCount, maxAvatars) {
+  return isCrowdedPlaza(avatarCount, maxAvatars) ? 3 : 6;
 }
 export function skyParticleVisibleCount(season, crowded) {
   if (!crowded) return season === 'rain' ? 28 : 20;
@@ -151,8 +157,8 @@ export function frameIntervalMsFor(_avatarCount) {
 }
 
 /** 混雑時に腕パスを何フレームに1回更新するか（通常時は毎フレーム） */
-export function armUpdateStrideFor(avatarCount) {
-  return isCrowdedPlaza(avatarCount) ? 3 : 1;
+export function armUpdateStrideFor(avatarCount, maxAvatars) {
+  return isCrowdedPlaza(avatarCount, maxAvatars) ? 3 : 1;
 }
 
 /** 腕を波打つパスで描く（伸びるほど波が大きくなる） */
@@ -694,7 +700,7 @@ export class UrouroRenderer {
     });
     this.footprintsLayer.appendChild(el);
     this.footprintEls.push(el);
-    while (this.footprintEls.length > footprintCapFor(this._avatarCount)) {
+    while (this.footprintEls.length > footprintCapFor(this._avatarCount, this._maxAvatars)) {
       const old = this.footprintEls.shift();
       try { old.remove(); } catch (_e) { }
     }
@@ -1007,7 +1013,7 @@ export class UrouroRenderer {
     }
     const centerY = -70 + bodyOffsetY;
     // 混雑時は新しいものから上限まで描く（古いものは隠すだけ）
-    const renderLimit = orbiterRenderLimitFor(this._avatarCount);
+    const renderLimit = orbiterRenderLimitFor(this._avatarCount, this._maxAvatars);
     const renderFrom = Math.max(0, orbiters.length - renderLimit);
     orbiters.forEach((orb, orbIndex) => {
       let el = entry.orbiterEls.get(orb.id);
@@ -1345,7 +1351,8 @@ export class UrouroRenderer {
     const nowMs = Date.now();
     this._syncFrame = (this._syncFrame || 0) + 1;
     this._avatarCount = engine.avatars.size;
-    const crowded = isCrowdedPlaza(this._avatarCount);
+    this._maxAvatars = engine.maxAvatars;
+    const crowded = isCrowdedPlaza(this._avatarCount, this._maxAvatars);
     if (crowded !== this._crowded) {
       this._crowded = crowded;
       this._applySkyParticleCrowd();
@@ -1511,7 +1518,7 @@ export class UrouroRenderer {
       // 混雑時は腕の形の更新を間引く（体の移動は毎フレームのまま）。
       // アクション中の腕（手を振る等）は反応が鈍らないよう毎フレーム更新する。
       // 間引きの位相は人ごとにずらし、全員の腕が同じフレームに集中しないようにする。
-      const armStride = armUpdateStrideFor(this._avatarCount);
+      const armStride = armUpdateStrideFor(this._avatarCount, this._maxAvatars);
       const armPhase = entry.armPhaseOffset ?? (entry.armPhaseOffset = (parseInt(av.pubkey.slice(0, 2), 16) || 0) % 3);
       const armDue = armStride <= 1 || (this._syncFrame + armPhase) % armStride === 0;
       if (armDue || armOverrideL !== null) {
