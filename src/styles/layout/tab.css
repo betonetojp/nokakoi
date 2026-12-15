@@ -19,6 +19,8 @@ body.theme-light .tabs {
   display: flex;
   flex-wrap: nowrap;
   gap: 0;
+  /* 通知ドットが上端で見切れないよう、上に少し余白を確保する */
+  padding-top: 4px;
   overflow-x: auto;
   overflow-y: hidden;
   touch-action: pan-x;
@@ -94,7 +96,7 @@ body.theme-light .tabs {
 .tab.has-new-dot::before {
   content: '';
   position: absolute;
-  top: 8px;
+  top: 10px;
   right: 6px;
   width: 7px;
   height: 7px;
@@ -104,7 +106,7 @@ body.theme-light .tabs {
 }
 @media (max-width: 420px) {
   .tab.has-new-dot::before {
-    top: 6px;
+    top: 9px;
     right: 3px;
     width: 6px;
     height: 6px;
