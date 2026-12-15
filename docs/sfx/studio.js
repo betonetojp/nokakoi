@@ -60,7 +60,7 @@
       songBad: '曲として読み取れませんでした（tracks が空か形式違い）',
       songLoaded: '曲「{n}」を読み込みました（{t}トラック / {b}拍 / 約{s}秒）',
       songPublish: '署名して公開', songEmptyPub: '曲が読み込まれていません',
-      tempo: 'テンポ:', loop: '全体ループ', galleryLoop: 'ループ', mute: 'ミュート',
+      tempo: 'テンポ:', loop: '全体ループ', collab: 'トラックを足してよい', galleryLoop: 'ループ', mute: 'ミュート',
       songSearch: '曲を検索', songNotFound: '曲が見つかりませんでした', songFoundN: '{n} 件の曲が見つかりました',
       loadPlayer: 'プレイヤーに読み込む', songMeta: 'BPM {bpm} / {t}トラック / 約{s}秒',
       delSongConfirm: '曲「{n}」を削除します。\n削除リクエスト（kind:5）と空の曲での上書きを全リレーに送信します。\n非対応リレーや保存済みのコピーには残る場合があります。よろしいですか？',
@@ -140,7 +140,7 @@
       songBad: 'Could not read as a song (empty tracks or wrong format)',
       songLoaded: 'Loaded "{n}" ({t} tracks / {b} beats / ~{s}s)',
       songPublish: 'Sign & publish', songEmptyPub: 'No song loaded',
-      tempo: 'Tempo:', loop: 'Loop all', galleryLoop: 'Loop', mute: 'Mute',
+      tempo: 'Tempo:', loop: 'Loop all', collab: 'Allow added tracks', galleryLoop: 'Loop', mute: 'Mute',
       songSearch: 'Search songs', songNotFound: 'No songs found', songFoundN: '{n} songs found',
       loadPlayer: 'Load into player', songMeta: 'BPM {bpm} / {t} tracks / ~{s}s',
       delSongConfirm: 'Delete song "{n}"?\nA deletion request (kind:5) and an empty-song overwrite will be sent to all relays.\nCopies on non-supporting relays or saved elsewhere may remain. Continue?',
@@ -812,6 +812,7 @@
     if (o.title) out.push(' "title": ' + JSON.stringify(o.title) + ',');
     out.push(' "bpm": ' + o.bpm + ',');
     if (o.loop) out.push(' "loop": true,');
+    if (o.collab) out.push(' "collab": true,');
     out.push(' "tracks": [');
     o.tracks.forEach(function (tr, ti) {
       out.push('  {');
@@ -1566,7 +1567,7 @@
       if (steps.length) tracks.push({ wave: wave, volume: vol, steps: steps });
     });
     if (!tracks.length) return null;
-    return { title: sanitizeTitle(obj.title), bpm: Math.round(bpm * 10) / 10, loop: !!obj.loop, tracks: tracks };
+    return { title: sanitizeTitle(obj.title), bpm: Math.round(bpm * 10) / 10, loop: !!obj.loop, collab: !!obj.collab, tracks: tracks };
   }
   function songBeats(song) {
     var max = 0;
@@ -1581,6 +1582,7 @@
     if (song.title) o.title = song.title;
     o.bpm = song.bpm;
     if (song.loop) o.loop = true;
+    if (song.collab) o.collab = true;
     o.tracks = song.tracks;
     return o;
   }
@@ -1979,6 +1981,7 @@
     if ($('songTitle')) $('songTitle').value = song.title || '';
     if ($('dvalSong')) $('dvalSong').textContent = 'sfx-song/' + songNameVal;
     if ($('songLoop')) $('songLoop').checked = !!song.loop;
+    if ($('songCollab')) $('songCollab').checked = !!song.collab;
     syncLoopUI();
     if ($('songBpm')) $('songBpm').value = song.bpm;
     renderTrackControls();
@@ -2108,6 +2111,9 @@
     };
     if ($('songLoop')) $('songLoop').onchange = function () {
       if (currentSong) { currentSong.loop = $('songLoop').checked; renderSongPreview(); }
+    };
+    if ($('songCollab')) $('songCollab').onchange = function () {
+      if (currentSong) { currentSong.collab = $('songCollab').checked; renderSongPreview(); }
     };
     if ($('songTempo')) $('songTempo').oninput = syncTempoUI;
     $('songPublish').onclick = function () {
@@ -3848,6 +3854,7 @@
       var bpmIn = $('songBpm') ? parseFloat($('songBpm').value) : NaN;
       if (isFinite(bpmIn) && bpmIn >= 40 && bpmIn <= 300) currentSong.bpm = bpmIn;
       if ($('songLoop')) currentSong.loop = !!$('songLoop').checked;
+      if ($('songCollab')) currentSong.collab = !!$('songCollab').checked;
     }
     renderTrackControls();
     renderSongEditor();
@@ -4029,12 +4036,13 @@
       title: $('songTitle') ? $('songTitle').value : '',
       bpm: $('songBpm') ? Number($('songBpm').value) : 120,
       loop: $('songLoop') ? !!$('songLoop').checked : false,
+      collab: $('songCollab') ? !!$('songCollab').checked : false,
       song: currentSong ? cloneDraftValue(currentSong) : null,
       edit: { track: songEdit.track, dur: songEdit.dur, oct: songEdit.oct }
     };
   }
   function isDefaultSongDraft(state) {
-    if ((state.name !== '' && state.name !== 'my-song') || state.title || state.bpm !== 120 || state.loop) return false;
+    if ((state.name !== '' && state.name !== 'my-song') || state.title || state.bpm !== 120 || state.loop || state.collab) return false;
     if (!state.song) return true;
     return !state.song.title && state.song.bpm === 120 && !state.song.loop &&
       state.song.tracks.length === 1 && state.song.tracks[0].wave === 'square' &&
@@ -4063,6 +4071,7 @@
     if ($('songTitle')) $('songTitle').value = String(draft.title || (cleanSong && cleanSong.title) || '').slice(0, 128);
     if ($('songBpm')) $('songBpm').value = Math.max(40, Math.min(300, Number(draft.bpm) || (cleanSong && cleanSong.bpm) || 120));
     if ($('songLoop')) $('songLoop').checked = !!draft.loop;
+    if ($('songCollab')) $('songCollab').checked = !!(draft.collab ?? (cleanSong && cleanSong.collab));
     if ($('dvalSong')) $('dvalSong').textContent = 'sfx-song/' + songNameVal;
     var edit = draft.edit || {};
     songEdit.track = Math.max(0, Math.min(cleanSong ? cleanSong.tracks.length - 1 : 0, parseInt(edit.track, 10) || 0));
