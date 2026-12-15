@@ -201,7 +201,8 @@ export const UROURO_COUNTER_KEYS = [
   'plazaPosts', 'plazaReacts', 'shootingStars',
   'rainShelter', 'danceCircle', 'waveChain',
   // チュートリアル系（やったかどうかだけ。誰に・何を、は含まない）
-  'signReads', 'historyOpens', 'notifOpens', 'jukeboxRequests', 'easyComposeClicks'
+  'signReads', 'historyOpens', 'notifOpens', 'jukeboxRequests', 'easyComposeClicks',
+  'channelPosts'
 ];
 export const UROURO_COUNTER_MAX = 10_000_000;
 

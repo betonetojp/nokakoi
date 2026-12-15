@@ -2029,6 +2029,25 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   white-space: pre-line;
   line-height: 1.6;
 }
+.urouro-sign-channel-btn {
+  display: block;
+  margin: 10px auto 0;
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: 1px solid #dbe4f0;
+  background: #ffffff;
+  color: #334155;
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.urouro-sign-channel-btn:hover {
+  background: #f8fafc;
+  border-color: #cbd5e1;
+}
+
 .urouro-sign-from {
   display: block;
   margin: 8px 0 0 auto;

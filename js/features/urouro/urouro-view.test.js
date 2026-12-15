@@ -253,6 +253,100 @@ describe('urouro-view', () => {
     expect(mocks.unsub).toHaveBeenCalledTimes(1);
   });
 
+  it('counts urouro channel posts for the channel-post achievement even while paused', () => {
+    const myPk = 'a'.repeat(64);
+    localStorage.setItem('pubkey', myPk);
+    const state = makeState({
+      pubkey: myPk,
+      feeds: {
+        home: { follows: ['b'.repeat(64)] },
+        mentions: { list: [], map: new Map() }
+      }
+    });
+    const sm = makeSettingsManager();
+    getAppState.mockReturnValue(state);
+    getSettingsManager.mockReturnValue(sm);
+
+    const container = document.getElementById('feed-urouro');
+    initUrouroView(container, state, sm);
+    // 広場を開いていない（pause 中）でもチャンネル投稿は数える
+    const channelId = '41178cc45e20836972495b154252e7f48b9570af1668806fade09a60b8611fe0';
+    const publish = (tags) => window.dispatchEvent(new CustomEvent('nokakoi:eventPublished', {
+      detail: {
+        event: {
+          id: `ev-${Math.random()}`, pubkey: myPk, kind: 42,
+          created_at: Math.floor(Date.now() / 1000), content: 'こんにちは', tags
+        }
+      }
+    }));
+    publish([['e', 'f'.repeat(64), '', 'root']]); // 別チャンネルは数えない
+    publish([['e', channelId, '', 'root']]);
+
+    let ach = JSON.parse(localStorage.getItem(`urouro-achievements:${myPk}`));
+    expect(ach.counters.channelPosts).toBe(1);
+    expect(ach.unlocked['channel-post']).toBeFalsy(); // 解除のお知らせは広場に来たとき
+
+    resumeUrouroView();
+    ach = JSON.parse(localStorage.getItem(`urouro-achievements:${myPk}`));
+    expect(ach.unlocked['channel-post']).toBeTruthy();
+
+    pauseUrouroView();
+  });
+
+  it('unlocks omochat hug and fish achievements from local activity counts', () => {
+    const myPk = 'a'.repeat(64);
+    localStorage.setItem('pubkey', myPk);
+    localStorage.setItem(`urouro-activity-counts:${myPk}`, JSON.stringify({
+      zaps: 0, omochatHug: 2, omochatFish: 1
+    }));
+    const state = makeState({
+      pubkey: myPk,
+      feeds: {
+        home: { follows: ['b'.repeat(64)] },
+        mentions: { list: [], map: new Map() }
+      }
+    });
+    const sm = makeSettingsManager();
+    getAppState.mockReturnValue(state);
+    getSettingsManager.mockReturnValue(sm);
+
+    const container = document.getElementById('feed-urouro');
+    initUrouroView(container, state, sm);
+    resumeUrouroView();
+
+    const ach = JSON.parse(localStorage.getItem(`urouro-achievements:${myPk}`));
+    expect(ach.unlocked['omochat-hug']).toBeTruthy();
+    expect(ach.unlocked['omochat-fish']).toBeTruthy();
+
+    pauseUrouroView();
+  });
+
+  it('shows a channel button on the signboard news tab only', () => {
+    const state = makeState({ pubkey: null });
+    const sm = makeSettingsManager();
+    getAppState.mockReturnValue(state);
+    getSettingsManager.mockReturnValue(sm);
+
+    const container = document.getElementById('feed-urouro');
+    initUrouroView(container, state, sm);
+    resumeUrouroView();
+
+    container.querySelector('.urouro-sign-btn').click();
+    const channelBtn = container.querySelector('.urouro-sign-channel-btn');
+    expect(channelBtn).toBeTruthy();
+    expect(channelBtn.textContent).toContain('うろうろチャンネル');
+    expect(container.querySelector('.urouro-sign-body').textContent)
+      .toContain('更新情報はうろうろチャンネルで流してるよ');
+
+    // 遊び方タブには出ない
+    const howtoTab = [...container.querySelectorAll('.urouro-sign-tab')]
+      .find(el => el.textContent === '遊び方');
+    howtoTab.click();
+    expect(container.querySelector('.urouro-sign-channel-btn')).toBeNull();
+
+    pauseUrouroView();
+  });
+
   it('shows only the active count with an icon in the status badge', () => {
     const state = makeState({ pubkey: null });
     const sm = makeSettingsManager();
@@ -1813,17 +1907,18 @@ it('resizes history overlay by dragging its top handle within min/max', () => {
     container.querySelector('.urouro-item-box-tab[data-mode="achievements"]').click();
     const titles = [...container.querySelectorAll('.urouro-ach-title')]
       .map(el => el.textContent);
-    expect(titles.slice(0, 7)).toEqual([
+    expect(titles.slice(0, 10)).toEqual([
       '看板を読んだ', '広場の履歴を開いた', '通知パネルを開いた',
       '広場からこんにちは', '広場からリアクション',
-      'はじめてのリクエスト', 'かんたん作曲を開いた'
+      'はじめてのリクエスト', 'かんたん作曲を開いた', 'チャンネルで一言',
+      'ぎゅっとハグ', '魚でぺちん'
     ]);
     expect(titles.slice(-3)).toEqual([
       '雨宿り', 'ダンスの輪', 'お供ドロップ率アップを体験した'
     ]);
     expect(titles).not.toContain('ウーロ長者');
     expect(container.querySelector('.urouro-item-box-title').textContent)
-      .toContain('5 / 18');
+      .toContain('5 / 21');
 
     pauseUrouroView();
   });

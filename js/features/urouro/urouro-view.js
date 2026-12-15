@@ -47,6 +47,7 @@ import {
   mergeEquipmentState,
   hasLocalActivity,
   clearLocalActivity,
+  getActivityCounts,
   URO_COIN_DROP_ID,
   URO_COIN_IMAGE_SRC,
   URO_CRACKER_PRICE,
@@ -95,7 +96,8 @@ const FALLBACK_TEXT = {
   'urouro.action.highfive': 'ハイタッチ',
   'urouro.sign.news': 'お知らせ',
   'urouro.sign.howto': '遊び方',
-  'urouro.sign.newsBody': '・ジュークボックスが増えたよ（曲を流せるよ）\n・クラッカーがお店に増えたよ（紙吹雪が舞うよ）\n・夜の広場で流れ星が見られるかも\n・ハイタッチができるようになったよ（アクションメニューから）\n・実績帳ができたよ\n・手を振ると、誰かが振り返してくれるかも\n・装備の付け替えがその場でみんなに見えるよ',
+  'urouro.sign.newsBody': '・更新情報はうろうろチャンネルで流してるよ\n・実績が増えたよ（チャンネル投稿、omochatのハグと魚）\n・右上の人数は、今アクションしてる人の数だよ\n・12/20に本番公開だよ。移行の案内は近づいたら出すね',
+  'urouro.sign.channel': 'うろうろチャンネルを見る',
   'urouro.sign.howtoBody': '・落ちてるものに近づくと拾えるよ\n・アクションメニューでジャンプ・ダンス・ハイタッチ\n・アイテムボックスで付け替え、図鑑でコレクション確認\n・クラッカーと花火と焚き火はウーロで買えるよ',
   'urouro.sign.from': 'べたみゅより🧸',
   'urouro.event.christmas.name': 'クリスマスイベント',
@@ -187,6 +189,12 @@ const FALLBACK_TEXT = {
   'urouro.ach.jukebox-request.desc': 'ジュークボックスに曲を入れる',
   'urouro.ach.easy-compose': 'かんたん作曲を開いた',
   'urouro.ach.easy-compose.desc': 'ジュークボックスからかんたん作曲を開く',
+  'urouro.ach.channel-post': 'チャンネルで一言',
+  'urouro.ach.channel-post.desc': 'うろうろチャンネルに投稿する',
+  'urouro.ach.omochat-hug': 'ぎゅっとハグ',
+  'urouro.ach.omochat-hug.desc': 'omochatで🫂する',
+  'urouro.ach.omochat-fish': '魚でぺちん',
+  'urouro.ach.omochat-fish.desc': 'omochatで🐟する',
   'urouro.ach.first-pickup': 'はじめての拾いもの',
   'urouro.ach.first-pickup.desc': '広場の落とし物を拾う',
   'urouro.ach.companion': 'お供と出会った',
@@ -258,6 +266,9 @@ const UROURO_ACHIEVEMENTS = [
   { id: 'plaza-react', local: true },
   { id: 'jukebox-request', local: true },
   { id: 'easy-compose', local: true },
+  { id: 'channel-post', local: true },
+  { id: 'omochat-hug', local: true },
+  { id: 'omochat-fish', local: true },
   // 広場で遊ぶ
   { id: 'first-pickup' },
   { id: 'firework', local: true },
@@ -276,6 +287,9 @@ const UROURO_ACHIEVEMENTS = [
   { id: 'uro-100', hidden: true },
   { id: 'crown', hidden: true }
 ];
+
+// うろうろチャンネル（kind:40）。チャンネル投稿の実績判定に使う
+const UROURO_CHANNEL_ID = '41178cc45e20836972495b154252e7f48b9570af1668806fade09a60b8611fe0';
 
 // 案内看板の書き手（べたみゅ）。署名タップでプロフィールを開く
 const UROURO_SIGN_AUTHOR_PUBKEY = '0eb777d46da351158384c48aa16ac430f2cda208b0a2b13629de47b66fff8a11';
@@ -679,9 +693,20 @@ class UrouroController {
       }
     };
     this._onEventPublished = (e) => {
-      if (!this.active || !this.engine) return;
       const ev = e && e.detail ? e.detail.event : null;
       if (!ev) return;
+      // うろうろチャンネルへの投稿は広場を開いていない間も数える
+      // （解除のお知らせは次に広場へ来たときに出る）
+      if (ev.kind === 42 && Array.isArray(ev.tags)
+        && ev.tags.some(tag => tag[0] === 'e' && tag[1] === UROURO_CHANNEL_ID)) {
+        const ach = this._ensureAchievements();
+        if (ach) {
+          ach.counters.channelPosts = (ach.counters.channelPosts || 0) + 1;
+          this._saveAchievements();
+          if (this.active) this._checkAchievements();
+        }
+      }
+      if (!this.active || !this.engine) return;
       const copy = { ...ev, __localPublished: true };
       if (this._handleEngineEvent(copy, Date.now())) {
         this._requestProfilesForAvatars();
@@ -879,9 +904,29 @@ class UrouroController {
       });
       tabs.appendChild(btn);
     }
+    this.signPanelEl.appendChild(tabs);
     const body = document.createElement('div');
     body.className = 'urouro-sign-body';
     body.textContent = tr(`urouro.sign.${tab}Body`);
+    if (tab === 'news') {
+      const channelBtn = document.createElement('button');
+      channelBtn.type = 'button';
+      channelBtn.className = 'urouro-sign-channel-btn';
+      channelBtn.textContent = tr('urouro.sign.channel');
+      channelBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (this.signPanelEl) this.signPanelEl.hidden = true;
+        import('../channel/channel-ui.js').then(mod => {
+          if (mod && typeof mod.openChannelFromExternal === 'function') {
+            mod.openChannelFromExternal(UROURO_CHANNEL_ID, this.state);
+          }
+        }).catch(() => { });
+      });
+      this.signPanelEl.appendChild(body);
+      this.signPanelEl.appendChild(channelBtn);
+    } else {
+      this.signPanelEl.appendChild(body);
+    }
     const from = document.createElement('button');
     from.type = 'button';
     from.className = 'urouro-sign-from';
@@ -890,8 +935,6 @@ class UrouroController {
       e.stopPropagation();
       this._openProfile(UROURO_SIGN_AUTHOR_PUBKEY);
     });
-    this.signPanelEl.appendChild(tabs);
-    this.signPanelEl.appendChild(body);
     this.signPanelEl.appendChild(from);
   }
 
@@ -2285,6 +2328,9 @@ class UrouroController {
           item => item.by && item.by === this._equipmentPubkey
         );
       case 'easy-compose': return (ach.counters.easyComposeClicks || 0) > 0;
+      case 'channel-post': return (ach.counters.channelPosts || 0) > 0;
+      case 'omochat-hug': return getActivityCounts(this._equipmentPubkey).omochatHug > 0;
+      case 'omochat-fish': return getActivityCounts(this._equipmentPubkey).omochatFish > 0;
       default: return false;
     }
   }
