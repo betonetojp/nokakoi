@@ -149,6 +149,7 @@ import {
   computeCompanionLiftTarget,
   stepCompanionLift
 } from './urouro-avatar-dom.js';
+import { recordUrouroChannelPost, UROURO_CHANNEL_ID } from './urouro-equipment.js';
 
 function makeState(overrides = {}) {
   return {
@@ -271,14 +272,20 @@ describe('urouro-view', () => {
     initUrouroView(container, state, sm);
     // 広場を開いていない（pause 中）でもチャンネル投稿は数える
     const channelId = '41178cc45e20836972495b154252e7f48b9570af1668806fade09a60b8611fe0';
-    const publish = (tags) => window.dispatchEvent(new CustomEvent('nokakoi:eventPublished', {
-      detail: {
-        event: {
-          id: `ev-${Math.random()}`, pubkey: myPk, kind: 42,
-          created_at: Math.floor(Date.now() / 1000), content: 'こんにちは', tags
-        }
+    const publish = (tags) => {
+      // 発行フック（notifyPublishedEvent）が先にカウンタへ記録し、その後イベントが飛ぶ
+      if (tags.some(tag => tag[0] === 'e' && tag[1] === UROURO_CHANNEL_ID)) {
+        recordUrouroChannelPost(myPk);
       }
-    }));
+      window.dispatchEvent(new CustomEvent('nokakoi:eventPublished', {
+        detail: {
+          event: {
+            id: `ev-${Math.random()}`, pubkey: myPk, kind: 42,
+            created_at: Math.floor(Date.now() / 1000), content: 'こんにちは', tags
+          }
+        }
+      }));
+    };
     publish([['e', 'f'.repeat(64), '', 'root']]); // 別チャンネルは数えない
     publish([['e', channelId, '', 'root']]);
 
@@ -317,6 +324,45 @@ describe('urouro-view', () => {
     const ach = JSON.parse(localStorage.getItem(`urouro-achievements:${myPk}`));
     expect(ach.unlocked['omochat-hug']).toBeTruthy();
     expect(ach.unlocked['omochat-fish']).toBeTruthy();
+
+    pauseUrouroView();
+  });
+
+  it('backfills the channel-post achievement from a relay query on entry', () => {
+    const myPk = 'a'.repeat(64);
+    localStorage.setItem('pubkey', myPk);
+    const channelId = '41178cc45e20836972495b154252e7f48b9570af1668806fade09a60b8611fe0';
+    const subscribeMany = vi.fn((relays, filters, cbs) => {
+      const f = filters[0];
+      if (f.kinds.includes(42) && f['#e']?.includes(channelId)) {
+        cbs.onevent({
+          id: 'past-channel-post', pubkey: myPk, kind: 42,
+          created_at: 100, content: 'わーい',
+          tags: [['e', channelId, '', 'root']]
+        });
+      }
+      cbs.oneose();
+      return { close: vi.fn() };
+    });
+    const state = makeState({
+      pubkey: myPk,
+      pool: { publish: vi.fn(), subscribeMany },
+      feeds: {
+        home: { follows: ['b'.repeat(64)] },
+        mentions: { list: [], map: new Map() }
+      }
+    });
+    const sm = makeSettingsManager();
+    getAppState.mockReturnValue(state);
+    getSettingsManager.mockReturnValue(sm);
+
+    const container = document.getElementById('feed-urouro');
+    initUrouroView(container, state, sm);
+    resumeUrouroView();
+
+    const ach = JSON.parse(localStorage.getItem(`urouro-achievements:${myPk}`));
+    expect(ach.counters.channelPosts).toBe(1);
+    expect(ach.unlocked['channel-post']).toBeTruthy();
 
     pauseUrouroView();
   });

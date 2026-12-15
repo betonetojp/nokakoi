@@ -48,6 +48,7 @@ import {
   hasLocalActivity,
   clearLocalActivity,
   getActivityCounts,
+  UROURO_CHANNEL_ID,
   URO_COIN_DROP_ID,
   URO_COIN_IMAGE_SRC,
   URO_CRACKER_PRICE,
@@ -287,9 +288,6 @@ const UROURO_ACHIEVEMENTS = [
   { id: 'uro-100', hidden: true },
   { id: 'crown', hidden: true }
 ];
-
-// うろうろチャンネル（kind:40）。チャンネル投稿の実績判定に使う
-const UROURO_CHANNEL_ID = '41178cc45e20836972495b154252e7f48b9570af1668806fade09a60b8611fe0';
 
 // 案内看板の書き手（べたみゅ）。署名タップでプロフィールを開く
 const UROURO_SIGN_AUTHOR_PUBKEY = '0eb777d46da351158384c48aa16ac430f2cda208b0a2b13629de47b66fff8a11';
@@ -699,9 +697,18 @@ class UrouroController {
       // （解除のお知らせは次に広場へ来たときに出る）
       if (ev.kind === 42 && Array.isArray(ev.tags)
         && ev.tags.some(tag => tag[0] === 'e' && tag[1] === UROURO_CHANNEL_ID)) {
+        // ロック解除直後など、装備側の pubkey がまだ揃っていない場合に備える
+        this._ensureOwnEquipment();
         const ach = this._ensureAchievements();
         if (ach) {
-          ach.counters.channelPosts = (ach.counters.channelPosts || 0) + 1;
+          // 加算は発行フック側で済んでいる。保存済みカウンタを取り込むだけ
+          try {
+            const raw = localStorage.getItem(`urouro-achievements:${this._achievementsPubkey}`);
+            const stored = raw ? JSON.parse(raw) : null;
+            if (stored && stored.counters) {
+              ach.counters = mergeCounters(ach.counters, stored.counters);
+            }
+          } catch (_err) { }
           this._saveAchievements();
           if (this.active) this._checkAchievements();
         }
@@ -3787,6 +3794,84 @@ class UrouroController {
     return done;
   }
 
+  // チャンネル投稿の実績は、数え漏らした分（他端末・記録前の投稿）を
+  // 入場時の1回照会で補う。見つかれば「投稿済み」として数える
+  _backfillChannelPosts() {
+    this._ensureOwnEquipment();
+    const pk = this._equipmentPubkey;
+    if (!pk || this._channelBackfillFor === pk) return;
+    // 見つからなかった回は少し間隔を空けて再試行する（投稿直後の入場で拾えるように）
+    if (this._channelBackfillRetryAt && Date.now() < this._channelBackfillRetryAt) return;
+    const ach = this._ensureAchievements();
+    if (!ach) return;
+    if ((ach.counters.channelPosts || 0) > 0) {
+      this._channelBackfillFor = pk;
+      return;
+    }
+    const state = this.state || getAppState();
+    if (!state || !state.pool || typeof state.pool.subscribeMany !== 'function') return;
+    // チャンネル投稿は書き込みリレー＋チャンネルのリレーへ出るので、
+    // 読み取り側だけでなく書き込み側も含めて探す
+    const readRelays = Array.from(new Set([
+      ...(getReadRelays(state.relays) || []).slice(0, 5),
+      ...(getWriteRelays(state.relays) || []).slice(0, 3)
+    ])).slice(0, 6);
+    if (readRelays.length === 0) return;
+    let responded = false;
+    let found = false;
+    let settled = 0;
+    let finished = false;
+    const subs = [];
+    const finish = () => {
+      if (finished) return;
+      finished = true;
+      clearTimeout(timer);
+      for (const sub of subs) {
+        try { if (sub && typeof sub.close === 'function') sub.close(); } catch (_e) { }
+      }
+      if (!responded) return; // 無反応なら次の入場で再試行する
+      if (!found) {
+        // まだ投稿していないだけかもしれない。完了扱いにせず、
+        // 2分空けて次の入場で再試行する（この後投稿した場合に拾える）
+        this._channelBackfillRetryAt = Date.now() + 120_000;
+        return;
+      }
+      this._channelBackfillFor = pk;
+      if (found && this._equipmentPubkey === pk) {
+        const current = this._ensureAchievements();
+        if (current && !(current.counters.channelPosts > 0)) {
+          current.counters.channelPosts = 1;
+          this._saveAchievements();
+          this._checkAchievements();
+        }
+      }
+    };
+    const timer = setTimeout(finish, 4000);
+    const filter = { kinds: [42], authors: [pk], '#e': [UROURO_CHANNEL_ID], limit: 1 };
+    for (const relay of readRelays) {
+      try {
+        const sub = state.pool.subscribeMany([relay], [filter], {
+          onevent: (ev) => {
+            responded = true;
+            if (ev && ev.kind === 42) {
+              found = true;
+              finish();
+            }
+          },
+          oneose: () => {
+            responded = true;
+            settled += 1;
+            if (settled >= readRelays.length) finish();
+          }
+        });
+        subs.push(sub);
+      } catch (_e) {
+        settled += 1;
+      }
+    }
+    if (settled >= readRelays.length) finish();
+  }
+
   _syncComposeButtonState() {
     if (!this.composeBtn) return;
     let readOnly = false;
@@ -5024,6 +5109,7 @@ class UrouroController {
       this._resubscribe({ backfill });
     }
     this._updateSky();
+    this._backfillChannelPosts();
     this._scheduleShootingStar();
     if (!this._skyTimer) {
       this._skyTimer = setInterval(() => this._updateSky(), 30_000);
