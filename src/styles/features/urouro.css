@@ -151,7 +151,8 @@ body.urouro-composer-open #composer .composer-login-prompt {
 
 .urouro-fullscreen-btn,
 .urouro-empty-switch {
-  height: 32px;
+  /* 切り替え枠の中のボタン（30px）と高さ・中心を揃える */
+  height: 30px;
   padding: 0 12px;
   border-radius: 999px;
   border: 1px solid #dbe4f0;
@@ -489,23 +490,24 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
 .urouro-status {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 4px 10px;
+  gap: 5px;
+  /* 切り替え枠の中のボタン・全画面ボタン（30px）と同じ高さに揃える */
+  height: 30px;
+  box-sizing: border-box;
+  padding: 0 10px;
   border-radius: 999px;
   background: #f8fafc;
   border: 1px solid #e2e8f0;
   font-size: 0.78rem;
   font-weight: 600;
   color: #475569;
+  white-space: nowrap;
 }
 
-.urouro-status-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: #34d399;
-  box-shadow: 0 0 0 3px rgba(52, 211, 153, 0.22);
-  animation: urouro-live-pulse 2.2s ease-in-out infinite;
+.urouro-status .urouro-btn-icon {
+  width: 18px;
+  height: 18px;
+  color: #34d399;
 }
 
 /* --- ふんわり白背景ステージ --- */
@@ -1436,17 +1438,6 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   }
 }
 
-@keyframes urouro-live-pulse {
-  0%, 100% {
-    opacity: 1;
-    transform: scale(1);
-  }
-  50% {
-    opacity: 0.65;
-    transform: scale(0.88);
-  }
-}
-
 @media (max-width: 640px) {
   .urouro-toolbar {
     padding: 8px 10px;
@@ -1463,7 +1454,6 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .urouro-status-dot,
   .urouro-bubble {
     animation: none;
   }

@@ -253,6 +253,50 @@ describe('urouro-view', () => {
     expect(mocks.unsub).toHaveBeenCalledTimes(1);
   });
 
+  it('shows only the active count with an icon in the status badge', () => {
+    const state = makeState({ pubkey: null });
+    const sm = makeSettingsManager();
+    getAppState.mockReturnValue(state);
+    getSettingsManager.mockReturnValue(sm);
+
+    const container = document.getElementById('feed-urouro');
+    initUrouroView(container, state, sm);
+    resumeUrouroView();
+
+    const badge = container.querySelector('.urouro-status');
+    expect(badge).toBeTruthy();
+    expect(badge.querySelector('.urouro-btn-icon')).toBeTruthy();
+    expect(badge.querySelector('.urouro-status-dot')).toBeNull();
+    expect(container.querySelector('.urouro-status-text')?.textContent).toBe('0人');
+    expect(badge.title).toContain('うろうろ中 0人');
+
+    // 20777 を送った人だけ「うろうろ中」に数える（投稿だけの人は数えない）
+    const onEvent = mocks.subOnce.mock.calls[0][3];
+    const nowSec = Math.floor(Date.now() / 1000);
+    onEvent({
+      id: 'ev-post',
+      pubkey: 'c'.repeat(64),
+      kind: 1,
+      created_at: nowSec,
+      content: '投稿だけの人',
+      tags: []
+    });
+    expect(container.querySelector('.urouro-status-text')?.textContent).toBe('0人');
+
+    onEvent({
+      id: 'ev-act',
+      pubkey: 'd'.repeat(64),
+      kind: 20777,
+      created_at: nowSec,
+      content: '',
+      tags: [['t', 'nokakoi-urouro'], ['action', 'wave']]
+    });
+    expect(container.querySelector('.urouro-status-text')?.textContent).toBe('1人');
+    expect(badge.title).toContain('うろうろ中 1人');
+
+    pauseUrouroView();
+  });
+
   it('reflects equipment changes from another window via the storage event', () => {
     const myPk = 'a'.repeat(64);
     localStorage.setItem('pubkey', myPk);

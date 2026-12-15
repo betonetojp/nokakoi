@@ -948,13 +948,12 @@ class UrouroController {
 
     const statusBadge = document.createElement('div');
     statusBadge.className = 'urouro-status';
-    const statusDot = document.createElement('span');
-    statusDot.className = 'urouro-status-dot';
-    statusDot.setAttribute('aria-hidden', 'true');
+    // 「うろうろ中」の人数だけを、アクションボタンと同じアイコン＋数字で出す
+    statusBadge.appendChild(createPlazaIcon('icon/action.png'));
     const statusText = document.createElement('span');
     statusText.className = 'urouro-status-text';
-    statusBadge.appendChild(statusDot);
     statusBadge.appendChild(statusText);
+    this.statusBadgeEl = statusBadge;
 
     const composeBtn = document.createElement('button');
     composeBtn.type = 'button';
@@ -4846,14 +4845,14 @@ class UrouroController {
       }
     }
 
-    const statusSig = `${count}:${activeCount}`;
+    const statusSig = `${activeCount}`;
     if (force || this._lastStatusCount !== statusSig) {
       this._lastStatusCount = statusSig;
       if (this.statusTextEl) {
-        const active = activeCount > 0
-          ? ` · ${tr('urouro.activeCount', { count: activeCount })}` : '';
-        this.statusTextEl.textContent =
-          `${tr('urouro.live')} · ${tr('urouro.count', { count })}${active}`;
+        this.statusTextEl.textContent = tr('urouro.count', { count: activeCount });
+      }
+      if (this.statusBadgeEl) {
+        this.statusBadgeEl.title = tr('urouro.activeCount', { count: activeCount });
       }
     }
 
