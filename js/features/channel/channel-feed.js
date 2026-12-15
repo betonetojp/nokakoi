@@ -5,7 +5,7 @@
 import { getReadRelays, getWriteRelays, normalizeRelayUrl } from '../../core/relay.js';
 import { cacheEvent } from '../../core/state.js';
 import { fetchChannelMetadata, pickChannelRootRelayHints } from './channel.js';
-import { getClientAttachInfo, signEventWithMode, reactToEvent, repostEvent, enrichDraftTagsFromContent } from '../post/actions.js';
+import { getClientAttachInfo, signEventWithMode, reactToEvent, repostEvent, enrichDraftTagsFromContent, notifyPublishedEvent } from '../post/actions.js';
 import { setReplyTarget } from '../post/composer.js';
 import { renderEvent } from '../../ui/renderers/post-renderer.js';
 import { getNip19 } from '../../core/nostr-compat.js';
@@ -552,6 +552,8 @@ export async function sendChannelMessage(rootId, content, state, options = {}) {
   }
 
   cacheEvent(state, signedEv);
+  // 通常投稿と同じ発行フックを通す（実績カウンタ等の記録用）
+  notifyPublishedEvent(signedEv);
   return signedEv;
 }
 

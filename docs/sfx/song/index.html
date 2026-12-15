@@ -30,12 +30,12 @@
 <h2><span class="ja-only">1. 概要</span><span class="en-only">1. Overview</span></h2>
 <p class="ja-only">曲は <strong>kind:30078</strong> に <code>d = "sfx-song/&lt;名前&gt;"</code> で公開する。効果音パックとは名前空間を分け、仕様も独立させる（パック側は安定、曲側は試行錯誤の段階）。再生はクライアント側の Web Audio で行い、音声ファイルは運ばない。</p>
 <p class="en-only">A song is published as <strong>kind:30078</strong> with <code>d = "sfx-song/&lt;name&gt;"</code>. The namespace and the spec are separate from SFX packs (packs are stable; songs are experimental). Playback is client-side Web Audio; no audio files are transferred.</p>
-<p class="ja-only">公開イベントには、発見用にパック仕様と共通のマーカー <code>["t", "nokakoi-sfx"]</code> を付ける（理由と取得方法は<a href="../">パック仕様の「発見」</a>を参照）。</p>
-<p class="en-only">Published events carry the discovery marker <code>["t", "nokakoi-sfx"]</code>, shared with the pack spec (see <a href="../">Discovery in the pack spec</a> for why and how to fetch).</p>
+<p class="ja-only">公開イベントには、発見用に JP-NIPs JP-03 のマーカー <code>["t", "sfx-song"]</code> を付け、互換のためパック仕様と共通の <code>["t", "nokakoi-sfx"]</code> も併記する。探すときは両方の印で引く（理由と取得方法は<a href="../">パック仕様の「発見」</a>を参照）。既存曲は、作者が上書き更新したものから順に <code>sfx-song</code> が付く。</p>
+<p class="en-only">Published events carry the JP-NIPs JP-03 discovery marker <code>["t", "sfx-song"]</code>, plus <code>["t", "nokakoi-sfx"]</code> (shared with the pack spec) for compatibility. Discovery queries use both markers (see <a href="../">Discovery in the pack spec</a> for why and how to fetch). Existing songs gain <code>sfx-song</code> as their authors republish them.</p>
 
 <h2><span class="ja-only">2. 形式</span><span class="en-only">2. Format</span></h2>
 <pre>{
-  <span class="cm">// kind: 30078, tags: [["d", "sfx-song/test-drive"], ["t", "nokakoi-sfx"]]</span>
+  <span class="cm">// kind: 30078, tags: [["d", "sfx-song/test-drive"], ["t", "nokakoi-sfx"], ["t", "sfx-song"]]</span>
   "version": 1,
   "title": "テストドライブ",
   "bpm": 160,
@@ -53,7 +53,7 @@
   <tr><td><code>title</code></td><td><span class="ja-only">表示名（任意・日本語可）。d の名前は ASCII スラッグ（英小文字・数字・ハイフン・アンダースコア）</span><span class="en-only">Display title (optional, any language). The d name is an ASCII slug (lowercase letters, digits, hyphens, underscores)</span></td></tr>
   <tr><td><code>bpm</code></td><td><span class="ja-only">テンポ。steps の長さは「拍」単位で、この bpm で秒に換算する</span><span class="en-only">Tempo. Step lengths are in beats, converted to seconds with this bpm</span></td></tr>
   <tr><td><code>loop</code></td><td><span class="ja-only">ループ再生を想定した曲かどうか（任意）</span><span class="en-only">Whether the song is meant to loop (optional)</span></td></tr>
-  <tr><td><code>collab</code></td><td><span class="ja-only">他の人がトラックを足してよいかどうか（任意、既定は false）。true の曲は、元のトラックを先頭に含んだままトラックを足した曲（フォーク）を出してよい。フォークの形式は JP-NIPs JP-03 を参照。true の曲を公開するときは、JP-03 の発見タグ <code>["t", "sfx-song"]</code> も併記する（発見マーカー <code>nokakoi-sfx</code> はそのまま付ける）</span><span class="en-only">Whether others may add tracks (optional, default false). A song with true may be forked by adding tracks after the original ones; see JP-NIPs JP-03 for the fork format. When publishing a true song, also add the JP-03 discovery tag <code>["t", "sfx-song"]</code> alongside the <code>nokakoi-sfx</code> marker</span></td></tr>
+  <tr><td><code>collab</code></td><td><span class="ja-only">他の人がトラックを足してよいかどうか（任意、既定は false）。true の曲は、元のトラックを先頭に含んだままトラックを足した曲（フォーク）を出してよい。フォークの形式は JP-NIPs JP-04 を参照（足したあとも合計4本以内。4トラック曲はフォークできない）</span><span class="en-only">Whether others may add tracks (optional, default false). A song with true may be forked by adding tracks after the original ones; see JP-NIPs JP-04 for the fork format (4 tracks total at most, so a 4-track song cannot be forked)</span></td></tr>
   <tr><td><code>tracks</code></td><td><span class="ja-only">最大4トラック。各トラックは wave / volume / steps を持つ</span><span class="en-only">Up to 4 tracks. Each track has wave / volume / steps</span></td></tr>
 </table>
 <h3><span class="ja-only">steps の表記</span><span class="en-only">Steps</span></h3>
@@ -119,6 +119,6 @@
 
 </div>
 <button id="toTop" type="button" aria-label="top">↑</button>
-<script src="../studio.js?v=80"></script>
+<script src="../studio.js?v=82"></script>
 </body>
 </html>

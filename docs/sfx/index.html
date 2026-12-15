@@ -98,8 +98,8 @@
 
 <h3><span class="ja-only">発見（ディスカバリ）</span><span class="en-only">Discovery</span></h3>
 <ul>
-  <li><span class="ja-only">公開イベントにはマーカーとして <code>["t", "nokakoi-sfx"]</code> タグを付ける（曲仕様と共通）。kind:30078 は他アプリの利用が多く、無絞りの検索では直近のトラフィックしか取得できないため、一覧の発見にはこのタグでの絞り込みが要る</span><span class="en-only">Published events carry the marker tag <code>["t", "nokakoi-sfx"]</code> (shared with the song spec). kind:30078 is heavily used by other apps, so an unfiltered scan only reaches recent traffic; listing discovery needs this tag filter</span></li>
-  <li><span class="ja-only">クライアントは <code>{"kinds":[30078], "#t":["nokakoi-sfx"]}</code> で一覧を取得し、<code>d</code> の接頭辞でパックと曲を振り分ける。タグのない旧イベントは無絞り検索の併用で拾ってよい。特定の1件は作者＋<code>#d</code> の指定で常に取得できる</span><span class="en-only">Clients list items with <code>{"kinds":[30078], "#t":["nokakoi-sfx"]}</code> and split packs from songs by the <code>d</code> prefix. Older untagged events may be picked up by also running an unfiltered scan. A specific item can always be fetched by author + <code>#d</code></span></li>
+  <li><span class="ja-only">公開イベントにはマーカーとして <code>["t", "nokakoi-sfx"]</code> タグを付ける（曲は JP-NIPs JP-03 の <code>["t", "sfx-song"]</code> も併記する）。kind:30078 は他アプリの利用が多く、無絞りの検索では直近のトラフィックしか取得できないため、一覧の発見にはこのタグでの絞り込みが要る</span><span class="en-only">Published events carry the marker tag <code>["t", "nokakoi-sfx"]</code> (songs also carry JP-NIPs JP-03's <code>["t", "sfx-song"]</code>). kind:30078 is heavily used by other apps, so an unfiltered scan only reaches recent traffic; listing discovery needs this tag filter</span></li>
+  <li><span class="ja-only">クライアントは <code>{"kinds":[30078], "#t":["nokakoi-sfx", "sfx-song"]}</code> で一覧を取得し、<code>d</code> の接頭辞でパックと曲を振り分ける（<code>sfx-song</code> だけの曲も拾うため）。タグのない旧イベントは無絞り検索の併用で拾ってよい。特定の1件は作者＋<code>#d</code> の指定で常に取得できる</span><span class="en-only">Clients list items with <code>{"kinds":[30078], "#t":["nokakoi-sfx", "sfx-song"]}</code> and split packs from songs by the <code>d</code> prefix (so songs carrying only <code>sfx-song</code> are found too). Older untagged events may be picked up by also running an unfiltered scan. A specific item can always be fetched by author + <code>#d</code></span></li>
 </ul>
 
 <h2 id="studio"><span class="ja-only">3. スタジオ: 作曲と公開</span><span class="en-only">3. Studio: compose and publish</span></h2>
@@ -260,6 +260,6 @@ nokakoi の現在の効果音（種類別 ON/OFF つき）はこの層の実装�
 </div>
 <button id="toTop" type="button" aria-label="ページトップへ戻る">↑</button>
 
-<script src="studio.js?v=80"></script>
+<script src="studio.js?v=82"></script>
 </body>
 </html>

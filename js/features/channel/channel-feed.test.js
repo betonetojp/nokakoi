@@ -502,6 +502,9 @@ describe('channel-feed', () => {
       }
     };
 
+    const publishedNotices = [];
+    const onPublished = (e) => publishedNotices.push(e.detail.event);
+    window.addEventListener('nokakoi:eventPublished', onPublished);
     const signed = await sendChannelMessage(rootId, 'channel reply', state, {
       replyToEvent: {
         id: '1'.repeat(64),
@@ -512,7 +515,11 @@ describe('channel-feed', () => {
       includedPubkeys: new Set([bobPubkey, carolPubkey])
     });
 
+    window.removeEventListener('nokakoi:eventPublished', onPublished);
     expect(signed).toBeTruthy();
+    // 通常投稿と同じ発行フックが走る（実績カウンタ等の記録用）
+    expect(publishedNotices).toHaveLength(1);
+    expect(publishedNotices[0].id).toBe(signed.id);
     expect(published).toHaveLength(1);
     expect(published[0].tags.some(t => t[0] === 'p' && t[1] === bobPubkey)).toBe(true);
     expect(published[0].tags.some(t => t[0] === 'p' && t[1] === carolPubkey)).toBe(true);

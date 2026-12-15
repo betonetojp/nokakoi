@@ -538,7 +538,8 @@
   // the last hour or so of traffic (other apps publish 30078 constantly),
   // so items carrying the marker tag are also queried by '#t' directly and
   // merged in. The unfiltered scan still catches recent untagged items.
-  var SFX_MARKER_TAG = 'nokakoi-sfx';
+  // JP-NIPs JP-03: 曲は sfx-song が必須マーカー、nokakoi-sfx は互換。探すときは両方で引く
+  var SFX_MARKER_TAGS = ['nokakoi-sfx', 'sfx-song'];
   function queryDiscoveryEvents(onPartial) {
     var seen = {}, acc = [];
     var doneCount = 0;
@@ -550,7 +551,7 @@
       if (onPartial) { try { onPartial(acc.slice(), doneCount === 2); } catch (e) {} }
     }
     queryRelaysProgressive(readRelays, { kinds: [30078], limit: 200 }, merge);
-    queryRelaysProgressive(readRelays, { kinds: [30078], '#t': [SFX_MARKER_TAG], limit: 200 }, merge);
+    queryRelaysProgressive(readRelays, { kinds: [30078], '#t': SFX_MARKER_TAGS, limit: 200 }, merge);
   }
   // Like queryRelays, but calls onPartial(mergedEvents, isFinal) every time
   // one relay finishes, so callers can render progressively instead of
@@ -1165,7 +1166,8 @@
     };
     var emptyEv = {
       kind: 30078, created_at: now + 1,
-      tags: [['d', prefix + item.name], ['t', 'nokakoi-sfx']],
+      // 曲の取り下げ版にも sfx-song を付ける（sfx-song で探す読み手に最新版として見えるように）
+      tags: [['d', prefix + item.name], ['t', 'nokakoi-sfx']].concat(prefix === 'sfx-song/' ? [['t', 'sfx-song']] : []),
       content: emptyContent
     };
     btn.disabled = true;
@@ -2128,7 +2130,7 @@
       var ev = {
         kind: 30078,
         created_at: Math.floor(Date.now() / 1000),
-        tags: [['d', 'sfx-song/' + songNameVal], ['t', 'nokakoi-sfx']].concat(currentSong.collab ? [['t', 'sfx-song']] : []),
+        tags: [['d', 'sfx-song/' + songNameVal], ['t', 'nokakoi-sfx'], ['t', 'sfx-song']],
         content: JSON.stringify(songObject(currentSong))
       };
       confirmOverwrite('sfx-song/' + songNameVal, st).then(function (ok) {

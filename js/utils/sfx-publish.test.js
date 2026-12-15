@@ -90,8 +90,14 @@ describe('buildSfxPublishDraft', () => {
     const prepared = prepareSfxPublish('song', 'my-song', SONG);
     const draft = buildSfxPublishDraft(prepared, 'abc123');
     expect(draft.kind).toBe(30078);
-    expect(draft.tags).toEqual([['d', 'sfx-song/my-song'], ['t', 'nokakoi-sfx']]);
+    expect(draft.tags).toEqual([['d', 'sfx-song/my-song'], ['t', 'nokakoi-sfx'], ['t', 'sfx-song']]);
     expect(draft.pubkey).toBe('abc123');
     expect(draft.content).toBe(prepared.content);
+  });
+
+  it('パックには sfx-song を付けない', () => {
+    const prepared = prepareSfxPublish('pack', 'my-pack', PACK);
+    const draft = buildSfxPublishDraft(prepared, 'abc123');
+    expect(draft.tags).toEqual([['d', 'sfx-pack/my-pack'], ['t', 'nokakoi-sfx']]);
   });
 });

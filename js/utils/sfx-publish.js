@@ -78,12 +78,9 @@ export function prepareSfxPublish(type, name, rawText) {
 
 export function buildSfxPublishDraft(prepared, pubkey) {
   const tags = [['d', prepared.dTag], ['t', SFX_PUBLISH_MARKER]];
-  // コラボ可の曲は JP-NIPs JP-03 の発見タグも併記する（nokakoi-sfx は発見の正本のまま）
-  if (prepared.type === 'song') {
-    try {
-      if (JSON.parse(prepared.content).collab === true) tags.push(['t', 'sfx-song']);
-    } catch { /* content は prepare 側で検証済み */ }
-  }
+  // 曲は JP-NIPs JP-03 の発見タグ sfx-song を全曲に併記する
+  // （nokakoi-sfx はパックと共通の互換マーカーとして残す）
+  if (prepared.type === 'song') tags.push(['t', 'sfx-song']);
   return {
     kind: 30078,
     created_at: Math.floor(Date.now() / 1000),
