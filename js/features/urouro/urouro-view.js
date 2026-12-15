@@ -67,7 +67,9 @@ import {
   getSfxSongEventInfo,
   startSfxSongPlayback,
   stopSfxSongPlayback,
-  fadeOutSfxSongPlayback
+  fadeOutSfxSongPlayback,
+  resolveSfxSongFork,
+  fetchSfxSongEventById
 } from '../../utils/sfx-song.js';
 import { sanitizeUrlCandidate } from '../../utils/sanitize-url.js';
 
@@ -2970,7 +2972,11 @@ class UrouroController {
         for (const ev of events) {
           const info = getSfxSongEventInfo(ev);
           if (info && info.song) {
-            resolve({ title: info.title, song: info.song });
+            // フォーク曲はチェーンを解決して重ねた曲で流す
+            resolveSfxSongFork(ev, fetchSfxSongEventById).then((fork) => {
+              if (fork && fork.song) resolve({ title: info.title, song: fork.song });
+              else resolve({ title: info.title, song: info.song });
+            }).catch(() => resolve({ title: info.title, song: info.song }));
             return;
           }
         }
