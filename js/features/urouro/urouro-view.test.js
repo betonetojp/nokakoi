@@ -1889,13 +1889,13 @@ it('resizes history overlay by dragging its top handle within min/max', () => {
     controller._syncJukeboxUi();
     expect(label.textContent).toBe('♪ ツリーに天使を飾る夜 by べたみゅ\nたけしのリクエスト');
 
-    // 作者＝リクエスト者なら2行目は出さない
+    // 作者＝リクエスト者でもリクエスト名は常に出す
     controller._jukeboxCurrent = {
       naddr: 'naddr1test', title: 'ツリーに天使を飾る夜',
       author: authorPk, by: authorPk
     };
     controller._syncJukeboxUi();
-    expect(label.textContent).toBe('♪ ツリーに天使を飾る夜 by べたみゅ');
+    expect(label.textContent).toBe('♪ ツリーに天使を飾る夜 by べたみゅ\nべたみゅのリクエスト');
 
     // 作者名が取れなければ省略する（npub短縮形は出さない）
     controller._jukeboxCurrent = {

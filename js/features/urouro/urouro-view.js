@@ -3211,8 +3211,8 @@ class UrouroController {
         const reqName = current.by
           ? this._resolveProfile(current.by).name.replace(/^📛 /, '') : '';
         const titleLine = `♪ ${this._jukeboxTitleWithAuthor(current)}`;
-        // 作者＝リクエスト者なら2行目は重複するので出さない
-        const showRequest = reqName && !this._jukeboxAuthorIsRequester(current);
+        // リクエスト者は作者と重なっても常に出す（誰が流したかが分かるように）
+        const showRequest = !!reqName;
         this.jukeboxNowLabelEl.textContent = showRequest
           ? `${titleLine}\n${tr('urouro.jukebox.requestBy', { name: reqName })}`
           : titleLine;
@@ -3237,11 +3237,6 @@ class UrouroController {
     if (entry.author) return String(entry.author).toLowerCase();
     const parsed = this._parseJukeboxNaddr(entry.naddr);
     return parsed ? parsed.pubkey : '';
-  }
-
-  _jukeboxAuthorIsRequester(entry) {
-    const author = this._jukeboxAuthorPubkey(entry);
-    return !!author && !!entry.by && author === String(entry.by).toLowerCase();
   }
 
   // 作者名はプロフィール（ペットネーム含む）が取れたときだけ。無ければ省略し、
@@ -3271,7 +3266,7 @@ class UrouroController {
   _jukeboxNowText() {
     const current = this._jukeboxCurrent;
     if (!current) return '';
-    const name = current.by && !this._jukeboxAuthorIsRequester(current)
+    const name = current.by
       ? this._resolveProfile(current.by).name.replace(/^📛 /, '')
       : '';
     const title = this._jukeboxTitleWithAuthor(current);
@@ -3313,7 +3308,7 @@ class UrouroController {
       for (const entry of this._jukeboxQueue.slice(0, 3)) {
         const q = document.createElement('div');
         q.className = 'urouro-jukebox-queue';
-        const name = entry.by && !this._jukeboxAuthorIsRequester(entry)
+        const name = entry.by
           ? this._resolveProfile(entry.by).name.replace(/^📛 /, '') : '';
         const title = this._jukeboxTitleWithAuthor(entry);
         q.textContent = name
