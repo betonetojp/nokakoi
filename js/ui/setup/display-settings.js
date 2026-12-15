@@ -17,7 +17,20 @@ import { setupSettingsSummarySync, updateSettingsGroupSummaries } from './settin
 import { playFamicomSfx, sanitizeSfxPack } from '../../utils/famicom-sfx.js';
 import { classifySfxPackUpdate, getSfxPackSource } from '../../utils/sfx-pack-update.js';
 import { fetchSfxPackSearchResults } from '../../utils/sfx-pack-search.js';
-import { prepareSfxPublish, buildSfxPublishDraft } from '../../utils/sfx-publish.js';
+import {
+  prepareSfxPublish,
+  buildSfxPublishDraft,
+  parseForkSourceNaddr,
+  buildForkTags,
+  validateForkPublishInputs
+} from '../../utils/sfx-publish.js';
+import {
+  getSfxSongEventInfo,
+  getSfxSongForkTags,
+  resolveSfxSongFork,
+  fetchSfxSongEventById
+} from '../../utils/sfx-song.js';
+import { getReadRelays, getWriteRelays, getBestRelayHint } from '../../core/relay.js';
 import { bindSfxPackCard, isSfxPackApplied, renderSfxPackBodyHtml } from '../../utils/sfx-pack-card.js';
 
 export let _settingsManagerRef = null;
@@ -720,6 +733,8 @@ export function setupDisplaySettings(settingsManager, restartFeeds, resetScrollT
   }
   const SFX_PUBLISH_RIGHTS_KEY = 'nokakoi:sfx-publish-rights-seen';
   let _sfxPrepared = null;
+  let _sfxFork = null; // チェックで検証済みのフォーク情報（公開時に再検証する）
+  let _sfxCheckSeq = 0; // 非同期チェックの競合ガード
   const sfxPublishCheckBtn = $('sfxPublishCheckBtn');
   const sfxPublishBtn = $('sfxPublishBtn');
   if (sfxPublishCheckBtn && sfxPublishBtn) {
@@ -728,6 +743,8 @@ export function setupDisplaySettings(settingsManager, restartFeeds, resetScrollT
     const summaryEl = $('sfxPublishSummary');
     const rightsEl = $('sfxPublishRights');
     const resultEl = $('sfxPublishResult');
+    const forkRow = $('sfxPublishForkRow');
+    const forkInput = $('sfxPublishForkNaddr');
     const showLine = (el, key, isError, params) => {
       if (!el) return;
       el.hidden = false;
@@ -744,27 +761,101 @@ export function setupDisplaySettings(settingsManager, restartFeeds, resetScrollT
     };
     const invalidatePrepared = () => {
       _sfxPrepared = null;
+      _sfxFork = null;
+      _sfxCheckSeq += 1;
       sfxPublishBtn.disabled = true;
       if (summaryEl) summaryEl.hidden = true;
       if (resultEl) resultEl.hidden = true;
+    };
+    const syncForkRowVisibility = () => {
+      if (forkRow) forkRow.hidden = getPublishType() !== 'song';
     };
     document.querySelectorAll('input[name="sfxPublishType"]').forEach((radio) => {
       radio.addEventListener('change', () => {
         const prefix = $('sfxPublishPrefix');
         if (prefix) prefix.textContent = getPublishType() === 'pack' ? 'sfx-pack/' : 'sfx-song/';
+        syncForkRowVisibility();
         invalidatePrepared();
       });
     });
+    syncForkRowVisibility();
     const nameInput = $('sfxPublishName');
     const jsonInput = $('sfxPublishInput');
     if (nameInput) nameInput.addEventListener('input', invalidatePrepared);
     if (jsonInput) jsonInput.addEventListener('input', invalidatePrepared);
+    if (forkInput) forkInput.addEventListener('input', invalidatePrepared);
+
+    const forkErrorKey = (error) => {
+      if (error === 'fork-invalid-naddr') return 'sfxPublish.errorForkInvalidNaddr';
+      if (error === 'fork-parent-not-found') return 'sfxPublish.errorForkParentNotFound';
+      if (error === 'fork-root-not-collab') return 'sfxPublish.errorForkRootNotCollab';
+      if (error === 'fork-bpm-mismatch') return 'sfxPublish.errorForkBpmMismatch';
+      if (error === 'fork-same-name') return 'sfxPublish.errorForkSameName';
+      if (error === 'fork-no-tracks') return 'sfxPublish.errorForkNoTracks';
+      return 'sfxPublish.errorForkParentInvalid';
+    };
+    // スタジオと同じく公開先リレーをヒントにする。親が見えたリレーが
+    // 分かればそちらを優先する（解決側が親を見つけやすくなる）。
+    const forkRelayHint = (state, parentEv) => {
+      try {
+        const seen = getBestRelayHint(state, parentEv);
+        if (seen) return seen;
+      } catch (e) { }
+      const writeRelays = getWriteRelays(state.relays);
+      if (writeRelays && writeRelays.length) return writeRelays[0];
+      const readRelays = getReadRelays(state.relays);
+      return readRelays && readRelays.length ? readRelays[0] : '';
+    };
+    // フォーク元 naddr から親・大元を取得して検証する（チェック時と公開時の両方）。
+    const resolveForkForPublish = async (prepared, forkText) => {
+      const nip19 = getNip19();
+      const parsed = parseForkSourceNaddr(
+        forkText,
+        nip19 && typeof nip19.decode === 'function' ? (s) => nip19.decode(s) : null
+      );
+      if (!parsed.ok) return parsed;
+      const state = getState();
+      if (!state || !state.pool) return { ok: false, error: 'fork-no-state' };
+      const { fetchLatestEvent } = await import('../../core/replaceable-event.js');
+      const parentEv = await fetchLatestEvent(state, 30078, parsed.pubkey, {
+        dTag: parsed.identifier,
+        timeout: 4000
+      });
+      if (!parentEv) return { ok: false, error: 'fork-parent-not-found' };
+      let rootEv = parentEv;
+      const parentForkTags = getSfxSongForkTags(parentEv);
+      if (parentForkTags) {
+        rootEv = await fetchSfxSongEventById(parentForkTags.rootId);
+        if (!rootEv) return { ok: false, error: 'fork-parent-invalid' };
+      }
+      const rootInfo = getSfxSongEventInfo(rootEv);
+      const rootLatestEv = rootInfo
+        ? await fetchLatestEvent(state, 30078, rootEv.pubkey, {
+            dTag: 'sfx-song/' + rootInfo.name,
+            timeout: 4000
+          })
+        : null;
+      const validated = validateForkPublishInputs(prepared, {
+        parentEv,
+        rootEv,
+        rootLatestEv,
+        signerPubkey: getPubkey()
+      });
+      if (!validated.ok) return validated;
+      if (parentForkTags) {
+        // 中間のチェーン（循環・中間の bpm ずれ等）は再生側と同じ解決で確かめる
+        const resolved = await resolveSfxSongFork(parentEv, fetchSfxSongEventById);
+        if (resolved.status !== 'ok') return { ok: false, error: 'fork-parent-invalid' };
+      }
+      return { ok: true, fork: validated.fork, parentEv, rootEv };
+    };
 
     sfxPublishCheckBtn.onclick = async function () {
       const type = getPublishType();
       const prepared = prepareSfxPublish(type, nameInput ? nameInput.value : '', jsonInput ? jsonInput.value : '');
       if (!prepared.ok) {
         _sfxPrepared = null;
+        _sfxFork = null;
         sfxPublishBtn.disabled = true;
         if (summaryEl) summaryEl.hidden = true;
         const key = prepared.error === 'invalid-json' ? 'sfxPublish.errorInvalidJson'
@@ -773,7 +864,30 @@ export function setupDisplaySettings(settingsManager, restartFeeds, resetScrollT
         showLine(checkMsg, key, true);
         return;
       }
+      // フォーク元が入っていれば、親・大元を取得して検証する（曲のみ）
+      let fork = null;
+      const forkText = type === 'song' && forkInput ? forkInput.value.trim() : '';
+      if (forkText) {
+        const seq = ++_sfxCheckSeq;
+        sfxPublishBtn.disabled = true;
+        const forkRes = await resolveForkForPublish(prepared, forkText);
+        if (seq !== _sfxCheckSeq) return; // 入力が変わったので古い結果は捨てる
+        if (!forkRes.ok) {
+          _sfxPrepared = null;
+          _sfxFork = null;
+          sfxPublishBtn.disabled = true;
+          if (summaryEl) summaryEl.hidden = true;
+          if (forkRes.error === 'fork-no-state') {
+            showLine(checkMsg, 'sfxPublish.errorNoState', true);
+          } else {
+            showLine(checkMsg, forkErrorKey(forkRes.error), true, { bpm: forkRes.rootBpm });
+          }
+          return;
+        }
+        fork = forkRes.fork;
+      }
       _sfxPrepared = prepared;
+      _sfxFork = fork;
       if (checkMsg) checkMsg.hidden = true;
       if (summaryEl) {
         const s = prepared.summary;
@@ -783,6 +897,9 @@ export function setupDisplaySettings(settingsManager, restartFeeds, resetScrollT
               { title: s.title, bpm: s.bpm, beats: s.beats, sec: Math.round(s.durationSec), tracks: s.trackCount })
           : t(s.title ? 'sfxPublish.summaryPack' : 'sfxPublish.summaryPackNoTitle',
               { title: s.title, count: s.soundCount });
+        if (fork) {
+          summaryEl.textContent += ' / ' + t('sfxPublish.forkSummary', { title: fork.rootTitle || fork.rootName });
+        }
         if (prepared.normalized) summaryEl.textContent += '（' + t('sfxPublish.normalized') + '）';
       }
       // 権利の注意書きは初回のみ、公開ボタンの直前に出す
@@ -826,7 +943,28 @@ export function setupDisplaySettings(settingsManager, restartFeeds, resetScrollT
       if (resultEl) resultEl.hidden = true;
       try {
         const { publishReplaceableEvent, fetchLatestEvent } = await import('../../core/replaceable-event.js');
-        const draft = buildSfxPublishDraft(prepared, pubkey);
+        // フォーク公開は公開直前に再検証する（大元の collab が外れていたら止める）
+        let forkTags = null;
+        if (_sfxFork) {
+          const forkText = forkInput ? forkInput.value.trim() : '';
+          const forkRes = await resolveForkForPublish(prepared, forkText);
+          if (!forkRes.ok) {
+            if (forkRes.error === 'fork-no-state') {
+              showLine(pubMsg, 'sfxPublish.errorNoState', true);
+            } else {
+              showLine(pubMsg, forkErrorKey(forkRes.error), true, { bpm: forkRes.rootBpm });
+            }
+            sfxPublishBtn.disabled = false;
+            return;
+          }
+          forkTags = buildForkTags(forkRes.parentEv, forkRes.rootEv, forkRelayHint(state, forkRes.parentEv));
+          if (!forkTags.length) {
+            showLine(pubMsg, 'sfxPublish.errorForkParentInvalid', true);
+            sfxPublishBtn.disabled = false;
+            return;
+          }
+        }
+        const draft = buildSfxPublishDraft(prepared, pubkey, forkTags);
         const res = await publishReplaceableEvent(state, draft);
         if (!res || !res.ok) {
           showLine(pubMsg, 'sfxPublish.publishFailed', true);
