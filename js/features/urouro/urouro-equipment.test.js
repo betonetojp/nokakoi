@@ -17,7 +17,8 @@ import {
   computeWakariLevel,
   computeWakariType,
   uroBalance,
-  duplicateUroValue
+  duplicateUroValue,
+  recordUrouroChannelPost
 } from './urouro-equipment.js';
 
 describe('urouro-equipment', () => {
@@ -239,6 +240,32 @@ describe('urouro-equipment', () => {
     expect(sanitizeEquipped({ hand: 'christmas-tree', companion: 'snowman' }))
       .toEqual({ hand: 'christmas-tree', companion: 'snowman' });
     expect(sanitizeOwned(['present'])).toEqual(['present']);
+  });
+
+  it('records urouro channel posts into the achievements record', () => {
+    const store = new Map();
+    globalThis.localStorage = {
+      getItem: (k) => (store.has(k) ? store.get(k) : null),
+      setItem: (k, v) => store.set(k, String(v)),
+      removeItem: (k) => store.delete(k)
+    };
+    const pk = 'c'.repeat(64);
+    localStorage.setItem(`urouro-achievements:${pk}`, JSON.stringify({
+      unlocked: { 'first-post': 123 },
+      bumps: { ['d'.repeat(64)]: 2 },
+      counters: { plazaPosts: 3 }
+    }));
+    recordUrouroChannelPost(pk);
+    recordUrouroChannelPost(pk);
+    const record = JSON.parse(localStorage.getItem(`urouro-achievements:${pk}`));
+    expect(record.counters.channelPosts).toBe(2);
+    expect(record.counters.plazaPosts).toBe(3);
+    expect(record.unlocked).toEqual({ 'first-post': 123 });
+    expect(record.bumps).toEqual({ ['d'.repeat(64)]: 2 });
+    // 記録が無い状態からでも作れる
+    const pk2 = 'e'.repeat(64);
+    recordUrouroChannelPost(pk2);
+    expect(JSON.parse(localStorage.getItem(`urouro-achievements:${pk2}`)).counters.channelPosts).toBe(1);
   });
 
   it('picks a catalog item', () => {

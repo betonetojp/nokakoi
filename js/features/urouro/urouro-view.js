@@ -697,11 +697,11 @@ class UrouroController {
       // （解除のお知らせは次に広場へ来たときに出る）
       if (ev.kind === 42 && Array.isArray(ev.tags)
         && ev.tags.some(tag => tag[0] === 'e' && tag[1] === UROURO_CHANNEL_ID)) {
-        // ロック解除直後など、装備側の pubkey がまだ揃っていない場合に備える
-        this._ensureOwnEquipment();
-        const ach = this._ensureAchievements();
-        if (ach) {
-          // 加算は発行フック側で済んでいる。保存済みカウンタを取り込むだけ
+        // 加算は発行フック側で済んでいる。実績帳が読み込み済みのときだけ
+        // 保存済みカウンタを取り込む（未読み込みなら次に広場へ来たとき読まれる。
+        // ここで読み込むと、離れている間に解除まで進んでしまう）
+        if (this._achievements && this._achievementsPubkey) {
+          const ach = this._achievements;
           try {
             const raw = localStorage.getItem(`urouro-achievements:${this._achievementsPubkey}`);
             const stored = raw ? JSON.parse(raw) : null;

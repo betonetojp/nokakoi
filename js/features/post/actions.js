@@ -14,7 +14,7 @@ import { cacheEvent } from '../../core/state.js';
 import { isValidHex64, parseNostrYoEvent, canReplyNostrYo } from '../../utils/helpers/nostr-yo.js';
 import { getNip07PublicKey, signNip07Event } from '../../core/nip07.js';
 import { playFamicomSfx } from '../../utils/famicom-sfx.js';
-import { recordActivityCount } from '../urouro/urouro-equipment.js';
+import { recordActivityCount, recordUrouroChannelPost, UROURO_CHANNEL_ID } from '../urouro/urouro-equipment.js';
 
 function reportActionFailure(message, statusEl) {
   if (statusEl) statusEl.textContent = message || '';
@@ -23,7 +23,7 @@ function reportActionFailure(message, statusEl) {
   try { showToast(message, { type: 'error', duration: 6000 }); } catch (_e) {}
 }
 
-function notifyPublishedEvent(ev) {
+export function notifyPublishedEvent(ev) {
   // omochat の活動を端末ローカルで数える（将来材料。投稿・リアクションは
   // うろうろの同期カウンタ側で数える）
   try {
@@ -31,6 +31,12 @@ function notifyPublishedEvent(ev) {
       const content = String(ev.content || '');
       if (content.startsWith('* 🫂')) recordActivityCount(ev.pubkey, 'omochatHug');
       if (content.startsWith('* 🐟')) recordActivityCount(ev.pubkey, 'omochatFish');
+    }
+    // うろうろチャンネルへの投稿は実績カウンタへ直接記録する
+    // （広場を開いていない間・うろうろビュー未初期化でも数える）
+    if (ev && ev.pubkey && ev.kind === 42 && Array.isArray(ev.tags)
+      && ev.tags.some(tag => tag[0] === 'e' && tag[1] === UROURO_CHANNEL_ID)) {
+      recordUrouroChannelPost(ev.pubkey);
     }
   } catch (_e) {}
   try {

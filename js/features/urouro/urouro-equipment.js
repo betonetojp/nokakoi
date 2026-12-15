@@ -591,6 +591,35 @@ export function recordActivityCount(pubkey, kind) {
   } catch (_e) { }
 }
 
+// うろうろチャンネル（kind:40）。チャンネル投稿の実績判定に使う
+export const UROURO_CHANNEL_ID = '41178cc45e20836972495b154252e7f48b9570af1668806fade09a60b8611fe0';
+
+/**
+ * うろうろチャンネルへの投稿を実績カウンタへ記録する。
+ * うろうろビューがまだ初期化されていない（広場を一度も開いていない）
+ * 状態でも数えられるよう、localStorage の実績レコードへ直接書く。
+ * 解除のお知らせは次に広場へ来たときに出る。
+ */
+export function recordUrouroChannelPost(pubkey) {
+  if (!pubkey) return;
+  try {
+    const key = `urouro-achievements:${String(pubkey).toLowerCase()}`;
+    let data = null;
+    try {
+      const raw = localStorage.getItem(key);
+      if (raw) data = JSON.parse(raw);
+    } catch (_e) { }
+    const record = (data && typeof data === 'object') ? data : {};
+    const counters = sanitizeCounters(record.counters);
+    counters.channelPosts = Math.min(UROURO_COUNTER_MAX, (counters.channelPosts || 0) + 1);
+    localStorage.setItem(key, JSON.stringify({
+      unlocked: (record.unlocked && typeof record.unlocked === 'object') ? record.unlocked : {},
+      bumps: (record.bumps && typeof record.bumps === 'object') ? record.bumps : {},
+      counters
+    }));
+  } catch (_e) { }
+}
+
 /** うろうろタブが今開いているか（活動カウントを広場経由に絞る判定） */
 export function isUrouroTabActive() {
   try {
