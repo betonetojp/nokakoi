@@ -61,6 +61,12 @@
       songLoaded: '曲「{n}」を読み込みました（{t}トラック / {b}拍 / 約{s}秒）',
       songPublish: '署名して公開', songEmptyPub: '曲が読み込まれていません',
       tempo: 'テンポ:', loop: '全体ループ', collab: 'トラックを足してよい', galleryLoop: 'ループ', mute: 'ミュート',
+      forkLabel: 'フォーク', forkMissingLabel: 'フォーク（欠けあり）', forkThis: 'フォークする',
+      forkModeNote: 'フォーク作成中: 「{n}」にトラックを重ねます（BPM {bpm} は大元の値で固定）。編集するのは足すトラックだけです',
+      forkLoading: '大元の曲を読み込んでいます…', forkNotFound: '大元の曲が見つかりませんでした',
+      forkNotCollab: 'この曲はトラックを足してよい（collab）になっていないので、フォークできません',
+      forkNeedTrack: '足すトラックに音がありません', forkSameName: '大元と同じ登録名にはできません（別の名前を付けてください）',
+      forkReady: 'フォークの準備ができました。足すトラックを作って公開してください', forkExit: 'フォーク作成をやめる',
       songSearch: '曲を検索', songNotFound: '曲が見つかりませんでした', songFoundN: '{n} 件の曲が見つかりました',
       loadPlayer: 'プレイヤーに読み込む', songMeta: 'BPM {bpm} / {t}トラック / 約{s}秒',
       delSongConfirm: '曲「{n}」を削除します。\n削除リクエスト（kind:5）と空の曲での上書きを全リレーに送信します。\n非対応リレーや保存済みのコピーには残る場合があります。よろしいですか？',
@@ -141,6 +147,12 @@
       songLoaded: 'Loaded "{n}" ({t} tracks / {b} beats / ~{s}s)',
       songPublish: 'Sign & publish', songEmptyPub: 'No song loaded',
       tempo: 'Tempo:', loop: 'Loop all', collab: 'Allow added tracks', galleryLoop: 'Loop', mute: 'Mute',
+      forkLabel: 'Fork', forkMissingLabel: 'Fork (incomplete)', forkThis: 'Fork this',
+      forkModeNote: 'Forking "{n}": add tracks on top (BPM {bpm} fixed to the root). You edit only the added tracks',
+      forkLoading: 'Loading the original song…', forkNotFound: 'The original song was not found',
+      forkNotCollab: 'This song does not allow added tracks (collab), so it cannot be forked',
+      forkNeedTrack: 'The added tracks have no notes', forkSameName: 'Use a different registered name from the original',
+      forkReady: 'Fork ready. Compose the added tracks and publish', forkExit: 'Cancel fork',
       songSearch: 'Search songs', songNotFound: 'No songs found', songFoundN: '{n} songs found',
       loadPlayer: 'Load into player', songMeta: 'BPM {bpm} / {t} tracks / ~{s}s',
       delSongConfirm: 'Delete song "{n}"?\nA deletion request (kind:5) and an empty-song overwrite will be sent to all relays.\nCopies on non-supporting relays or saved elsewhere may remain. Continue?',
@@ -1589,6 +1601,245 @@
     return o;
   }
 
+  /* ================= JP-04 forks ================= */
+  var FORK_MAX_LEVELS = 16;
+  var FORK_MAX_TRACKS = 8;
+  var forkBase = null; // { rootEv, parentEv, rootId, parentId, rootName, rootSong, baseSong, rawBpm }
+  var forkLoadInProgress = false;
+
+  function isHex64Fork(v) { return typeof v === 'string' && /^[0-9a-f]{64}$/i.test(v); }
+  function forkTagsOf(ev) {
+    if (!ev || !Array.isArray(ev.tags)) return null;
+    var rootId = '', parentId = '', address = '', pubkeys = [], relays = [];
+    ev.tags.forEach(function (tag) {
+      if (!Array.isArray(tag)) return;
+      if (tag[0] === 'e' && isHex64Fork(tag[1])) {
+        if (tag[3] === 'root' && !rootId) rootId = tag[1].toLowerCase();
+        if (tag[3] === 'parent' && !parentId) parentId = tag[1].toLowerCase();
+        if (typeof tag[2] === 'string' && tag[2].indexOf('wss://') === 0 && relays.indexOf(tag[2]) < 0) relays.push(tag[2]);
+      } else if (tag[0] === 'a' && typeof tag[1] === 'string' && !address) {
+        address = tag[1];
+        if (typeof tag[2] === 'string' && tag[2].indexOf('wss://') === 0 && relays.indexOf(tag[2]) < 0) relays.push(tag[2]);
+      } else if (tag[0] === 'p' && isHex64Fork(tag[1])) {
+        var pk = tag[1].toLowerCase();
+        if (pubkeys.indexOf(pk) < 0) pubkeys.push(pk);
+      }
+    });
+    if (!parentId) return null;
+    return { rootId: rootId || parentId, parentId: parentId, address: address, pubkeys: pubkeys, relays: relays };
+  }
+  function rawSongObjOf(ev) {
+    try {
+      var o = JSON.parse((ev && ev.content) || '');
+      return o && typeof o === 'object' ? o : null;
+    } catch (e) { return null; }
+  }
+  function rawBpmOf(ev) {
+    var o = rawSongObjOf(ev);
+    return o && typeof o.bpm === 'number' && isFinite(o.bpm) ? o.bpm : null;
+  }
+  function rawCollabOf(ev) {
+    var o = rawSongObjOf(ev);
+    return !!(o && o.collab === true);
+  }
+  // songs: root..child order (sanitized). bpm/loop from root, cap 8 tracks.
+  function mergeForkSongs(songs) {
+    if (!songs || !songs.length) return null;
+    var tracks = [];
+    for (var i = 0; i < songs.length; i++) {
+      if (!songs[i] || !Array.isArray(songs[i].tracks)) return null;
+      for (var j = 0; j < songs[i].tracks.length && tracks.length < FORK_MAX_TRACKS; j++) {
+        tracks.push(songs[i].tracks[j]);
+      }
+      if (tracks.length >= FORK_MAX_TRACKS) break;
+    }
+    if (!tracks.length) return null;
+    return {
+      title: songs[songs.length - 1].title || songs[0].title || '',
+      bpm: songs[0].bpm,
+      loop: !!songs[0].loop,
+      collab: !!songs[0].collab,
+      tracks: tracks
+    };
+  }
+  function verifyEventIdHash(ev) {
+    if (!ev || !isHex64Fork(ev.id) || typeof crypto === 'undefined' || !crypto.subtle || typeof TextEncoder === 'undefined') {
+      return Promise.resolve(false);
+    }
+    var serialized = JSON.stringify([0, ev.pubkey, ev.created_at, ev.kind, ev.tags, ev.content]);
+    return crypto.subtle.digest('SHA-256', new TextEncoder().encode(serialized)).then(function (buf) {
+      var hex = Array.prototype.map.call(new Uint8Array(buf), function (b) {
+        return ('0' + b.toString(16)).slice(-2);
+      }).join('');
+      return hex === String(ev.id).toLowerCase();
+    }).catch(function () { return false; });
+  }
+  function fetchEventByIdFork(id, extraRelays) {
+    var urls = readRelays.slice();
+    (extraRelays || []).forEach(function (u) { if (urls.indexOf(u) < 0) urls.push(u); });
+    return queryRelays(urls, { ids: [id] }).then(function (evs) {
+      var hit = null;
+      (evs || []).forEach(function (ev) {
+        if (ev && String(ev.id || '').toLowerCase() === id) hit = ev;
+      });
+      if (!hit) return null;
+      return verifyEventIdHash(hit).then(function (ok) { return ok ? hit : null; });
+    });
+  }
+  // Returns { status, song, missing, chain } — same contract as the
+  // app/card helpers. chain is root..child events when resolved.
+  function resolveForkChain(childEv) {
+    var childTags = forkTagsOf(childEv);
+    if (!childTags) return Promise.resolve({ status: 'not-fork', song: null, missing: false, chain: null });
+    var chain = [childEv];
+    var seen = {};
+    seen[String(childEv.id || '').toLowerCase()] = true;
+    var missing = false;
+    var reachedRoot = false;
+    function step(current) {
+      var tags = forkTagsOf(current);
+      if (!tags) { reachedRoot = true; return Promise.resolve(); }
+      if (chain.length >= FORK_MAX_LEVELS) return Promise.reject(new Error('too-deep'));
+      if (seen[tags.parentId]) return Promise.reject(new Error('cycle'));
+      return fetchEventByIdFork(tags.parentId, tags.relays).then(function (parent) {
+        if (!parent) { missing = true; return; }
+        seen[tags.parentId] = true;
+        chain.push(parent);
+        return step(parent);
+      });
+    }
+    return step(childEv).then(function () {
+      var ordered = chain.slice().reverse();
+      var songs = [];
+      var bpm = null;
+      for (var i = 0; i < ordered.length; i++) {
+        var raw = rawSongObjOf(ordered[i]);
+        var song = raw ? sanitizeSong(raw) : null;
+        if (!song) return { status: 'invalid', song: null, missing: false, chain: null };
+        var rb = rawBpmOf(ordered[i]);
+        if (rb === null) return { status: 'invalid', song: null, missing: false, chain: null };
+        if (bpm === null) bpm = rb;
+        else if (rb !== bpm) return { status: 'invalid', song: null, missing: false, chain: null };
+        songs.push(song);
+      }
+      if (reachedRoot) {
+        if (String(ordered[0].id || '').toLowerCase() !== childTags.rootId) {
+          return { status: 'invalid', song: null, missing: false, chain: null };
+        }
+        if (!rawCollabOf(ordered[0])) {
+          return { status: 'invalid', song: null, missing: false, chain: null };
+        }
+      }
+      var merged = mergeForkSongs(songs);
+      if (!merged) return { status: 'invalid', song: null, missing: false, chain: null };
+      merged.fork = { missing: missing, levels: ordered.length };
+      return { status: missing ? 'partial' : 'ok', song: merged, missing: missing, chain: ordered };
+    }).catch(function () {
+      return { status: 'invalid', song: null, missing: false, chain: null };
+    });
+  }
+  function buildForkPreviewSong() {
+    if (!forkBase || !currentSong) return null;
+    var added = currentSong.tracks.filter(function (tr) { return tr.steps && tr.steps.length; });
+    var merged = mergeForkSongs([forkBase.baseSong, { title: currentSong.title, bpm: forkBase.rawBpm, loop: forkBase.rootSong.loop, tracks: added }]);
+    return merged;
+  }
+  function applyForkModeUI() {
+    var bpmIn = $('songBpm');
+    var loopIn = $('songLoop');
+    var collabIn = $('songCollab');
+    if (forkBase) {
+      if (bpmIn) { bpmIn.value = forkBase.rawBpm; bpmIn.disabled = true; }
+      if (loopIn) { loopIn.checked = !!forkBase.rootSong.loop; loopIn.disabled = true; }
+      if (collabIn) { collabIn.checked = false; collabIn.disabled = true; }
+      syncLoopUI();
+    } else {
+      if (bpmIn) bpmIn.disabled = false;
+      if (loopIn) loopIn.disabled = false;
+      if (collabIn) collabIn.disabled = false;
+    }
+  }
+  function exitForkMode() {
+    if (!forkBase) return;
+    forkBase = null;
+    applyForkModeUI();
+  }
+  function startForkMode(parentEv, resolved) {
+    var ordered = resolved.chain;
+    var rootEv = ordered[0];
+    var rootSong = sanitizeSong(rawSongObjOf(rootEv));
+    forkBase = {
+      rootEv: rootEv,
+      parentEv: parentEv,
+      rootId: String(rootEv.id).toLowerCase(),
+      parentId: String(parentEv.id).toLowerCase(),
+      rootName: dOf(rootEv, 'sfx-song/'),
+      rootSong: rootSong,
+      baseSong: resolved.song,
+      rawBpm: rawBpmOf(rootEv)
+    };
+    forkLoadInProgress = true;
+    loadSong('', {
+      title: rootSong.title ? rootSong.title + ' +α' : '',
+      bpm: forkBase.rawBpm,
+      loop: !!rootSong.loop,
+      collab: false,
+      tracks: [{ wave: 'square', volume: 0.2, steps: [] }]
+    }, true);
+    forkLoadInProgress = false;
+    if ($('songName')) $('songName').value = '';
+    songNameVal = '';
+    if ($('dvalSong')) $('dvalSong').textContent = 'sfx-song/';
+    applyForkModeUI();
+    renderSongPreview();
+    var st = $('songEditStatus');
+    if (st) {
+      st.textContent = t('forkModeNote', { n: rootSong.title || forkBase.rootName, bpm: forkBase.rawBpm });
+      st.className = 'status ok';
+    }
+  }
+  function initForkFromUrl() {
+    if (!$('songStudio')) return;
+    var raw = null;
+    try { raw = new URLSearchParams(window.location.search).get('fork'); } catch (e) {}
+    if (!raw) return;
+    var ref = naddrDecode(raw);
+    if (!ref || ref.kind !== 30078 || String(ref.identifier || '').indexOf('sfx-song/') !== 0) return;
+    var msb = $('modeSongBtn');
+    if (msb && !msb.classList.contains('on')) msb.click();
+    var st = $('songEditStatus');
+    if (st) { st.textContent = t('forkLoading'); st.className = 'status'; }
+    var urls = (ref.relays && ref.relays.length)
+      ? ref.relays.concat(readRelays.filter(function (u) { return ref.relays.indexOf(u) < 0; }))
+      : readRelays;
+    queryRelays(urls, { kinds: [30078], authors: [ref.pubkey], '#d': [ref.identifier], limit: 5 }).then(function (evs) {
+      var items = buildGalleryItems(evs, 'sfx-song/', true);
+      var item = items.filter(function (it) { return it.ev.pubkey === ref.pubkey; })[0];
+      if (!item || !item.song) {
+        if (st) { st.textContent = t('forkNotFound'); st.className = 'status err'; }
+        return null;
+      }
+      return resolveForkChain(item.ev).then(function (resolved) {
+        if (resolved.status === 'not-fork') {
+          // Forking a root song directly: chain is just itself.
+          if (!rawCollabOf(item.ev)) {
+            if (st) { st.textContent = t('forkNotCollab'); st.className = 'status err'; }
+            return;
+          }
+          var base = sanitizeSong(rawSongObjOf(item.ev));
+          base.fork = { missing: false, levels: 1 };
+          startForkMode(item.ev, { status: 'ok', song: base, missing: false, chain: [item.ev] });
+          return;
+        }
+        if (resolved.status !== 'ok') {
+          if (st) { st.textContent = t('forkNotCollab'); st.className = 'status err'; }
+          return;
+        }
+        startForkMode(item.ev, resolved);
+      });
+    });
+  }
+
   /* ================= song player ================= */
   var currentSong = null;
   var trackMutes = []; // per-track mute, UI-only (not part of song data)
@@ -1642,6 +1893,15 @@
     });
   }
   function playSong(song, btn, opts) {
+    // Fork preview: editor playback layers the base chain under the
+    // added tracks being edited.
+    if (forkBase && song === currentSong && !(opts && opts.forkPreviewDone)) {
+      var preview = buildForkPreviewSong();
+      if (preview) {
+        playSong(preview, btn, { mutes: [], loopRef: { on: !!forkBase.rootSong.loop }, forkPreviewDone: true });
+        return;
+      }
+    }
     stopSong();
     if (!song) return;
     var c = ac();
@@ -1973,7 +2233,26 @@
     if (!tracks.length) return null;
     return { song: { version: 1, title: '', bpm: Math.max(40, Math.min(300, bpm)), loop: false, tracks: tracks }, dropped: dropped };
   }
+  // MML / JSON import fills the added tracks in fork mode: keep the
+  // fork base and re-pin bpm/loop to the root after loading.
+  function preserveForkAroundLoad(loadFn) {
+    var fb = forkBase;
+    loadFn();
+    if (fb && currentSong) {
+      forkBase = fb;
+      currentSong.bpm = fb.rawBpm;
+      currentSong.loop = !!fb.rootSong.loop;
+      currentSong.collab = false;
+      if ($('songBpm')) $('songBpm').value = fb.rawBpm;
+      if ($('songLoop')) $('songLoop').checked = !!fb.rootSong.loop;
+      if ($('songCollab')) $('songCollab').checked = false;
+      applyForkModeUI();
+      renderSongPreview();
+      renderPianoRoll();
+    }
+  }
   function loadSong(name, song, scroll) {
+    if (!forkLoadInProgress) exitForkMode();
     currentSong = song;
     trackMutes = [];
     rollSel = null;
@@ -2058,7 +2337,7 @@
         if (!song) continue;
         var ms = $('modeSongBtn');
         if (ms && !ms.classList.contains('on')) ms.click();
-        loadSong(parsed.name, song, false);
+        preserveForkAroundLoad(function () { loadSong(parsed.name, song, false); });
         mirrorStatus(st, $('songEditStatus'));
         return true;
       }
@@ -2091,7 +2370,7 @@
       if (!song) { st.textContent = t('mmlBad'); st.className = 'status err'; return; }
       var ttl2 = $('songTitle').value.trim();
       if (ttl2) song.title = ttl2;
-      loadSong(slugify($('songName').value), song, false);
+      preserveForkAroundLoad(function () { loadSong(slugify($('songName').value), song, false); });
       var nn = 0;
       song.tracks.forEach(function (tr) { tr.steps.forEach(function (x) { if (x[0] > 0) nn++; }); });
       st.textContent = t('mmlDone', { t: song.tracks.length, n: nn }) + (res.dropped ? ' ' + t('mmlDropped') : '');
@@ -2133,7 +2412,40 @@
         tags: [['d', 'sfx-song/' + songNameVal], ['t', 'nokakoi-sfx'], ['t', 'sfx-song']],
         content: JSON.stringify(songObject(currentSong))
       };
-      confirmOverwrite('sfx-song/' + songNameVal, st).then(function (ok) {
+      var prePublish = Promise.resolve(true);
+      if (forkBase) {
+        var addedTracks = currentSong.tracks.filter(function (tr) { return tr.steps && tr.steps.length; });
+        if (!addedTracks.length) { st.textContent = t('forkNeedTrack'); st.className = 'status err'; return; }
+        if (myPubkey === forkBase.rootEv.pubkey && songNameVal === forkBase.rootName) {
+          st.textContent = t('forkSameName'); st.className = 'status err'; return;
+        }
+        var hint = urls[0] || readRelays[0] || '';
+        var forkContent = { version: 1 };
+        if (currentSong.title) forkContent.title = currentSong.title;
+        forkContent.bpm = forkBase.rawBpm;
+        if (forkBase.rootSong.loop) forkContent.loop = true;
+        forkContent.tracks = addedTracks;
+        ev.content = JSON.stringify(forkContent);
+        ev.tags.push(['e', forkBase.rootId, hint, 'root']);
+        ev.tags.push(['e', forkBase.parentId, hint, 'parent']);
+        ev.tags.push(['a', '30078:' + forkBase.parentEv.pubkey + ':' + dTagOf({ ev: forkBase.parentEv }), hint]);
+        ev.tags.push(['p', forkBase.parentEv.pubkey]);
+        if (forkBase.rootEv.pubkey !== forkBase.parentEv.pubkey) ev.tags.push(['p', forkBase.rootEv.pubkey]);
+        // JP-04: re-fetch the root's latest version and confirm collab.
+        prePublish = queryRelays(readRelays, {
+          kinds: [30078], authors: [forkBase.rootEv.pubkey], '#d': [dTagOf({ ev: forkBase.rootEv })], limit: 5
+        }).then(function (evs) {
+          var latest = null;
+          (evs || []).forEach(function (e2) {
+            if (e2.pubkey === forkBase.rootEv.pubkey && (!latest || e2.created_at > latest.created_at)) latest = e2;
+          });
+          return !!latest && rawCollabOf(latest);
+        }).catch(function () { return false; });
+      }
+      prePublish.then(function (collabOk) {
+        if (!collabOk) { st.textContent = t('forkNotCollab'); st.className = 'status err'; return false; }
+        return confirmOverwrite('sfx-song/' + songNameVal, st);
+      }).then(function (ok) {
         if (!ok) { st.textContent = t('pubCanceled'); st.className = 'status err'; return; }
         st.textContent = t('signing');
         st.className = 'status';
@@ -2195,6 +2507,8 @@
       meta.className = 'status';
       var beats = songBeats(song);
       meta.textContent = t('songMeta', { bpm: song.bpm, t: song.tracks.length, s: Math.round(beats * 60 / song.bpm) });
+      var evForkTags = forkTagsOf(ev);
+      if (evForkTags) meta.textContent += ' · ' + t('forkLabel');
       card.appendChild(meta);
       var muted = null;
       var loopRef = null;
@@ -2277,6 +2591,42 @@
       }
       pb.onclick = function () {
         if (songPlaying && songPlaying.btn === pb) { stopSong(); return; }
+        var playResolved = function (playTarget, playOpts) {
+          playSong(playTarget, pb, playOpts);
+        };
+        if (evForkTags && !item._forkSong) {
+          pb.disabled = true;
+          pb.textContent = '⏳';
+          resolveForkChain(ev).then(function (resolved) {
+            pb.disabled = false;
+            pb.textContent = t('play');
+            if (resolved.status === 'ok' || resolved.status === 'partial') {
+              item._forkSong = resolved.song;
+              var mb = songBeats(resolved.song);
+              meta.textContent = t('songMeta', { bpm: resolved.song.bpm, t: resolved.song.tracks.length, s: Math.round(mb * 60 / resolved.song.bpm) }) +
+                ' · ' + t(resolved.missing ? 'forkMissingLabel' : 'forkLabel');
+            } else {
+              item._forkSong = song;
+            }
+            if (songPlaying && songPlaying.btn === pb) { stopSong(); return; }
+            playResolved(item._forkSong, {
+              mutes: item._forkSong.tracks.map(function () { return false; }),
+              loopRef: { on: !!item._forkSong.loop },
+              singleRoll: isSingle,
+              eventId: ev.id
+            });
+          });
+          return;
+        }
+        if (item._forkSong) {
+          playResolved(item._forkSong, {
+            mutes: item._forkSong.tracks.map(function () { return false; }),
+            loopRef: { on: !!item._forkSong.loop },
+            singleRoll: isSingle,
+            eventId: ev.id
+          });
+          return;
+        }
         if (isSingle) {
           playSong(song, pb, { mutes: muted, loopRef: loopRef, singleRoll: true, eventId: ev.id });
           return;
@@ -2295,6 +2645,32 @@
         lb.onclick = function () { handoffToStudio('song', name, ev.content); };
       }
       arow.appendChild(pb); addShareButton(arow, item, sTitle, '\uD83C\uDFB5', names); addNaddrButton(arow, item); arow.appendChild(cb); arow.appendChild(lb);
+      if (song.collab) {
+        var fb = document.createElement('button');
+        fb.textContent = t('forkThis');
+        fb.onclick = function () {
+          var naddr = naddrOf(ev.kind, ev.pubkey, dTagOf(item));
+          if ($('songStudio')) {
+            fb.disabled = true;
+            resolveForkChain(ev).then(function (resolved) {
+              fb.disabled = false;
+              if (resolved.status === 'not-fork') {
+                var base = sanitizeSong(rawSongObjOf(ev));
+                base.fork = { missing: false, levels: 1 };
+                startForkMode(ev, { status: 'ok', song: base, missing: false, chain: [ev] });
+              } else if (resolved.status === 'ok') {
+                startForkMode(ev, resolved);
+              } else {
+                var st2 = $('songEditStatus');
+                if (st2) { st2.textContent = t('forkNotCollab'); st2.className = 'status err'; }
+              }
+            });
+          } else {
+            window.location.href = '../studio/?fork=' + encodeURIComponent(naddr);
+          }
+        };
+        arow.appendChild(fb);
+      }
       if (myPubkey && ev.pubkey === myPubkey) {
         var delb = document.createElement('button');
         delb.textContent = t('del');
@@ -3806,6 +4182,7 @@
     });
     if ($('songRoll') && $('songRoll').parentElement) $('songRoll').parentElement.addEventListener('scroll', function () { if (!songPlaying) renderPianoRoll(); });
     if ($('songNew')) $('songNew').onclick = function () {
+      exitForkMode();
       currentSong = null;
       trackMutes = [];
       rollSel = null;
@@ -4983,6 +5360,7 @@
   initJsonImport();
   initPackStudio();
   initSongStudio();
+  initForkFromUrl();
   initSongEditor();
   initBeginner();
   initGalleryPage();

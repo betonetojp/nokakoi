@@ -13,7 +13,9 @@ vi.mock('./i18n.js', () => ({
       'sfxSong.meta': '{bpm} BPM · {duration} · {tracks}トラック',
       'sfxSong.loop': '全体ループ',
       'sfxSong.unavailable': '再生できません',
-      'sfxSong.withdrawn': '取り下げられています'
+      'sfxSong.withdrawn': '取り下げられています',
+      'sfxSong.fork': 'フォーク',
+      'sfxSong.forkMissing': 'フォーク（欠けあり）'
     };
     let s = dict[key] || key;
     if (params && typeof params === 'object') {
@@ -26,6 +28,9 @@ vi.mock('./i18n.js', () => ({
 import {
   sanitizeSfxSong,
   getSfxSongEventInfo,
+  getSfxSongForkTags,
+  mergeSfxSongForkSongs,
+  resolveSfxSongFork,
   renderSfxSongBodyHtml,
   bindSfxSongCard,
   toggleSfxSongPlayback,
@@ -464,5 +469,150 @@ describe('sfx song playback', () => {
       stopSfxSongPlayback();
       vi.useRealTimers();
     }
+  });
+});
+
+describe('JP-04 fork helpers', () => {
+  const ROOT_ID = 'a'.repeat(64);
+  const MID_ID = 'b'.repeat(64);
+  const CHILD_ID = 'c'.repeat(64);
+  const ROOT_PK = '1'.repeat(64);
+  const CHILD_PK = '2'.repeat(64);
+
+  function forkEvent(id, pubkey, name, content, tags = []) {
+    return {
+      id,
+      pubkey,
+      kind: 30078,
+      created_at: 1765000000,
+      tags: [['d', 'sfx-song/' + name], ['t', 'nokakoi-sfx'], ['t', 'sfx-song'], ...tags],
+      content: JSON.stringify(content)
+    };
+  }
+  const rootContent = {
+    version: 1, title: '大元', bpm: 140, loop: true, collab: true,
+    tracks: [{ wave: 'square', volume: 0.2, steps: [[440, 1], [0, 1]] }]
+  };
+  const childContent = {
+    version: 1, title: '重ねた', bpm: 140, loop: false,
+    tracks: [{ wave: 'triangle', volume: 0.2, steps: [[220, 2]] }]
+  };
+  const rootEv = forkEvent(ROOT_ID, ROOT_PK, 'root-song', rootContent);
+  const childEv = forkEvent(CHILD_ID, CHILD_PK, 'child-song', childContent, [
+    ['e', ROOT_ID, 'wss://relay.example.com', 'root'],
+    ['e', ROOT_ID, 'wss://relay.example.com', 'parent'],
+    ['a', '30078:' + ROOT_PK + ':sfx-song/root-song', 'wss://relay.example.com'],
+    ['p', ROOT_PK]
+  ]);
+  const byId = (map) => async (id) => map[id] || null;
+
+  it('getSfxSongForkTags extracts root/parent/a/p', () => {
+    const tags = getSfxSongForkTags(childEv);
+    expect(tags.rootId).toBe(ROOT_ID);
+    expect(tags.parentId).toBe(ROOT_ID);
+    expect(tags.address).toBe('30078:' + ROOT_PK + ':sfx-song/root-song');
+    expect(tags.pubkeys).toEqual([ROOT_PK]);
+    expect(tags.relays).toEqual(['wss://relay.example.com']);
+    expect(getSfxSongForkTags(rootEv)).toBeNull();
+  });
+
+  it('resolves a two-level fork and layers tracks with root bpm/loop', async () => {
+    const result = await resolveSfxSongFork(childEv, byId({ [ROOT_ID]: rootEv }));
+    expect(result.status).toBe('ok');
+    expect(result.song.tracks).toHaveLength(2);
+    expect(result.song.tracks[0].wave).toBe('square');
+    expect(result.song.tracks[1].wave).toBe('triangle');
+    expect(result.song.bpm).toBe(140);
+    expect(result.song.loop).toBe(true);
+    expect(result.song.title).toBe('重ねた');
+    expect(result.song.fork.missing).toBe(false);
+  });
+
+  it('returns partial when an intermediate song is missing', async () => {
+    const midEv = forkEvent(MID_ID, CHILD_PK, 'mid-song', childContent, [
+      ['e', ROOT_ID, '', 'root'],
+      ['e', ROOT_ID, '', 'parent']
+    ]);
+    const topEv = forkEvent(CHILD_ID, CHILD_PK, 'top-song', childContent, [
+      ['e', ROOT_ID, '', 'root'],
+      ['e', MID_ID, '', 'parent']
+    ]);
+    const result = await resolveSfxSongFork(topEv, byId({ [MID_ID]: midEv }));
+    expect(result.status).toBe('partial');
+    expect(result.missing).toBe(true);
+    expect(result.song.tracks).toHaveLength(2);
+  });
+
+  it('rejects bpm mismatch on raw values', async () => {
+    const badChild = forkEvent(CHILD_ID, CHILD_PK, 'child-song', { ...childContent, bpm: 141 }, [
+      ['e', ROOT_ID, '', 'root'],
+      ['e', ROOT_ID, '', 'parent']
+    ]);
+    const result = await resolveSfxSongFork(badChild, byId({ [ROOT_ID]: rootEv }));
+    expect(result.status).toBe('invalid');
+  });
+
+  it('rejects when the root does not allow collab', async () => {
+    const noCollabRoot = forkEvent(ROOT_ID, ROOT_PK, 'root-song', { ...rootContent, collab: false });
+    const result = await resolveSfxSongFork(childEv, byId({ [ROOT_ID]: noCollabRoot }));
+    expect(result.status).toBe('invalid');
+  });
+
+  it('rejects cycles', async () => {
+    const aEv = forkEvent(ROOT_ID, ROOT_PK, 'a-song', childContent, [
+      ['e', MID_ID, '', 'root'],
+      ['e', MID_ID, '', 'parent']
+    ]);
+    const bEv = forkEvent(MID_ID, CHILD_PK, 'b-song', childContent, [
+      ['e', ROOT_ID, '', 'root'],
+      ['e', ROOT_ID, '', 'parent']
+    ]);
+    const result = await resolveSfxSongFork(aEv, byId({ [ROOT_ID]: aEv, [MID_ID]: bEv }));
+    expect(result.status).toBe('invalid');
+  });
+
+  it('rejects chains deeper than 16 levels', async () => {
+    const map = {};
+    let prevId = ROOT_ID;
+    map[ROOT_ID] = rootEv;
+    for (let i = 0; i < 17; i++) {
+      const id = String(i).padStart(2, '0').repeat(32);
+      map[id] = forkEvent(id, CHILD_PK, 'song-' + i, childContent, [
+        ['e', ROOT_ID, '', 'root'],
+        ['e', prevId, '', 'parent']
+      ]);
+      prevId = id;
+    }
+    const topId = prevId;
+    const result = await resolveSfxSongFork(map[topId], byId(map));
+    expect(result.status).toBe('invalid');
+  });
+
+  it('merge caps layered tracks at 8', () => {
+    const mk = (n) => ({
+      title: 't', bpm: 120, loop: false,
+      tracks: Array.from({ length: n }, () => ({ wave: 'square', volume: 0.2, steps: [[440, 1]] }))
+    });
+    const merged = mergeSfxSongForkSongs([mk(4), mk(4), mk(4)]);
+    expect(merged.tracks).toHaveLength(8);
+  });
+
+  it('renderSfxSongBodyHtml labels fork songs', () => {
+    const html = renderSfxSongBodyHtml(childEv);
+    expect(html).toContain('フォーク');
+  });
+
+  it('legacy embedded-parent forks still sanitize and play as normal songs', () => {
+    const legacy = forkEvent(CHILD_ID, CHILD_PK, 'legacy-song', {
+      version: 1, title: '旧形', bpm: 120, collab: false,
+      parent: JSON.stringify(rootEv),
+      tracks: [
+        { wave: 'square', volume: 0.2, steps: [[440, 1]] },
+        { wave: 'triangle', volume: 0.2, steps: [[220, 1]] }
+      ]
+    });
+    const info = getSfxSongEventInfo(legacy);
+    expect(info.song.tracks).toHaveLength(2);
+    expect(getSfxSongForkTags(legacy)).toBeNull();
   });
 });

@@ -1,6 +1,8 @@
 import { escapeHtml, replaceBadgeEmoji } from './utils.js';
 import { t } from './i18n.js';
 import { renderSfxGalleryLinkHtml } from './sfx-gallery-link.js';
+import { getAppState } from '../core/app-context.js';
+import { getReadRelays } from '../core/relay.js';
 import {
   getSharedAudioContext,
   resumeSharedAudioContext,
@@ -126,6 +128,223 @@ export function getSfxSongEventInfo(event) {
   return { name, title, song, withdrawn };
 }
 
+// ===== JP-04 フォーク =====
+// フォーク曲は足したトラックだけを持ち、e タグ（root / parent）で
+// 元の曲を参照する。再生時はチェーンをたどって大元から順に
+// トラックを重ねる。nokakoi は重ねた合計の先頭8本まで鳴らす。
+export const SFX_SONG_FORK_MAX_LEVELS = 16;
+export const SFX_SONG_FORK_MAX_TRACKS = 8;
+const SFX_SONG_FORK_FETCH_TIMEOUT_MS = 4000;
+
+function isHex64(value) {
+  return typeof value === 'string' && /^[0-9a-f]{64}$/i.test(value);
+}
+
+// イベントのフォーク参照タグを取り出す。parent の e が無ければ
+// フォークではないので null。
+export function getSfxSongForkTags(event) {
+  if (!event || !Array.isArray(event.tags)) return null;
+  let rootId = '';
+  let parentId = '';
+  let address = '';
+  const pubkeys = [];
+  const relays = [];
+  for (const tag of event.tags) {
+    if (!Array.isArray(tag)) continue;
+    if (tag[0] === 'e' && isHex64(tag[1])) {
+      if (tag[3] === 'root' && !rootId) rootId = tag[1].toLowerCase();
+      if (tag[3] === 'parent' && !parentId) parentId = tag[1].toLowerCase();
+      if (typeof tag[2] === 'string' && tag[2].startsWith('wss://') && !relays.includes(tag[2])) relays.push(tag[2]);
+    } else if (tag[0] === 'a' && typeof tag[1] === 'string' && !address) {
+      address = tag[1];
+      if (typeof tag[2] === 'string' && tag[2].startsWith('wss://') && !relays.includes(tag[2])) relays.push(tag[2]);
+    } else if (tag[0] === 'p' && isHex64(tag[1])) {
+      const pk = tag[1].toLowerCase();
+      if (!pubkeys.includes(pk)) pubkeys.push(pk);
+    }
+  }
+  if (!parentId) return null;
+  return { rootId: rootId || parentId, parentId, address, pubkeys, relays };
+}
+
+function parseSfxSongRawContent(event) {
+  try {
+    const obj = JSON.parse((event && event.content) || '');
+    return obj && typeof obj === 'object' ? obj : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+// bpm は content に書かれたままの値で比べる（JP-04）。数でないものは null。
+function rawSfxSongBpm(event) {
+  const obj = parseSfxSongRawContent(event);
+  return obj && typeof obj.bpm === 'number' && Number.isFinite(obj.bpm) ? obj.bpm : null;
+}
+
+function rawSfxSongCollab(event) {
+  const obj = parseSfxSongRawContent(event);
+  return !!(obj && obj.collab === true);
+}
+
+// 大元→…→子の順の sanitize 済み曲列を1曲に統合する。
+// bpm / loop は大元の値、タイトルは子のもの。トラックは合計8本まで。
+export function mergeSfxSongForkSongs(songs) {
+  if (!Array.isArray(songs) || !songs.length) return null;
+  const root = songs[0];
+  const child = songs[songs.length - 1];
+  const tracks = [];
+  for (const song of songs) {
+    if (!song || !Array.isArray(song.tracks)) return null;
+    for (const tr of song.tracks) {
+      if (tracks.length >= SFX_SONG_FORK_MAX_TRACKS) break;
+      tracks.push(tr);
+    }
+    if (tracks.length >= SFX_SONG_FORK_MAX_TRACKS) break;
+  }
+  if (!tracks.length) return null;
+  const beats = Math.max(...tracks.map((tr) => tr.steps.reduce((sum, step) => sum + step[1], 0)));
+  return {
+    version: 1,
+    title: child.title || root.title || '',
+    bpm: root.bpm,
+    loop: root.loop === true,
+    collab: root.collab === true,
+    tracks,
+    beats,
+    durationSec: beats * 60 / root.bpm
+  };
+}
+
+// フォークのチェーンを解決する。fetchEventById(id) はイベントか null を
+// 返す（署名検証は取得側の前提。アプリでは pool が検証済みのものだけ返す）。
+// 戻り値: { status: 'not-fork'|'ok'|'partial'|'invalid', song, missing }
+// - ok: 大元まで検証でき、統合した曲を返す
+// - partial: 途中の曲が見つからない。見つかった部分を統合し missing=true
+// - invalid: 検証できない（循環・bpm不一致・大元collabでない等）。
+//   song は null で、呼び出し側はその曲自身を通常再生する
+export async function resolveSfxSongFork(childEvent, fetchEventById) {
+  const childTags = getSfxSongForkTags(childEvent);
+  if (!childTags) return { status: 'not-fork', song: null, missing: false };
+  if (typeof fetchEventById !== 'function') return { status: 'invalid', song: null, missing: false };
+
+  const chain = [childEvent]; // 子→…→大元 の順に積む
+  const seen = new Set([String(childEvent.id || '').toLowerCase()]);
+  let current = childEvent;
+  let missing = false;
+  let reachedRoot = false;
+
+  while (true) {
+    const tags = getSfxSongForkTags(current);
+    if (!tags) {
+      reachedRoot = true;
+      break;
+    }
+    if (chain.length >= SFX_SONG_FORK_MAX_LEVELS) {
+      return { status: 'invalid', song: null, missing: false };
+    }
+    if (seen.has(tags.parentId)) {
+      return { status: 'invalid', song: null, missing: false };
+    }
+    let parent = null;
+    try {
+      parent = await fetchEventById(tags.parentId);
+    } catch (e) {
+      parent = null;
+    }
+    if (!parent || String(parent.id || '').toLowerCase() !== tags.parentId) {
+      missing = true;
+      break;
+    }
+    seen.add(tags.parentId);
+    chain.push(parent);
+    current = parent;
+  }
+
+  const ordered = chain.slice().reverse(); // 大元→…→子
+  const topmost = ordered[0];
+
+  // 見つかった全曲が JP-03 曲として読め、bpm 生値が一致すること
+  const songs = [];
+  let bpm = null;
+  for (const ev of ordered) {
+    const info = getSfxSongEventInfo(ev);
+    if (!info || !info.song) return { status: 'invalid', song: null, missing: false };
+    const rawBpm = rawSfxSongBpm(ev);
+    if (rawBpm === null) return { status: 'invalid', song: null, missing: false };
+    if (bpm === null) bpm = rawBpm;
+    else if (rawBpm !== bpm) return { status: 'invalid', song: null, missing: false };
+    songs.push(info.song);
+  }
+
+  if (reachedRoot) {
+    if (String(topmost.id || '').toLowerCase() !== childTags.rootId) {
+      return { status: 'invalid', song: null, missing: false };
+    }
+    if (!rawSfxSongCollab(topmost)) {
+      return { status: 'invalid', song: null, missing: false };
+    }
+  }
+
+  const merged = mergeSfxSongForkSongs(songs);
+  if (!merged) return { status: 'invalid', song: null, missing: false };
+  merged.fork = { missing, levels: ordered.length };
+  return { status: missing ? 'partial' : 'ok', song: merged, missing };
+}
+
+function collectSfxSongEventViaSubscribe(state, relays, filter, timeoutMs) {
+  return new Promise((resolve) => {
+    let found = null;
+    let finished = false;
+    let sub = null;
+    const finish = () => {
+      if (finished) return;
+      finished = true;
+      clearTimeout(timer);
+      try {
+        if (sub && typeof sub.close === 'function') sub.close();
+      } catch (e) { }
+      resolve(found);
+    };
+    const timer = setTimeout(finish, timeoutMs);
+    try {
+      sub = state.pool.subscribeMany(relays, [filter], {
+        onevent(event) {
+          if (event && event.id) {
+            found = event;
+            finish();
+          }
+        },
+        oneose() {
+          finish();
+        }
+      });
+    } catch (e) {
+      finish();
+    }
+  });
+}
+
+// アプリのリレー基盤で event id 指定の取得を行う（フォークのチェーン解決用）。
+async function fetchSfxSongEventById(eventId) {
+  const state = getAppState();
+  if (!state || !state.pool || !isHex64(eventId)) return null;
+  const relays = getReadRelays(state.relays);
+  if (!relays.length) return null;
+  const filter = { ids: [eventId.toLowerCase()] };
+  if (typeof state.pool.querySync === 'function') {
+    const events = await state.pool.querySync(relays, filter, { maxWait: SFX_SONG_FORK_FETCH_TIMEOUT_MS });
+    const hit = (Array.isArray(events) ? events : []).find(
+      (ev) => ev && String(ev.id || '').toLowerCase() === eventId.toLowerCase()
+    );
+    return hit || null;
+  }
+  if (typeof state.pool.subscribeMany === 'function') {
+    return collectSfxSongEventViaSubscribe(state, relays, filter, SFX_SONG_FORK_FETCH_TIMEOUT_MS);
+  }
+  return null;
+}
+
 export function formatSfxSongDuration(durationSec) {
   const total = Math.max(0, Math.round(Number(durationSec) || 0));
   const minutes = Math.floor(total / 60);
@@ -152,6 +371,7 @@ function formatSfxSongMetaText(song, elapsedSec = null) {
     tracks: song.tracks.length
   });
   if (song.loop) text += ' · ' + t('sfxSong.loop');
+  if (song.fork) text += ' · ' + t(song.fork.missing ? 'sfxSong.forkMissing' : 'sfxSong.fork');
   return text;
 }
 
@@ -301,6 +521,7 @@ export function renderSfxSongBodyHtml(event, options = {}) {
   let metaHtml;
   if (song) {
     metaHtml = escapeHtml(formatSfxSongMetaText(song, null));
+    if (getSfxSongForkTags(event)) metaHtml += ' · ' + escapeHtml(t('sfxSong.fork'));
   } else {
     metaHtml = escapeHtml(t(info.withdrawn ? 'sfxSong.withdrawn' : 'sfxSong.unavailable'));
   }
@@ -659,10 +880,43 @@ export function bindSfxSongCard(root, event) {
   if (!info || !info.song || !button || button.disabled) return false;
   if (button.dataset.sfxSongBound === '1') return true;
   button.dataset.sfxSongBound = '1';
-  button.addEventListener('click', (e) => {
+  const forkTags = getSfxSongForkTags(event);
+  let resolvedSong = null; // フォーク解決済みの再生用曲（null は未解決）
+  let resolving = false;
+  button.addEventListener('click', async (e) => {
     e.preventDefault();
     e.stopPropagation();
-    toggleSfxSongPlayback(info.song, button);
+    if (_currentPlayback && _currentPlayback.button === button) {
+      stopSfxSongPlayback();
+      return;
+    }
+    if (!forkTags) {
+      toggleSfxSongPlayback(info.song, button);
+      return;
+    }
+    if (resolvedSong) {
+      toggleSfxSongPlayback(resolvedSong, button);
+      return;
+    }
+    if (resolving) return;
+    resolving = true;
+    const prevText = button.textContent;
+    button.textContent = '⏳';
+    button.disabled = true;
+    try {
+      const result = await resolveSfxSongFork(event, fetchSfxSongEventById);
+      resolvedSong = (result.status === 'ok' || result.status === 'partial') && result.song
+        ? result.song
+        : info.song;
+    } catch (err) {
+      resolvedSong = info.song;
+    } finally {
+      resolving = false;
+      button.disabled = false;
+      if (!_currentPlayback || _currentPlayback.button !== button) button.textContent = prevText;
+    }
+    if (button.isConnected === false) return;
+    startSfxSongPlayback(resolvedSong, button);
   });
   return true;
 }

@@ -53,7 +53,7 @@
   <tr><td><code>title</code></td><td><span class="ja-only">表示名（任意・日本語可）。d の名前は ASCII スラッグ（英小文字・数字・ハイフン・アンダースコア）</span><span class="en-only">Display title (optional, any language). The d name is an ASCII slug (lowercase letters, digits, hyphens, underscores)</span></td></tr>
   <tr><td><code>bpm</code></td><td><span class="ja-only">テンポ。steps の長さは「拍」単位で、この bpm で秒に換算する</span><span class="en-only">Tempo. Step lengths are in beats, converted to seconds with this bpm</span></td></tr>
   <tr><td><code>loop</code></td><td><span class="ja-only">ループ再生を想定した曲かどうか（任意）</span><span class="en-only">Whether the song is meant to loop (optional)</span></td></tr>
-  <tr><td><code>collab</code></td><td><span class="ja-only">他の人がトラックを重ねてよいかどうか（任意、既定は false）。true の曲には、足したトラックだけを書いて元の曲を <code>e</code> タグ（root / parent）で参照するフォークを出してよい。鳴らすときは大元からたどってトラックを重ねる。形式は <a href="https://github.com/kojira/jp-nips/blob/main/JP-04.md">JP-NIPs JP-04</a> を参照（nokakoi のフォーク再生対応は予定）。鳴らすときの bpm と loop は大元の曲の値を使う。<code>collab: true</code> の曲は、絵に曲を付ける mix（JP-05）の対象にもなる。nokakoi は4トラックまでしか鳴らさないので、重ねた5本目以降は nokakoi では聞こえない</span><span class="en-only">Whether others may layer tracks on this song (optional, default false). A song with true may be forked: the fork carries only the added tracks and references the original by <code>e</code> tags (root / parent), and players layer tracks from the root down. See <a href="https://github.com/kojira/jp-nips/blob/main/JP-04.md">JP-NIPs JP-04</a> for the fork format (fork playback in nokakoi is planned). Playback uses the root song's bpm and loop. A <code>collab: true</code> song can also be attached to a drawing via mix (JP-05). nokakoi sounds at most 4 tracks, so layers beyond the fourth are not heard in nokakoi</span></td></tr>
+  <tr><td><code>collab</code></td><td><span class="ja-only">他の人がトラックを重ねてよいかどうか（任意、既定は false）。true の曲には、足したトラックだけを書いて元の曲を <code>e</code> タグ（root / parent）で参照するフォークを出してよい。鳴らすときは大元からたどってトラックを重ねる。形式は <a href="https://github.com/kojira/jp-nips/blob/main/JP-04.md">JP-NIPs JP-04</a> を参照（nokakoi はフォーク再生に対応済み。スタジオで <code>?fork=&lt;naddr&gt;</code> を開くとフォークを作成できる）。鳴らすときの bpm と loop は大元の曲の値を使う。<code>collab: true</code> の曲は、絵に曲を付ける mix（JP-05）の対象にもなる。nokakoi は重ねた合計の先頭8本まで鳴らす</span><span class="en-only">Whether others may layer tracks on this song (optional, default false). A song with true may be forked: the fork carries only the added tracks and references the original by <code>e</code> tags (root / parent), and players layer tracks from the root down. See <a href="https://github.com/kojira/jp-nips/blob/main/JP-04.md">JP-NIPs JP-04</a> for the fork format (nokakoi plays forks; open the studio with <code>?fork=&lt;naddr&gt;</code> to create one). Playback uses the root song's bpm and loop. A <code>collab: true</code> song can also be attached to a drawing via mix (JP-05). nokakoi sounds up to the first 8 layered tracks</span></td></tr>
   <tr><td><code>tracks</code></td><td><span class="ja-only">最大4トラック。各トラックは wave / volume / steps を持つ</span><span class="en-only">Up to 4 tracks. Each track has wave / volume / steps</span></td></tr>
 </table>
 <h3><span class="ja-only">steps の表記</span><span class="en-only">Steps</span></h3>
@@ -109,8 +109,14 @@
   <li class="en-only"><strong>✅ Studio:</strong> the <a href="../studio/?mode=song">studio</a> has piano-roll editing, MML conversion, an editing helper, and NIP-07 publishing/deletion (2026-12-05). The listen-only <a href="../gallery/">gallery</a> also has single-item share links and naddr copying</li>
   <li class="ja-only"><strong>✅ nokakoi 本体:</strong> v1.160.0 で曲カード再生を実装。v1.161.0 では姉妹仕様の sfx-pack も試聴・直接適用できるカードになった</li>
   <li class="en-only"><strong>✅ nokakoi itself:</strong> v1.160.0 implements song-card playback. In v1.161.0, the sister sfx-pack format also became an auditionable, directly applicable card</li>
-  <li class="ja-only"><strong>次:</strong> repeat 記法の仕様化、公開せずに進捗を保存する仕組み</li>
-  <li class="en-only"><strong>Next:</strong> specifying a repeat construct, and a way to save work in progress without publishing</li>
+  <li class="ja-only"><strong>✅ JP-NIPs JP-03 との共通化:</strong> 曲の形式と発見を JP-03（Songs）と共通化（2026-12-15）。音の高さは Hz の数値が正で音名は読む側が受理、発見マーカーは <code>t=sfx-song</code> が必須で <code>t=nokakoi-sfx</code> は互換、探すときは両方で引く。トラックを重ねてよい曲には <code>collab: true</code> を付ける</li>
+  <li class="en-only"><strong>✅ Shared with JP-NIPs JP-03:</strong> the song format and discovery are shared with JP-03 (Songs) (2026-12-15). Pitches are canonical in Hz with note names accepted by readers; the discovery marker <code>t=sfx-song</code> is required with <code>t=nokakoi-sfx</code> kept for compatibility, and searches use both. Songs that allow layering carry <code>collab: true</code></li>
+  <li class="ja-only"><strong>✅ フォーク（JP-04）:</strong> フォーク曲の再生（チェーンをたどって大元から重ねて鳴らす。重ねた合計の先頭8本まで）と、スタジオでのフォーク作成（<code>?fork=&lt;naddr&gt;</code>、BPM は大元に固定、足したトラックだけを公開）を実装済み（2026-12-15）</li>
+  <li class="en-only"><strong>✅ Forks (JP-04):</strong> fork playback (resolving the chain and layering tracks from the root, up to the first 8 layered tracks) and fork creation in the studio (<code>?fork=&lt;naddr&gt;</code>, BPM fixed to the root, publishing only the added tracks) are implemented (2026-12-15)</li>
+  <li class="ja-only"><strong>✅ 進捗の自動保存:</strong> スタジオは編集中の進捗をブラウザ内（localStorage）に自動保存し、次回開いたときに復元できる（消去も可能）</li>
+  <li class="en-only"><strong>✅ Automatic progress saving:</strong> the studio auto-saves work in progress in the browser (localStorage), restores it on the next visit, and can clear it</li>
+  <li class="ja-only"><strong>次:</strong> repeat 記法の仕様化</li>
+  <li class="en-only"><strong>Next:</strong> specifying a repeat construct</li>
 </ul>
 
 <footer>
@@ -120,6 +126,6 @@
 
 </div>
 <button id="toTop" type="button" aria-label="top">↑</button>
-<script src="../studio.js?v=82"></script>
+<script src="../studio.js?v=83"></script>
 </body>
 </html>

@@ -1,7 +1,9 @@
 /**
  * nokakoi-sfx-card.js
- * Standalone, zero-dependency, zero-network Web Component & ES module for
+ * Standalone, zero-dependency Web Component & ES module for
  * validating, rendering, and playing Nostr sfx-song / sfx-pack (kind:30078) cards.
+ * Network access happens only to resolve JP-04 fork chains (fetching ancestor
+ * songs by event id); ordinary songs and packs never touch the network.
  *
  * Copyright (c) 2026 betonetojp
  * SPDX-License-Identifier: MIT
@@ -47,6 +49,8 @@ const DEFAULT_LABELS = {
     playLabel: '{title} を再生',
     stopLabel: '{title} を停止',
     loop: '全体ループ',
+    fork: 'フォーク',
+    forkMissing: 'フォーク（欠けあり）',
     unavailable: '再生できません',
     packUnavailable: '試聴できません',
     withdrawn: '取り下げられています',
@@ -81,6 +85,8 @@ const DEFAULT_LABELS = {
     playLabel: 'Play {title}',
     stopLabel: 'Stop {title}',
     loop: 'Loop all',
+    fork: 'Fork',
+    forkMissing: 'Fork (incomplete)',
     unavailable: 'Cannot play',
     packUnavailable: 'Cannot preview',
     withdrawn: 'Withdrawn',
@@ -350,6 +356,246 @@ export function isSfxEvent(event) {
  */
 export function getSfxEventInfo(event) {
   return getSfxSongEventInfo(event) || getSfxPackEventInfo(event);
+}
+
+// ===== JP-04 forks =====
+// A fork song carries only its added tracks and references the original
+// by e tags (root / parent). Playback resolves the chain and layers the
+// tracks from the root down; nokakoi sounds at most 8 layered tracks.
+export const SFX_SONG_FORK_MAX_LEVELS = 16;
+export const SFX_SONG_FORK_MAX_TRACKS = 8;
+export const SFX_SONG_FORK_DEFAULT_RELAYS = [
+  'wss://relay-jp.nostr.wirednet.jp',
+  'wss://yabu.me',
+  'wss://nos.lol'
+];
+
+function isHex64(value) {
+  return typeof value === 'string' && /^[0-9a-f]{64}$/i.test(value);
+}
+
+/**
+ * Extract JP-04 fork reference tags from an event, or null when the
+ * event has no parent e tag (not a fork).
+ */
+export function getSfxSongForkTags(event) {
+  if (!event || !Array.isArray(event.tags)) return null;
+  let rootId = '';
+  let parentId = '';
+  let address = '';
+  const pubkeys = [];
+  const relays = [];
+  for (const tag of event.tags) {
+    if (!Array.isArray(tag)) continue;
+    if (tag[0] === 'e' && isHex64(tag[1])) {
+      if (tag[3] === 'root' && !rootId) rootId = tag[1].toLowerCase();
+      if (tag[3] === 'parent' && !parentId) parentId = tag[1].toLowerCase();
+      if (typeof tag[2] === 'string' && tag[2].startsWith('wss://') && !relays.includes(tag[2])) relays.push(tag[2]);
+    } else if (tag[0] === 'a' && typeof tag[1] === 'string' && !address) {
+      address = tag[1];
+      if (typeof tag[2] === 'string' && tag[2].startsWith('wss://') && !relays.includes(tag[2])) relays.push(tag[2]);
+    } else if (tag[0] === 'p' && isHex64(tag[1])) {
+      const pk = tag[1].toLowerCase();
+      if (!pubkeys.includes(pk)) pubkeys.push(pk);
+    }
+  }
+  if (!parentId) return null;
+  return { rootId: rootId || parentId, parentId, address, pubkeys, relays };
+}
+
+function parseSfxSongRawContent(event) {
+  try {
+    const obj = JSON.parse((event && event.content) || '');
+    return obj && typeof obj === 'object' ? obj : null;
+  } catch (_e) {
+    return null;
+  }
+}
+
+// Fork bpm comparison uses the raw written values (JP-04).
+function rawSfxSongBpm(event) {
+  const obj = parseSfxSongRawContent(event);
+  return obj && typeof obj.bpm === 'number' && Number.isFinite(obj.bpm) ? obj.bpm : null;
+}
+
+function rawSfxSongCollab(event) {
+  const obj = parseSfxSongRawContent(event);
+  return !!(obj && obj.collab === true);
+}
+
+/**
+ * Merge sanitized songs ordered root..child into one playable song:
+ * tracks layered in order (at most 8), bpm/loop from the root,
+ * title from the child.
+ */
+export function mergeSfxSongForkSongs(songs) {
+  if (!Array.isArray(songs) || !songs.length) return null;
+  const root = songs[0];
+  const child = songs[songs.length - 1];
+  const tracks = [];
+  for (const song of songs) {
+    if (!song || !Array.isArray(song.tracks)) return null;
+    for (const tr of song.tracks) {
+      if (tracks.length >= SFX_SONG_FORK_MAX_TRACKS) break;
+      tracks.push(tr);
+    }
+    if (tracks.length >= SFX_SONG_FORK_MAX_TRACKS) break;
+  }
+  if (!tracks.length) return null;
+  const beats = Math.max(...tracks.map((tr) => tr.steps.reduce((sum, step) => sum + step[1], 0)));
+  return {
+    version: 1,
+    title: child.title || root.title || '',
+    bpm: root.bpm,
+    loop: root.loop === true,
+    collab: root.collab === true,
+    tracks,
+    beats,
+    durationSec: beats * 60 / root.bpm
+  };
+}
+
+/**
+ * Resolve a JP-04 fork chain. fetchEventById(id) returns an event or
+ * null (signature verification is the fetcher's job; the built-in
+ * fetcher verifies the event id hash). Returns
+ * { status: 'not-fork'|'ok'|'partial'|'invalid', song, missing }.
+ * 'partial' plays the found layers with missing=true; 'invalid' means
+ * the caller should play the song itself as an ordinary song.
+ */
+export async function resolveSfxSongFork(childEvent, fetchEventById) {
+  const childTags = getSfxSongForkTags(childEvent);
+  if (!childTags) return { status: 'not-fork', song: null, missing: false };
+  if (typeof fetchEventById !== 'function') return { status: 'invalid', song: null, missing: false };
+
+  const chain = [childEvent];
+  const seen = new Set([String(childEvent.id || '').toLowerCase()]);
+  let current = childEvent;
+  let missing = false;
+  let reachedRoot = false;
+
+  while (true) {
+    const tags = getSfxSongForkTags(current);
+    if (!tags) {
+      reachedRoot = true;
+      break;
+    }
+    if (chain.length >= SFX_SONG_FORK_MAX_LEVELS) {
+      return { status: 'invalid', song: null, missing: false };
+    }
+    if (seen.has(tags.parentId)) {
+      return { status: 'invalid', song: null, missing: false };
+    }
+    let parent = null;
+    try {
+      parent = await fetchEventById(tags.parentId);
+    } catch (_e) {
+      parent = null;
+    }
+    if (!parent || String(parent.id || '').toLowerCase() !== tags.parentId) {
+      missing = true;
+      break;
+    }
+    seen.add(tags.parentId);
+    chain.push(parent);
+    current = parent;
+  }
+
+  const ordered = chain.slice().reverse();
+  const topmost = ordered[0];
+  const songs = [];
+  let bpm = null;
+  for (const ev of ordered) {
+    const info = getSfxSongEventInfo(ev);
+    if (!info || !info.song) return { status: 'invalid', song: null, missing: false };
+    const rawBpm = rawSfxSongBpm(ev);
+    if (rawBpm === null) return { status: 'invalid', song: null, missing: false };
+    if (bpm === null) bpm = rawBpm;
+    else if (rawBpm !== bpm) return { status: 'invalid', song: null, missing: false };
+    songs.push(info.song);
+  }
+
+  if (reachedRoot) {
+    if (String(topmost.id || '').toLowerCase() !== childTags.rootId) {
+      return { status: 'invalid', song: null, missing: false };
+    }
+    if (!rawSfxSongCollab(topmost)) {
+      return { status: 'invalid', song: null, missing: false };
+    }
+  }
+
+  const merged = mergeSfxSongForkSongs(songs);
+  if (!merged) return { status: 'invalid', song: null, missing: false };
+  merged.fork = { missing, levels: ordered.length };
+  return { status: missing ? 'partial' : 'ok', song: merged, missing };
+}
+
+// Verify that an event's id is the SHA-256 of its NIP-01 serialization.
+// This binds id to content; full Schnorr signature verification is left
+// to hosts that inject their own fetchEventById.
+async function verifySfxEventIdHash(event) {
+  try {
+    if (!event || !isHex64(event.id) || typeof crypto === 'undefined' || !crypto.subtle) return false;
+    const serialized = JSON.stringify([0, event.pubkey, event.created_at, event.kind, event.tags, event.content]);
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(serialized));
+    const hex = Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, '0')).join('');
+    return hex === String(event.id).toLowerCase();
+  } catch (_e) {
+    return false;
+  }
+}
+
+function fetchSfxEventFromRelay(url, eventId, timeoutMs) {
+  return new Promise((resolve) => {
+    let ws = null;
+    let finished = false;
+    const finish = (ev) => {
+      if (finished) return;
+      finished = true;
+      clearTimeout(timer);
+      try { if (ws) ws.close(); } catch (_e) { }
+      resolve(ev || null);
+    };
+    const timer = setTimeout(() => finish(null), timeoutMs);
+    try {
+      ws = new WebSocket(url);
+    } catch (_e) {
+      finish(null);
+      return;
+    }
+    ws.onopen = () => {
+      try { ws.send(JSON.stringify(['REQ', 'sfx-fork', { ids: [eventId] }])); } catch (_e) { finish(null); }
+    };
+    ws.onmessage = (m) => {
+      try {
+        const data = JSON.parse(m.data);
+        if (Array.isArray(data) && data[0] === 'EVENT' && data[2] && String(data[2].id || '').toLowerCase() === eventId) {
+          finish(data[2]);
+        } else if (Array.isArray(data) && data[0] === 'EOSE') {
+          finish(null);
+        }
+      } catch (_e) { }
+    };
+    ws.onerror = () => finish(null);
+    ws.onclose = () => finish(null);
+  });
+}
+
+/**
+ * Built-in event fetcher for fork resolution: tries the given relays
+ * (plus e-tag hints collected by the caller) and returns the first
+ * event whose id hash verifies.
+ */
+export async function fetchSfxSongEventById(eventId, relays = SFX_SONG_FORK_DEFAULT_RELAYS, timeoutMs = 4000) {
+  if (!isHex64(eventId) || typeof WebSocket === 'undefined') return null;
+  const id = eventId.toLowerCase();
+  const urls = (Array.isArray(relays) ? relays : []).filter((u) => typeof u === 'string' && u.startsWith('wss://'));
+  if (!urls.length) return null;
+  const results = await Promise.all(urls.map((u) => fetchSfxEventFromRelay(u, id, timeoutMs)));
+  for (const ev of results) {
+    if (ev && await verifySfxEventIdHash(ev)) return ev;
+  }
+  return null;
 }
 
 /**
@@ -1191,6 +1437,12 @@ export function stopSfxSong() {
 export function playSfxSong(songInput, options = {}) {
   const song = sanitizeSfxSong(songInput);
   if (!song) return null;
+  return startSongPlayback(song, options);
+}
+
+// Play an already-sanitized song (fork merges may carry up to 8 tracks,
+// beyond the 4-track sanitize cap for single songs).
+function startSongPlayback(song, options = {}) {
   stopSfxSong();
 
   let ctx = getAudioContext({ create: true });
@@ -1740,7 +1992,7 @@ const BaseElement = typeof HTMLElement !== 'undefined' ? HTMLElement : class {};
 
 export class NokakoiSfxCardElement extends BaseElement {
   static get observedAttributes() {
-    return ['author', 'author-href', 'gallery-href', 'hide-gallery-link', 'lang', 'theme', 'hide-header', 'frameless', 'show-apply', 'applied'];
+    return ['author', 'author-href', 'gallery-href', 'hide-gallery-link', 'lang', 'theme', 'hide-header', 'frameless', 'show-apply', 'applied', 'relays'];
   }
 
   constructor() {
@@ -1759,6 +2011,10 @@ export class NokakoiSfxCardElement extends BaseElement {
     this._playheadEl = null;
     this._auditionSound = null;
     this._auditionToken = null;
+    this._forkSong = null;
+    this._forkResolving = false;
+    this._fetchEventById = null;
+    this._relays = null;
     this._observer = null;
     this._domReadyHandler = null;
     if (typeof this.attachShadow === 'function') {
@@ -1774,6 +2030,8 @@ export class NokakoiSfxCardElement extends BaseElement {
     this.stop();
     this._auditionSound = null;
     this._auditionToken = null;
+    this._forkSong = null;
+    this._forkResolving = false;
     this._disconnectObservers();
     if (value == null || value === '') {
       this._eventRaw = null;
@@ -1786,6 +2044,27 @@ export class NokakoiSfxCardElement extends BaseElement {
     this._eventSet = true;
     this._resolved = resolveCardInput(value);
     this._render();
+  }
+
+  // Hosts may inject their own event fetcher for JP-04 fork resolution
+  // (e.g. one backed by a signature-verifying relay pool).
+  get fetchEventById() {
+    return this._fetchEventById;
+  }
+
+  set fetchEventById(fn) {
+    this._fetchEventById = typeof fn === 'function' ? fn : null;
+  }
+
+  get relays() {
+    if (Array.isArray(this._relays) && this._relays.length) return this._relays;
+    const attr = typeof this.getAttribute === 'function' ? this.getAttribute('relays') : '';
+    const fromAttr = String(attr || '').split(',').map((u) => u.trim()).filter((u) => u.startsWith('wss://'));
+    return fromAttr.length ? fromAttr : SFX_SONG_FORK_DEFAULT_RELAYS;
+  }
+
+  set relays(value) {
+    this._relays = Array.isArray(value) ? value.filter((u) => typeof u === 'string' && u.startsWith('wss://')) : null;
   }
 
   get labels() {
@@ -1833,19 +2112,66 @@ export class NokakoiSfxCardElement extends BaseElement {
     }
   }
 
+  _forkTags() {
+    const ev = this._getEventObject();
+    return ev ? getSfxSongForkTags(ev) : null;
+  }
+
+  async _resolveForkSong() {
+    const ev = this._getEventObject();
+    if (!ev) return null;
+    const tags = getSfxSongForkTags(ev);
+    if (!tags) return null;
+    const fetcher = this._fetchEventById || ((id) => {
+      const relays = [...new Set([...(tags.relays || []), ...this.relays])];
+      return fetchSfxSongEventById(id, relays);
+    });
+    const result = await resolveSfxSongFork(ev, fetcher);
+    return (result.status === 'ok' || result.status === 'partial') ? result.song : null;
+  }
+
   play() {
     const info = this._resolved;
     if (!info || info.type !== 'song' || !info.song) return false;
     if (this.playing) return true;
 
+    if (this._forkTags() && !this._forkSong) {
+      if (this._forkResolving) return false;
+      this._forkResolving = true;
+      if (this._playButtonEl) {
+        this._playButtonEl.textContent = '⏳';
+        this._playButtonEl.disabled = true;
+      }
+      const eventAtStart = this._eventRaw;
+      this._resolveForkSong().then((merged) => {
+        this._forkResolving = false;
+        if (this._eventRaw !== eventAtStart) return;
+        this._forkSong = merged || info.song;
+        this._render();
+        this._startSongPlayback(this._forkSong);
+      }).catch(() => {
+        this._forkResolving = false;
+        if (this._eventRaw !== eventAtStart) return;
+        this._forkSong = info.song;
+        this._render();
+        this._startSongPlayback(this._forkSong);
+      });
+      return true;
+    }
+    return this._startSongPlayback(this._forkSong || info.song);
+  }
+
+  _startSongPlayback(playSong) {
+    const info = this._resolved;
+    if (!info || info.type !== 'song' || !playSong) return false;
     const eventPayload = this._eventRaw;
-    const handle = playSfxSong(info.song, {
+    const handle = startSongPlayback(playSong, {
       isConnected: () => this.isConnected,
       onProgress: (progress, elapsedSec = 0) => {
         this._lastProgress = progress;
         this._lastElapsedSec = elapsedSec;
         this._updatePlayhead(progress);
-        this._updateSongMeta(info.song, elapsedSec);
+        this._updateSongMeta(playSong, elapsedSec);
       },
       onStop: () => {
         this._playbackHandle = null;
@@ -1855,7 +2181,7 @@ export class NokakoiSfxCardElement extends BaseElement {
         this._emit('nokakoi-sfx-stop', {
           type: 'song',
           info: this.info,
-          song: info.song,
+          song: playSong,
           event: eventPayload
         });
       }
@@ -1962,6 +2288,7 @@ export class NokakoiSfxCardElement extends BaseElement {
       tracks: song.tracks.length
     });
     if (song.loop) metaText += ' · ' + L.loop;
+    if (song.fork) metaText += ' · ' + (song.fork.missing ? L.forkMissing : L.fork);
     return metaText;
   }
 
@@ -2101,7 +2428,7 @@ export class NokakoiSfxCardElement extends BaseElement {
     }
     this._updatePlayhead(isPlaying ? progress : 0);
     if (info && info.type === 'song' && info.song) {
-      this._updateSongMeta(info.song, isPlaying ? (elapsedSec == null ? 0 : elapsedSec) : null);
+      this._updateSongMeta(this._forkSong || info.song, isPlaying ? (elapsedSec == null ? 0 : elapsedSec) : null);
     }
   }
 
@@ -2204,7 +2531,7 @@ export class NokakoiSfxCardElement extends BaseElement {
   }
 
   _renderSongOrUnknownBody(body, info, L) {
-    const song = info.type === 'song' ? info.song : null;
+    const song = info.type === 'song' ? (this._forkSong || info.song) : null;
     const isPlaying = this.playing && !!song;
     const displayTitle = info.title || L.untitled;
     const statusText = info.withdrawn ? L.withdrawn : L.unavailable;
@@ -2249,6 +2576,7 @@ export class NokakoiSfxCardElement extends BaseElement {
     metaEl.setAttribute('part', 'meta');
     if (song) {
       metaEl.textContent = this._formatSongMeta(song, L, isPlaying ? this._lastElapsedSec : null);
+      if (!song.fork && this._forkTags()) metaEl.textContent += ' · ' + L.fork;
     } else {
       metaEl.textContent = statusText;
     }

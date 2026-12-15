@@ -924,6 +924,8 @@
   "sfxSong.loop": "全体ループ",
   "sfxSong.unavailable": "再生できません",
   "sfxSong.withdrawn": "取り下げられています",
+  "sfxSong.fork": "フォーク",
+  "sfxSong.forkMissing": "フォーク（欠けあり）",
   "urouro.source.home": "ホーム",
   "urouro.source.global": "グローバル",
   "urouro.globalRelaySettings": "グローバルリレー設定",

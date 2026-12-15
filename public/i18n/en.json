@@ -924,6 +924,8 @@
   "sfxSong.loop": "Loop all",
   "sfxSong.unavailable": "Cannot play",
   "sfxSong.withdrawn": "Withdrawn",
+  "sfxSong.fork": "Fork",
+  "sfxSong.forkMissing": "Fork (incomplete)",
   "urouro.source.home": "Home",
   "urouro.source.global": "Global",
   "urouro.globalRelaySettings": "Global relay settings",

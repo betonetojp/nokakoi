@@ -41,6 +41,9 @@ import {
   sanitizeSfxSong,
   sanitizeSfxPack,
   getSfxSongEventInfo,
+  getSfxSongForkTags,
+  mergeSfxSongForkSongs,
+  resolveSfxSongFork,
   getSfxPackEventInfo,
   isSfxEvent,
   getSfxEventInfo,
@@ -566,12 +569,20 @@ describe('<nokakoi-sfx-card> Web Component', () => {
     expect(customCtx.oscillators.length).toBeGreaterThan(0);
   });
 
-  it('contains zero network access APIs in nokakoi-sfx-card.js', () => {
+  it('limits network access to the JP-04 fork fetcher in nokakoi-sfx-card.js', () => {
     const source = readFileSync(resolve(process.cwd(), 'docs/sfx/cards/nokakoi-sfx-card.js'), 'utf8');
     expect(source).not.toMatch(/\bfetch\s*\(/);
-    expect(source).not.toMatch(/\bWebSocket\b/);
     expect(source).not.toMatch(/\bXMLHttpRequest\b/);
     expect(source).not.toMatch(/\bsendBeacon\b/);
+    // WebSocket appears only inside fetchSfxEventFromRelay (fork chain fetch).
+    const wsUses = source.match(/\bWebSocket\b/g) || [];
+    expect(wsUses.length).toBeGreaterThan(0);
+    const fetcherStart = source.indexOf('function fetchSfxEventFromRelay');
+    const fetcherEnd = source.indexOf('export async function fetchSfxSongEventById');
+    expect(fetcherStart).toBeGreaterThan(-1);
+    expect(fetcherEnd).toBeGreaterThan(fetcherStart);
+    const outside = source.slice(0, fetcherStart) + source.slice(fetcherEnd);
+    expect(outside).not.toMatch(/new WebSocket/);
   });
 
   it('encodes NIP-19 naddr matching nostr-tools and manages .gallery-link visibility and overrides', () => {
@@ -672,5 +683,55 @@ describe('<nokakoi-sfx-card> Web Component', () => {
 
     card.event = songEvent({ content: JSON.stringify({ version: 1, title: '取り下げ曲', tracks: [] }) });
     expect(card.shadowRoot.querySelector('.gallery-link')).toBeNull();
+  });
+});
+
+describe('JP-04 fork helpers (card parity)', () => {
+  const ROOT_ID = 'a'.repeat(64);
+  const CHILD_ID = 'c'.repeat(64);
+  const ROOT_PK = '1'.repeat(64);
+  const CHILD_PK = '2'.repeat(64);
+  function forkEvent(id, pubkey, name, content, tags = []) {
+    return {
+      id, pubkey, kind: 30078, created_at: 1765000000,
+      tags: [['d', 'sfx-song/' + name], ['t', 'nokakoi-sfx'], ['t', 'sfx-song'], ...tags],
+      content: JSON.stringify(content)
+    };
+  }
+  const rootEv = forkEvent(ROOT_ID, ROOT_PK, 'root-song', {
+    version: 1, title: '大元', bpm: 140, loop: true, collab: true,
+    tracks: [{ wave: 'square', volume: 0.2, steps: [[440, 1], [0, 1]] }]
+  });
+  const childEv = forkEvent(CHILD_ID, CHILD_PK, 'child-song', {
+    version: 1, title: '重ねた', bpm: 140, loop: false,
+    tracks: [{ wave: 'triangle', volume: 0.2, steps: [[220, 2]] }]
+  }, [
+    ['e', ROOT_ID, 'wss://relay.example.com', 'root'],
+    ['e', ROOT_ID, 'wss://relay.example.com', 'parent'],
+    ['p', ROOT_PK]
+  ]);
+
+  it('extracts fork tags and resolves a layered fork', async () => {
+    expect(getSfxSongForkTags(childEv).parentId).toBe(ROOT_ID);
+    const result = await resolveSfxSongFork(childEv, async (id) => (id === ROOT_ID ? rootEv : null));
+    expect(result.status).toBe('ok');
+    expect(result.song.tracks).toHaveLength(2);
+    expect(result.song.bpm).toBe(140);
+    expect(result.song.loop).toBe(true);
+  });
+
+  it('reports partial when the parent cannot be fetched', async () => {
+    const result = await resolveSfxSongFork(childEv, async () => null);
+    expect(result.status).toBe('partial');
+    expect(result.song.fork.missing).toBe(true);
+    expect(result.song.tracks).toHaveLength(1);
+  });
+
+  it('merge caps at 8 tracks', () => {
+    const mk = (n) => ({
+      title: 't', bpm: 120, loop: false,
+      tracks: Array.from({ length: n }, () => ({ wave: 'square', volume: 0.2, steps: [[440, 1]] }))
+    });
+    expect(mergeSfxSongForkSongs([mk(4), mk(4), mk(2)]).tracks).toHaveLength(8);
   });
 });
