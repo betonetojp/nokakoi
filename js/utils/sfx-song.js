@@ -177,12 +177,12 @@ function parseSfxSongRawContent(event) {
 }
 
 // bpm は content に書かれたままの値で比べる（JP-04）。数でないものは null。
-function rawSfxSongBpm(event) {
+export function rawSfxSongBpm(event) {
   const obj = parseSfxSongRawContent(event);
   return obj && typeof obj.bpm === 'number' && Number.isFinite(obj.bpm) ? obj.bpm : null;
 }
 
-function rawSfxSongCollab(event) {
+export function rawSfxSongCollab(event) {
   const obj = parseSfxSongRawContent(event);
   return !!(obj && obj.collab === true);
 }
@@ -326,7 +326,7 @@ function collectSfxSongEventViaSubscribe(state, relays, filter, timeoutMs) {
 }
 
 // アプリのリレー基盤で event id 指定の取得を行う（フォークのチェーン解決用）。
-async function fetchSfxSongEventById(eventId) {
+export async function fetchSfxSongEventById(eventId) {
   const state = getAppState();
   if (!state || !state.pool || !isHex64(eventId)) return null;
   const relays = getReadRelays(state.relays);
