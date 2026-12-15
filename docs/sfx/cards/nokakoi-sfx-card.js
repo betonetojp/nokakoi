@@ -228,6 +228,7 @@ export function sanitizeSfxSong(input) {
       title: sanitizeTitle(obj.title),
       bpm,
       loop: obj.loop === true,
+      collab: obj.collab === true,
       tracks,
       beats,
       durationSec: beats * 60 / bpm

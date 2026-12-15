@@ -46,6 +46,7 @@ export function prepareSfxPublish(type, name, rawText) {
     const song = sanitizeSfxSong(inputObj);
     if (!song) return { ok: false, error: 'invalid-content' };
     contentObj = { version: 1, title: song.title, bpm: song.bpm, loop: song.loop, tracks: song.tracks };
+    if (song.collab) contentObj.collab = true;
     summary = {
       title: song.title,
       bpm: song.bpm,
@@ -76,10 +77,17 @@ export function prepareSfxPublish(type, name, rawText) {
 }
 
 export function buildSfxPublishDraft(prepared, pubkey) {
+  const tags = [['d', prepared.dTag], ['t', SFX_PUBLISH_MARKER]];
+  // コラボ可の曲は JP-NIPs JP-03 の発見タグも併記する（nokakoi-sfx は発見の正本のまま）
+  if (prepared.type === 'song') {
+    try {
+      if (JSON.parse(prepared.content).collab === true) tags.push(['t', 'sfx-song']);
+    } catch { /* content は prepare 側で検証済み */ }
+  }
   return {
     kind: 30078,
     created_at: Math.floor(Date.now() / 1000),
-    tags: [['d', prepared.dTag], ['t', SFX_PUBLISH_MARKER]],
+    tags,
     content: prepared.content,
     pubkey: pubkey || ''
   };

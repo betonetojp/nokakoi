@@ -2128,7 +2128,7 @@
       var ev = {
         kind: 30078,
         created_at: Math.floor(Date.now() / 1000),
-        tags: [['d', 'sfx-song/' + songNameVal], ['t', 'nokakoi-sfx']],
+        tags: [['d', 'sfx-song/' + songNameVal], ['t', 'nokakoi-sfx']].concat(currentSong.collab ? [['t', 'sfx-song']] : []),
         content: JSON.stringify(songObject(currentSong))
       };
       confirmOverwrite('sfx-song/' + songNameVal, st).then(function (ok) {
