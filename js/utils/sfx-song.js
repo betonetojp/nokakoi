@@ -533,7 +533,7 @@ export function renderSfxSongBodyHtml(event, options = {}) {
     : '';
   const bodyClass = galleryLinkHtml ? 'sfx-song-body has-gallery-link' : 'sfx-song-body';
   return '<div class="' + bodyClass + '">' +
-    '<button type="button" class="sfx-song-play" aria-label="' + playAria + '" title="' + playLabel + '" data-sfx-song-title="' + escapeHtml(title) + '" aria-pressed="false"' + (song ? '' : ' disabled') + '>▶</button>' +
+    '<button type="button" class="sfx-song-play" aria-label="' + playAria + '" title="' + playLabel + '" data-sfx-song-title="' + escapeHtml(title) + '" data-sfx-song-event-id="' + escapeHtml(event && event.id ? event.id : '') + '" aria-pressed="false"' + (song ? '' : ' disabled') + '>▶</button>' +
     '<div class="sfx-song-info">' +
     '<div class="sfx-song-title">' + titleHtml + '</div>' +
     '<div class="sfx-song-meta">' + metaHtml + '</div>' +
@@ -807,6 +807,7 @@ export function startSfxSongPlayback(song, button, options = {}) {
   const state = {
     song,
     button,
+    eventId: (options && options.eventId) || (button.dataset && button.dataset.sfxSongEventId) || null,
     title,
     ctx,
     masterGain,
@@ -878,6 +879,12 @@ export function bindSfxSongCard(root, event) {
   const info = getSfxSongEventInfo(event);
   const button = root.querySelector('.sfx-song-play');
   if (!info || !info.song || !button || button.disabled) return false;
+  // A feed re-render may have replaced the button while this song plays;
+  // adopt the new button so its label and stop-on-click stay correct.
+  if (_currentPlayback && _currentPlayback.eventId && event && _currentPlayback.eventId === event.id) {
+    _currentPlayback.button = button;
+    setPlayButtonState(button, true, _currentPlayback.title);
+  }
   if (button.dataset.sfxSongBound === '1') return true;
   button.dataset.sfxSongBound = '1';
   const forkTags = getSfxSongForkTags(event);
@@ -915,8 +922,17 @@ export function bindSfxSongCard(root, event) {
       button.disabled = false;
       if (!_currentPlayback || _currentPlayback.button !== button) button.textContent = prevText;
     }
-    if (button.isConnected === false) return;
-    startSfxSongPlayback(resolvedSong, button);
+    if (button.isConnected === false) {
+      // The feed re-rendered during fork resolution; play via the current
+      // button for this event instead of dropping the press.
+      const current = typeof document !== 'undefined' && event && event.id
+        ? document.querySelector('.sfx-song-play[data-sfx-song-event-id="' + event.id + '"]')
+        : null;
+      if (!current) return;
+      startSfxSongPlayback(resolvedSong, current, { eventId: event.id });
+      return;
+    }
+    startSfxSongPlayback(resolvedSong, button, { eventId: event && event.id });
   });
   return true;
 }

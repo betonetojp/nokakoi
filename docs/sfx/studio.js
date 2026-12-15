@@ -2029,6 +2029,12 @@
     }
     if (btn) btn.textContent = t('stop');
     syncPlayLabels();
+    // The gallery may have re-rendered while a fork chain was resolving,
+    // detaching the clicked button; re-render so the visible button binds
+    // to this playback (stop label + stop-on-click).
+    if (btn && !btn.isConnected && songGalleryLast) {
+      renderSongGallery(songGalleryLast.songs, songGalleryLast.names, songGalleryLast.single);
+    }
   }
   function renderTrackControls() {
     var box = $('trackControls');
@@ -2477,9 +2483,11 @@
   }
 
   /* ================= song gallery ================= */
+  var songGalleryLast = null; // last renderSongGallery args, for re-binding the play button after a re-render
   function renderSongGallery(songs, names, single) {
     var g = $('songGalleryList');
     if (!g) return;
+    songGalleryLast = { songs: songs, names: names, single: single };
     g.innerHTML = '';
     var isSingle = !!single && songs.length === 1;
     if (!isSingle) singleRollState = null;
@@ -2584,8 +2592,7 @@
       arow.className = 'srow';
       var pb = document.createElement('button');
       pb.textContent = t('play');
-      if (isSingle && songPlaying && songPlaying.singleRoll &&
-          (songPlaying.song === song || (songPlaying.eventId && songPlaying.eventId === ev.id))) {
+      if (songPlaying && songPlaying.eventId && songPlaying.eventId === ev.id) {
         songPlaying.btn = pb;
         pb.textContent = t('stop');
       }
@@ -2631,7 +2638,7 @@
           playSong(song, pb, { mutes: muted, loopRef: loopRef, singleRoll: true, eventId: ev.id });
           return;
         }
-        playSong(song, pb, { mutes: [] });
+        playSong(song, pb, { mutes: [], eventId: ev.id });
       };
       var cb = document.createElement('button');
       cb.textContent = t('copyJson');
