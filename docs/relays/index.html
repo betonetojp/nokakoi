@@ -178,7 +178,20 @@ const NIP_DICT = {
 const $ = s => document.querySelector(s);
 const DEFAULT_RELAYS = ["wss://yabu.me","wss://relay-jp.nostr.wirednet.jp","wss://nos.lol","wss://relay.damus.io"];
 const TIMEOUT = 10000;
-let relays = JSON.parse(localStorage.getItem("relayHealth.relays") || "null") || DEFAULT_RELAYS.slice();
+/* 外部由来の文字列（リレーURL・NIP-11・IP推定など）をHTMLへ入れる前のエスケープ */
+function esc(s){
+  return String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+}
+/* リレーURLとして安全な形だけを通す（HTMLに混ぜても壊れない文字だけ） */
+function isSafeRelayUrl(u){
+  if(typeof u !== "string" || /[<>"'`\s\\]/.test(u)) return false;
+  try{
+    const p = new URL(u);
+    return (p.protocol === "wss:" || p.protocol === "ws:") && !!p.hostname;
+  }catch{ return false; }
+}
+let relays = (JSON.parse(localStorage.getItem("relayHealth.relays") || "null") || DEFAULT_RELAYS.slice())
+  .filter(isSafeRelayUrl);
 
 /* ============ 辞典描画 ============ */
 function renderDict(){
@@ -275,7 +288,7 @@ function countryLabel(codes){
   }catch{ return codes.join(", "); }
 }
 function nipBadges(nips, probed){
-  const declared = new Set(nips || []);
+  const declared = new Set((nips || []).map(Number).filter(Number.isInteger));
   const all = new Set(declared);
   if(probed) for(const n of [42,45,50,57]) if(probed[n]) all.add(n);
   if(!all.size) return "—";
@@ -291,9 +304,11 @@ function cardSkeleton(url){
   const el = document.createElement("div");
   el.className = "card"; el.dataset.url = url;
   el.innerHTML = `<button class="remove" title="一覧から外す">×</button>
-    <h3>${url.replace(/^wss?:\/\//,"")}</h3><div class="url">${url}</div>
+    <h3></h3><div class="url"></div>
     <p><span class="dot"></span><span class="status">計測中…</span></p>
     <dl class="metrics"></dl><div class="nips"></div>`;
+  el.querySelector("h3").textContent = url.replace(/^wss?:\/\//,"");
+  el.querySelector(".url").textContent = url;
   el.querySelector(".remove").onclick = ()=>{
     relays = relays.filter(r=>r !== url);
     localStorage.setItem("relayHealth.relays", JSON.stringify(relays));
@@ -315,14 +330,15 @@ async function checkRelay(url, card){
     card.querySelector(".url").after(d);
   }
   const lim = (info && info.limitation) || {};
-  const speed = (ms)=> ms == null ? "—" :
-    `<span class="${ms < 500 ? "sp-fast" : ms < 1500 ? "sp-normal" : ms < 3000 ? "sp-slow" : "sp-vslow"}">${ms} ms（${ms < 500 ? "速い" : ms < 1500 ? "普通" : ms < 3000 ? "遅い" : "かなり遅い"}）</span>`;
+  const speed = (ms)=>{ ms = Number(ms); return !Number.isFinite(ms) ? "—" :
+    `<span class="${ms < 500 ? "sp-fast" : ms < 1500 ? "sp-normal" : ms < 3000 ? "sp-slow" : "sp-vslow"}">${ms} ms（${ms < 500 ? "速い" : ms < 1500 ? "普通" : ms < 3000 ? "遅い" : "かなり遅い"}）</span>`; };
+  /* speed の出力だけが意図したHTML。それ以外（リレー申告・IP推定など外部由来）は全てエスケープする */
   const rows = [
     ["接続", speed(ws.openMs)],
-    ["応答（EOSE）", ws.eoseMs != null ? speed(ws.eoseMs) : (ws.note || "—")],
-    ["所在地（申告）", info ? countryLabel(info.relay_countries) : "—"],
-    ["所在地（IP推定）", geo ? [geo.country, geo.city].filter(Boolean).join(" / ") || "—" : "—"],
-    ["ソフトウェア", info && info.software ? info.software.replace(/^git\+/,"").replace(/\.git$/,"").split("/").slice(-1)[0] + (info.version ? " " + info.version : "") : "—"],
+    ["応答（EOSE）", ws.eoseMs != null ? speed(ws.eoseMs) : esc(ws.note || "—")],
+    ["所在地（申告）", info ? esc(countryLabel(info.relay_countries)) : "—"],
+    ["所在地（IP推定）", geo ? esc([geo.country, geo.city].filter(Boolean).join(" / ") || "—") : "—"],
+    ["ソフトウェア", info && info.software ? esc(info.software.replace(/^git\+/,"").replace(/\.git$/,"").split("/").slice(-1)[0] + (info.version ? " " + info.version : "")) : "—"],
     ["認証 / 有料", info ? [lim.auth_required ? "認証あり" : null, lim.payment_required ? "有料" : null].filter(Boolean).join("・") || "なし" : "—"],
   ];
   card.querySelector("dl.metrics").innerHTML = rows.map(([k,v])=>`<dt>${k}</dt><dd>${v}</dd>`).join("");
@@ -401,6 +417,7 @@ $("#addBtn").onclick = ()=>{
   if(!v) return;
   if(!/^wss?:\/\//.test(v)) v = "wss://" + v;
   v = v.replace(/\/$/, "");
+  if(!isSafeRelayUrl(v)) return;
   const norm = s => (s || "").replace(/\/$/, "");
   const idx = relays.findIndex(r => norm(r) === v);
   const grid = $("#cards");
@@ -495,6 +512,7 @@ async function importFromHex(hex){
   for(const tag of ev.tags || []){
     if(tag[0] !== "r" || !tag[1]) continue;
     const url = tag[1].replace(/\/$/, "");
+    if(!isSafeRelayUrl(url)) continue;
     if(tag[2] === "read") read++; else if(tag[2] === "write") write++; else { read++; write++; }
     if(!mentioned.includes(url)) mentioned.push(url);
   }
@@ -548,7 +566,7 @@ function handleInitialQueryImport(){
     const incoming = [];
     for(const raw of relaysParam.split(",")){
       const trimmed = raw.trim();
-      if(!/^wss?:\/\//i.test(trimmed)) continue;
+      if(!isSafeRelayUrl(trimmed)) continue;
       const normalized = trimmed.replace(/\/+$/, "");
       if(!normalized || seen.has(normalized)) continue;
       seen.add(normalized);
