@@ -53,14 +53,17 @@ function docsCopyPlugin() {
 }
 
 function githubPages404Plugin() {
-  let outDir = 'dist';
   return {
     name: 'nokakoi-github-pages-404',
-    configResolved(config) {
-      outDir = path.resolve(config.root, config.build.outDir);
-    },
-    async closeBundle() {
-      await copyFile(path.join(outDir, 'index.html'), path.join(outDir, '404.html'));
+    enforce: 'post',
+    // closeBundle で dist/index.html をコピーすると、環境によっては
+    // index.html の書き出し前に走って ENOENT になる（CIで発生）。
+    // バンドル生成時点で index.html アセットを複製して競合をなくす
+    generateBundle(options, bundle) {
+      const index = bundle['index.html'];
+      if (index && index.type === 'asset') {
+        this.emitFile({ type: 'asset', fileName: '404.html', source: index.source });
+      }
     }
   };
 }
