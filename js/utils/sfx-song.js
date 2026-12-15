@@ -246,7 +246,7 @@ export async function resolveSfxSongFork(childEvent, fetchEventById) {
     if (seen.has(tags.parentId)) {
       return { status: 'invalid', song: null, missing: false };
     }
-    let parent = null;
+    let parent;
     try {
       parent = await fetchEventById(tags.parentId);
     } catch (e) {
