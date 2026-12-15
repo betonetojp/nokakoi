@@ -174,6 +174,31 @@
   padding: 6px 8px;
   font-size: 0.85rem;
 }
+.sfx-publish-fork-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 6px 0;
+}
+.sfx-publish-fork-row[hidden] {
+  display: none;
+}
+.sfx-publish-fork-label {
+  font-size: 0.82rem;
+  color: var(--muted);
+  white-space: nowrap;
+}
+#sfxPublishForkNaddr {
+  flex: 1;
+  min-width: 0;
+  background: var(--bg-secondary);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 6px 8px;
+  font-size: 0.85rem;
+  font-family: ui-monospace, Menlo, monospace;
+}
 #sfxPublishInput {
   width: 100%;
   font-family: ui-monospace, Menlo, monospace;

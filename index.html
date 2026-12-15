@@ -300,6 +300,10 @@
                 <span class="sfx-publish-prefix" id="sfxPublishPrefix">sfx-song/</span>
                 <input type="text" id="sfxPublishName" data-i18n-placeholder="sfxPublish.namePlaceholder" placeholder="登録名（半角小文字・数字・ハイフン）">
               </div>
+              <div class="sfx-publish-fork-row" id="sfxPublishForkRow">
+                <label class="sfx-publish-fork-label" for="sfxPublishForkNaddr" data-i18n="sfxPublish.forkLabel">フォーク元 naddr（任意）</label>
+                <input type="text" id="sfxPublishForkNaddr" data-i18n-placeholder="sfxPublish.forkPlaceholder" placeholder="naddr1…" autocomplete="off" spellcheck="false">
+              </div>
               <textarea id="sfxPublishInput" rows="4" data-i18n-placeholder="sfxPublish.jsonPlaceholder" placeholder="曲やパックの JSON（またはイベント JSON）を貼り付け"></textarea>
               <div class="sfx-pack-actions">
                 <button type="button" id="sfxPublishCheckBtn" class="secondary" data-i18n="sfxPublish.check">内容を確認</button>
