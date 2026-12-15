@@ -420,18 +420,21 @@ export function getBodySpeedMultiplier(width) {
 /**
  * 胴体幅からドロップの拾い範囲（半径px）を返す。
  * 基準幅18で従来の42px、太いほど広く、痩せているほど狭い。
+ * stageShortSide（ステージの短い辺）を渡すと画面比率で係数がかかる
+ * （小さい画面では出現帯に対する拾い円の面積比が大きくなるため）。
  */
-export function getDropPickupRadius(width) {
+export function getDropPickupRadius(width, stageShortSide) {
   const w = clampBodyWidth(width);
-  return clamp(
+  const base = clamp(
     DROP_PICKUP_RADIUS + (w - BODY_WIDTH_REFERENCE) * DROP_PICKUP_RADIUS_PER_WIDTH,
     DROP_PICKUP_RADIUS_MIN,
     DROP_PICKUP_RADIUS_MAX
   );
+  return Math.round(base * getStageShortSideScale(stageShortSide));
 }
 
-/** ステージ短辺からハイタッチ範囲の係数を返す（小さい画面ほど範囲も小さく、相対的な広さを揃える） */
-export function getHighfiveRangeScale(stageShortSide) {
+/** ステージ短辺から画面比率の係数を返す（小さい画面ほど範囲も小さく、相対的な広さを揃える） */
+export function getStageShortSideScale(stageShortSide) {
   const shortSide = Number(stageShortSide);
   if (!Number.isFinite(shortSide) || shortSide <= 0) return 1;
   return clamp(
@@ -439,6 +442,11 @@ export function getHighfiveRangeScale(stageShortSide) {
     HIGHFIVE_RANGE_SCALE_MIN,
     HIGHFIVE_RANGE_SCALE_MAX
   );
+}
+
+/** ステージ短辺からハイタッチ範囲の係数を返す */
+export function getHighfiveRangeScale(stageShortSide) {
+  return getStageShortSideScale(stageShortSide);
 }
 
 /**
@@ -2107,7 +2115,10 @@ export class UrouroEngine {
     const self = this.avatars.get(this.selfPubkey);
     if (!self || self.state === 'leaving') return;
     // 太いほど拾える範囲が少し広い（足の遅さのバランス）
-    const pickupRadius = getDropPickupRadius(getAvatarBodyWidth(self));
+    const pickupRadius = getDropPickupRadius(
+      getAvatarBodyWidth(self),
+      Math.min(this.width, this.height)
+    );
     for (let i = this.drops.length - 1; i >= 0; i--) {
       const drop = this.drops[i];
       const dist = Math.hypot(self.x - drop.x, (self.y - 24) - drop.y);

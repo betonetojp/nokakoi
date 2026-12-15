@@ -402,6 +402,25 @@ describe('UrouroEngine', () => {
     expect(getHighfiveRange(BODY_WIDTH_REFERENCE, 0)).toBe(HIGHFIVE_RANGE);
   });
 
+  it('scales the drop pickup radius with the stage short side', () => {
+    // 基準520pxでは従来どおり
+    expect(getDropPickupRadius(BODY_WIDTH_REFERENCE, 520)).toBe(DROP_PICKUP_RADIUS);
+    expect(getDropPickupRadius(6, 520)).toBe(36);
+    expect(getDropPickupRadius(BODY_MAX_WIDTH, 520)).toBe(56);
+    // スマホ相当（短辺390）では0.75倍
+    expect(getDropPickupRadius(BODY_WIDTH_REFERENCE, 390)).toBe(32);
+    expect(getDropPickupRadius(6, 390)).toBe(27);
+    expect(getDropPickupRadius(BODY_MAX_WIDTH, 390)).toBe(42);
+    // 係数の丸め（0.6〜1.15）
+    expect(getDropPickupRadius(BODY_WIDTH_REFERENCE, 200)).toBe(25);
+    expect(getDropPickupRadius(BODY_WIDTH_REFERENCE, 2000)).toBe(48);
+    // 短辺が渡されなければ従来どおり
+    expect(getDropPickupRadius(BODY_WIDTH_REFERENCE)).toBe(DROP_PICKUP_RADIUS);
+    // 体型の単調性は係数をかけても保たれる
+    expect(getDropPickupRadius(BODY_MAX_WIDTH, 390))
+      .toBeGreaterThan(getDropPickupRadius(6, 390));
+  });
+
   it('moves a slim avatar faster than a fat one while wandering', () => {
     const engine = new UrouroEngine({ width: 900, height: 600, now: BASE_MS, random: makeDeterministicRandom() });
     const fatPk = 'a'.repeat(64);
@@ -1213,9 +1232,10 @@ describe('UrouroEngine', () => {
 
   it('pickup radius grows with body width', () => {
     const pickups = [];
+    // 短辺520px（係数1.0）で従来の半径どおりに判定する
     const engine = new UrouroEngine({
-      width: 900,
-      height: 600,
+      width: 860,
+      height: 520,
       now: BASE_MS,
       random: makeDeterministicRandom(),
       onPickup: (itemId) => pickups.push(itemId)
@@ -1227,8 +1247,8 @@ describe('UrouroEngine', () => {
     expect(engine.drops.length).toBe(1);
 
     const drop = engine.drops[0];
-    drop.x = 450;
-    drop.y = 300;
+    drop.x = 430;
+    drop.y = 260;
     const self = engine.avatars.get(pkSelf);
     self.y = drop.y + 24;
     self.targetY = self.y;
