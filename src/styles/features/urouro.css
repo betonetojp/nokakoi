@@ -810,7 +810,7 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   bottom: 26px;
 }
 
-/* 手に持ったバッジの画像。正方形の枠に収め、形が違う発行者でも崩れないようにする */
+/* 手に持ったバッジの画像。透過を保ったまま正方形の枠に収める */
 .urouro-equip-img {
   width: 30px;
   height: 30px;
@@ -1819,12 +1819,36 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   opacity: 0.75;
 }
 .urouro-badge-unaccepted-head {
-  background: none;
-  border: none;
-  padding: 0;
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 2px 8px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #f8fafc;
   font: inherit;
   text-align: left;
   cursor: pointer;
+}
+.urouro-badge-unaccepted-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: #475569;
+}
+.urouro-badge-unaccepted-toggle {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--accent, #b45425);
+  white-space: nowrap;
+}
+.urouro-badge-unaccepted-desc {
+  grid-column: 1 / -1;
+  font-size: 11px;
+  line-height: 1.4;
+  color: #64748b;
 }
 .urouro-badge-add {
   padding: 2px 10px;

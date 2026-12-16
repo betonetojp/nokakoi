@@ -188,6 +188,9 @@ const FALLBACK_TEXT = {
   'urouro.items.badgesUnaccepted': '授与されたバッジ',
   'urouro.items.badgeRemove': 'プロフィールバッジから外す',
   'urouro.items.badgeMedalStyle': 'メダル風',
+  'urouro.items.badgesUnacceptedDesc': 'プロフィールバッジにまだ追加していないバッジだよ。追加すると手に持てるようになるよ',
+  'urouro.items.badgeOpen': '開く ▸',
+  'urouro.items.badgeClose': '閉じる ▾',
   'urouro.ach.ranking': '一番近くに来た人',
   'urouro.ach.rankingEmpty': 'まだ誰ともすれ違ってないよ',
   'urouro.ach.times': '{count}回',
@@ -2644,13 +2647,24 @@ class UrouroController {
       for (const badge of hand.badges) renderBadgeCell(badge, { accepted: true });
     }
     if (hand.unaccepted.length > 0) {
-      // 未追加バッジは畳んで置く（開いたときだけ名前が並ぶ）
+      // 未追加バッジは畳んで置く（開いたときだけ名前が並ぶ）。ボタンだと分かる形にする
       const open = this._badgeUnacceptedOpen === true;
       const head = document.createElement('button');
       head.type = 'button';
-      head.className = 'urouro-ach-head urouro-badge-unaccepted-head';
+      head.className = 'urouro-badge-unaccepted-head';
       head.setAttribute('aria-expanded', open ? 'true' : 'false');
-      head.textContent = `${open ? '▾' : '▸'} ${tr('urouro.items.badgesUnaccepted')}（${hand.unaccepted.length}）`;
+      const headTitle = document.createElement('span');
+      headTitle.className = 'urouro-badge-unaccepted-title';
+      headTitle.textContent = `${tr('urouro.items.badgesUnaccepted')}（${hand.unaccepted.length}）`;
+      const headToggle = document.createElement('span');
+      headToggle.className = 'urouro-badge-unaccepted-toggle';
+      headToggle.textContent = open ? tr('urouro.items.badgeClose') : tr('urouro.items.badgeOpen');
+      const headDesc = document.createElement('span');
+      headDesc.className = 'urouro-badge-unaccepted-desc';
+      headDesc.textContent = tr('urouro.items.badgesUnacceptedDesc');
+      head.appendChild(headTitle);
+      head.appendChild(headToggle);
+      head.appendChild(headDesc);
       head.addEventListener('click', () => {
         this._badgeUnacceptedOpen = !open;
         this._renderItemBox();

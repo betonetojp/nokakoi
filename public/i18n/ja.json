@@ -1122,5 +1122,8 @@
   "urouro.items.badgesTab": "バッジ",
   "urouro.items.badgesUnaccepted": "授与されたバッジ",
   "urouro.items.badgeRemove": "プロフィールバッジから外す",
-  "urouro.items.badgeMedalStyle": "メダル風"
+  "urouro.items.badgeMedalStyle": "メダル風",
+  "urouro.items.badgesUnacceptedDesc": "プロフィールバッジにまだ追加していないバッジだよ。追加すると手に持てるようになるよ",
+  "urouro.items.badgeOpen": "開く ▸",
+  "urouro.items.badgeClose": "閉じる ▾"
 }
