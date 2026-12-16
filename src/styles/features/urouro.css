@@ -810,6 +810,14 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   bottom: 26px;
 }
 
+/* 手に持ったバッジの画像。正方形の枠に収め、形が違う発行者でも崩れないようにする */
+.urouro-equip-img {
+  width: 30px;
+  height: 30px;
+  object-fit: contain;
+  display: block;
+}
+
 /* 傘は雨・雪のときだけ頭上で開く。普段は横で斜めに持つ（閉じた傘の絵文字はないので傾きでごまかす） */
 .urouro-equip.is-umbrella:not(.is-open) {
   transform-origin: 50% 85%;
@@ -1782,6 +1790,51 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
 }
 @media (prefers-reduced-motion: reduce) {
   .urouro-bonfire-glow, .urouro-bonfire-flame { animation: none; }
+}
+
+/* バッジタブのセル（30008 から外す × ボタンを重ねる） */
+.urouro-badge-cellwrap {
+  position: relative;
+  display: flex;
+}
+.urouro-badge-cellwrap > .urouro-item-box-item {
+  flex: 1 1 auto;
+}
+.urouro-badge-remove {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: rgba(100, 116, 139, 0.14);
+  color: #64748b;
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+}
+.urouro-item-box-item.is-unaccepted {
+  opacity: 0.75;
+}
+.urouro-badge-unaccepted-head {
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.urouro-badge-add {
+  padding: 2px 10px;
+  border: 1px solid #cbd5e1;
+  border-radius: 999px;
+  background: #fff;
+  color: #475569;
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
 }
 
 /* うろうろ関連バッジの棚（実績欄） */

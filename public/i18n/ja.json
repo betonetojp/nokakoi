@@ -1116,5 +1116,11 @@
   "urouro.notifications.loading": "読み込み中…",
   "urouro.history.title": "広場の履歴",
   "urouro.history.empty": "まだ投稿がないよ",
-  "urouro.smallStageDropsPaused": "広場が小さい間はアイテムは落ちてこないよ"
+  "urouro.smallStageDropsPaused": "広場が小さい間はアイテムは落ちてこないよ",
+  "urouro.items.badges": "バッジを持つ",
+  "urouro.items.badgeAccept": "追加する",
+  "urouro.items.badgesTab": "バッジ",
+  "urouro.items.badgesUnaccepted": "授与されたバッジ",
+  "urouro.items.badgeRemove": "プロフィールバッジから外す",
+  "urouro.items.badgeMedalStyle": "メダル風"
 }

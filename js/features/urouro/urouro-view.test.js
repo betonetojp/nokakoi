@@ -2205,12 +2205,22 @@ it('resizes history overlay by dragging its top handle within min/max', () => {
     expect(iconSrc(stopBtn)).toBe('icon/stop.png');
     expect(iconSrc(notifBtn)).toBe('icon/bell.png');
 
-    // もちものボタンから 3 タブ（アイテム・図鑑・実績）を切り替えられる
+    // もちものボタンからタブを切り替えられる。バッジタブは最初の拾いもので
+    // 解放されるため、未所持のうちは出ない
     bagBtn.click();
     expect(bagBtn.classList.contains('is-active')).toBe(true);
     expect(bagBtn.getAttribute('aria-pressed')).toBe('true');
     const bagTabs = [...container.querySelectorAll('.urouro-item-box-tab')].map(el => el.dataset.mode);
     expect(bagTabs).toEqual(['items', 'zukan', 'achievements']);
+    // アイテムを1つ所持するとバッジタブが解放される
+    const view = _getUrouroControllerForTest();
+    view._equipment.owned = [...view._equipment.owned, 'balloon'];
+    view._renderItemBox();
+    const bagTabsAfter = [...container.querySelectorAll('.urouro-item-box-tab')].map(el => el.dataset.mode);
+    expect(bagTabsAfter).toEqual(['items', 'zukan', 'badges', 'achievements']);
+    container.querySelector('.urouro-item-box-tab[data-mode="badges"]').click();
+    expect(container.querySelector('.urouro-item-box-tab[data-mode="badges"]').getAttribute('aria-selected')).toBe('true');
+    container.querySelector('.urouro-item-box-tab[data-mode="items"]').click();
     // お店（買い物アイテム）はアイテムタブだけ。図鑑・実績タブの下には出さない
     const shopEl = container.querySelector('.urouro-item-box-shop');
     const balanceEl = container.querySelector('.urouro-item-box-balance');

@@ -4,7 +4,7 @@
 
 import { truncateByGraphemeVisible, truncateName, getGraphemeClusterEnd, createIconEl } from '../../utils/utils.js';
 import { sanitizeUrlCandidate } from '../../utils/sanitize-url.js';
-import { getUrouroItem, URO_COIN_DROP_ID, URO_COIN_IMAGE_SRC } from './urouro-equipment.js';
+import { getUrouroItem, isBadgeHandRef, BADGE_MEDAL_HAND, URO_COIN_DROP_ID, URO_COIN_IMAGE_SRC } from './urouro-equipment.js';
 
 const MEDIA_URL_RE = /https?:\/\/[^\s<>"'`]+\.(?:png|jpe?g|gif|webp|avif|svg|mp4|webm|mov)(?:\?[^\s<>"'`]*)?/gi;
 const ANY_URL_RE = /https?:\/\/[^\s<>"'`]+/gi;
@@ -1050,12 +1050,43 @@ export class UrouroRenderer {
     const equipped = av.equipment || {};
     const weather = this.stageEl.dataset.weather || 'clear';
     const umbrellaOpen = equipped.hand === 'umbrella' && (weather === 'rain' || weather === 'snow');
-    const key = `${equipped.head || ''}|${equipped.hand || ''}|${equipped.companion || ''}|${av.facing}|${umbrellaOpen ? 'open' : ''}`;
+    // バッジを手に持っている場合は画像の解決状態もキーに含める
+    // （解決が進んだら描き直す。読めない間は🏅で代用）
+    const badgeRef = isBadgeHandRef(equipped.hand) ? equipped.hand : '';
+    const badgeMedal = equipped.hand === BADGE_MEDAL_HAND;
+    const badgeUrl = badgeRef && this.callbacks.resolveBadgeImage
+      ? (this.callbacks.resolveBadgeImage(badgeRef) || '')
+      : '';
+    const key = `${equipped.head || ''}|${equipped.hand || ''}|${equipped.companion || ''}|${av.facing}|${umbrellaOpen ? 'open' : ''}|${badgeUrl}`;
     if (entry.lastEquipKey === key) return;
     entry.lastEquipKey = key;
 
     for (const slot of ['head', 'hand']) {
       const el = entry.equipEls[slot];
+      if (slot === 'hand' && (badgeRef || badgeMedal)) {
+        el.hidden = false;
+        el.className = 'urouro-equip is-hand is-badge';
+        el.style.fontSize = '28px';
+        el.replaceChildren();
+        if (badgeRef && badgeUrl) {
+          const img = document.createElement('img');
+          img.className = 'urouro-equip-img';
+          img.src = badgeUrl;
+          img.alt = '';
+          img.loading = 'lazy';
+          img.addEventListener('error', () => {
+            // 画像が読めなければ🏅に差し替える
+            el.replaceChildren();
+            el.textContent = '🏅';
+          }, { once: true });
+          el.appendChild(img);
+        } else {
+          el.textContent = '🏅';
+        }
+        const sideX = av.facing * 30;
+        el.style.transform = `translate(calc(-50% + ${sideX}px), calc(50% + 0px)) rotate(${6 * av.facing}deg) scaleX(${av.facing})`;
+        continue;
+      }
       const item = getUrouroItem(equipped[slot]);
       if (!item || item.slot !== slot) {
         el.hidden = true;
@@ -1082,6 +1113,13 @@ export class UrouroRenderer {
         const flipX = item.id === 'balloon' && !isWindows ? -av.facing : av.facing;
         el.style.transform = `translate(calc(-50% + ${sideX}px), calc(50% + ${r.dy || 0}px)) rotate(${(r.rotate || 0) * av.facing}deg) scaleX(${flipX})`;
       }
+    }
+  }
+
+  /** バッジ画像の解決が進んだときに手持ち描画をやり直す */
+  refreshBadgeHands() {
+    for (const entry of this.avatarEntries.values()) {
+      entry.lastEquipKey = '';
     }
   }
 

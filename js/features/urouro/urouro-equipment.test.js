@@ -18,7 +18,10 @@ import {
   computeWakariType,
   uroBalance,
   duplicateUroValue,
-  recordUrouroChannelPost
+  recordUrouroChannelPost,
+  makeBadgeHandRef,
+  parseBadgeHandRef,
+  isBadgeHandRef
 } from './urouro-equipment.js';
 
 describe('urouro-equipment', () => {
@@ -273,5 +276,19 @@ describe('urouro-equipment', () => {
       const item = pickDropItem({ sky: 'night', season: 'snow', falling: true }, () => roll);
       expect(getUrouroItem(item.id)).toBe(item);
     }
+  });
+
+  it('accepts a badge hand ref only in the hand slot', () => {
+    const ref = makeBadgeHandRef('a'.repeat(64), 'urouro-tester');
+    expect(ref).toBe(`badge:30009:${'a'.repeat(64)}:urouro-tester`);
+    expect(parseBadgeHandRef(ref)).toEqual({ issuer: 'a'.repeat(64), d: 'urouro-tester' });
+    expect(sanitizeEquipped({ hand: ref })).toEqual({ hand: ref });
+    expect(sanitizeEquipped({ head: ref })).toEqual({});
+    expect(sanitizeEquipped({ hand: 'badge:30009:nothex:urouro-tester' })).toEqual({});
+    expect(sanitizeEquipped({ hand: 'badge:30009:' + 'a'.repeat(64) + ':bad d!' })).toEqual({});
+    expect(sanitizeEquipped({ hand: 'badge-medal' })).toEqual({ hand: 'badge-medal' });
+    expect(makeBadgeHandRef('xyz', 'urouro-tester')).toBe('');
+    expect(isBadgeHandRef(ref)).toBe(true);
+    expect(isBadgeHandRef('balloon')).toBe(false);
   });
 });

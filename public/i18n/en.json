@@ -1116,5 +1116,11 @@
   "urouro.notifications.loading": "Loading…",
   "urouro.history.title": "Plaza history",
   "urouro.history.empty": "No posts yet",
-  "urouro.smallStageDropsPaused": "Items won't drop while the plaza is this small"
+  "urouro.smallStageDropsPaused": "Items won't drop while the plaza is this small",
+  "urouro.items.badges": "Hold a badge",
+  "urouro.items.badgeAccept": "Add",
+  "urouro.items.badgesTab": "Badges",
+  "urouro.items.badgesUnaccepted": "Awarded badges",
+  "urouro.items.badgeRemove": "Remove from profile badges",
+  "urouro.items.badgeMedalStyle": "Medal style"
 }

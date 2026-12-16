@@ -60,7 +60,11 @@ import {
   hasPendingActivityCoin,
   markActivityCoinClaimed,
   UROURO_SEASONAL_EVENTS,
-  activeSeasonalEvents
+  activeSeasonalEvents,
+  makeBadgeHandRef,
+  BADGE_MEDAL_HAND,
+  parseBadgeHandRef,
+  isBadgeHandRef
 } from './urouro-equipment.js';
 import { publishReplaceableEvent } from '../../core/replaceable-event.js';
 import {
@@ -178,6 +182,12 @@ const FALLBACK_TEXT = {
   'urouro.rarity.legendary': '★★★★★',
   'urouro.achievements': '実績',
   'urouro.ach.badges': 'バッジ',
+  'urouro.items.badges': 'バッジを持つ',
+  'urouro.items.badgeAccept': '追加する',
+  'urouro.items.badgesTab': 'バッジ',
+  'urouro.items.badgesUnaccepted': '授与されたバッジ',
+  'urouro.items.badgeRemove': 'プロフィールバッジから外す',
+  'urouro.items.badgeMedalStyle': 'メダル風',
   'urouro.ach.ranking': '一番近くに来た人',
   'urouro.ach.rankingEmpty': 'まだ誰ともすれ違ってないよ',
   'urouro.ach.times': '{count}回',
@@ -798,6 +808,7 @@ class UrouroController {
       if (this.renderer) this.renderer.destroy();
       this.renderer = new UrouroRenderer(this.stageEl, {
         resolveProfile: (pk) => this._resolveProfile(pk),
+        resolveBadgeImage: (ref) => this._resolveBadgeImage(ref),
         onOpenEvent: (ev) => this._openEvent(ev),
         onOpenProfile: (pk) => this._openProfile(pk),
         onAvatarTap: (pk) => this._onAvatarTap(pk)
@@ -2428,18 +2439,25 @@ class UrouroController {
   _renderItemBox() {
     if (!this.itemBoxGrid) return;
     const owned = new Set(this._equipment.owned);
+    // バッジタブは最初の拾いもので解放される（バッジ保有だけでは開かない）
+    this._fetchUrouroBadges();
+    const badgeTabUnlocked = owned.size > 0;
     const activeMode = this._itemBoxMode === 'zukan'
       ? 'zukan'
       : this._itemBoxMode === 'achievements'
         ? 'achievements'
-        : 'items';
+        : this._itemBoxMode === 'badges' && badgeTabUnlocked
+          ? 'badges'
+          : 'items';
     const zukan = activeMode === 'zukan';
     const achMode = activeMode === 'achievements';
+    const badgeMode = activeMode === 'badges';
     const items = zukan ? UROURO_ITEMS : UROURO_ITEMS.filter(item => owned.has(item.id));
     if (this.itemBoxTabs) {
       this.itemBoxTabs.replaceChildren();
       this.itemBoxTabs.hidden = false;
-      for (const mode of ['items', 'zukan', 'achievements']) {
+      for (const mode of ['items', 'zukan', 'badges', 'achievements']) {
+        if (mode === 'badges' && !badgeTabUnlocked) continue;
         const tab = document.createElement('button');
         tab.type = 'button';
         tab.dataset.mode = mode;
@@ -2451,7 +2469,9 @@ class UrouroController {
           ? tr('urouro.zukan')
           : mode === 'achievements'
             ? tr('urouro.achievements')
-            : tr('urouro.itemBox');
+            : mode === 'badges'
+              ? tr('urouro.items.badgesTab')
+              : tr('urouro.itemBox');
         tab.addEventListener('click', () => {
           this._itemBoxMode = mode;
           this._renderItemBox();
@@ -2465,6 +2485,11 @@ class UrouroController {
         const visible = UROURO_ACHIEVEMENTS.filter(d => !d.hidden || (ach && ach.unlocked[d.id]));
         const done = visible.filter(d => ach && ach.unlocked[d.id]).length;
         this.itemBoxTitle.textContent = `${tr('urouro.achievements')} ${done} / ${visible.length}`;
+      } else if (badgeMode) {
+        const hand = this._handBadges && this._handBadges.pubkey === this._equipmentPubkey
+          ? this._handBadges
+          : { badges: [] };
+        this.itemBoxTitle.textContent = `${tr('urouro.items.badgesTab')}（${hand.badges.length}）`;
       } else {
         this.itemBoxTitle.textContent = zukan
           ? `${tr('urouro.zukan')} ${owned.size} / ${UROURO_ITEMS.length}`
@@ -2472,7 +2497,11 @@ class UrouroController {
       }
     }
     if (this.itemBoxEmpty) {
-      this.itemBoxEmpty.hidden = zukan || achMode || items.length > 0;
+      const hand = this._handBadges && this._handBadges.pubkey === this._equipmentPubkey
+        ? this._handBadges
+        : { badges: [], unaccepted: [] };
+      // バッジタブはメダル風が常に出るため、空表示はグリッド内の案内に任せる
+      this.itemBoxEmpty.hidden = zukan || achMode || badgeMode || items.length > 0;
       this.itemBoxEmpty.textContent = tr('urouro.itemBoxEmpty');
     }
     // お店はアイテムタブだけ（図鑑・実績タブの下には出さない）
@@ -2501,6 +2530,10 @@ class UrouroController {
     this.itemBoxGrid.classList.toggle('is-achievements', achMode);
     if (achMode) {
       this._renderAchievements();
+      return;
+    }
+    if (badgeMode) {
+      this._renderBadgeBox();
       return;
     }
     for (const item of items) {
@@ -2533,6 +2566,99 @@ class UrouroController {
       }
       btn.addEventListener('click', () => this._equipFromBox(item.id));
       this.itemBoxGrid.appendChild(btn);
+    }
+  }
+
+  /** バッジタブ: 30008 に載せたバッジは手に持てる。授与されただけのものは追加できる */
+  _renderBadgeBox() {
+    this._fetchUrouroBadges();
+    const hand = this._handBadges && this._handBadges.pubkey === this._equipmentPubkey
+      ? this._handBadges
+      : { badges: [], unaccepted: [] };
+    const renderBadgeCell = (badge, { accepted, medalStyle = false }) => {
+      const isEquipped = accepted && this._equipment.equipped.hand === badge.ref;
+      const wrap = document.createElement('div');
+      wrap.className = 'urouro-badge-cellwrap';
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `urouro-item-box-item${isEquipped ? ' is-equipped' : ''}${accepted ? '' : ' is-unaccepted'}`;
+      btn.setAttribute('aria-pressed', isEquipped ? 'true' : 'false');
+      const visual = document.createElement('span');
+      visual.className = 'urouro-item-box-emoji';
+      // 未追加のバッジは画像を出さない（望まない画像の授与対策）。追加して初めて画像が見える
+      const safeImg = accepted && badge.image ? sanitizeUrlCandidate(badge.image) : '';
+      if (safeImg) {
+        const img = document.createElement('img');
+        img.className = 'urouro-badge-img';
+        img.src = safeImg;
+        img.alt = '';
+        img.loading = 'lazy';
+        visual.appendChild(img);
+      } else {
+        visual.textContent = '🏅';
+      }
+      const name = document.createElement('span');
+      name.className = 'urouro-item-box-name';
+      name.textContent = badge.name;
+      btn.appendChild(visual);
+      btn.appendChild(name);
+      if (isEquipped) {
+        const mark = document.createElement('span');
+        mark.className = 'urouro-item-box-badge';
+        mark.textContent = tr('urouro.equipped');
+        btn.appendChild(mark);
+      } else if (!accepted) {
+        const mark = document.createElement('span');
+        mark.className = 'urouro-item-box-badge';
+        mark.textContent = tr('urouro.items.badgeAccept');
+        btn.appendChild(mark);
+      }
+      btn.addEventListener('click', () => {
+        if (accepted) this._equipBadgeFromBox(badge.ref);
+        else this._acceptBadge(badge);
+      });
+      wrap.appendChild(btn);
+      if (accepted && !medalStyle) {
+        // 30008 から外す（授与自体は残る。あとからまた追加できる）
+        const remove = document.createElement('button');
+        remove.type = 'button';
+        remove.className = 'urouro-badge-remove';
+        remove.textContent = '×';
+        remove.title = tr('urouro.items.badgeRemove');
+        remove.setAttribute('aria-label', tr('urouro.items.badgeRemove'));
+        remove.addEventListener('click', () => this._removeBadge(badge));
+        wrap.appendChild(remove);
+      }
+      this.itemBoxGrid.appendChild(wrap);
+    };
+    {
+      const head = document.createElement('div');
+      head.className = 'urouro-ach-head';
+      head.textContent = tr('urouro.items.badges');
+      this.itemBoxGrid.appendChild(head);
+      // バッジ画像の代わりに🏅で表示する選択肢（バッジが無くても選べる）
+      renderBadgeCell(
+        { ref: BADGE_MEDAL_HAND, name: tr('urouro.items.badgeMedalStyle'), image: '' },
+        { accepted: true, medalStyle: true }
+      );
+      for (const badge of hand.badges) renderBadgeCell(badge, { accepted: true });
+    }
+    if (hand.unaccepted.length > 0) {
+      // 未追加バッジは畳んで置く（開いたときだけ名前が並ぶ）
+      const open = this._badgeUnacceptedOpen === true;
+      const head = document.createElement('button');
+      head.type = 'button';
+      head.className = 'urouro-ach-head urouro-badge-unaccepted-head';
+      head.setAttribute('aria-expanded', open ? 'true' : 'false');
+      head.textContent = `${open ? '▾' : '▸'} ${tr('urouro.items.badgesUnaccepted')}（${hand.unaccepted.length}）`;
+      head.addEventListener('click', () => {
+        this._badgeUnacceptedOpen = !open;
+        this._renderItemBox();
+      });
+      this.itemBoxGrid.appendChild(head);
+      if (open) {
+        for (const badge of hand.unaccepted) renderBadgeCell(badge, { accepted: false });
+      }
     }
   }
 
@@ -2587,7 +2713,7 @@ class UrouroController {
       typeBox.appendChild(row);
     }
     grid.appendChild(typeBox);
-    // うろうろ関連バッジの棚（kind:8 授与のうち d が urouro- で始まるもの）
+    // うろうろ関連バッジの棚（kind:8 授与のうち d が urouro- で始まるものと family バッジ）
     const badgeData = this._urouroBadges;
     if (badgeData && badgeData.pubkey === this._equipmentPubkey && badgeData.badges.length > 0) {
       const bHead = document.createElement('div');
@@ -2613,6 +2739,20 @@ class UrouroController {
         label.className = 'urouro-badge-name';
         label.textContent = badge.name || badge.d;
         cell.appendChild(label);
+        // 30008 未追加のうろうろバッジは棚から追加できる
+        if (badge.accepted === false && badge.ref) {
+          const add = document.createElement('button');
+          add.type = 'button';
+          add.className = 'urouro-badge-add';
+          add.textContent = tr('urouro.items.badgeAccept');
+          add.addEventListener('click', () => this._acceptBadge({
+            ref: badge.ref,
+            issuer: UROURO_BADGE_ISSUER_PUBKEY,
+            d: badge.d,
+            awardId: badge.awardId
+          }));
+          cell.appendChild(add);
+        }
         shelf.appendChild(cell);
       }
       grid.appendChild(shelf);
@@ -2724,56 +2864,305 @@ class UrouroController {
     });
     (async () => {
       try {
+        // 装備できるのは kind:30008（プロフィールバッジ）に載せたものだけ。
+        // 授与（kind:8）されただけのものは「追加する」候補として別に持つ。
+        const profileBadgeEvents = await query({
+          kinds: [30008],
+          authors: [pk],
+          '#d': ['profile_badges'],
+          limit: 2
+        });
+        let profileBadges = null;
+        for (const ev of profileBadgeEvents) {
+          if (!profileBadges || (ev.created_at || 0) > (profileBadges.created_at || 0)) profileBadges = ev;
+        }
+        // 30008 のタグは a（定義）→ e（授与）の組で並ぶ
+        const listed = []; // { ref, issuer, d, awardId }
+        if (profileBadges) {
+          const tags = profileBadges.tags || [];
+          for (let i = 0; i < tags.length; i++) {
+            if (tags[i][0] !== 'a' || !tags[i][1]) continue;
+            const parts = String(tags[i][1]).split(':');
+            if (parts.length < 3 || parts[0] !== '30009') continue;
+            const issuer = parts[1].toLowerCase();
+            const d = parts.slice(2).join(':');
+            const ref = makeBadgeHandRef(issuer, d);
+            if (!ref) continue;
+            const awardId = tags[i + 1] && tags[i + 1][0] === 'e' ? String(tags[i + 1][1] || '') : '';
+            listed.push({ ref, issuer, d, awardId });
+          }
+        }
+        // 授与イベントで裏取りする（発行者一致＋自分宛て）
+        const awardIds = [...new Set(listed.map(x => x.awardId).filter(id => /^[0-9a-f]{64}$/.test(id)))];
+        const verifiedAwards = new Map(); // awardId -> ev
+        if (awardIds.length > 0) {
+          const awardEvents = await query({ kinds: [8], ids: awardIds, limit: awardIds.length });
+          for (const ev of awardEvents) {
+            const issuer = String(ev && ev.pubkey || '').toLowerCase();
+            const toMe = (ev.tags || []).some(t => t[0] === 'p' && String(t[1] || '').toLowerCase() === pk);
+            if (toMe) verifiedAwards.set(String(ev.id || '').toLowerCase(), { ev, issuer });
+          }
+        }
+        const accepted = listed.filter(x => {
+          const v = verifiedAwards.get(x.awardId.toLowerCase());
+          return v && v.issuer === x.issuer;
+        });
+        // 授与されたが 30008 に未追加のもの（追加ボタンの候補）
         const awards = await query({
           kinds: [8],
-          authors: [UROURO_BADGE_ISSUER_PUBKEY],
           '#p': [pk],
           limit: 100
         });
-        const wanted = new Map(); // d -> issuer
+        const acceptedRefs = new Set(accepted.map(x => x.ref));
+        const unaccepted = [];
+        const seenUnaccepted = new Set();
         for (const ev of awards) {
-          if (!ev || String(ev.pubkey || '').toLowerCase() !== UROURO_BADGE_ISSUER_PUBKEY) continue;
+          const issuer = String(ev && ev.pubkey || '').toLowerCase();
+          if (!/^[0-9a-f]{64}$/.test(issuer)) continue;
           for (const tag of ev.tags || []) {
             if (tag[0] !== 'a' || !tag[1]) continue;
             const parts = String(tag[1]).split(':');
             if (parts.length < 3 || parts[0] !== '30009') continue;
+            if (parts[1].toLowerCase() !== issuer) continue;
             const d = parts.slice(2).join(':');
-            if (d.startsWith('urouro-') && parts[1] === UROURO_BADGE_ISSUER_PUBKEY) wanted.set(d, parts[1]);
+            const ref = makeBadgeHandRef(issuer, d);
+            if (!ref || acceptedRefs.has(ref) || seenUnaccepted.has(ref)) continue;
+            seenUnaccepted.add(ref);
+            unaccepted.push({ ref, issuer, d, awardId: String(ev.id || '') });
           }
         }
-        let badges = [];
+        // 定義（名前・画像）をまとめて解決する
+        const wanted = new Map();
+        for (const x of [...accepted, ...unaccepted]) wanted.set(x.ref, x);
+        const defByRef = new Map();
         if (wanted.size > 0) {
           const defs = await query({
             kinds: [30009],
-            authors: [...new Set(wanted.values())],
-            '#d': [...wanted.keys()],
+            authors: [...new Set([...wanted.values()].map(w => w.issuer))],
+            '#d': [...new Set([...wanted.values()].map(w => w.d))],
             limit: wanted.size * 2
           });
-          const latest = new Map();
           for (const ev of defs) {
-            if (!ev || String(ev.pubkey || '').toLowerCase() !== UROURO_BADGE_ISSUER_PUBKEY) continue;
+            const issuer = String(ev && ev.pubkey || '').toLowerCase();
             const dTag = (ev.tags || []).find(t => t[0] === 'd');
-            if (!dTag || !wanted.has(dTag[1])) continue;
-            const prev = latest.get(dTag[1]);
-            if (!prev || (ev.created_at || 0) > (prev.created_at || 0)) latest.set(dTag[1], ev);
+            if (!dTag) continue;
+            const ref = makeBadgeHandRef(issuer, dTag[1]);
+            if (!ref || !wanted.has(ref)) continue;
+            const prev = defByRef.get(ref);
+            if (!prev || (ev.created_at || 0) > (prev.created_at || 0)) defByRef.set(ref, ev);
           }
-          badges = [...wanted.keys()].map((d) => {
-            const ev = latest.get(d);
-            const tagVal = (name) => {
-              const t = ev ? (ev.tags || []).find(x => x[0] === name) : null;
-              return t && t[1] ? String(t[1]) : '';
-            };
-            return { d, name: tagVal('name') || d, image: tagVal('thumb') || tagVal('image') };
-          });
         }
-        this._urouroBadges = { pubkey: pk, badges, fetchedAt: Date.now() };
-        if (this.itemBoxEl && !this.itemBoxEl.hidden && this._itemBoxMode === 'achievements' && pk === this._equipmentPubkey) {
+        const withDef = (x) => {
+          const ev = defByRef.get(x.ref);
+          const tagVal = (name) => {
+            const t = ev ? (ev.tags || []).find(t2 => t2[0] === name) : null;
+            return t && t[1] ? String(t[1]) : '';
+          };
+          return { ...x, name: tagVal('name') || x.d, image: tagVal('thumb') || tagVal('image') };
+        };
+        const handBadges = accepted.map(withDef);
+        this._handBadges = {
+          pubkey: pk,
+          badges: handBadges,
+          unaccepted: unaccepted.map(withDef),
+          profileBadgesEvent: profileBadges,
+          fetchedAt: Date.now()
+        };
+        // 自分のバッジ画像は解決キャッシュへ先に入れておく
+        if (!this._badgeImageCache) this._badgeImageCache = new Map();
+        for (const b of handBadges) {
+          if (b.image) this._badgeImageCache.set(b.ref, { url: sanitizeUrlCandidate(b.image), fetchedAt: Date.now() });
+        }
+        // 棚は従来どおり、うろうろ発行の授与バッジ（30008 追加の有無を問わない）。
+        // 未追加のものは棚から追加できるよう ref と授与IDも持たせる
+        const shelfRefs = new Map();
+        for (const b of handBadges) {
+          if (b.issuer === UROURO_BADGE_ISSUER_PUBKEY && (b.d.startsWith('urouro-') || b.d === 'nokakoi-user')) {
+            shelfRefs.set(b.ref, { d: b.d, name: b.name, image: b.image, ref: b.ref, awardId: b.awardId, accepted: true });
+          }
+        }
+        for (const b of this._handBadges.unaccepted) {
+          if (b.issuer === UROURO_BADGE_ISSUER_PUBKEY && (b.d.startsWith('urouro-') || b.d === 'nokakoi-user') && !shelfRefs.has(b.ref)) {
+            shelfRefs.set(b.ref, { d: b.d, name: b.name, image: b.image, ref: b.ref, awardId: b.awardId, accepted: false });
+          }
+        }
+        this._urouroBadges = { pubkey: pk, badges: [...shelfRefs.values()], fetchedAt: Date.now() };
+        if (this.itemBoxEl && !this.itemBoxEl.hidden && pk === this._equipmentPubkey) {
           this._renderItemBox();
         }
+        if (this.renderer) this.renderer.refreshBadgeHands();
       } catch (_e) { } finally {
         this._urouroBadgesInFlight = false;
       }
     })();
+  }
+
+  /**
+   * バッジ参照から画像URLを解決する（描画側から同期で呼ばれる）。
+   * 未解決なら定義の取得を裏で始め、その間は null（描画側は🏅で代用）。
+   */
+  _resolveBadgeImage(ref) {
+    if (!this._badgeImageCache) this._badgeImageCache = new Map();
+    if (!this._badgeImageInFlight) this._badgeImageInFlight = new Set();
+    const hit = this._badgeImageCache.get(ref);
+    if (hit) return hit.url || null;
+    const parsed = parseBadgeHandRef(ref);
+    if (!parsed || this._badgeImageInFlight.has(ref)) return null;
+    const state = this.state || getAppState();
+    if (!state || !state.pool || typeof state.pool.subscribeMany !== 'function') return null;
+    const readRelays = (getReadRelays(state.relays) || []).slice(0, 3);
+    if (readRelays.length === 0) return null;
+    this._badgeImageInFlight.add(ref);
+    const events = [];
+    const subs = [];
+    let finished = false;
+    const finish = () => {
+      if (finished) return;
+      finished = true;
+      clearTimeout(timer);
+      for (const sub of subs) {
+        try { if (sub && typeof sub.close === 'function') sub.close(); } catch (_e) { }
+      }
+      this._badgeImageInFlight.delete(ref);
+      let best = null;
+      for (const ev of events) {
+        if (!best || (ev.created_at || 0) > (best.created_at || 0)) best = ev;
+      }
+      const tagVal = (name) => {
+        const t = best ? (best.tags || []).find(x => x[0] === name) : null;
+        return t && t[1] ? String(t[1]) : '';
+      };
+      const url = sanitizeUrlCandidate(tagVal('thumb') || tagVal('image'));
+      this._badgeImageCache.set(ref, { url, fetchedAt: Date.now() });
+      if (this.renderer) this.renderer.refreshBadgeHands();
+    };
+    const timer = setTimeout(finish, 4000);
+    const settledRelays = new Set();
+    for (const relay of readRelays) {
+      try {
+        subs.push(state.pool.subscribeMany([relay], [{
+          kinds: [30009],
+          authors: [parsed.issuer],
+          '#d': [parsed.d],
+          limit: 2
+        }], {
+          onevent: (ev) => { if (ev) events.push(ev); },
+          oneose: () => {
+            settledRelays.add(relay);
+            if (settledRelays.size >= readRelays.length) finish();
+          }
+        }));
+      } catch (_e) {
+        settledRelays.add(relay);
+        if (settledRelays.size >= readRelays.length) finish();
+      }
+    }
+    if (subs.length === 0) finish();
+    return null;
+  }
+
+  /** バッジを手に持つ／外す（アイテムボックスから） */
+  _equipBadgeFromBox(ref) {
+    const medalStyle = ref === BADGE_MEDAL_HAND;
+    if (!medalStyle && !isBadgeHandRef(ref)) return;
+    const held = this._handBadges && this._handBadges.pubkey === this._equipmentPubkey
+      ? this._handBadges.badges
+      : [];
+    // メダル風はバッジを持っていなくても選べる
+    if (medalStyle ? false : !held.some(b => b.ref === ref)) return;
+    if (this._equipment.equipped.hand === ref) {
+      const next = { ...this._equipment.equipped };
+      delete next.hand;
+      this._equipment.equipped = next;
+    } else {
+      this._equipment.equipped = { ...this._equipment.equipped, hand: ref };
+    }
+    this._equipment.updatedAt = Date.now();
+    this._saveOwnEquipment();
+    this._applyOwnEquipment();
+    this._scheduleEquipmentPublish();
+    this._sendEquipAction();
+    this._renderItemBox();
+    this._syncUiAfterStep();
+  }
+
+  /** 授与されたバッジを kind:30008（プロフィールバッジ）へ追加する */
+  async _acceptBadge(badge) {
+    const state = this.state || getAppState();
+    const pk = this._equipmentPubkey;
+    if (!state || !pk || this._isReadOnly() || getCurrentPubkey(state) !== pk) return;
+    if (!badge || !isBadgeHandRef(badge.ref) || !/^[0-9a-f]{64}$/.test(String(badge.awardId || ''))) return;
+    const current = this._handBadges && this._handBadges.pubkey === pk
+      ? this._handBadges.profileBadgesEvent
+      : null;
+    const tags = current && Array.isArray(current.tags)
+      ? current.tags.filter(t => Array.isArray(t)).map(t => [...t])
+      : [['d', 'profile_badges']];
+    if (!tags.some(t => t[0] === 'd')) tags.unshift(['d', 'profile_badges']);
+    tags.push(['a', `30009:${badge.issuer}:${badge.d}`]);
+    tags.push(['e', badge.awardId]);
+    try {
+      await publishReplaceableEvent(state, {
+        kind: 30008,
+        created_at: Math.floor(Date.now() / 1000),
+        tags,
+        content: current ? String(current.content || '') : '',
+        pubkey: pk
+      });
+    } catch (_e) {
+      return;
+    }
+    // 追加を反映して再取得する
+    if (this._urouroBadges) this._urouroBadges.fetchedAt = 0;
+    this._fetchUrouroBadges();
+  }
+
+  /** バッジを kind:30008 から外す（授与自体は残る。手に持っていたら一緒に外す） */
+  async _removeBadge(badge) {
+    const state = this.state || getAppState();
+    const pk = this._equipmentPubkey;
+    if (!state || !pk || this._isReadOnly() || getCurrentPubkey(state) !== pk) return;
+    if (!badge || !isBadgeHandRef(badge.ref)) return;
+    const current = this._handBadges && this._handBadges.pubkey === pk
+      ? this._handBadges.profileBadgesEvent
+      : null;
+    if (!current || !Array.isArray(current.tags)) return;
+    const tags = [];
+    const src = current.tags.filter(t => Array.isArray(t));
+    for (let i = 0; i < src.length; i++) {
+      const t = src[i];
+      if (t[0] === 'a' && String(t[1] || '') === `30009:${badge.issuer}:${badge.d}`) {
+        if (src[i + 1] && src[i + 1][0] === 'e') i += 1;
+        continue;
+      }
+      tags.push([...t]);
+    }
+    if (!tags.some(t => t[0] === 'd')) tags.unshift(['d', 'profile_badges']);
+    try {
+      await publishReplaceableEvent(state, {
+        kind: 30008,
+        created_at: Math.floor(Date.now() / 1000),
+        tags,
+        content: String(current.content || ''),
+        pubkey: pk
+      });
+    } catch (_e) {
+      return;
+    }
+    if (this._equipment.equipped.hand === badge.ref) {
+      const next = { ...this._equipment.equipped };
+      delete next.hand;
+      this._equipment.equipped = next;
+      this._equipment.updatedAt = Date.now();
+      this._saveOwnEquipment();
+      this._applyOwnEquipment();
+      this._scheduleEquipmentPublish();
+      this._sendEquipAction();
+    }
+    if (this._urouroBadges) this._urouroBadges.fetchedAt = 0;
+    this._fetchUrouroBadges();
+    this._renderItemBox();
+    this._syncUiAfterStep();
   }
 
   _equipFromBox(itemId) {

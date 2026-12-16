@@ -76,13 +76,50 @@ export function getUrouroItem(itemId) {
   return ITEM_BY_ID.get(String(itemId || '')) || null;
 }
 
-/** 装備状態を検証する。未知アイテム・スロット不一致は落とす */
+// --- バッジを手に持つ ---
+// 手持ち欄にはカタログのアイテム id の代わりにバッジ参照を入れられる。
+// 形式: badge:30009:<発行者pubkey hex>:<dタグ>。画像は描画側が定義から解決する。
+export const BADGE_HAND_PREFIX = 'badge:';
+const BADGE_D_PATTERN = /^[A-Za-z0-9._-]{1,64}$/;
+const HEX64_PATTERN = /^[0-9a-f]{64}$/;
+
+export function makeBadgeHandRef(issuerPubkey, d) {
+  const issuer = String(issuerPubkey || '').toLowerCase();
+  const dd = String(d || '');
+  if (!HEX64_PATTERN.test(issuer) || !BADGE_D_PATTERN.test(dd)) return '';
+  return `${BADGE_HAND_PREFIX}30009:${issuer}:${dd}`;
+}
+
+/** バッジ参照を { issuer, d } に分解する。不正なら null */
+export function parseBadgeHandRef(value) {
+  const s = String(value || '');
+  if (!s.startsWith(BADGE_HAND_PREFIX)) return null;
+  const parts = s.slice(BADGE_HAND_PREFIX.length).split(':');
+  if (parts.length !== 3 || parts[0] !== '30009') return null;
+  const issuer = parts[1].toLowerCase();
+  const d = parts[2];
+  if (!HEX64_PATTERN.test(issuer) || !BADGE_D_PATTERN.test(d)) return null;
+  return { issuer, d };
+}
+
+export function isBadgeHandRef(value) {
+  return parseBadgeHandRef(value) !== null;
+}
+
+/** バッジを持っている人が画像の代わりに🏅で表示するための手持ち値 */
+export const BADGE_MEDAL_HAND = 'badge-medal';
+
+/** 装備状態を検証する。未知アイテム・スロット不一致は落とす（手持ちのバッジ参照は通す） */
 export function sanitizeEquipped(input) {
   const equipped = {};
   if (!input || typeof input !== 'object') return equipped;
   for (const slot of UROURO_EQUIPMENT_SLOTS) {
     const item = getUrouroItem(input[slot]);
-    if (item && item.slot === slot) equipped[slot] = item.id;
+    if (item && item.slot === slot) {
+      equipped[slot] = item.id;
+    } else if (slot === 'hand' && (isBadgeHandRef(input[slot]) || input[slot] === BADGE_MEDAL_HAND)) {
+      equipped[slot] = String(input[slot]);
+    }
   }
   return equipped;
 }
