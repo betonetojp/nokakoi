@@ -1545,8 +1545,10 @@
       o.textContent = ((names && names[pk]) || pk.slice(0, 8)) + ' (' + counts[pk] + ')';
       sel.appendChild(o);
     });
+    // 段階描画の途中では対象作者がまだ届いていないことがある。
+    // その回で絞り込みを解除すると最終表示が全件に戻ってしまうので、
+    // セレクトの見た目だけ合わせ、f.author は保持する。
     sel.value = (cur && counts[cur]) ? cur : '';
-    if (sel.value !== cur) f.author = sel.value;
     var st = bar.querySelector('.gfilter-status');
     if (st) st.textContent = t('showingN', { n: Math.min(f.shown, filteredCount), total: filteredCount });
   }
