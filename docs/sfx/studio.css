@@ -165,6 +165,12 @@ footer { color: var(--muted); font-size: .8rem; border-top: 1px solid var(--bord
   color: var(--text); border-radius: 999px; padding: 2px 10px; font-size: .78rem; }
 .gcard .gforkmode.on { background: var(--accent); color: var(--bg); border-color: transparent; font-weight: 700; }
 .fork-row input[type="text"] { flex: 1 1 220px; min-width: 180px; max-width: 100%; }
+.fork-mutes-row { gap: 6px; }
+.fmute { font: inherit; cursor: pointer; border: 1px solid var(--border); background: var(--panel2);
+  color: var(--text); border-radius: 999px; padding: 3px 10px; font-size: .8rem;
+  display: inline-flex; align-items: center; gap: 5px; }
+.fmute .gdot { width: 7px; height: 7px; border-radius: 50%; background: var(--tc, var(--accent)); flex: none; }
+.fmute.muted { opacity: .45; text-decoration: line-through; }
 .modetabs { display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0 4px; }
 .modetabs button { font: inherit; cursor: pointer; border: 1px solid var(--border); background: var(--panel2);
   color: var(--text); border-radius: 999px; padding: 6px 20px; font-size: .9rem; }
@@ -224,8 +230,9 @@ body.studio-page #toTop { display: none; }
 .helperBody input[type="range"] { accent-color: var(--accent); vertical-align: middle; flex: 1; min-width: 70px; }
 .helperBody .hmute.muted { opacity: .45; text-decoration: line-through; }
 .helperBody .hmute.sel { border-color: var(--tc, var(--accent)); color: var(--tc, var(--accent)); font-weight: 700; }
-#helperMutes { flex-wrap: nowrap; }
-.helperBody .hmute { flex: 1; padding: 4px 6px; display: inline-flex; align-items: center; justify-content: center; gap: 4px; }
+#helperMutes { flex-wrap: wrap; gap: 4px; }
+.helperBody .hmute { flex: 1 1 auto; min-width: 64px; padding: 4px 6px; display: inline-flex; align-items: center; justify-content: center; gap: 4px; }
+.helperBody .hmute.hmute-base { border-style: dashed; }
 .helperBody .hmute .gdot { width: 7px; height: 7px; border-radius: 50%; background: var(--tc, var(--accent)); flex: none; }
 .helperBody .helperHint { white-space: pre-line; line-height: 1.55; }
 #helperHintWrap { display: grid; grid-template-rows: minmax(0, 1fr); opacity: 1; visibility: visible;

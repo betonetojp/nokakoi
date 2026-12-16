@@ -73,6 +73,7 @@
       forkNotCollab: 'この曲はトラックを足してよい（collab）になっていないので、フォークできません',
       forkNeedTrack: '足すトラックに音がありません', forkSameName: '大元や親と同じ登録名にはできません（別の名前を付けてください）',
       forkReady: 'フォークの準備ができました。足すトラックを作って公開してください', forkExit: 'フォーク作成をやめる',
+      forkMuteLabel: 'フォーク元のミュート:',
       forkModeRoot: '原曲のみ', forkModeAll: 'フォーク重ね聴き', forkModeAllMulti: 'ぜんぶ重ね聴き',
       forkModeAdded: '追加トラックのみ', forkModeUpTo: '{n}段目まで', forkModeRootMulti: '1段目（原曲）',
       forkLayerOf: '{n}段目',
@@ -168,6 +169,7 @@
       forkNotCollab: 'This song does not allow added tracks (collab), so it cannot be forked',
       forkNeedTrack: 'The added tracks have no notes', forkSameName: 'Use a different registered name from the original and parent',
       forkReady: 'Fork ready. Compose the added tracks and publish', forkExit: 'Cancel fork',
+      forkMuteLabel: 'Fork source mute:',
       forkModeRoot: 'Original only', forkModeAll: 'Layered', forkModeAllMulti: 'All layered',
       forkModeAdded: 'Added only', forkModeUpTo: 'Up to #{n}', forkModeRootMulti: '#1 (original)',
       forkLayerOf: 'Layer #{n}',
@@ -2032,11 +2034,31 @@
       return { status: 'invalid', song: null, missing: false, chain: null };
     });
   }
-  function buildForkPreviewSong() {
+  function buildForkPreviewInfo() {
     if (!forkBase || !currentSong) return null;
-    var added = currentSong.tracks.filter(function (tr) { return tr.steps && tr.steps.length; });
+    var baseCount = forkBase.baseSong && Array.isArray(forkBase.baseSong.tracks) ? forkBase.baseSong.tracks.length : 0;
+    var added = [];
+    var addedIdx = [];
+    currentSong.tracks.forEach(function (tr, ti) {
+      if (tr && tr.steps && tr.steps.length) {
+        added.push(tr);
+        addedIdx.push(ti);
+      }
+    });
     var merged = mergeForkSongs([forkBase.baseSong, { title: currentSong.title, bpm: forkBase.rawBpm, loop: forkBase.rootSong.loop, tracks: added }]);
-    return merged;
+    if (!merged) return null;
+    var map = [];
+    for (var bi = 0; bi < baseCount && map.length < merged.tracks.length; bi++) {
+      map.push({ kind: 'base', index: bi });
+    }
+    for (var ai = 0; ai < addedIdx.length && map.length < merged.tracks.length; ai++) {
+      map.push({ kind: 'edit', index: addedIdx[ai] });
+    }
+    return { song: merged, map: map };
+  }
+  function buildForkPreviewSong() {
+    var info = buildForkPreviewInfo();
+    return info ? info.song : null;
   }
   function applyForkModeUI() {
     var bpmIn = $('songBpm');
@@ -2059,6 +2081,8 @@
     }
     if (forkWrap) forkWrap.hidden = !hasForkBaseRoll();
     if (forkCb) forkCb.checked = rollShowForkBase;
+    renderForkMutes();
+    renderHelperMutes();
     syncOneBarUI();
   }
   function buildForkBase(parentEv, resolved) {
@@ -2100,6 +2124,7 @@
     forkLoadSeq++;
     if ($('songForkLoad')) $('songForkLoad').disabled = false;
     forkBase = null;
+    forkBaseMutes = [];
     pendingForkEdit = null;
     pendingDraftFork = null;
     if (!hadState) return;
@@ -2115,6 +2140,7 @@
     var fb = buildForkBase(parentEv, resolved);
     if (!fb) return;
     forkBase = fb;
+    forkBaseMutes = [];
     pendingForkEdit = null;
     pendingDraftFork = null;
     var baseLabel = forkBase.parentTitle || forkBase.rootSong.title || forkBase.parentName || forkBase.rootName;
@@ -2149,6 +2175,7 @@
     var fb = buildForkBase(parentEv, resolved);
     if (!fb) return;
     forkBase = fb;
+    forkBaseMutes = [];
     pendingForkEdit = null;
     pendingDraftFork = null;
     currentSong.bpm = forkBase.rawBpm;
@@ -2314,6 +2341,7 @@
   /* ================= song player ================= */
   var currentSong = null;
   var trackMutes = []; // per-track mute, UI-only (not part of song data)
+  var forkBaseMutes = []; // per-track mute for forkBase.baseSong.tracks, UI-only
   var songNameVal = '';
   var songPlaying = null; // {nodes:[], trackGains:[], timer:null, btn, singleRoll, song, eventId}
   var galleryPlaySeq = 0; // bumped on every gallery play/stop click; stale fork resolves check it
@@ -2364,30 +2392,56 @@
       return { wave: tr.wave, vol: tr.volume, mute: !!trackMutes[i] };
     });
   }
+  function editorLiveMutesForPlayback(st) {
+    if (!st || !st.editorPlay || !st.song || !Array.isArray(st.song.tracks)) return null;
+    if (Array.isArray(st.previewTrackMap)) {
+      return st.previewTrackMap.map(function (entry) {
+        return entry.kind === 'base' ? !!forkBaseMutes[entry.index] : !!trackMutes[entry.index];
+      });
+    }
+    return st.song.tracks.map(function (_tr, ti) { return !!trackMutes[ti]; });
+  }
+  function syncLiveEditorMutes() {
+    if (!songPlaying || !songPlaying.editorPlay) return;
+    var m = editorLiveMutesForPlayback(songPlaying);
+    if (m) applyLiveTrackMutes(m);
+  }
   function playSong(song, btn, opts) {
     // Fork preview: editor playback layers the base chain under the
     // added tracks being edited.
     if (forkBase && song === currentSong && !(opts && opts.forkPreviewDone)) {
-      var preview = buildForkPreviewSong();
-      if (preview) {
-        playSong(preview, btn, { mutes: [], loopRef: { on: !!forkBase.rootSong.loop }, forkPreviewDone: true });
+      var previewInfo = buildForkPreviewInfo();
+      if (previewInfo) {
+        var initMutes = previewInfo.map.map(function (entry) {
+          return entry.kind === 'base' ? !!forkBaseMutes[entry.index] : !!trackMutes[entry.index];
+        });
+        playSong(previewInfo.song, btn, {
+          mutes: initMutes,
+          loopRef: { on: !!forkBase.rootSong.loop },
+          forkPreviewDone: true,
+          editorPlay: true,
+          previewTrackMap: previewInfo.map
+        });
         return;
       }
     }
     stopSong();
     if (!song) return;
     var c = ac();
-    var tempoScale = (!useLiveMutes && song === currentSong && !(bg && bg.active) && $('songTempo'))
-      ? parseFloat($('songTempo').value) : 1;
+    var isEditorPlay = !!((opts && opts.editorPlay) || (song === currentSong && !(opts && opts.eventId) && !(opts && opts.mutes) && !(bg && bg.active)));
+    var mutesArr = (opts && Array.isArray(opts.mutes))
+      ? opts.mutes
+      : (isEditorPlay ? song.tracks.map(function (_tr, ti) { return !!trackMutes[ti]; }) : null);
+    var useLiveMutes = Array.isArray(mutesArr);
+    var tempoScale = (isEditorPlay && $('songTempo')) ? parseFloat($('songTempo').value) : 1;
     var beatSec = 60 / (song.bpm * tempoScale);
-    var useLiveMutes = !!(opts && Array.isArray(opts.mutes));
-    var ui = useLiveMutes ? [] : trackUiState();
+    var ui = (isEditorPlay && !(opts && opts.forkPreviewDone)) ? trackUiState() : [];
     var start = c.currentTime + 0.05;
     var trackGains = [];
     var notes = [];
     var total = songBeats(song);
     var rStart = 0, rEnd = total, rangeOn = false;
-    if (((!useLiveMutes && song === currentSong) || (opts && opts.forkPreviewDone)) && playRange.on && playRange.end > playRange.start && playRange.start < total) {
+    if (isEditorPlay && playRange.on && playRange.end > playRange.start && playRange.start < total) {
       rStart = Math.max(0, playRange.start);
       rEnd = Math.min(total, playRange.end);
       rangeOn = rEnd > rStart;
@@ -2398,14 +2452,14 @@
       if (!useLiveMutes && u.mute) return;
       if (useLiveMutes && typeof c.createGain === 'function') {
         var tg = c.createGain();
-        tg.gain.value = opts.mutes[ti] ? 0 : 1;
+        tg.gain.value = mutesArr[ti] ? 0 : 1;
         tg.connect(c.destination);
         trackGains[ti] = tg;
-      } else if (useLiveMutes && opts.mutes[ti]) {
+      } else if (useLiveMutes && mutesArr[ti]) {
         return;
       }
-      var wave = (!useLiveMutes && u.wave) ? u.wave : tr.wave;
-      var vol = (!useLiveMutes && u.vol !== null && u.vol !== undefined && !isNaN(u.vol)) ? u.vol : tr.volume;
+      var wave = u.wave || tr.wave;
+      var vol = (u.vol !== null && u.vol !== undefined && !isNaN(u.vol)) ? u.vol : tr.volume;
       var clampedVol = Math.min(vol, 0.3);
       var bt = 0;
       tr.steps.forEach(function (n) {
@@ -2449,7 +2503,9 @@
       singleRoll: !!(opts && opts.singleRoll),
       song: song,
       eventId: (opts && opts.eventId) || null,
-      liveMutes: useLiveMutes ? opts.mutes.slice() : null
+      editorPlay: isEditorPlay,
+      previewTrackMap: (opts && opts.previewTrackMap) || null,
+      liveMutes: useLiveMutes ? mutesArr.slice() : null
     };
     var removeNode = function (nd) {
       if (nd && st.nodes && typeof st.nodes.delete === 'function') st.nodes.delete(nd);
@@ -2559,7 +2615,12 @@
     mc.type = 'checkbox'; mc.className = 'tmute';
     mc.checked = !!trackMutes[i];
     mc.style.accentColor = trVar;
-    mc.onchange = function () { trackMutes[i] = mc.checked; renderHelperMutes(); };
+    mc.onchange = function () {
+      trackMutes[i] = mc.checked;
+      renderHelperMutes();
+      syncLiveEditorMutes();
+      renderPianoRoll(songPlaying && !songPlaying.singleRoll ? currentPlayBeat() : null);
+    };
     ml.appendChild(mc);
     ml.appendChild(document.createTextNode(' ' + t('mute')));
     row.appendChild(vl); row.appendChild(rng); row.appendChild(ml);
@@ -3789,6 +3850,9 @@
         forkBase.baseSong.tracks.forEach(function (btr, bi) {
           if (lane.noise ? btr.wave !== 'noise' : btr.wave === 'noise') return;
           var gCol = trCols[bi % trCols.length];
+          var gMuted = !!forkBaseMutes[bi];
+          var gFillAlpha = gMuted ? 0.08 : 0.22;
+          var gStrokeAlpha = gMuted ? 0.16 : 0.38;
           var bt = 0;
           btr.steps.forEach(function (n) {
             if (n[0] > 0) {
@@ -3799,10 +3863,10 @@
                   var gh = Math.max(4, lane.h - 12);
                   var gy0 = gy + 6;
                   ctx.save();
-                  ctx.globalAlpha = 0.22;
+                  ctx.globalAlpha = gFillAlpha;
                   ctx.fillStyle = gCol;
                   ctx.fillRect(gx0, gy0, gw, gh);
-                  ctx.globalAlpha = 0.38;
+                  ctx.globalAlpha = gStrokeAlpha;
                   ctx.strokeStyle = gCol;
                   ctx.strokeRect(gx0 + 0.5, gy0 + 0.5, Math.max(1, gw - 1), Math.max(1, gh - 1));
                   ctx.restore();
@@ -3813,10 +3877,10 @@
                     var gy1 = gy + grow * rowH + 1;
                     var gh1 = Math.max(2, rowH - 2);
                     ctx.save();
-                    ctx.globalAlpha = 0.22;
+                    ctx.globalAlpha = gFillAlpha;
                     ctx.fillStyle = gCol;
                     ctx.fillRect(gx0, gy1, gw, gh1);
-                    ctx.globalAlpha = 0.38;
+                    ctx.globalAlpha = gStrokeAlpha;
                     ctx.strokeStyle = gCol;
                     ctx.strokeRect(gx0 + 0.5, gy1 + 0.5, Math.max(1, gw - 1), Math.max(1, gh1 - 1));
                     ctx.restore();
@@ -3830,9 +3894,10 @@
       }
       // notes (visible range only)
       var noteT = 0;
-      if (lane.readonly) {
+      var laneMuted = lane.readonly ? !!forkBaseMutes[lane.refIndex] : !!trackMutes[ti];
+      if (lane.readonly || laneMuted) {
         ctx.save();
-        ctx.globalAlpha = 0.58;
+        ctx.globalAlpha = lane.readonly ? (laneMuted ? 0.2 : 0.58) : 0.35;
       }
       lane.tr.steps.forEach(function (n) {
         if (n[0] > 0) {
@@ -3852,7 +3917,7 @@
         }
         noteT += n[1];
       });
-      if (lane.readonly) ctx.restore();
+      if (lane.readonly || laneMuted) ctx.restore();
       // selection rectangle
       if (!lane.readonly && rollSel && rollSel.lane === ti) {
         var sx = bx(rollSel.start);
@@ -5483,14 +5548,62 @@
     if (win && win.style.left) { st.x = parseFloat(win.style.left); st.y = parseFloat(win.style.top); }
     try { localStorage.setItem('sfx-helper', JSON.stringify(st)); } catch (e) {}
   }
+  function renderForkMutes() {
+    var box = $('songForkMutes');
+    if (!box) return;
+    box.innerHTML = '';
+    if (!hasForkBaseRoll()) { box.hidden = true; return; }
+    box.hidden = false;
+    var lbl = document.createElement('span');
+    lbl.className = 'clbl';
+    lbl.textContent = t('forkMuteLabel');
+    box.appendChild(lbl);
+    forkBase.baseSong.tracks.forEach(function (tr, bi) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'fmute' + (forkBaseMutes[bi] ? ' muted' : '');
+      b.style.setProperty('--tc', 'var(' + TRACK_COLOR_VARS[bi % TRACK_COLOR_VARS.length] + ')');
+      b.setAttribute('aria-pressed', forkBaseMutes[bi] ? 'true' : 'false');
+      var dot = document.createElement('span');
+      dot.className = 'gdot';
+      b.appendChild(dot);
+      b.appendChild(document.createTextNode(t('rollForkTag') + (bi + 1) + ' ' + tr.wave));
+      b.onclick = function () { toggleForkBaseMute(bi); };
+      box.appendChild(b);
+    });
+  }
+  function toggleForkBaseMute(bi) {
+    forkBaseMutes[bi] = !forkBaseMutes[bi];
+    renderForkMutes();
+    renderHelperMutes();
+    syncLiveEditorMutes();
+    renderPianoRoll(songPlaying && !songPlaying.singleRoll ? currentPlayBeat() : null);
+  }
   function toggleTrackMute(i) {
     trackMutes[i] = !trackMutes[i];
     renderTrackControls();
+    syncLiveEditorMutes();
+    renderPianoRoll(songPlaying && !songPlaying.singleRoll ? currentPlayBeat() : null);
   }
   function renderHelperMutes() {
     var box = $('helperMutes');
     if (!box) return;
     box.innerHTML = '';
+    if (hasForkBaseRoll()) {
+      forkBase.baseSong.tracks.forEach(function (tr, bi) {
+        var fb = document.createElement('button');
+        fb.type = 'button';
+        fb.className = 'hmute hmute-base';
+        fb.style.setProperty('--tc', 'var(' + TRACK_COLOR_VARS[bi % TRACK_COLOR_VARS.length] + ')');
+        var fdot = document.createElement('span');
+        fdot.className = 'gdot';
+        fb.appendChild(fdot);
+        fb.appendChild(document.createTextNode(t('rollForkTag') + (bi + 1) + ' ' + tr.wave.slice(0, 3)));
+        if (forkBaseMutes[bi]) fb.classList.add('muted');
+        fb.onclick = function () { toggleForkBaseMute(bi); };
+        box.appendChild(fb);
+      });
+    }
     if (!currentSong) return;
     currentSong.tracks.forEach(function (tr, i) {
       var b = document.createElement('button');
@@ -5626,7 +5739,7 @@
       renderPack();
       refreshDraftStatuses();
       if (galleryCache) renderPackGallery(galleryCache.packs, galleryCache.names);
-      if (currentSong) { renderTrackControls(); renderSongPreview(); renderSongEditor(); renderPianoRoll(); }
+      if (currentSong) { renderForkMutes(); renderTrackControls(); renderSongPreview(); renderSongEditor(); renderPianoRoll(); }
       syncPlayLabels();
       if (songGalleryCache) renderSongGallery(songGalleryCache.songs, songGalleryCache.names, !!songGalleryCache.single);
     };
