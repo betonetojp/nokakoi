@@ -472,7 +472,7 @@ export async function resolveAndRenderQuote(quoteEl, container, showEventModal, 
           };
         }
         quoteDiv.onclick = function (e) {
-          if (e.target.closest('.sfx-song-play') || e.target.closest('.sfx-pack-sound') || e.target.closest('.sfx-pack-apply') || e.target.closest('.sfx-gallery-link') || e.target.closest('.event-quote-label') || e.target.closest('.cw-fold-bar')) return;
+          if (e.target.closest('.sfx-song-play') || e.target.closest('.sfx-song-fork-mode') || e.target.closest('.sfx-pack-sound') || e.target.closest('.sfx-pack-apply') || e.target.closest('.sfx-gallery-link') || e.target.closest('.event-quote-label') || e.target.closest('.cw-fold-bar')) return;
           e.stopPropagation();
           if (typeof showEventModal === 'function') {
             showEventModal(event, state, nip19, reactToEvent, replyToEvent, repostEvent, settings, settingsManager);

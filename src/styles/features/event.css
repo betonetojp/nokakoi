@@ -775,6 +775,34 @@ body.theme-light img.icon-btn.icon-on-accent {
 .sfx-song-roll-note {
   fill-opacity: 0.86;
 }
+.sfx-song-roll-note.is-muted {
+  fill-opacity: 0.18;
+}
+/* フォーク重ね聴きモード切替（解決後に現れる） */
+.sfx-song-fork-modes {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.sfx-song-fork-modes[hidden] {
+  display: none;
+}
+.sfx-song-fork-mode {
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.72rem;
+  line-height: 1.5;
+  padding: 2px 10px;
+  cursor: pointer;
+}
+.sfx-song-fork-mode.on {
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: 700;
+}
 .sfx-song-roll-tr0 { fill: var(--sfx-tr1); }
 .sfx-song-roll-tr1 { fill: var(--sfx-tr2); }
 .sfx-song-roll-tr2 { fill: var(--sfx-tr3); }

@@ -30,6 +30,8 @@ import {
   getSfxSongEventInfo,
   getSfxSongForkTags,
   mergeSfxSongForkSongs,
+  buildSfxSongForkModes,
+  setSfxSongForkMode,
   resolveSfxSongFork,
   renderSfxSongBodyHtml,
   bindSfxSongCard,
@@ -213,6 +215,32 @@ describe('sfx song playback', () => {
     document.body.appendChild(button);
     return button;
   }
+
+  it('fork playback routes tracks through per-track gains and switches live', () => {
+    const mk = (n) => ({
+      title: 't', bpm: 120, loop: true,
+      tracks: Array.from({ length: n }, () => ({ wave: 'square', volume: 0.2, steps: [[440, 1]] }))
+    });
+    const merged = mergeSfxSongForkSongs([mk(2), mk(1)]);
+    const btn = document.createElement('button');
+    btn.className = 'sfx-song-play';
+    btn.dataset.sfxSongEventId = 'fork-ev';
+    document.body.appendChild(btn);
+    expect(startSfxSongPlayback(merged, btn, { eventId: 'fork-ev', forkMode: 'root' })).toBe(true);
+    const ctx = FakeAudioContext.instances[0];
+    // master + 3 track gains come first; root mode mutes the added track
+    const gains = ctx.createGain.mock.results.map((r) => r.value);
+    const trackGains = gains.slice(1, 4);
+    expect(trackGains[0].gain.linearRampToValueAtTime).toHaveBeenCalledWith(1, expect.any(Number));
+    expect(trackGains[2].gain.linearRampToValueAtTime).toHaveBeenCalledWith(0.0001, expect.any(Number));
+    // live switch to added-only flips the ramps without restarting
+    trackGains.forEach((g) => g.gain.linearRampToValueAtTime.mockClear());
+    expect(setSfxSongForkMode('added')).toBe(true);
+    expect(trackGains[0].gain.linearRampToValueAtTime).toHaveBeenCalledWith(0.0001, expect.any(Number));
+    expect(trackGains[2].gain.linearRampToValueAtTime).toHaveBeenCalledWith(1, expect.any(Number));
+    stopSfxSongPlayback();
+    expect(setSfxSongForkMode('all')).toBe(false);
+  });
 
   it('binds a card button and toggles playback', () => {
     const root = document.createElement('div');
@@ -600,7 +628,37 @@ describe('JP-04 fork helpers', () => {
   it('renderSfxSongBodyHtml labels fork songs', () => {
     const html = renderSfxSongBodyHtml(childEv);
     expect(html).toContain('フォーク');
+    expect(html).toContain('sfx-song-fork-modes');
   });
+
+  it('merge keeps fork layer boundaries under the 8-track cap', () => {
+    const mk = (n, title) => ({
+      title, bpm: 120, loop: false,
+      tracks: Array.from({ length: n }, () => ({ wave: 'square', volume: 0.2, steps: [[440, 1]] }))
+    });
+    const merged = mergeSfxSongForkSongs([mk(3, 'root'), mk(4, 'mid'), mk(4, 'child')]);
+    expect(merged.tracks).toHaveLength(8);
+    expect(merged.forkLayers).toEqual([
+      { start: 0, count: 3, title: 'root' },
+      { start: 3, count: 4, title: 'mid' },
+      { start: 7, count: 1, title: 'child' }
+    ]);
+  });
+
+  it('buildSfxSongForkModes masks root / all / added', () => {
+    const mk = (n) => ({
+      title: 't', bpm: 120, loop: false,
+      tracks: Array.from({ length: n }, () => ({ wave: 'square', volume: 0.2, steps: [[440, 1]] }))
+    });
+    const merged = mergeSfxSongForkSongs([mk(2), mk(1)]);
+    const modes = buildSfxSongForkModes(merged);
+    expect(modes.map((m) => m.id)).toEqual(['root', 'all', 'added']);
+    expect(modes[0].mask).toEqual([true, true, false]);
+    expect(modes[1].mask).toEqual([true, true, true]);
+    expect(modes[2].mask).toEqual([false, false, true]);
+    expect(buildSfxSongForkModes(mk(2))).toEqual([]);
+  });
+
 
   it('legacy embedded-parent forks still sanitize and play as normal songs', () => {
     const legacy = forkEvent(CHILD_ID, CHILD_PK, 'legacy-song', {

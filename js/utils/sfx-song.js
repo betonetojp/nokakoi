@@ -194,11 +194,16 @@ export function mergeSfxSongForkSongs(songs) {
   const root = songs[0];
   const child = songs[songs.length - 1];
   const tracks = [];
+  const forkLayers = [];
   for (const song of songs) {
     if (!song || !Array.isArray(song.tracks)) return null;
+    const start = tracks.length;
     for (const tr of song.tracks) {
       if (tracks.length >= SFX_SONG_FORK_MAX_TRACKS) break;
       tracks.push(tr);
+    }
+    if (tracks.length > start) {
+      forkLayers.push({ start, count: tracks.length - start, title: song.title || '' });
     }
     if (tracks.length >= SFX_SONG_FORK_MAX_TRACKS) break;
   }
@@ -211,6 +216,7 @@ export function mergeSfxSongForkSongs(songs) {
     loop: root.loop === true,
     collab: root.collab === true,
     tracks,
+    forkLayers,
     beats,
     durationSec: beats * 60 / root.bpm
   };
@@ -290,6 +296,20 @@ export async function resolveSfxSongFork(childEvent, fetchEventById) {
   if (!merged) return { status: 'invalid', song: null, missing: false };
   merged.fork = { missing, levels: ordered.length };
   return { status: missing ? 'partial' : 'ok', song: merged, missing };
+}
+
+// フォーク重ね聴きのモード。mask はトラックごとの可聴フラグ。
+export function buildSfxSongForkModes(song) {
+  if (!song || !Array.isArray(song.forkLayers) || song.forkLayers.length < 2) return [];
+  const n = song.tracks.length;
+  const layers = song.forkLayers;
+  const mask = (start, end) => Array.from({ length: n }, (_, i) => i >= start && i < end);
+  const last = layers[layers.length - 1];
+  return [
+    { id: 'root', labelKey: 'sfxSong.forkModeRoot', mask: mask(0, layers[0].count) },
+    { id: 'all', labelKey: 'sfxSong.forkModeAll', mask: mask(0, n) },
+    { id: 'added', labelKey: 'sfxSong.forkModeAdded', mask: mask(last.start, last.start + last.count) }
+  ];
 }
 
 function collectSfxSongEventViaSubscribe(state, relays, filter, timeoutMs) {
@@ -392,7 +412,7 @@ function freqToMidi(freq) {
   return 69 + 12 * Math.log2(freq / 440);
 }
 
-function renderSfxSongRollHtml(song) {
+function renderSfxSongRollHtml(song, mutedTracks) {
   if (!song || !Array.isArray(song.tracks) || !song.tracks.length || !(song.beats > 0)) {
     return '';
   }
@@ -500,7 +520,8 @@ function renderSfxSongRollHtml(song) {
       beat += dur;
     }
     if (segs.length) {
-      trackPaths.push('<path class="sfx-song-roll-note sfx-song-roll-tr' + (ti % 4) + '" d="' + segs.join('') + '"/>');
+      const mutedCls = mutedTracks && mutedTracks.has(ti) ? ' is-muted' : '';
+      trackPaths.push('<path class="sfx-song-roll-note sfx-song-roll-tr' + (ti % 4) + mutedCls + '" d="' + segs.join('') + '"/>');
     }
   }
 
@@ -539,6 +560,7 @@ export function renderSfxSongBodyHtml(event, options = {}) {
     '<div class="sfx-song-meta">' + metaHtml + '</div>' +
     '</div>' +
     galleryLinkHtml +
+    (song && getSfxSongForkTags(event) ? '<div class="sfx-song-fork-modes" hidden></div>' : '') +
     rollHtml +
     '</div>';
 }
@@ -645,6 +667,10 @@ export function stopSfxSongPlayback() {
     try { node.disconnect(); } catch (e) { }
   }
   state.nodes.clear();
+  if (state.trackGains) {
+    for (const g of state.trackGains) { try { g.disconnect(); } catch (e) { } }
+    state.trackGains = null;
+  }
   if (state.masterGain) {
     try { state.masterGain.disconnect(); } catch (e) { }
     state.masterGain = null;
@@ -669,7 +695,7 @@ export function stopSfxSongPlaybackIn(root) {
 function flattenSongNotes(song) {
   const beatSec = 60 / song.bpm;
   const notes = [];
-  for (const track of song.tracks) {
+  song.tracks.forEach((track, trackIndex) => {
     let beat = 0;
     for (const [freq, beats] of track.steps) {
       if (freq > 0) {
@@ -678,14 +704,20 @@ function flattenSongNotes(song) {
           durationSec: beats * beatSec,
           freq,
           wave: track.wave,
-          volume: Math.min(track.volume, 0.3)
+          volume: Math.min(track.volume, 0.3),
+          trackIndex
         });
       }
       beat += beats;
     }
-  }
+  });
   notes.sort((a, b) => a.startSec - b.startSec);
   return notes;
+}
+
+function trackGainOf(state, note) {
+  if (!state.trackGains || typeof note.trackIndex !== 'number') return null;
+  return state.trackGains[note.trackIndex] || null;
 }
 
 function scheduleTone(state, note, when, durationSec) {
@@ -697,7 +729,7 @@ function scheduleTone(state, note, when, durationSec) {
   gain.gain.setValueAtTime(note.volume, when);
   gain.gain.linearRampToValueAtTime(0.0001, when + durationSec);
   osc.connect(gain);
-  gain.connect(state.masterGain || ctx.destination);
+  gain.connect(trackGainOf(state, note) || state.masterGain || ctx.destination);
   state.nodes.add(osc);
   osc.onended = () => {
     state.nodes.delete(osc);
@@ -722,7 +754,7 @@ function scheduleNoise(state, note, when, durationSec) {
   gain.gain.exponentialRampToValueAtTime(0.0001, when + d);
   src.connect(filter);
   filter.connect(gain);
-  gain.connect(state.masterGain || ctx.destination);
+  gain.connect(trackGainOf(state, note) || state.masterGain || ctx.destination);
   state.nodes.add(src);
   src.onended = () => {
     state.nodes.delete(src);
@@ -804,9 +836,24 @@ export function startSfxSongPlayback(song, button, options = {}) {
     masterGain.connect(ctx.destination);
   } catch (e) { }
 
+  // フォーク曲はトラック別ゲインで重ね聴きモードを再生中に切り替える
+  let trackGains = null;
+  if (Array.isArray(song.forkLayers) && song.forkLayers.length >= 2 && masterGain) {
+    try {
+      trackGains = song.tracks.map(() => {
+        const g = ctx.createGain();
+        g.gain.value = 1;
+        g.connect(masterGain);
+        return g;
+      });
+    } catch (e) { trackGains = null; }
+  }
+
   const state = {
     song,
     button,
+    trackGains,
+    forkMode: (options && options.forkMode) || 'all',
     eventId: (options && options.eventId) || (button.dataset && button.dataset.sfxSongEventId) || null,
     title,
     ctx,
@@ -828,12 +875,37 @@ export function startSfxSongPlayback(song, button, options = {}) {
     rafId: null
   };
   _currentPlayback = state;
+  applyForkModeGains(state);
   setPlayButtonState(button, true, title);
   updateMetaElapsed(state, 0);
   setRollPlayhead(rollEl, playheadEl, true, 0);
   scheduleRollFrame(state);
   schedulePlayback(state);
   return _currentPlayback === state;
+}
+
+function applyForkModeGains(state) {
+  if (!state.trackGains) return;
+  const modes = buildSfxSongForkModes(state.song);
+  const mode = modes.find((m) => m.id === state.forkMode) || modes.find((m) => m.id === 'all');
+  if (!mode) return;
+  const now = state.ctx.currentTime;
+  state.trackGains.forEach((g, i) => {
+    try {
+      if (typeof g.gain.cancelScheduledValues === 'function') g.gain.cancelScheduledValues(now);
+      g.gain.setValueAtTime(g.gain.value, now);
+      g.gain.linearRampToValueAtTime(mode.mask[i] ? 1 : 0.0001, now + 0.03);
+    } catch (e) { }
+  });
+}
+
+// 再生中のフォーク曲の重ね聴きモードを切り替える（再生位置は保つ）
+export function setSfxSongForkMode(modeId) {
+  const state = _currentPlayback;
+  if (!state || !state.trackGains) return false;
+  state.forkMode = modeId;
+  applyForkModeGains(state);
+  return true;
 }
 
 export function toggleSfxSongPlayback(song, button) {
@@ -874,6 +946,70 @@ export function fadeOutSfxSongPlayback(fadeMs = 2000) {
   return true;
 }
 
+// フォーク解決結果と重ね聴きモードをイベントごとに覚えて、
+// フィード再描画後もボタンとロール表示を引き継ぐ
+const _forkCardCache = new Map(); // eventId -> { song, mode }
+
+function mutedTracksForMode(song, modeId) {
+  const modes = buildSfxSongForkModes(song);
+  const mode = modes.find((m) => m.id === modeId) || modes.find((m) => m.id === 'all');
+  if (!mode) return null;
+  const muted = new Set();
+  mode.mask.forEach((audible, i) => { if (!audible) muted.add(i); });
+  return muted;
+}
+
+function renderForkModeButtons(cardBody, event, song, modeId) {
+  const holder = cardBody ? cardBody.querySelector('.sfx-song-fork-modes') : null;
+  if (!holder) return;
+  const modes = buildSfxSongForkModes(song);
+  if (!modes.length) { holder.hidden = true; holder.innerHTML = ''; return; }
+  holder.hidden = false;
+  holder.innerHTML = '';
+  for (const mode of modes) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'sfx-song-fork-mode' + (mode.id === modeId ? ' on' : '');
+    b.setAttribute('aria-pressed', mode.id === modeId ? 'true' : 'false');
+    b.textContent = t(mode.labelKey);
+    b.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const cached = _forkCardCache.get(event.id);
+      if (cached) cached.mode = mode.id;
+      holder.querySelectorAll('.sfx-song-fork-mode').forEach((el) => {
+        const on = el === b;
+        el.classList.toggle('on', on);
+        el.setAttribute('aria-pressed', on ? 'true' : 'false');
+      });
+      swapForkRoll(cardBody, song, mode.id);
+      if (_currentPlayback && _currentPlayback.eventId === event.id) {
+        setSfxSongForkMode(mode.id);
+      }
+    });
+    holder.appendChild(b);
+  }
+}
+
+function swapForkRoll(cardBody, song, modeId) {
+  if (!cardBody) return;
+  const rollEl = cardBody.querySelector('.sfx-song-roll');
+  if (!rollEl) return;
+  const html = renderSfxSongRollHtml(song, mutedTracksForMode(song, modeId));
+  if (!html) return;
+  const tpl = document.createElement('template');
+  tpl.innerHTML = html;
+  const next = tpl.content.firstElementChild;
+  if (!next) return;
+  rollEl.replaceWith(next);
+  // 再生中ならプレイヘッド参照を新しいロールへ付け替える
+  if (_currentPlayback && _currentPlayback.rollEl === rollEl) {
+    _currentPlayback.rollEl = next;
+    _currentPlayback.playheadEl = next.querySelector('.sfx-song-roll-playhead');
+    setRollPlayhead(next, _currentPlayback.playheadEl, true, computeElapsedSec(_currentPlayback));
+  }
+}
+
 export function bindSfxSongCard(root, event) {
   if (!root || typeof root.querySelector !== 'function') return false;
   const info = getSfxSongEventInfo(event);
@@ -888,7 +1024,16 @@ export function bindSfxSongCard(root, event) {
   if (button.dataset.sfxSongBound === '1') return true;
   button.dataset.sfxSongBound = '1';
   const forkTags = getSfxSongForkTags(event);
+  const cardBody = typeof button.closest === 'function' ? button.closest('.sfx-song-body') : null;
   let resolvedSong = null; // フォーク解決済みの再生用曲（null は未解決）
+  let forkMode = 'all';
+  if (forkTags && event && event.id && _forkCardCache.has(event.id)) {
+    const cached = _forkCardCache.get(event.id);
+    resolvedSong = cached.song;
+    forkMode = cached.mode || 'all';
+    renderForkModeButtons(cardBody, event, resolvedSong, forkMode);
+    swapForkRoll(cardBody, resolvedSong, forkMode);
+  }
   let resolving = false;
   button.addEventListener('click', async (e) => {
     e.preventDefault();
@@ -902,7 +1047,10 @@ export function bindSfxSongCard(root, event) {
       return;
     }
     if (resolvedSong) {
-      toggleSfxSongPlayback(resolvedSong, button);
+      if (_currentPlayback && _currentPlayback.button === button) { stopSfxSongPlayback(); return; }
+      const cachedMode = event && event.id && _forkCardCache.has(event.id)
+        ? _forkCardCache.get(event.id).mode : forkMode;
+      startSfxSongPlayback(resolvedSong, button, { eventId: event && event.id, forkMode: cachedMode });
       return;
     }
     if (resolving) return;
@@ -915,6 +1063,11 @@ export function bindSfxSongCard(root, event) {
       resolvedSong = (result.status === 'ok' || result.status === 'partial') && result.song
         ? result.song
         : info.song;
+      if (event && event.id && resolvedSong !== info.song) {
+        _forkCardCache.set(event.id, { song: resolvedSong, mode: forkMode });
+        renderForkModeButtons(cardBody, event, resolvedSong, forkMode);
+        swapForkRoll(cardBody, resolvedSong, forkMode);
+      }
     } catch (err) {
       resolvedSong = info.song;
     } finally {
@@ -929,10 +1082,10 @@ export function bindSfxSongCard(root, event) {
         ? document.querySelector('.sfx-song-play[data-sfx-song-event-id="' + event.id + '"]')
         : null;
       if (!current) return;
-      startSfxSongPlayback(resolvedSong, current, { eventId: event.id });
+      startSfxSongPlayback(resolvedSong, current, { eventId: event.id, forkMode });
       return;
     }
-    startSfxSongPlayback(resolvedSong, button, { eventId: event && event.id });
+    startSfxSongPlayback(resolvedSong, button, { eventId: event && event.id, forkMode });
   });
   return true;
 }

@@ -1129,5 +1129,8 @@
   "urouro.items.badgeMedalStyle": "メダル風",
   "urouro.items.badgesUnacceptedDesc": "プロフィールバッジにまだ追加していないバッジだよ。追加すると手に持てるようになるよ",
   "urouro.items.badgeOpen": "開く ▸",
-  "urouro.items.badgeClose": "閉じる ▾"
+  "urouro.items.badgeClose": "閉じる ▾",
+  "sfxSong.forkModeRoot": "大元のみ",
+  "sfxSong.forkModeAll": "重ねて聴く",
+  "sfxSong.forkModeAdded": "追加分のみ"
 }
