@@ -31,7 +31,7 @@
       search: 'パックを検索', searching: '検索中…', notFound: 'パックが見つかりませんでした',
       foundN: '{n} 件のパックが見つかりました', listen: '試聴:', mine: '（自分）', by: 'by ',
       filterPh: 'タイトル・作者で絞り込み', allAuthors: 'すべての作者', showMore: 'もっと見る（残り {n} 件）', showingN: '{n} / {total} 件を表示中',
-      findSongsBy: 'この人の曲を探す', findPacksBy: 'この人のパックを探す',
+      findSongsBy: 'この人の曲を探す', findPacksBy: 'この人のパックを探す', clearFilter: '条件をクリア',
       copyJson: 'JSON をコピー', copied: 'コピーしました', share: '共有', copyNaddr: 'naddr をコピー', naddrCopied: 'naddr をコピーしました',
       singleNote: '共有リンクで開いています（この1件だけ表示中）', viewAll: 'ギャラリー全体を見る', singleNotFound: '共有された作品が見つかりませんでした。通常の一覧を表示します', loadEditor: 'エディタに読み込む', del: '削除', openStudio: 'スタジオで開く',
       badFormat: '形式が読み取れませんでした', previewBtn: '▶ 試聴', editSound: '編集', editLoaded: '「{t}」を楽譜に読み込みました',
@@ -119,7 +119,7 @@
       search: 'Search packs', searching: 'Searching…', notFound: 'No packs found',
       foundN: '{n} packs found', listen: 'Listen:', mine: ' (you)', by: 'by ',
       filterPh: 'Filter by title or author', allAuthors: 'All authors', showMore: 'Show more ({n} left)', showingN: 'Showing {n} / {total}',
-      findSongsBy: 'More songs by this author', findPacksBy: 'More packs by this author',
+      findSongsBy: 'More songs by this author', findPacksBy: 'More packs by this author', clearFilter: 'Clear filters',
       copyJson: 'Copy JSON', copied: 'Copied', share: 'Share', copyNaddr: 'Copy naddr', naddrCopied: 'naddr copied',
       singleNote: 'Opened from a share link (showing just this one)', viewAll: 'View the whole gallery', singleNotFound: 'The shared item was not found — showing the full list', loadEditor: 'Load into editor', del: 'Delete', openStudio: 'Open in studio',
       badFormat: 'Could not parse this pack', previewBtn: '▶ Play', editSound: 'Edit', editLoaded: 'Loaded "{t}" into the score',
@@ -1517,6 +1517,21 @@
       bar.appendChild(input); bar.appendChild(sel); bar.appendChild(st);
       list.parentNode.insertBefore(bar, list);
       var f = galleryFilter[isSong ? 'song' : 'pack'];
+      // 検索ボタンの行の右端に条件クリアボタンを置く
+      var searchBtn = $(isSong ? 'songSearch' : 'search');
+      if (searchBtn && searchBtn.parentNode && !searchBtn.parentNode.querySelector('.gfilter-clear')) {
+        var clearBtn = document.createElement('button');
+        clearBtn.type = 'button';
+        clearBtn.className = 'gbtn gfilter-clear';
+        clearBtn.textContent = t('clearFilter');
+        clearBtn.style.marginLeft = 'auto';
+        clearBtn.onclick = function () {
+          f.q = ''; f.author = ''; f.shown = GALLERY_PAGE;
+          input.value = ''; sel.value = '';
+          rerenderGallery(isSong);
+        };
+        searchBtn.parentNode.appendChild(clearBtn);
+      }
       input.addEventListener('input', function () {
         f.q = input.value; f.shown = GALLERY_PAGE; rerenderGallery(isSong);
       });
@@ -1552,9 +1567,21 @@
     var st = bar.querySelector('.gfilter-status');
     if (st) st.textContent = t('showingN', { n: Math.min(f.shown, filteredCount), total: filteredCount });
   }
+  function stopSongIfNotVisible(visibleItems) {
+    if (!songPlaying || !songPlaying.eventId) return;
+    var found = visibleItems.some(function (it) { return it.ev.id === songPlaying.eventId; });
+    if (!found) stopSong();
+  }
   function rerenderGallery(isSong) {
     if (isSong) {
-      if (songGalleryLast) renderSongGallery(songGalleryLast.songs, songGalleryLast.names, songGalleryLast.single);
+      if (songGalleryLast) {
+        if (!songGalleryLast.single) {
+          var visible = applyGalleryFilter(songGalleryLast.songs, songGalleryLast.names, true)
+            .slice(0, galleryFilter.song.shown);
+          stopSongIfNotVisible(visible);
+        }
+        renderSongGallery(songGalleryLast.songs, songGalleryLast.names, songGalleryLast.single);
+      }
     } else if (packGalleryLast) {
       renderPackGallery(packGalleryLast.packs, packGalleryLast.names);
     }
@@ -2871,6 +2898,7 @@
         ensureProfiles(items);
       }
       if (isFinal) {
+        stopSongIfNotVisible(applyGalleryFilter(items, names, true).slice(0, galleryFilter.song.shown));
         if (!items.length) {
           singleRollState = null;
           $('songGalleryList').innerHTML = '';
