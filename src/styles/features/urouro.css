@@ -1008,7 +1008,7 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
 .urouro-item-box-badge {
   position: absolute;
   top: 4px;
-  right: 4px;
+  left: 4px;
   padding: 0 6px;
   border-radius: 999px;
   background: rgba(251, 191, 36, 0.95);
@@ -1815,6 +1815,7 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   line-height: 1;
   cursor: pointer;
 }
+/* × は右上、装備中マークは左上（重ならない） */
 .urouro-badge-move {
   position: absolute;
   bottom: 2px;
