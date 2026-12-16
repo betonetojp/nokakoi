@@ -64,11 +64,17 @@
       songPublish: '署名して公開', songEmptyPub: '曲が読み込まれていません',
       tempo: 'テンポ:', loop: '全体ループ', collab: 'トラックを足してよい', galleryLoop: 'ループ', mute: 'ミュート',
       forkLabel: 'フォーク', forkMissingLabel: 'フォーク（欠けあり）', forkThis: 'フォークする',
+      forkFromLabel: 'フォーク元:', forkNaddrPh: 'naddr1… / nostr:naddr1…', forkLoadBtn: '読み込んでフォーク',
+      forkNaddrEmpty: 'フォーク元の naddr を入力してください',
+      forkNaddrBad: '曲（sfx-song/）の naddr として読み取れませんでした',
       forkModeNote: 'フォーク作成中: 「{n}」にトラックを重ねます（BPM {bpm} は大元の値で固定）。編集するのは足すトラックだけです',
       forkLoading: '大元の曲を読み込んでいます…', forkNotFound: '大元の曲が見つかりませんでした',
       forkNotCollab: 'この曲はトラックを足してよい（collab）になっていないので、フォークできません',
-      forkNeedTrack: '足すトラックに音がありません', forkSameName: '大元と同じ登録名にはできません（別の名前を付けてください）',
+      forkNeedTrack: '足すトラックに音がありません', forkSameName: '大元や親と同じ登録名にはできません（別の名前を付けてください）',
       forkReady: 'フォークの準備ができました。足すトラックを作って公開してください', forkExit: 'フォーク作成をやめる',
+      forkModeRoot: '原曲のみ', forkModeAll: 'フォーク重ね聴き', forkModeAllMulti: 'ぜんぶ重ね聴き',
+      forkModeAdded: '追加トラックのみ', forkModeUpTo: '{n}段目まで', forkModeRootMulti: '1段目（原曲）',
+      forkLayerOf: '{n}段目',
       songSearch: '曲を検索', songNotFound: '曲が見つかりませんでした', songFoundN: '{n} 件の曲が見つかりました',
       loadPlayer: 'プレイヤーに読み込む', songMeta: 'BPM {bpm} / {t}トラック / 約{s}秒',
       delSongConfirm: '曲「{n}」を削除します。\n削除リクエスト（kind:5）と空の曲での上書きを全リレーに送信します。\n非対応リレーや保存済みのコピーには残る場合があります。よろしいですか？',
@@ -152,11 +158,17 @@
       songPublish: 'Sign & publish', songEmptyPub: 'No song loaded',
       tempo: 'Tempo:', loop: 'Loop all', collab: 'Allow added tracks', galleryLoop: 'Loop', mute: 'Mute',
       forkLabel: 'Fork', forkMissingLabel: 'Fork (incomplete)', forkThis: 'Fork this',
+      forkFromLabel: 'Fork from:', forkNaddrPh: 'naddr1… / nostr:naddr1…', forkLoadBtn: 'Load & fork',
+      forkNaddrEmpty: 'Enter the source song naddr',
+      forkNaddrBad: 'Could not read as a song (sfx-song/) naddr',
       forkModeNote: 'Forking "{n}": add tracks on top (BPM {bpm} fixed to the root). You edit only the added tracks',
       forkLoading: 'Loading the original song…', forkNotFound: 'The original song was not found',
       forkNotCollab: 'This song does not allow added tracks (collab), so it cannot be forked',
-      forkNeedTrack: 'The added tracks have no notes', forkSameName: 'Use a different registered name from the original',
+      forkNeedTrack: 'The added tracks have no notes', forkSameName: 'Use a different registered name from the original and parent',
       forkReady: 'Fork ready. Compose the added tracks and publish', forkExit: 'Cancel fork',
+      forkModeRoot: 'Original only', forkModeAll: 'Layered', forkModeAllMulti: 'All layered',
+      forkModeAdded: 'Added only', forkModeUpTo: 'Up to #{n}', forkModeRootMulti: '#1 (original)',
+      forkLayerOf: 'Layer #{n}',
       songSearch: 'Search songs', songNotFound: 'No songs found', songFoundN: '{n} songs found',
       loadPlayer: 'Load into player', songMeta: 'BPM {bpm} / {t} tracks / ~{s}s',
       delSongConfirm: 'Delete song "{n}"?\nA deletion request (kind:5) and an empty-song overwrite will be sent to all relays.\nCopies on non-supporting relays or saved elsewhere may remain. Continue?',
@@ -479,7 +491,8 @@
     return { hrp: hrp, bytes: convertBits(data.slice(0, data.length - 6), 5, 8, false) };
   }
   function naddrDecode(str) {
-    var dec = bech32Decode(str);
+    var clean = String(str || '').trim().replace(/^nostr:/i, '').trim();
+    var dec = bech32Decode(clean);
     if (!dec || dec.hrp !== 'naddr') return null;
     var b = dec.bytes, i = 0, out = {};
     while (i + 2 <= b.length) {
@@ -1780,8 +1793,9 @@
   /* ================= JP-04 forks ================= */
   var FORK_MAX_LEVELS = 16;
   var FORK_MAX_TRACKS = 8;
-  var forkBase = null; // { rootEv, parentEv, rootId, parentId, rootName, rootSong, baseSong, rawBpm }
+  var forkBase = null; // { rootEv, parentEv, rootId, parentId, rootName, parentName, parentTitle, rootSong, baseSong, rawBpm }
   var forkLoadInProgress = false;
+  var forkLoadSeq = 0;
 
   function isHex64Fork(v) { return typeof v === 'string' && /^[0-9a-f]{64}$/i.test(v); }
   function forkTagsOf(ev) {
@@ -1822,10 +1836,21 @@
   function mergeForkSongs(songs) {
     if (!songs || !songs.length) return null;
     var tracks = [];
+    var layers = [];
     for (var i = 0; i < songs.length; i++) {
       if (!songs[i] || !Array.isArray(songs[i].tracks)) return null;
+      var start = tracks.length;
       for (var j = 0; j < songs[i].tracks.length && tracks.length < FORK_MAX_TRACKS; j++) {
         tracks.push(songs[i].tracks[j]);
+      }
+      var count = tracks.length - start;
+      if (count > 0) {
+        layers.push({
+          index: i,
+          title: songs[i].title || '',
+          start: start,
+          count: count
+        });
       }
       if (tracks.length >= FORK_MAX_TRACKS) break;
     }
@@ -1835,8 +1860,74 @@
       bpm: songs[0].bpm,
       loop: !!songs[0].loop,
       collab: !!songs[0].collab,
-      tracks: tracks
+      tracks: tracks,
+      forkLayers: layers
     };
+  }
+  function forkLayerMask(totalTracks, start, end) {
+    var mask = [];
+    for (var ti = 0; ti < totalTracks; ti++) {
+      mask.push(!(ti >= start && ti < end));
+    }
+    return mask;
+  }
+  function masksEqual(a, b) {
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (!!a[i] !== !!b[i]) return false;
+    }
+    return true;
+  }
+  function buildForkLayerModes(forkSong) {
+    if (!forkSong || !Array.isArray(forkSong.forkLayers) || forkSong.forkLayers.length < 2) return [];
+    var layers = forkSong.forkLayers;
+    var n = forkSong.tracks.length;
+    var last = layers[layers.length - 1];
+    var list = [];
+    function pushMode(id, label, mask, title) {
+      if (!mask.some(function (m) { return !m; })) return;
+      if (list.some(function (x) { return masksEqual(x.mask, mask); })) return;
+      list.push({ id: id, label: label, mask: mask, title: title || '' });
+    }
+    if (layers.length === 2) {
+      pushMode('root', t('forkModeRoot'), forkLayerMask(n, 0, layers[0].count), layers[0].title);
+      pushMode('all', t('forkModeAll'), forkLayerMask(n, 0, n), '');
+      pushMode('added', t('forkModeAdded'), forkLayerMask(n, last.start, last.start + last.count), last.title);
+    } else {
+      for (var k = 0; k <= layers.length - 2; k++) {
+        var id = k === 0 ? 'root' : ('upto-' + k);
+        var label = k === 0 ? t('forkModeRootMulti') : t('forkModeUpTo', { n: k + 1 });
+        pushMode(id, label, forkLayerMask(n, 0, layers[k].start + layers[k].count), layers[k].title);
+      }
+      pushMode('all', t('forkModeAllMulti'), forkLayerMask(n, 0, n), '');
+      pushMode('added', t('forkModeAdded'), forkLayerMask(n, last.start, last.start + last.count), last.title);
+    }
+    return list;
+  }
+  function forkLayerIndexOfTrack(forkSong, ti) {
+    if (!forkSong || !Array.isArray(forkSong.forkLayers)) return -1;
+    for (var i = 0; i < forkSong.forkLayers.length; i++) {
+      var lyr = forkSong.forkLayers[i];
+      if (ti >= lyr.start && ti < lyr.start + lyr.count) return i;
+    }
+    return -1;
+  }
+  function applyLiveTrackMutes(mutes) {
+    if (!songPlaying || !songPlaying.trackGains || !Array.isArray(mutes)) return;
+    songPlaying.liveMutes = mutes.slice();
+    var c = songPlaying.ctx || ac();
+    var now = c && typeof c.currentTime === 'number' ? c.currentTime : 0;
+    for (var i = 0; i < songPlaying.trackGains.length; i++) {
+      var tg = songPlaying.trackGains[i];
+      if (!tg || !tg.gain) continue;
+      var target = mutes[i] ? 0 : 1;
+      try {
+        if (typeof tg.gain.cancelScheduledValues === 'function') tg.gain.cancelScheduledValues(now);
+        if (typeof tg.gain.setTargetAtTime === 'function') tg.gain.setTargetAtTime(target, now, 0.012);
+        else if (typeof tg.gain.setValueAtTime === 'function') tg.gain.setValueAtTime(target, now);
+        else tg.gain.value = target;
+      } catch (e) {}
+    }
   }
   function verifyEventIdHash(ev) {
     if (!ev || !isHex64Fork(ev.id) || typeof crypto === 'undefined' || !crypto.subtle || typeof TextEncoder === 'undefined') {
@@ -1924,39 +2015,48 @@
     var bpmIn = $('songBpm');
     var loopIn = $('songLoop');
     var collabIn = $('songCollab');
+    var exitBtn = $('songForkExit');
     if (forkBase) {
       if (bpmIn) { bpmIn.value = forkBase.rawBpm; bpmIn.disabled = true; }
       if (loopIn) { loopIn.checked = !!forkBase.rootSong.loop; loopIn.disabled = true; }
       if (collabIn) { collabIn.checked = false; collabIn.disabled = true; }
+      if (exitBtn) exitBtn.hidden = false;
       syncLoopUI();
     } else {
       if (bpmIn) bpmIn.disabled = false;
       if (loopIn) loopIn.disabled = false;
       if (collabIn) collabIn.disabled = false;
+      if (exitBtn) exitBtn.hidden = true;
     }
   }
   function exitForkMode() {
     if (!forkBase) return;
     forkBase = null;
     applyForkModeUI();
+    var fst = $('songForkStatus');
+    if (fst) { fst.textContent = ''; fst.className = 'status'; }
   }
   function startForkMode(parentEv, resolved) {
     var ordered = resolved.chain;
     var rootEv = ordered[0];
     var rootSong = sanitizeSong(rawSongObjOf(rootEv));
+    var parentSong = sanitizeSong(rawSongObjOf(parentEv));
     forkBase = {
       rootEv: rootEv,
       parentEv: parentEv,
       rootId: String(rootEv.id).toLowerCase(),
       parentId: String(parentEv.id).toLowerCase(),
       rootName: dOf(rootEv, 'sfx-song/'),
+      parentName: dOf(parentEv, 'sfx-song/'),
+      parentTitle: (parentSong && parentSong.title) || '',
       rootSong: rootSong,
       baseSong: resolved.song,
       rawBpm: rawBpmOf(rootEv)
     };
+    var baseLabel = forkBase.parentTitle || rootSong.title || forkBase.parentName || forkBase.rootName;
     forkLoadInProgress = true;
     loadSong('', {
-      title: rootSong.title ? rootSong.title + ' +α' : '',
+      title: (forkBase.parentTitle || rootSong.title) ? (forkBase.parentTitle || rootSong.title) + ' +α' : '',
       bpm: forkBase.rawBpm,
       loop: !!rootSong.loop,
       collab: false,
@@ -1966,40 +2066,57 @@
     if ($('songName')) $('songName').value = '';
     songNameVal = '';
     if ($('dvalSong')) $('dvalSong').textContent = 'sfx-song/';
+    var nIn = $('songForkNaddr');
+    if (nIn) {
+      try { nIn.value = naddrOf(parentEv.kind, parentEv.pubkey, dTagOf({ ev: parentEv })); } catch (e) {}
+    }
+    var fst = $('songForkStatus');
+    if (fst) { fst.textContent = ''; fst.className = 'status'; }
     applyForkModeUI();
     renderSongPreview();
     var st = $('songEditStatus');
     if (st) {
-      st.textContent = t('forkModeNote', { n: rootSong.title || forkBase.rootName, bpm: forkBase.rawBpm });
+      st.textContent = t('forkModeNote', { n: baseLabel, bpm: forkBase.rawBpm });
       st.className = 'status ok';
     }
   }
-  function initForkFromUrl() {
-    if (!$('songStudio')) return;
-    var raw = null;
-    try { raw = new URLSearchParams(window.location.search).get('fork'); } catch (e) {}
-    if (!raw) return;
-    var ref = naddrDecode(raw);
-    if (!ref || ref.kind !== 30078 || String(ref.identifier || '').indexOf('sfx-song/') !== 0) return;
+  function startForkFromNaddr(raw, statusEl, silentOnInvalid) {
+    var text = String(raw || '').trim();
+    if (!text) {
+      if (!silentOnInvalid && statusEl) { statusEl.textContent = t('forkNaddrEmpty'); statusEl.className = 'status err'; }
+      return;
+    }
+    var ref = naddrDecode(text);
+    if (!ref || ref.kind !== 30078 || String(ref.identifier || '').indexOf('sfx-song/') !== 0) {
+      if (!silentOnInvalid && statusEl) { statusEl.textContent = t('forkNaddrBad'); statusEl.className = 'status err'; }
+      return;
+    }
     var msb = $('modeSongBtn');
     if (msb && !msb.classList.contains('on')) msb.click();
-    var st = $('songEditStatus');
-    if (st) { st.textContent = t('forkLoading'); st.className = 'status'; }
+    var seq = ++forkLoadSeq;
+    var loadBtn = $('songForkLoad');
+    if (loadBtn) loadBtn.disabled = true;
+    if (statusEl) { statusEl.textContent = t('forkLoading'); statusEl.className = 'status'; }
     var urls = (ref.relays && ref.relays.length)
       ? ref.relays.concat(readRelays.filter(function (u) { return ref.relays.indexOf(u) < 0; }))
       : readRelays;
-    queryRelays(urls, { kinds: [30078], authors: [ref.pubkey], '#d': [ref.identifier], limit: 5 }).then(function (evs) {
+    queryRelays(urls, { kinds: [30078], authors: [ref.pubkey], '#d': [ref.identifier], limit: 5 }).catch(function () {
+      return [];
+    }).then(function (evs) {
+      if (loadBtn) loadBtn.disabled = false;
+      if (seq !== forkLoadSeq) return null;
       var items = buildGalleryItems(evs, 'sfx-song/', true);
       var item = items.filter(function (it) { return it.ev.pubkey === ref.pubkey; })[0];
       if (!item || !item.song) {
-        if (st) { st.textContent = t('forkNotFound'); st.className = 'status err'; }
+        if (statusEl) { statusEl.textContent = t('forkNotFound'); statusEl.className = 'status err'; }
         return null;
       }
       return resolveForkChain(item.ev).then(function (resolved) {
+        if (seq !== forkLoadSeq) return;
         if (resolved.status === 'not-fork') {
           // Forking a root song directly: chain is just itself.
           if (!rawCollabOf(item.ev)) {
-            if (st) { st.textContent = t('forkNotCollab'); st.className = 'status err'; }
+            if (statusEl) { statusEl.textContent = t('forkNotCollab'); statusEl.className = 'status err'; }
             return;
           }
           var base = sanitizeSong(rawSongObjOf(item.ev));
@@ -2008,12 +2125,19 @@
           return;
         }
         if (resolved.status !== 'ok') {
-          if (st) { st.textContent = t('forkNotCollab'); st.className = 'status err'; }
+          if (statusEl) { statusEl.textContent = t('forkNotCollab'); statusEl.className = 'status err'; }
           return;
         }
         startForkMode(item.ev, resolved);
       });
     });
+  }
+  function initForkFromUrl() {
+    if (!$('songStudio')) return;
+    var raw = null;
+    try { raw = new URLSearchParams(window.location.search).get('fork'); } catch (e) {}
+    if (!raw) return;
+    startForkFromNaddr(raw, $('songEditStatus'), true);
   }
 
   /* ================= song player ================= */
@@ -2153,7 +2277,8 @@
       btn: btn || null,
       singleRoll: !!(opts && opts.singleRoll),
       song: song,
-      eventId: (opts && opts.eventId) || null
+      eventId: (opts && opts.eventId) || null,
+      liveMutes: useLiveMutes ? opts.mutes.slice() : null
     };
     var removeNode = function (nd) {
       if (nd && st.nodes && typeof st.nodes.delete === 'function') st.nodes.delete(nd);
@@ -2586,6 +2711,28 @@
       if (currentSong) { currentSong.collab = $('songCollab').checked; renderSongPreview(); }
     };
     if ($('songTempo')) $('songTempo').oninput = syncTempoUI;
+    if ($('songForkLoad') && $('songForkNaddr')) {
+      var triggerForkFromInput = function () {
+        startForkFromNaddr($('songForkNaddr').value, $('songForkStatus'), false);
+      };
+      $('songForkLoad').onclick = triggerForkFromInput;
+      $('songForkNaddr').addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          triggerForkFromInput();
+        }
+      });
+    }
+    if ($('songForkExit')) {
+      $('songForkExit').onclick = function () {
+        exitForkMode();
+        var nIn = $('songForkNaddr');
+        if (nIn) nIn.value = '';
+        var st = $('songEditStatus');
+        if (st) { st.textContent = ''; st.className = 'status'; }
+        renderSongPreview();
+      };
+    }
     $('songPublish').onclick = function () {
       var st = $('songPubStatus');
       if (!myPubkey) return;
@@ -2605,7 +2752,9 @@
       if (forkBase) {
         var addedTracks = currentSong.tracks.filter(function (tr) { return tr.steps && tr.steps.length; });
         if (!addedTracks.length) { st.textContent = t('forkNeedTrack'); st.className = 'status err'; return; }
-        if (myPubkey === forkBase.rootEv.pubkey && songNameVal === forkBase.rootName) {
+        var sameAsRoot = myPubkey === forkBase.rootEv.pubkey && songNameVal === forkBase.rootName;
+        var sameAsParent = myPubkey === forkBase.parentEv.pubkey && songNameVal === forkBase.parentName;
+        if (sameAsRoot || sameAsParent) {
           st.textContent = t('forkSameName'); st.className = 'status err'; return;
         }
         var hint = urls[0] || readRelays[0] || '';
@@ -2667,6 +2816,33 @@
 
   /* ================= song gallery ================= */
   var songGalleryLast = null; // last renderSongGallery args, for re-binding the play button after a re-render
+  function ensureForkResolved(item, ev) {
+    if (item._forkStatus) return Promise.resolve(item);
+    if (item._forkPromise) return item._forkPromise;
+    item._forkResolving = true;
+    item._forkPromise = resolveForkChain(ev).then(function (resolved) {
+      item._forkResolving = false;
+      item._forkPromise = null;
+      item._forkStatus = resolved.status;
+      if (resolved.status === 'ok' || resolved.status === 'partial') {
+        item._forkSong = resolved.song;
+        if (!item._forkMode) item._forkMode = 'all';
+        if (!Array.isArray(item._forkMutes) || item._forkMutes.length !== resolved.song.tracks.length) {
+          item._forkMutes = resolved.song.tracks.map(function () { return false; });
+        }
+      } else {
+        item._forkSong = null;
+      }
+      return item;
+    }).catch(function () {
+      item._forkResolving = false;
+      item._forkPromise = null;
+      item._forkStatus = 'invalid';
+      item._forkSong = null;
+      return item;
+    });
+    return item._forkPromise;
+  }
   function renderSongGallery(songs, names, single) {
     var g = $('songGalleryList');
     if (!g) return;
@@ -2697,23 +2873,60 @@
         g.appendChild(card);
         return;
       }
+      var evForkTags = forkTagsOf(ev);
+      if (evForkTags && !item._forkStatus && songPlaying && songPlaying.eventId === ev.id && songPlaying.song && songPlaying.song.forkLayers) {
+        item._forkSong = songPlaying.song;
+        item._forkStatus = (songPlaying.song.fork && songPlaying.song.fork.missing) ? 'partial' : 'ok';
+        if (Array.isArray(songPlaying.liveMutes) && songPlaying.liveMutes.length === songPlaying.song.tracks.length) {
+          item._forkMutes = songPlaying.liveMutes.slice();
+        } else {
+          item._forkMutes = songPlaying.song.tracks.map(function () { return false; });
+        }
+        var activeModes = buildForkLayerModes(item._forkSong);
+        var matchedMode = null;
+        for (var ami = 0; ami < activeModes.length; ami++) {
+          if (masksEqual(item._forkMutes, activeModes[ami].mask)) { matchedMode = activeModes[ami].id; break; }
+        }
+        item._forkMode = matchedMode;
+      }
+      if (isSingle && evForkTags && !item._forkStatus && !item._forkResolving) {
+        ensureForkResolved(item, ev).then(function () {
+          if (songGalleryLast && songGalleryLast.single && songGalleryLast.songs[0] === item) {
+            renderSongGallery(songGalleryLast.songs, songGalleryLast.names, true);
+          }
+        });
+      }
+      var displaySong = item._forkSong || song;
       var meta = document.createElement('p');
       meta.className = 'status';
-      var beats = songBeats(song);
-      meta.textContent = t('songMeta', { bpm: song.bpm, t: song.tracks.length, s: Math.round(beats * 60 / song.bpm) });
-      var evForkTags = forkTagsOf(ev);
-      if (evForkTags) meta.textContent += ' · ' + t('forkLabel');
+      function updateMetaText() {
+        var curSong = item._forkSong || song;
+        var beats = songBeats(curSong);
+        meta.textContent = t('songMeta', { bpm: curSong.bpm, t: curSong.tracks.length, s: Math.round(beats * 60 / curSong.bpm) });
+        if (evForkTags && item._forkStatus !== 'invalid') {
+          meta.textContent += ' · ' + t(item._forkStatus === 'partial' ? 'forkMissingLabel' : 'forkLabel');
+        }
+      }
+      updateMetaText();
       card.appendChild(meta);
       var muted = null;
       var loopRef = null;
       var rwrap = null;
+      var trackBtns = [];
       if (isSingle) {
-        muted = (singleRollState && singleRollState.eventId === ev.id && singleRollState.muted.length === song.tracks.length)
-          ? singleRollState.muted
-          : song.tracks.map(function () { return false; });
+        if (item._forkSong) {
+          if (!Array.isArray(item._forkMutes) || item._forkMutes.length !== displaySong.tracks.length) {
+            item._forkMutes = displaySong.tracks.map(function () { return false; });
+          }
+          muted = item._forkMutes;
+        } else {
+          muted = (singleRollState && singleRollState.eventId === ev.id && singleRollState.muted.length === displaySong.tracks.length)
+            ? singleRollState.muted
+            : displaySong.tracks.map(function () { return false; });
+        }
         loopRef = (singleRollState && singleRollState.eventId === ev.id && singleRollState.loopRef)
           ? singleRollState.loopRef
-          : { on: !!song.loop };
+          : { on: !!displaySong.loop };
         rwrap = document.createElement('div');
         rwrap.className = 'grollwrap';
         var cv = document.createElement('canvas');
@@ -2721,12 +2934,12 @@
         rwrap.appendChild(cv);
         card.appendChild(rwrap);
         var prevScroll = (singleRollState && singleRollState.eventId === ev.id) ? (singleRollState.scrollBeat || 0) : 0;
-        var prevCache = (singleRollState && singleRollState.eventId === ev.id && singleRollState.cache && singleRollState.cache.song === song)
+        var prevCache = (singleRollState && singleRollState.eventId === ev.id && singleRollState.cache && singleRollState.cache.song === displaySong)
           ? singleRollState.cache
           : null;
         singleRollState = {
           eventId: ev.id,
-          song: song,
+          song: displaySong,
           canvas: cv,
           wrap: rwrap,
           muted: muted,
@@ -2734,14 +2947,165 @@
           scrollBeat: prevScroll,
           cache: prevCache
         };
+      }
+      var forkRow = null;
+      var pb = document.createElement('button');
+      var fb = null;
+      function syncTrackChipUI() {
+        if (!isSingle || !muted) return;
+        for (var ti = 0; ti < trackBtns.length; ti++) {
+          if (!trackBtns[ti]) continue;
+          trackBtns[ti].classList.toggle('muted', !!muted[ti]);
+          trackBtns[ti].setAttribute('aria-pressed', muted[ti] ? 'true' : 'false');
+        }
+      }
+      function syncForkModeUI() {
+        if (!forkRow) return;
+        var btns = forkRow.querySelectorAll('.gforkmode');
+        for (var bi = 0; bi < btns.length; bi++) {
+          var isOn = !!(item._forkMode && btns[bi].getAttribute('data-mode') === item._forkMode);
+          btns[bi].classList.toggle('on', isOn);
+          btns[bi].setAttribute('aria-pressed', isOn ? 'true' : 'false');
+        }
+      }
+      function applyModeAndPlay(modeId) {
+        if (!item._forkSong) {
+          if (songPlaying && songPlaying.btn === pb) return;
+          playSong(song, pb, isSingle
+            ? { mutes: muted.slice(), loopRef: loopRef, singleRoll: true, eventId: ev.id }
+            : { mutes: [], eventId: ev.id });
+          return;
+        }
+        var modes = buildForkLayerModes(item._forkSong);
+        if (!modes.length) {
+          item._forkMode = null;
+          item._forkMutes = item._forkSong.tracks.map(function () { return false; });
+          if (isSingle) muted = item._forkMutes;
+          syncForkModeUI();
+          syncTrackChipUI();
+          if (isSingle) renderSingleSongRoll(currentSingleRollBeat());
+          if (songPlaying && songPlaying.eventId === ev.id && songPlaying.song === item._forkSong) {
+            applyLiveTrackMutes(item._forkMutes);
+          } else {
+            playSong(item._forkSong, pb, {
+              mutes: item._forkMutes.slice(),
+              loopRef: isSingle ? loopRef : { on: !!item._forkSong.loop },
+              singleRoll: isSingle,
+              eventId: ev.id
+            });
+          }
+          return;
+        }
+        var chosen = null;
+        for (var mi = 0; mi < modes.length; mi++) {
+          if (modes[mi].id === modeId) { chosen = modes[mi]; break; }
+        }
+        if (!chosen) {
+          for (var ai = 0; ai < modes.length; ai++) {
+            if (modes[ai].id === 'all') { chosen = modes[ai]; break; }
+          }
+        }
+        if (!chosen) chosen = modes[0];
+        item._forkMode = chosen.id;
+        if (!Array.isArray(item._forkMutes) || item._forkMutes.length !== chosen.mask.length) {
+          item._forkMutes = chosen.mask.slice();
+        } else {
+          for (var ci = 0; ci < chosen.mask.length; ci++) item._forkMutes[ci] = chosen.mask[ci];
+        }
+        if (isSingle && muted && muted !== item._forkMutes && muted.length === chosen.mask.length) {
+          for (var si = 0; si < chosen.mask.length; si++) muted[si] = chosen.mask[si];
+        }
+        syncForkModeUI();
+        syncTrackChipUI();
+        if (isSingle) renderSingleSongRoll(currentSingleRollBeat());
+        if (songPlaying && songPlaying.eventId === ev.id && songPlaying.song === item._forkSong) {
+          applyLiveTrackMutes(item._forkMutes);
+        } else {
+          playSong(item._forkSong, pb, {
+            mutes: item._forkMutes.slice(),
+            loopRef: isSingle ? loopRef : { on: !!item._forkSong.loop },
+            singleRoll: isSingle,
+            eventId: ev.id
+          });
+        }
+      }
+      function renderForkModes() {
+        if (!forkRow) return;
+        forkRow.innerHTML = '';
+        if (!evForkTags || item._forkStatus === 'invalid') {
+          forkRow.hidden = true;
+          return;
+        }
+        var list;
+        if (item._forkSong) {
+          list = buildForkLayerModes(item._forkSong);
+          if (list.length < 2) {
+            forkRow.hidden = true;
+            return;
+          }
+        } else {
+          list = [
+            { id: 'root', label: t('forkModeRoot'), title: '' },
+            { id: 'all', label: t('forkModeAll'), title: '' },
+            { id: 'added', label: t('forkModeAdded'), title: '' }
+          ];
+        }
+        forkRow.hidden = false;
+        var activeId = item._forkStatus ? item._forkMode : (item._forkMode || 'all');
+        list.forEach(function (mode) {
+          var mb = document.createElement('button');
+          mb.type = 'button';
+          var isOn = !!(activeId && mode.id === activeId);
+          mb.className = 'gforkmode' + (isOn ? ' on' : '');
+          mb.setAttribute('data-mode', mode.id);
+          mb.setAttribute('aria-pressed', isOn ? 'true' : 'false');
+          mb.textContent = mode.label;
+          if (mode.title) mb.title = mode.title;
+          mb.onclick = function () {
+            var seq = ++galleryPlaySeq;
+            if (!item._forkStatus) {
+              item._forkMode = mode.id;
+              syncForkModeUI();
+              pb.disabled = true;
+              pb.textContent = '⏳';
+              ensureForkResolved(item, ev).then(function () {
+                pb.disabled = false;
+                pb.textContent = (songPlaying && songPlaying.btn === pb) ? t('stop') : t('play');
+                if (seq !== galleryPlaySeq) return;
+                updateCardAfterResolve();
+                applyModeAndPlay(mode.id);
+              });
+              return;
+            }
+            applyModeAndPlay(mode.id);
+          };
+          forkRow.appendChild(mb);
+        });
+      }
+      function updateCardAfterResolve() {
+        updateMetaText();
+        renderForkModes();
+        if (fb && !song.collab && item._forkStatus === 'invalid') fb.hidden = true;
+      }
+      if (evForkTags && item._forkStatus !== 'invalid') {
+        forkRow = document.createElement('div');
+        forkRow.className = 'gforkmodes';
+        renderForkModes();
+        card.appendChild(forkRow);
+      }
+      if (isSingle) {
         var trow = document.createElement('div');
         trow.className = 'gtracks';
-        song.tracks.forEach(function (tr, ti) {
+        displaySong.tracks.forEach(function (tr, ti) {
           var tb = document.createElement('button');
           tb.type = 'button';
           tb.className = 'gtrack' + (muted[ti] ? ' muted' : '');
           tb.setAttribute('aria-pressed', muted[ti] ? 'true' : 'false');
-          tb.title = (ti + 1) + ' ' + tr.wave + ' — ' + t('mute');
+          var layerIdx = forkLayerIndexOfTrack(displaySong, ti);
+          var layerSuffix = (layerIdx >= 0 && Array.isArray(displaySong.forkLayers) && displaySong.forkLayers.length >= 2)
+            ? ' (' + t('forkLayerOf', { n: layerIdx + 1 }) + ')'
+            : '';
+          tb.title = (ti + 1) + ' ' + tr.wave + layerSuffix + ' — ' + t('mute');
           var dot = document.createElement('span');
           dot.className = 'gdot';
           dot.style.background = 'var(' + TRACK_COLOR_VARS[ti % TRACK_COLOR_VARS.length] + ')';
@@ -2751,13 +3115,21 @@
             muted[ti] = !muted[ti];
             tb.classList.toggle('muted', muted[ti]);
             tb.setAttribute('aria-pressed', muted[ti] ? 'true' : 'false');
-            if (songPlaying && songPlaying.singleRoll && songPlaying.trackGains && songPlaying.trackGains[ti]) {
-              try {
-                songPlaying.trackGains[ti].gain.setValueAtTime(muted[ti] ? 0 : 1, ac().currentTime);
-              } catch (e) {}
+            if (item._forkSong) {
+              var modes = buildForkLayerModes(item._forkSong);
+              var matched = null;
+              for (var mi = 0; mi < modes.length; mi++) {
+                if (masksEqual(muted, modes[mi].mask)) { matched = modes[mi].id; break; }
+              }
+              item._forkMode = matched;
+              syncForkModeUI();
+            }
+            if (songPlaying && songPlaying.eventId === ev.id && songPlaying.singleRoll && songPlaying.trackGains && songPlaying.trackGains[ti]) {
+              applyLiveTrackMutes(muted);
             }
             renderSingleSongRoll(currentSingleRollBeat());
           };
+          trackBtns[ti] = tb;
           trow.appendChild(tb);
         });
         var ll = document.createElement('label');
@@ -2776,7 +3148,6 @@
       }
       var arow = document.createElement('div');
       arow.className = 'srow';
-      var pb = document.createElement('button');
       pb.textContent = t('play');
       if (songPlaying && songPlaying.eventId && songPlaying.eventId === ev.id) {
         songPlaying.btn = pb;
@@ -2785,47 +3156,53 @@
       pb.onclick = function () {
         var seq = ++galleryPlaySeq;
         if (songPlaying && songPlaying.btn === pb) { stopSong(); return; }
+        var playTargetMutes = function (targetSong) {
+          if (isSingle && muted && muted.length === targetSong.tracks.length) return muted;
+          if (item._forkMutes && item._forkMutes.length === targetSong.tracks.length) return item._forkMutes;
+          return targetSong.tracks.map(function () { return false; });
+        };
         var playResolved = function (playTarget, playOpts) {
           playSong(playTarget, pb, playOpts);
         };
-        if (evForkTags && !item._forkSong) {
+        if (evForkTags && !item._forkStatus) {
           pb.disabled = true;
           pb.textContent = '⏳';
-          resolveForkChain(ev).then(function (resolved) {
+          ensureForkResolved(item, ev).then(function () {
             pb.disabled = false;
             pb.textContent = t('play');
             // A newer play/stop click happened while resolving; the
             // latest click wins, so this stale resolve must not start.
             if (seq !== galleryPlaySeq) return;
-            if (resolved.status === 'ok' || resolved.status === 'partial') {
-              item._forkSong = resolved.song;
-              var mb = songBeats(resolved.song);
-              meta.textContent = t('songMeta', { bpm: resolved.song.bpm, t: resolved.song.tracks.length, s: Math.round(mb * 60 / resolved.song.bpm) }) +
-                ' · ' + t(resolved.missing ? 'forkMissingLabel' : 'forkLabel');
-            } else {
-              item._forkSong = song;
-            }
+            updateCardAfterResolve();
             if (songPlaying && songPlaying.btn === pb) { stopSong(); return; }
-            playResolved(item._forkSong, {
-              mutes: item._forkSong.tracks.map(function () { return false; }),
-              loopRef: { on: !!item._forkSong.loop },
-              singleRoll: isSingle,
-              eventId: ev.id
-            });
+            if (item._forkSong) {
+              var m = playTargetMutes(item._forkSong);
+              playResolved(item._forkSong, {
+                mutes: m.slice(),
+                loopRef: isSingle ? loopRef : { on: !!item._forkSong.loop },
+                singleRoll: isSingle,
+                eventId: ev.id
+              });
+            } else {
+              playResolved(song, isSingle
+                ? { mutes: muted.slice(), loopRef: loopRef, singleRoll: true, eventId: ev.id }
+                : { mutes: [], eventId: ev.id });
+            }
           });
           return;
         }
         if (item._forkSong) {
+          var m = playTargetMutes(item._forkSong);
           playResolved(item._forkSong, {
-            mutes: item._forkSong.tracks.map(function () { return false; }),
-            loopRef: { on: !!item._forkSong.loop },
+            mutes: m.slice(),
+            loopRef: isSingle ? loopRef : { on: !!item._forkSong.loop },
             singleRoll: isSingle,
             eventId: ev.id
           });
           return;
         }
         if (isSingle) {
-          playSong(song, pb, { mutes: muted, loopRef: loopRef, singleRoll: true, eventId: ev.id });
+          playSong(song, pb, { mutes: muted.slice(), loopRef: loopRef, singleRoll: true, eventId: ev.id });
           return;
         }
         playSong(song, pb, { mutes: [], eventId: ev.id });
@@ -2842,8 +3219,8 @@
         lb.onclick = function () { handoffToStudio('song', name, ev.content); };
       }
       arow.appendChild(pb); addShareButton(arow, item, sTitle, '\uD83C\uDFB5', names); addNaddrButton(arow, item); arow.appendChild(cb); arow.appendChild(lb);
-      if (song.collab) {
-        var fb = document.createElement('button');
+      if (song.collab || (evForkTags && item._forkStatus !== 'invalid')) {
+        fb = document.createElement('button');
         fb.textContent = t('forkThis');
         fb.onclick = function () {
           var naddr = naddrOf(ev.kind, ev.pubkey, dTagOf(item));
