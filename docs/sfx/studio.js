@@ -30,6 +30,8 @@
       caution: '他人の曲のメロディをそのまま再現したパックや曲を公開すると、作曲者など権利者の著作権を侵害する可能性があります。公開は自己責任で行ってください。カバーを作る場合は短いフレーズに留める、原曲をクレジットするなど、権利者への配慮をお願いします。効果音の音色を寄せることは一般に問題になりにくいとされますが、個別の判断はできません。',
       search: 'パックを検索', searching: '検索中…', notFound: 'パックが見つかりませんでした',
       foundN: '{n} 件のパックが見つかりました', listen: '試聴:', mine: '（自分）', by: 'by ',
+      filterPh: 'タイトル・作者で絞り込み', allAuthors: 'すべての作者', showMore: 'もっと見る（残り {n} 件）', showingN: '{n} / {total} 件を表示中',
+      findSongsBy: 'この人の曲を探す', findPacksBy: 'この人のパックを探す',
       copyJson: 'JSON をコピー', copied: 'コピーしました', share: '共有', copyNaddr: 'naddr をコピー', naddrCopied: 'naddr をコピーしました',
       singleNote: '共有リンクで開いています（この1件だけ表示中）', viewAll: 'ギャラリー全体を見る', singleNotFound: '共有された作品が見つかりませんでした。通常の一覧を表示します', loadEditor: 'エディタに読み込む', del: '削除', openStudio: 'スタジオで開く',
       badFormat: '形式が読み取れませんでした', previewBtn: '▶ 試聴', editSound: '編集', editLoaded: '「{t}」を楽譜に読み込みました',
@@ -116,6 +118,8 @@
       caution: 'Publishing a pack or song that reproduces someone else\'s melody as-is may infringe the composer\'s or rights holder\'s copyright. You publish at your own responsibility. If you make a cover, keep it to a short phrase and credit the original. Imitating the timbre of sound effects is generally considered less problematic, but no guarantee can be made for individual cases.',
       search: 'Search packs', searching: 'Searching…', notFound: 'No packs found',
       foundN: '{n} packs found', listen: 'Listen:', mine: ' (you)', by: 'by ',
+      filterPh: 'Filter by title or author', allAuthors: 'All authors', showMore: 'Show more ({n} left)', showingN: 'Showing {n} / {total}',
+      findSongsBy: 'More songs by this author', findPacksBy: 'More packs by this author',
       copyJson: 'Copy JSON', copied: 'Copied', share: 'Share', copyNaddr: 'Copy naddr', naddrCopied: 'naddr copied',
       singleNote: 'Opened from a share link (showing just this one)', viewAll: 'View the whole gallery', singleNotFound: 'The shared item was not found — showing the full list', loadEditor: 'Load into editor', del: 'Delete', openStudio: 'Open in studio',
       badFormat: 'Could not parse this pack', previewBtn: '▶ Play', editSound: 'Edit', editLoaded: 'Loaded "{t}" into the score',
@@ -563,7 +567,7 @@
       if (onPartial) { try { onPartial(acc.slice(), doneCount === 2); } catch (e) {} }
     }
     queryRelaysProgressive(readRelays, { kinds: [30078], limit: 200 }, merge);
-    queryRelaysProgressive(readRelays, { kinds: [30078], '#t': SFX_MARKER_TAGS, limit: 200 }, merge);
+    queryRelaysProgressive(readRelays, { kinds: [30078], '#t': SFX_MARKER_TAGS, limit: 500 }, merge);
   }
   // Like queryRelays, but calls onPartial(mergedEvents, isFinal) every time
   // one relay finishes, so callers can render progressively instead of
@@ -1160,7 +1164,7 @@
       if (!byKey[key] || byKey[key].created_at < ev.created_at) byKey[key] = ev;
     });
     return Object.keys(byKey).map(function (k) { return byKey[k]; })
-      .sort(function (a, b) { return b.created_at - a.created_at; }).slice(0, 50);
+      .sort(function (a, b) { return b.created_at - a.created_at; });
   }
   function dOf(ev, prefix) {
     var dtag = '';
@@ -1227,6 +1231,27 @@
       }
     } else {
       au.textContent = t('by') + auName + (myPubkey && ev.pubkey === myPubkey ? t('mine') : '');
+    }
+    var isSongItem = item.song !== undefined;
+    if (ev.pubkey && $(isSongItem ? 'songGalleryList' : 'galleryList')) {
+      var findLink = document.createElement('button');
+      findLink.type = 'button';
+      findLink.className = 'find-by-author';
+      findLink.textContent = t(isSongItem ? 'findSongsBy' : 'findPacksBy');
+      findLink.onclick = function () {
+        var f = galleryFilter[isSongItem ? 'song' : 'pack'];
+        f.author = ev.pubkey;
+        f.shown = GALLERY_PAGE;
+        if (gallerySingleActive[isSongItem ? 'song' : 'pack']) {
+          if (isSongItem) runSongSearch(); else runPackSearch();
+        } else {
+          rerenderGallery(isSongItem);
+        }
+        var bar = $(isSongItem ? 'songGalleryFilter' : 'packGalleryFilter');
+        if (bar && bar.scrollIntoView) bar.scrollIntoView({ block: 'start' });
+      };
+      au.appendChild(document.createTextNode(' '));
+      au.appendChild(findLink);
     }
     var dt = document.createElement('span');
     dt.className = 'date';
@@ -1374,6 +1399,7 @@
     var scrolled = false;
     var profilesStarted = false;
     function show(items) {
+      gallerySingleActive[isSong ? 'song' : 'pack'] = true;
       lastItems = items;
       if (isSong) { songGalleryCache = { songs: items, names: names, single: true }; renderSongGallery(items, names, true); }
       else { galleryCache = { packs: items, names: names }; renderPackGallery(items, names); }
@@ -1445,12 +1471,116 @@
     }
   }
 
+
+  /* ================= gallery filter & paging ================= */
+  var GALLERY_PAGE = 50;
+  var galleryFilter = {
+    pack: { q: '', author: '', shown: GALLERY_PAGE },
+    song: { q: '', author: '', shown: GALLERY_PAGE }
+  };
+  var packGalleryLast = null;
+  var gallerySingleActive = { pack: false, song: false };
+  function galleryItemTitle(item, isSong) {
+    var obj = isSong ? item.song : item.pack;
+    return (obj && obj.title) ? obj.title : item.name;
+  }
+  function applyGalleryFilter(items, names, isSong) {
+    var f = galleryFilter[isSong ? 'song' : 'pack'];
+    var q = f.q.trim().toLowerCase();
+    return items.filter(function (item) {
+      if (f.author && item.ev.pubkey !== f.author) return false;
+      if (!q) return true;
+      var title = String(galleryItemTitle(item, isSong)).toLowerCase();
+      var author = String((names && names[item.ev.pubkey]) || '').toLowerCase();
+      return title.indexOf(q) >= 0 || author.indexOf(q) >= 0 || item.name.toLowerCase().indexOf(q) >= 0;
+    });
+  }
+  function ensureGalleryFilterBar(isSong) {
+    var list = $(isSong ? 'songGalleryList' : 'galleryList');
+    if (!list || !list.parentNode) return;
+    var barId = isSong ? 'songGalleryFilter' : 'packGalleryFilter';
+    var bar = $(barId);
+    if (!bar) {
+      bar = document.createElement('div');
+      bar.id = barId;
+      bar.className = 'crow';
+      bar.style.cssText = 'display:flex;gap:8px;align-items:center;margin:6px 0;flex-wrap:wrap;';
+      var input = document.createElement('input');
+      input.type = 'text';
+      input.className = 'gfilter-q';
+      input.placeholder = t('filterPh');
+      input.style.cssText = 'flex:1 1 160px;min-width:140px;';
+      var sel = document.createElement('select');
+      sel.className = 'gfilter-author';
+      var st = document.createElement('span');
+      st.className = 'status gfilter-status';
+      bar.appendChild(input); bar.appendChild(sel); bar.appendChild(st);
+      list.parentNode.insertBefore(bar, list);
+      var f = galleryFilter[isSong ? 'song' : 'pack'];
+      input.addEventListener('input', function () {
+        f.q = input.value; f.shown = GALLERY_PAGE; rerenderGallery(isSong);
+      });
+      sel.addEventListener('change', function () {
+        f.author = sel.value; f.shown = GALLERY_PAGE; rerenderGallery(isSong);
+      });
+    }
+    return bar;
+  }
+  function updateGalleryFilterBar(isSong, items, names, filteredCount) {
+    var bar = ensureGalleryFilterBar(isSong);
+    if (!bar) return;
+    var sel = bar.querySelector('.gfilter-author');
+    var counts = {};
+    items.forEach(function (it) { counts[it.ev.pubkey] = (counts[it.ev.pubkey] || 0) + 1; });
+    var authors = Object.keys(counts).sort(function (a, b) { return counts[b] - counts[a]; });
+    var f = galleryFilter[isSong ? 'song' : 'pack'];
+    var cur = f.author;
+    sel.innerHTML = '';
+    var all = document.createElement('option');
+    all.value = ''; all.textContent = t('allAuthors');
+    sel.appendChild(all);
+    authors.forEach(function (pk) {
+      var o = document.createElement('option');
+      o.value = pk;
+      o.textContent = ((names && names[pk]) || pk.slice(0, 8)) + ' (' + counts[pk] + ')';
+      sel.appendChild(o);
+    });
+    sel.value = (cur && counts[cur]) ? cur : '';
+    if (sel.value !== cur) f.author = sel.value;
+    var st = bar.querySelector('.gfilter-status');
+    if (st) st.textContent = t('showingN', { n: Math.min(f.shown, filteredCount), total: filteredCount });
+  }
+  function rerenderGallery(isSong) {
+    if (isSong) {
+      if (songGalleryLast) renderSongGallery(songGalleryLast.songs, songGalleryLast.names, songGalleryLast.single);
+    } else if (packGalleryLast) {
+      renderPackGallery(packGalleryLast.packs, packGalleryLast.names);
+    }
+  }
+  function appendGalleryMore(g, isSong, filteredCount) {
+    var f = galleryFilter[isSong ? 'song' : 'pack'];
+    if (filteredCount <= f.shown) return;
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'gbtn';
+    b.textContent = t('showMore', { n: filteredCount - f.shown });
+    b.onclick = function () { f.shown += GALLERY_PAGE; rerenderGallery(isSong); };
+    var row = document.createElement('div');
+    row.className = 'crow';
+    row.style.cssText = 'display:flex;justify-content:center;margin:10px 0;';
+    row.appendChild(b);
+    g.appendChild(row);
+  }
+
   /* ================= pack gallery ================= */
   function renderPackGallery(packs, names) {
     var g = $('galleryList');
     if (!g) return;
+    packGalleryLast = { packs: packs, names: names };
+    var filtered = applyGalleryFilter(packs, names, false);
+    updateGalleryFilterBar(false, packs, names, filtered.length);
     g.innerHTML = '';
-    packs.forEach(function (item) {
+    filtered.slice(0, galleryFilter.pack.shown).forEach(function (item) {
       var ev = item.ev, pack = item.pack, name = item.name;
       var card = document.createElement('div');
       card.className = 'gcard' + (myPubkey && ev.pubkey === myPubkey ? ' mine' : '');
@@ -1505,9 +1635,11 @@
       card.appendChild(arow);
       g.appendChild(card);
     });
+    appendGalleryMore(g, false, filtered.length);
   }
   function runPackSearch() {
     if (!$('galleryList')) return;
+    gallerySingleActive.pack = false;
     var st = $('gStatus');
     st.textContent = t('searching');
     st.className = 'status';
@@ -2491,7 +2623,10 @@
     g.innerHTML = '';
     var isSingle = !!single && songs.length === 1;
     if (!isSingle) singleRollState = null;
-    songs.forEach(function (item) {
+    var filteredSongs = isSingle ? songs : applyGalleryFilter(songs, names, true);
+    if (!isSingle) updateGalleryFilterBar(true, songs, names, filteredSongs.length);
+    var visibleSongs = isSingle ? filteredSongs : filteredSongs.slice(0, galleryFilter.song.shown);
+    visibleSongs.forEach(function (item) {
       var ev = item.ev, song = item.song, name = item.name;
       var card = document.createElement('div');
       card.className = 'gcard' + (myPubkey && ev.pubkey === myPubkey ? ' mine' : '');
@@ -2697,8 +2832,10 @@
         }
       }
     });
+    if (!isSingle) appendGalleryMore(g, true, filteredSongs.length);
   }
   function runSongSearch() {
+    gallerySingleActive.song = false;
     if (!$('songGalleryList')) return;
     var st = $('songGStatus');
     st.textContent = t('searching');
