@@ -15,7 +15,10 @@ vi.mock('./i18n.js', () => ({
       'sfxSong.unavailable': '再生できません',
       'sfxSong.withdrawn': '取り下げられています',
       'sfxSong.fork': 'フォーク',
-      'sfxSong.forkMissing': 'フォーク（欠けあり）'
+      'sfxSong.forkMissing': 'フォーク（欠けあり）',
+      'sfxSong.forkModeRoot': '大元のみ',
+      'sfxSong.forkModeAll': '重ねて聴く',
+      'sfxSong.forkModeAdded': '追加分のみ'
     };
     let s = dict[key] || key;
     if (params && typeof params === 'object') {
@@ -42,6 +45,7 @@ import {
   _resetSfxSongForTest
 } from './sfx-song.js';
 import { encodeSfxNaddr, buildSfxGalleryUrl } from './sfx-gallery-link.js';
+import { configureAppContext } from '../core/app-context.js';
 import { nip19 } from 'nostr-tools';
 
 function songEvent(overrides = {}) {
@@ -240,6 +244,67 @@ describe('sfx song playback', () => {
     expect(trackGains[2].gain.linearRampToValueAtTime).toHaveBeenCalledWith(1, expect.any(Number));
     stopSfxSongPlayback();
     expect(setSfxSongForkMode('all')).toBe(false);
+  });
+
+  it('shows fork mode buttons on the current card when re-rendered during resolution', async () => {
+    const ROOT_ID = 'a'.repeat(64);
+    const CHILD_ID = 'c'.repeat(64);
+    const ROOT_PK = '1'.repeat(64);
+    const CHILD_PK = '2'.repeat(64);
+    const mkEv = (id, pubkey, name, content, tags = []) => ({
+      id, pubkey, kind: 30078, created_at: 1765000000,
+      tags: [['d', 'sfx-song/' + name], ['t', 'nokakoi-sfx'], ['t', 'sfx-song'], ...tags],
+      content: JSON.stringify(content)
+    });
+    const rootEv = mkEv(ROOT_ID, ROOT_PK, 'root-song', {
+      version: 1, title: '大元', bpm: 140, loop: true, collab: true,
+      tracks: [{ wave: 'square', volume: 0.2, steps: [[440, 1], [0, 1]] }]
+    });
+    const childEv = mkEv(CHILD_ID, CHILD_PK, 'child-song', {
+      version: 1, title: '重ねた', bpm: 140, loop: false,
+      tracks: [{ wave: 'triangle', volume: 0.2, steps: [[220, 2]] }]
+    }, [
+      ['e', ROOT_ID, 'wss://relay.example.com', 'root'],
+      ['e', ROOT_ID, 'wss://relay.example.com', 'parent'],
+      ['a', '30078:' + ROOT_PK + ':sfx-song/root-song', 'wss://relay.example.com'],
+      ['p', ROOT_PK]
+    ]);
+    let releaseFetch;
+    const fetchGate = new Promise((resolve) => { releaseFetch = resolve; });
+    configureAppContext({
+      state: {
+        relays: ['wss://relay.example.com'],
+        pool: { querySync: async () => { await fetchGate; return [rootEv]; } }
+      }
+    });
+    try {
+      const firstRoot = document.createElement('div');
+      firstRoot.innerHTML = renderSfxSongBodyHtml(childEv);
+      document.body.appendChild(firstRoot);
+      bindSfxSongCard(firstRoot, childEv);
+      firstRoot.querySelector('.sfx-song-play').click();
+      // 解決中にフィードが再描画され、カードが新しい要素に差し替わる
+      const secondRoot = document.createElement('div');
+      secondRoot.innerHTML = renderSfxSongBodyHtml(childEv);
+      firstRoot.replaceWith(secondRoot);
+      bindSfxSongCard(secondRoot, childEv);
+      releaseFetch();
+      await vi.waitFor(() => {
+        expect(secondRoot.querySelector('.sfx-song-play').textContent).toBe('⏹');
+      });
+      const holder = secondRoot.querySelector('.sfx-song-fork-modes');
+      expect(holder.hidden).toBe(false);
+      expect(holder.querySelectorAll('.sfx-song-fork-mode')).toHaveLength(3);
+      // 現在のカードの切替ボタンで再生中モードが変わる
+      const addedBtn = [...holder.querySelectorAll('.sfx-song-fork-mode')]
+        .find((el) => el.textContent === '追加分のみ');
+      addedBtn.click();
+      expect(addedBtn.getAttribute('aria-pressed')).toBe('true');
+      secondRoot.querySelector('.sfx-song-play').click();
+      expect(secondRoot.querySelector('.sfx-song-play').textContent).toBe('▶');
+    } finally {
+      configureAppContext({ state: null });
+    }
   });
 
   it('binds a card button and toggles playback', () => {

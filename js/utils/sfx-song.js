@@ -959,6 +959,37 @@ function mutedTracksForMode(song, modeId) {
   return muted;
 }
 
+// 同じイベントのカードが複数（タイムラインと詳細モーダル等）ある場合に、
+// 現在つながっているカード側のボタンと本文を取り直す
+function currentForkCard(event) {
+  if (typeof document === 'undefined' || !event || !event.id) return null;
+  const button = document.querySelector('.sfx-song-play[data-sfx-song-event-id="' + event.id + '"]');
+  if (!button) return null;
+  const body = typeof button.closest === 'function' ? button.closest('.sfx-song-body') : null;
+  return { button, body };
+}
+
+// 同じイベントの他カードへモード表示（ボタンの on とロールの薄表示）をそろえる
+function syncForkModeUi(event, song, modeId, exceptBody) {
+  if (typeof document === 'undefined' || !event || !event.id) return;
+  document.querySelectorAll('.sfx-song-play[data-sfx-song-event-id="' + event.id + '"]').forEach((btn) => {
+    const body = typeof btn.closest === 'function' ? btn.closest('.sfx-song-body') : null;
+    if (!body || body === exceptBody) return;
+    const holder = body.querySelector('.sfx-song-fork-modes');
+    if (holder && !holder.hidden && holder.querySelector('.sfx-song-fork-mode')) {
+      const modes = buildSfxSongForkModes(song);
+      holder.querySelectorAll('.sfx-song-fork-mode').forEach((el, i) => {
+        const on = modes[i] && modes[i].id === modeId;
+        el.classList.toggle('on', !!on);
+        el.setAttribute('aria-pressed', on ? 'true' : 'false');
+      });
+    } else {
+      renderForkModeButtons(body, event, song, modeId);
+    }
+    swapForkRoll(body, song, modeId);
+  });
+}
+
 function renderForkModeButtons(cardBody, event, song, modeId) {
   const holder = cardBody ? cardBody.querySelector('.sfx-song-fork-modes') : null;
   if (!holder) return;
@@ -983,6 +1014,7 @@ function renderForkModeButtons(cardBody, event, song, modeId) {
         el.setAttribute('aria-pressed', on ? 'true' : 'false');
       });
       swapForkRoll(cardBody, song, mode.id);
+      syncForkModeUi(event, song, mode.id, cardBody);
       if (_currentPlayback && _currentPlayback.eventId === event.id) {
         setSfxSongForkMode(mode.id);
       }
@@ -1046,6 +1078,11 @@ export function bindSfxSongCard(root, event) {
       toggleSfxSongPlayback(info.song, button);
       return;
     }
+    // 別のカード（再描画後の新しいボタン等）が先に解決していたら、
+    // その結果を再利用して二重の解決（リレー取得）を避ける
+    if (!resolvedSong && event && event.id && _forkCardCache.has(event.id)) {
+      resolvedSong = _forkCardCache.get(event.id).song;
+    }
     if (resolvedSong) {
       if (_currentPlayback && _currentPlayback.button === button) { stopSfxSongPlayback(); return; }
       const cachedMode = event && event.id && _forkCardCache.has(event.id)
@@ -1065,8 +1102,6 @@ export function bindSfxSongCard(root, event) {
         : info.song;
       if (event && event.id && resolvedSong !== info.song) {
         _forkCardCache.set(event.id, { song: resolvedSong, mode: forkMode });
-        renderForkModeButtons(cardBody, event, resolvedSong, forkMode);
-        swapForkRoll(cardBody, resolvedSong, forkMode);
       }
     } catch (err) {
       resolvedSong = info.song;
@@ -1075,23 +1110,29 @@ export function bindSfxSongCard(root, event) {
       button.disabled = false;
       if (!_currentPlayback || _currentPlayback.button !== button) button.textContent = prevText;
     }
+    // 解決中に再描画されていたら、モードボタンとロールは現在のカードへ出す
+    // （古いカード本文へ出すと、再生中のカードに切替ボタンが出ない）
+    let playButton = button;
+    let playBody = cardBody;
     if (button.isConnected === false) {
-      // The feed re-rendered during fork resolution; play via the current
-      // button for this event instead of dropping the press.
-      const current = typeof document !== 'undefined' && event && event.id
-        ? document.querySelector('.sfx-song-play[data-sfx-song-event-id="' + event.id + '"]')
-        : null;
+      const current = currentForkCard(event);
       if (!current) return;
-      startSfxSongPlayback(resolvedSong, current, { eventId: event.id, forkMode });
-      return;
+      playButton = current.button;
+      playBody = current.body;
     }
-    startSfxSongPlayback(resolvedSong, button, { eventId: event && event.id, forkMode });
+    if (event && event.id && resolvedSong !== info.song) {
+      renderForkModeButtons(playBody, event, resolvedSong, forkMode);
+      swapForkRoll(playBody, resolvedSong, forkMode);
+      syncForkModeUi(event, resolvedSong, forkMode, playBody);
+    }
+    startSfxSongPlayback(resolvedSong, playButton, { eventId: event && event.id, forkMode });
   });
   return true;
 }
 
 export function _resetSfxSongForTest() {
   stopSfxSongPlayback();
+  _forkCardCache.clear();
   _noiseBuffer = null;
   _noiseBufferCtx = null;
   _resetSharedAudioContextForTest();
