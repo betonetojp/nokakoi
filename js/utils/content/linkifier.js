@@ -5,8 +5,12 @@ import { URL_REGEX, NOSTR_URI_REGEX, EMOJI_SHORTCODE_REGEX, trimUrlTrailing } fr
 import { sanitizeUrlCandidate } from '../sanitize-url.js';
 
 export function isImageUrl(url) {
-  const imageExtensions = /\.(jpg|jpeg|png|gif|webp|bmp|svg)(\?.*)?$/i;
-  return imageExtensions.test(url);
+  try {
+    const pathname = new URL(url).pathname;
+    return /\.(jpe?g|png|gif|webp|avif|svg|bmp|ico)$/i.test(pathname);
+  } catch {
+    return false;
+  }
 }
 
 export function isVideoUrl(url) {

@@ -1953,18 +1953,18 @@ it('resizes history overlay by dragging its top handle within min/max', () => {
     container.querySelector('.urouro-item-box-tab[data-mode="achievements"]').click();
     const titles = [...container.querySelectorAll('.urouro-ach-title')]
       .map(el => el.textContent);
-    expect(titles.slice(0, 10)).toEqual([
+    expect(titles.slice(0, 11)).toEqual([
       '看板を読んだ', '広場の履歴を開いた', '通知パネルを開いた',
       '広場からこんにちは', '広場からリアクション',
       'はじめてのリクエスト', 'かんたん作曲を開いた', 'チャンネルで一言',
-      'ぎゅっとハグ', '魚でぺちん'
+      'バッジを掲げて', 'ぎゅっとハグ', '魚でぺちん'
     ]);
     expect(titles.slice(-3)).toEqual([
       '雨宿り', 'ダンスの輪', 'お供ドロップ率アップを体験した'
     ]);
     expect(titles).not.toContain('ウーロ長者');
     expect(container.querySelector('.urouro-item-box-title').textContent)
-      .toContain('5 / 21');
+      .toContain('5 / 22');
 
     pauseUrouroView();
   });

@@ -377,7 +377,7 @@ export const UROURO_COUNTER_KEYS = [
   'rainShelter', 'danceCircle', 'waveChain',
   // チュートリアル系（やったかどうかだけ。誰に・何を、は含まない）
   'signReads', 'historyOpens', 'notifOpens', 'jukeboxRequests', 'easyComposeClicks',
-  'channelPosts'
+  'channelPosts', 'badgeEquips'
 ];
 export const UROURO_COUNTER_MAX = 10_000_000;
 

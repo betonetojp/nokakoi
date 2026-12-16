@@ -213,6 +213,8 @@ const FALLBACK_TEXT = {
   'urouro.ach.easy-compose.desc': 'ジュークボックスからかんたん作曲を開く',
   'urouro.ach.channel-post': 'チャンネルで一言',
   'urouro.ach.channel-post.desc': 'うろうろチャンネルに投稿する',
+  'urouro.ach.badge-hand': 'バッジを掲げて',
+  'urouro.ach.badge-hand.desc': 'バッジタブでバッジを手に持つ',
   'urouro.ach.omochat-hug': 'ぎゅっとハグ',
   'urouro.ach.omochat-hug.desc': 'omochatで🫂する',
   'urouro.ach.omochat-fish': '魚でぺちん',
@@ -289,6 +291,7 @@ const UROURO_ACHIEVEMENTS = [
   { id: 'jukebox-request', local: true },
   { id: 'easy-compose', local: true },
   { id: 'channel-post', local: true },
+  { id: 'badge-hand', local: true },
   { id: 'omochat-hug', local: true },
   { id: 'omochat-fish', local: true },
   // 広場で遊ぶ
@@ -2358,6 +2361,9 @@ class UrouroController {
         );
       case 'easy-compose': return (ach.counters.easyComposeClicks || 0) > 0;
       case 'channel-post': return (ach.counters.channelPosts || 0) > 0;
+      case 'badge-hand': return (ach.counters.badgeEquips || 0) > 0
+        // 既にバッジを持っている人はそのまま遡って解除する
+        || isBadgeHandRef(this._equipment.equipped.hand);
       case 'omochat-hug': return getActivityCounts(this._equipmentPubkey).omochatHug > 0;
       case 'omochat-fish': return getActivityCounts(this._equipmentPubkey).omochatFish > 0;
       default: return false;
@@ -3147,6 +3153,8 @@ class UrouroController {
       this._equipment.equipped = next;
     } else {
       this._equipment.equipped = { ...this._equipment.equipped, hand: ref };
+      // メダル風はバッジ無しでも選べるので実績には数えない
+      if (!medalStyle) this._markTutorialCounter('badgeEquips');
     }
     this._equipment.updatedAt = Date.now();
     this._saveOwnEquipment();

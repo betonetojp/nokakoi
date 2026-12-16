@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { NOSTR_URI_REGEX, URL_REGEX, trimUrlTrailing } from './text-preview.js';
-import { linkifyText } from './linkifier.js';
+import { linkifyText, isImageUrl } from './linkifier.js';
 
 describe('NOSTR_URI_REGEX', () => {
   it('matches nostr:npub1 surrounded by Japanese characters', () => {
@@ -99,3 +99,18 @@ describe('URL trailing punctuation', () => {
   });
 });
 
+
+describe('isImageUrl', () => {
+  it('detects image extensions on the pathname', () => {
+    expect(isImageUrl('https://example.com/a.png')).toBe(true);
+    expect(isImageUrl('https://example.com/a.AVIF')).toBe(true);
+    expect(isImageUrl('https://example.com/a.jpg?size=large')).toBe(true);
+    expect(isImageUrl('https://example.com/a.webp#frag')).toBe(true);
+  });
+
+  it('does not treat a query ending in an extension as an image', () => {
+    expect(isImageUrl('https://example.com/page?file=a.png')).toBe(false);
+    expect(isImageUrl('https://example.com/a.png/evil')).toBe(false);
+    expect(isImageUrl('not a url')).toBe(false);
+  });
+});

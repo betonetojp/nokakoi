@@ -4,6 +4,7 @@
 
 import { $ } from '../utils/utils.js';
 import { t } from '../utils/i18n.js';
+import { isImageUrl, isVideoUrl } from '../utils/content/linkifier.js';
 
 /**
  * バイト数を人間が読みやすい形式にフォーマット (B, KB, MB, GB)
@@ -62,21 +63,6 @@ async function fetchFileSize(url) {
   return null;
 }
 
-/**
- * URLが画像か判定
- */
-function isImageUrl(url) {
-  const imageExtensions = /\.(jpg|jpeg|png|gif|webp|bmp|svg)(\?.*)?$/i;
-  return imageExtensions.test(url);
-}
-
-/**
- * URLが動画か判定
- */
-function isVideoUrl(url) {
-  const videoExtensions = /\.(mp4|webm|ogg|mov)(\?.*)?$/i;
-  return videoExtensions.test(url);
-}
 
 /**
  * メディアビューアモーダルを表示
