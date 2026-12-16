@@ -369,6 +369,30 @@ export function getCrowdStayMultiplier(activeCount, maxAvatars) {
   return CROWD_STAY_MAX_MULTIPLIER - (CROWD_STAY_MAX_MULTIPLIER - CROWD_STAY_MIN_MULTIPLIER) * t;
 }
 
+// 滞在の終わりが近づくとアバターを少し透けさせる（退場の唐突さを和らげる）。
+// 滞在の8割までは濃いまま、残りの2割で 1 → 0.55 へ薄くなる。
+export const STAY_FADE_START_RATIO = 0.8;
+export const STAY_FADE_MIN_OPACITY = 0.55;
+
+/**
+ * 滞在の経過割合から透け具合（opacity係数）を返す。
+ * 退場判定と同じ「経過時間 ÷（滞在時間 × 人数倍率）」で数えるため、
+ * 投稿・アクションで滞在がリセットされれば濃さも自動で戻る。
+ * 書き込みを減らすため 0.01 刻みに丸める。
+ * @param {number} elapsedMs 最後の活動からの経過ミリ秒
+ * @param {number} stayMs 倍率込みの滞在ミリ秒
+ * @returns {number} 0.55〜1
+ */
+export function getStayFadeOpacity(elapsedMs, stayMs) {
+  const stay = Number(stayMs) || 0;
+  if (stay <= 0) return 1;
+  const ratio = clamp((Number(elapsedMs) || 0) / stay, 0, 1);
+  if (ratio <= STAY_FADE_START_RATIO) return 1;
+  const t = (ratio - STAY_FADE_START_RATIO) / (1 - STAY_FADE_START_RATIO);
+  const opacity = 1 - (1 - STAY_FADE_MIN_OPACITY) * t;
+  return Math.round(opacity * 100) / 100;
+}
+
 /**
  * 投稿数から胴体の幅を返す（少しずつ太り、上限に近づくほど緩やか）
  * @param {number} postCount
@@ -1937,7 +1961,9 @@ export class UrouroEngine {
       } else {
         av.x = clamp(av.x, b.minX, b.maxX);
         av.y = clamp(av.y, b.minY, b.maxY);
-        av.opacity = av.enterProgress;
+        // 入場フェード × 滞在フェード。滞在の残りは退場判定と同じ倍率で数える
+        av.opacity = av.enterProgress
+          * getStayFadeOpacity(now - av.lastActiveAt, av.stayDurationMs * stayMultiplier);
       }
     }
 

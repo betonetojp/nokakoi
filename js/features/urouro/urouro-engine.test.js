@@ -33,6 +33,9 @@ import {
   RUN_BOUNCE_MAX_SPEED,
   RUN_BOUNCE_MIN_SPEED,
   getCrowdStayMultiplier,
+  getStayFadeOpacity,
+  STAY_FADE_MIN_OPACITY,
+  STAY_FADE_START_RATIO,
   isFoodEmoji,
   resolveReactionVisual
 } from './urouro-engine.js';
@@ -1690,5 +1693,55 @@ describe('UrouroEngine', () => {
     const av = engine.avatars.get(pk);
     expect(av.postCount).toBe(4);
     expect(av.lastActiveAt).toBe(BASE_MS);
+  });
+
+  it('stay fade keeps avatars solid until 80% of the stay, then fades to 0.55', () => {
+    const stay = DEFAULT_STAY_MS;
+    expect(getStayFadeOpacity(0, stay)).toBe(1);
+    expect(getStayFadeOpacity(stay * STAY_FADE_START_RATIO, stay)).toBe(1);
+    expect(getStayFadeOpacity(stay * 0.9, stay)).toBeCloseTo(0.78, 2);
+    expect(getStayFadeOpacity(stay, stay)).toBe(STAY_FADE_MIN_OPACITY);
+    expect(getStayFadeOpacity(stay * 2, stay)).toBe(STAY_FADE_MIN_OPACITY);
+    expect(getStayFadeOpacity(1000, 0)).toBe(1);
+  });
+
+  it('stay fade follows lastActiveAt: backfill spawns faded, action restores opacity', () => {
+    const engine = new UrouroEngine({
+      width: 900,
+      height: 600,
+      now: BASE_MS,
+      random: makeDeterministicRandom()
+    });
+    const pk = 'c'.repeat(64);
+    // 人数が少ない場では倍率2.5倍。滞在72秒×2.5=180秒のうち170秒前に投稿した人は
+    // 経過割合170/180≈0.94で、最初から薄く現れる
+    engine.beginBackfill(BASE_MS, 90);
+    engine.handleEvent({
+      id: 'fade-backfill', pubkey: pk, kind: 1,
+      created_at: Math.floor(BASE_MS / 1000) - 170,
+      content: 'まえの投稿', tags: [], __backfill: true
+    }, BASE_MS);
+    // 90秒窓の外なので通常は出ない。窓内（80秒前）で確かめる
+    engine.handleEvent({
+      id: 'fade-backfill-80', pubkey: pk, kind: 1,
+      created_at: Math.floor(BASE_MS / 1000) - 80,
+      content: 'すこしまえ', tags: [], __backfill: true
+    }, BASE_MS);
+    engine.step(33, BASE_MS);
+    const av = engine.avatars.get(pk);
+    expect(av).toBeTruthy();
+    av.enterProgress = 1;
+    engine.step(33, BASE_MS);
+    // 80/180≈0.44 はまだ濃いまま
+    expect(av.opacity).toBe(1);
+    // 滞在の95%まで進めると薄くなる（退場判定は100%なのでまだ残る）
+    engine.step(33, BASE_MS + 91_000);
+    expect(av.state).not.toBe('leaving');
+    expect(av.opacity).toBeLessThan(0.7);
+    expect(av.opacity).toBeGreaterThanOrEqual(STAY_FADE_MIN_OPACITY);
+    // アクションで滞在がリセットされ、濃さも戻る
+    engine.handleAction(pk, 'wave', BASE_MS + 91_000);
+    engine.step(33, BASE_MS + 91_000);
+    expect(av.opacity).toBe(1);
   });
 });
