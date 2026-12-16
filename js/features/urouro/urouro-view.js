@@ -64,7 +64,10 @@ import {
   makeBadgeHandRef,
   BADGE_MEDAL_HAND,
   parseBadgeHandRef,
-  isBadgeHandRef
+  isBadgeHandRef,
+  addProfileBadgeTags,
+  removeProfileBadgeTags,
+  awardReferencesBadge
 } from './urouro-equipment.js';
 import { publishReplaceableEvent } from '../../core/replaceable-event.js';
 import {
@@ -2832,6 +2835,67 @@ class UrouroController {
     }
   }
 
+  // 読み取りリレー先頭3つへ短時間だけ購読して集める。eoseCount は EOSE まで届いたリレー数
+  // （0 のまま終わった場合は「照会が成立していない」として扱える）。
+  _subscribeBadgeQuery(filter) {
+    const state = this.state || getAppState();
+    const readRelays = state ? (getReadRelays(state.relays) || []).slice(0, 3) : [];
+    return new Promise((resolve) => {
+      const events = [];
+      let eoseCount = 0;
+      if (!state || !state.pool || typeof state.pool.subscribeMany !== 'function' || readRelays.length === 0) {
+        resolve({ events, eoseCount });
+        return;
+      }
+      const subs = [];
+      let finished = false;
+      const finish = () => {
+        if (finished) return;
+        finished = true;
+        clearTimeout(timer);
+        for (const sub of subs) {
+          try { if (sub && typeof sub.close === 'function') sub.close(); } catch (_e) { }
+        }
+        resolve({ events, eoseCount });
+      };
+      const timer = setTimeout(finish, 4000);
+      const settledRelays = new Set();
+      const markSettled = (relay, eose) => {
+        if (settledRelays.has(relay)) return;
+        settledRelays.add(relay);
+        if (eose) eoseCount += 1;
+        if (settledRelays.size >= readRelays.length) finish();
+      };
+      for (const relay of readRelays) {
+        try {
+          subs.push(state.pool.subscribeMany([relay], [filter], {
+            onevent: (ev) => { if (ev) events.push(ev); },
+            oneose: () => { markSettled(relay, true); }
+          }));
+        } catch (_e) {
+          markSettled(relay, false);
+        }
+      }
+      if (subs.length === 0) finish();
+    });
+  }
+
+  // 自分の kind:30008 をその場で引き直す。発行前の土台確認用。
+  // 返り値 { event, eoseCount }: event が無く eoseCount も 0 なら照会自体が不成立。
+  async _fetchProfileBadgesEvent(pk) {
+    const { events, eoseCount } = await this._subscribeBadgeQuery({
+      kinds: [30008],
+      authors: [pk],
+      '#d': ['profile_badges'],
+      limit: 2
+    });
+    let event = null;
+    for (const ev of events) {
+      if (!event || (ev.created_at || 0) > (event.created_at || 0)) event = ev;
+    }
+    return { event, eoseCount };
+  }
+
   // 自分宛ての kind:8 から、うろうろ関連バッジ（d が urouro- 始まり）だけ拾う。
   // 定義（kind:30009）の名前と画像を引いて実績欄の棚に並べる。10分キャッシュ。
   _fetchUrouroBadges() {
@@ -2844,38 +2908,7 @@ class UrouroController {
     const readRelays = (getReadRelays(state.relays) || []).slice(0, 3);
     if (readRelays.length === 0) return;
     this._urouroBadgesInFlight = true;
-    const query = (filter) => new Promise((resolve) => {
-      const events = [];
-      const subs = [];
-      let finished = false;
-      const finish = () => {
-        if (finished) return;
-        finished = true;
-        clearTimeout(timer);
-        for (const sub of subs) {
-          try { if (sub && typeof sub.close === 'function') sub.close(); } catch (_e) { }
-        }
-        resolve(events);
-      };
-      const timer = setTimeout(finish, 4000);
-      const settledRelays = new Set();
-      const markSettled = (relay) => {
-        if (settledRelays.has(relay)) return;
-        settledRelays.add(relay);
-        if (settledRelays.size >= readRelays.length) finish();
-      };
-      for (const relay of readRelays) {
-        try {
-          subs.push(state.pool.subscribeMany([relay], [filter], {
-            onevent: (ev) => { if (ev) events.push(ev); },
-            oneose: () => { markSettled(relay); }
-          }));
-        } catch (_e) {
-          markSettled(relay);
-        }
-      }
-      if (subs.length === 0) finish();
-    });
+    const query = async (filter) => (await this._subscribeBadgeQuery(filter)).events;
     (async () => {
       try {
         // 装備できるのは kind:30008（プロフィールバッジ）に載せたものだけ。
@@ -2919,7 +2952,7 @@ class UrouroController {
         }
         const accepted = listed.filter(x => {
           const v = verifiedAwards.get(x.awardId.toLowerCase());
-          return v && v.issuer === x.issuer;
+          return v && v.issuer === x.issuer && awardReferencesBadge(v.ev, x.issuer, x.d);
         });
         // 授与されたが 30008 に未追加のもの（追加ボタンの候補）
         const awards = await query({
@@ -3100,35 +3133,62 @@ class UrouroController {
     this._syncUiAfterStep();
   }
 
+  // 発行直前に kind:30008 を引き直して土台にする。既存の 30008 が見えない回は
+  // 発行しない（古い・空の土台で上書きして他のバッジを消す事故を防ぐ）。
+  // 返り値: 土台イベント（無ければ null）。照会不成立・既存が見えない場合は undefined。
+  async _profileBadgesBaseForPublish(pk) {
+    const known = this._handBadges && this._handBadges.pubkey === pk
+      ? this._handBadges.profileBadgesEvent
+      : null;
+    const fresh = await this._fetchProfileBadgesEvent(pk);
+    if (!fresh.event) {
+      if (known) return undefined;
+      if (fresh.eoseCount === 0) return undefined;
+      return null;
+    }
+    if (!known) return fresh.event;
+    return (fresh.event.created_at || 0) >= (known.created_at || 0) ? fresh.event : known;
+  }
+
+  _refreshBadgesAfterPublish() {
+    if (this._urouroBadges) this._urouroBadges.fetchedAt = 0;
+    this._fetchUrouroBadges();
+  }
+
   /** 授与されたバッジを kind:30008（プロフィールバッジ）へ追加する */
   async _acceptBadge(badge) {
     const state = this.state || getAppState();
     const pk = this._equipmentPubkey;
     if (!state || !pk || this._isReadOnly() || getCurrentPubkey(state) !== pk) return;
     if (!badge || !isBadgeHandRef(badge.ref) || !/^[0-9a-f]{64}$/.test(String(badge.awardId || ''))) return;
-    const current = this._handBadges && this._handBadges.pubkey === pk
-      ? this._handBadges.profileBadgesEvent
-      : null;
-    const tags = current && Array.isArray(current.tags)
-      ? current.tags.filter(t => Array.isArray(t)).map(t => [...t])
-      : [['d', 'profile_badges']];
-    if (!tags.some(t => t[0] === 'd')) tags.unshift(['d', 'profile_badges']);
-    tags.push(['a', `30009:${badge.issuer}:${badge.d}`]);
-    tags.push(['e', badge.awardId]);
+    if (this._badgePublishInFlight) return;
+    this._badgePublishInFlight = true;
     try {
+      const base = await this._profileBadgesBaseForPublish(pk);
+      if (base === undefined) {
+        // 土台が確認できない回は発行しない。表示だけ最新へ寄せる
+        this._refreshBadgesAfterPublish();
+        return;
+      }
+      const tags = addProfileBadgeTags(base ? base.tags : null, badge);
+      if (!tags) {
+        // 既に載っている。発行せず表示だけ追いつかせる
+        this._refreshBadgesAfterPublish();
+        return;
+      }
       await publishReplaceableEvent(state, {
         kind: 30008,
         created_at: Math.floor(Date.now() / 1000),
         tags,
-        content: current ? String(current.content || '') : '',
+        content: base ? String(base.content || '') : '',
         pubkey: pk
       });
+      this._refreshBadgesAfterPublish();
     } catch (_e) {
       return;
+    } finally {
+      this._badgePublishInFlight = false;
     }
-    // 追加を反映して再取得する
-    if (this._urouroBadges) this._urouroBadges.fetchedAt = 0;
-    this._fetchUrouroBadges();
   }
 
   /** バッジを kind:30008 から外す（授与自体は残る。手に持っていたら一緒に外す） */
@@ -3137,31 +3197,28 @@ class UrouroController {
     const pk = this._equipmentPubkey;
     if (!state || !pk || this._isReadOnly() || getCurrentPubkey(state) !== pk) return;
     if (!badge || !isBadgeHandRef(badge.ref)) return;
-    const current = this._handBadges && this._handBadges.pubkey === pk
-      ? this._handBadges.profileBadgesEvent
-      : null;
-    if (!current || !Array.isArray(current.tags)) return;
-    const tags = [];
-    const src = current.tags.filter(t => Array.isArray(t));
-    for (let i = 0; i < src.length; i++) {
-      const t = src[i];
-      if (t[0] === 'a' && String(t[1] || '') === `30009:${badge.issuer}:${badge.d}`) {
-        if (src[i + 1] && src[i + 1][0] === 'e') i += 1;
-        continue;
-      }
-      tags.push([...t]);
-    }
-    if (!tags.some(t => t[0] === 'd')) tags.unshift(['d', 'profile_badges']);
+    if (this._badgePublishInFlight) return;
+    this._badgePublishInFlight = true;
     try {
-      await publishReplaceableEvent(state, {
-        kind: 30008,
-        created_at: Math.floor(Date.now() / 1000),
-        tags,
-        content: String(current.content || ''),
-        pubkey: pk
-      });
+      const base = await this._profileBadgesBaseForPublish(pk);
+      if (base === undefined || !base) {
+        this._refreshBadgesAfterPublish();
+        return;
+      }
+      const tags = removeProfileBadgeTags(base.tags, badge);
+      if (tags) {
+        await publishReplaceableEvent(state, {
+          kind: 30008,
+          created_at: Math.floor(Date.now() / 1000),
+          tags,
+          content: String(base.content || ''),
+          pubkey: pk
+        });
+      }
     } catch (_e) {
       return;
+    } finally {
+      this._badgePublishInFlight = false;
     }
     if (this._equipment.equipped.hand === badge.ref) {
       const next = { ...this._equipment.equipped };
@@ -3173,8 +3230,7 @@ class UrouroController {
       this._scheduleEquipmentPublish();
       this._sendEquipAction();
     }
-    if (this._urouroBadges) this._urouroBadges.fetchedAt = 0;
-    this._fetchUrouroBadges();
+    this._refreshBadgesAfterPublish();
     this._renderItemBox();
     this._syncUiAfterStep();
   }

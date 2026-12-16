@@ -109,6 +109,72 @@ export function isBadgeHandRef(value) {
 /** バッジを持っている人が画像の代わりに🏅で表示するための手持ち値 */
 export const BADGE_MEDAL_HAND = 'badge-medal';
 
+/** kind:30008 の a タグ値（30009:<発行者pubkey>:<dタグ>）。不正なら '' */
+export function profileBadgeATagValue(issuerPubkey, d) {
+  const issuer = String(issuerPubkey || '').toLowerCase();
+  const dd = String(d || '');
+  if (!HEX64_PATTERN.test(issuer) || !BADGE_D_PATTERN.test(dd)) return '';
+  return `30009:${issuer}:${dd}`;
+}
+
+function _isProfileBadgeATag(tag, aVal) {
+  if (!Array.isArray(tag) || tag[0] !== 'a' || !tag[1]) return false;
+  const parts = String(tag[1]).split(':');
+  if (parts.length < 3 || parts[0] !== '30009') return false;
+  return `30009:${parts[1].toLowerCase()}:${parts.slice(2).join(':')}` === aVal;
+}
+
+/**
+ * 既存 kind:30008 のタグへバッジの a/e の組を足した新しいタグ列を返す。
+ * 既存タグ（他のバッジ・未知のタグ）はそのまま残す。
+ * 既に載っている・入力が不正な場合は null（発行不要）。
+ */
+export function addProfileBadgeTags(currentTags, badge) {
+  const aVal = profileBadgeATagValue(badge && badge.issuer, badge && badge.d);
+  const awardId = String((badge && badge.awardId) || '');
+  if (!aVal || !HEX64_PATTERN.test(awardId)) return null;
+  const tags = Array.isArray(currentTags)
+    ? currentTags.filter(t => Array.isArray(t)).map(t => [...t])
+    : [['d', 'profile_badges']];
+  if (!tags.some(t => t[0] === 'd')) tags.unshift(['d', 'profile_badges']);
+  if (tags.some(t => _isProfileBadgeATag(t, aVal))) return null;
+  tags.push(['a', aVal]);
+  tags.push(['e', awardId]);
+  return tags;
+}
+
+/**
+ * 既存 kind:30008 のタグからバッジの a/e の組をすべて外した新しいタグ列を返す。
+ * 載っていない・入力が不正な場合は null（発行不要）。
+ */
+export function removeProfileBadgeTags(currentTags, badge) {
+  const aVal = profileBadgeATagValue(badge && badge.issuer, badge && badge.d);
+  if (!aVal || !Array.isArray(currentTags)) return null;
+  const src = currentTags.filter(t => Array.isArray(t));
+  const tags = [];
+  let removed = false;
+  for (let i = 0; i < src.length; i++) {
+    if (_isProfileBadgeATag(src[i], aVal)) {
+      removed = true;
+      if (src[i + 1] && src[i + 1][0] === 'e') i += 1;
+      continue;
+    }
+    tags.push([...src[i]]);
+  }
+  if (!removed) return null;
+  if (!tags.some(t => t[0] === 'd')) tags.unshift(['d', 'profile_badges']);
+  return tags;
+}
+
+/** 授与イベント（kind:8）がそのバッジ定義を指しているか。a タグが無い授与は落とさない */
+export function awardReferencesBadge(awardEvent, issuerPubkey, d) {
+  const aVal = profileBadgeATagValue(issuerPubkey, d);
+  if (!aVal) return false;
+  const aTags = ((awardEvent && awardEvent.tags) || []).filter(t => Array.isArray(t) && t[0] === 'a' && t[1]);
+  if (aTags.length === 0) return true;
+  return aTags.some(t => _isProfileBadgeATag(t, aVal));
+}
+
 /** 装備状態を検証する。未知アイテム・スロット不一致は落とす（手持ちのバッジ参照は通す） */
 export function sanitizeEquipped(input) {
   const equipped = {};

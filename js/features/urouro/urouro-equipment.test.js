@@ -21,7 +21,11 @@ import {
   recordUrouroChannelPost,
   makeBadgeHandRef,
   parseBadgeHandRef,
-  isBadgeHandRef
+  isBadgeHandRef,
+  profileBadgeATagValue,
+  addProfileBadgeTags,
+  removeProfileBadgeTags,
+  awardReferencesBadge
 } from './urouro-equipment.js';
 
 describe('urouro-equipment', () => {
@@ -290,5 +294,81 @@ describe('urouro-equipment', () => {
     expect(makeBadgeHandRef('xyz', 'urouro-tester')).toBe('');
     expect(isBadgeHandRef(ref)).toBe(true);
     expect(isBadgeHandRef('balloon')).toBe(false);
+  });
+
+  it('adds a profile badge pair without dropping existing 30008 tags', () => {
+    const issuer = 'a'.repeat(64);
+    const other = 'b'.repeat(64);
+    const awardId = 'c'.repeat(64);
+    const badge = { issuer, d: 'urouro-tester', awardId };
+    expect(profileBadgeATagValue(issuer.toUpperCase(), 'urouro-tester')).toBe(`30009:${issuer}:urouro-tester`);
+    expect(profileBadgeATagValue('xyz', 'urouro-tester')).toBe('');
+
+    // 既存の他バッジと未知タグはそのまま残る
+    const current = [
+      ['d', 'profile_badges'],
+      ['a', `30009:${other}:other-badge`],
+      ['e', 'd'.repeat(64)],
+      ['x-custom', 'keep-me']
+    ];
+    expect(addProfileBadgeTags(current, badge)).toEqual([
+      ...current,
+      ['a', `30009:${issuer}:urouro-tester`],
+      ['e', awardId]
+    ]);
+    // 元の配列は壊さない
+    expect(current).toHaveLength(4);
+
+    // 30008 が無い場合は d から作る
+    expect(addProfileBadgeTags(null, badge)).toEqual([
+      ['d', 'profile_badges'],
+      ['a', `30009:${issuer}:urouro-tester`],
+      ['e', awardId]
+    ]);
+    // d が欠けた既存タグには補う
+    expect(addProfileBadgeTags([['a', `30009:${other}:other-badge`], ['e', 'd'.repeat(64)]], badge)[0])
+      .toEqual(['d', 'profile_badges']);
+
+    // 既に載っている・授与ID不正は発行不要（null）
+    const listed = [['d', 'profile_badges'], ['a', `30009:${issuer}:urouro-tester`], ['e', awardId]];
+    expect(addProfileBadgeTags(listed, badge)).toBeNull();
+    expect(addProfileBadgeTags(null, { issuer, d: 'urouro-tester', awardId: 'nothex' })).toBeNull();
+    expect(addProfileBadgeTags(null, { issuer: 'xyz', d: 'urouro-tester', awardId })).toBeNull();
+  });
+
+  it('removes every profile badge pair for the badge and keeps the rest', () => {
+    const issuer = 'a'.repeat(64);
+    const other = 'b'.repeat(64);
+    const badge = { issuer, d: 'urouro-tester', awardId: 'c'.repeat(64) };
+    const current = [
+      ['d', 'profile_badges'],
+      ['a', `30009:${issuer}:urouro-tester`],
+      ['e', 'c'.repeat(64)],
+      ['a', `30009:${other}:other-badge`],
+      ['e', 'd'.repeat(64)],
+      // 重複した組もすべて外れる
+      ['a', `30009:${issuer}:urouro-tester`],
+      ['e', 'e'.repeat(64)]
+    ];
+    expect(removeProfileBadgeTags(current, badge)).toEqual([
+      ['d', 'profile_badges'],
+      ['a', `30009:${other}:other-badge`],
+      ['e', 'd'.repeat(64)]
+    ]);
+    // 載っていない・30008 自体が無い場合は発行不要（null）
+    expect(removeProfileBadgeTags([['d', 'profile_badges']], badge)).toBeNull();
+    expect(removeProfileBadgeTags(null, badge)).toBeNull();
+    expect(removeProfileBadgeTags(current, { issuer: 'xyz', d: 'urouro-tester' })).toBeNull();
+  });
+
+  it('checks that an award event references the badge definition', () => {
+    const issuer = 'a'.repeat(64);
+    const ev = { tags: [['a', `30009:${issuer}:urouro-tester`], ['p', 'f'.repeat(64)]] };
+    expect(awardReferencesBadge(ev, issuer, 'urouro-tester')).toBe(true);
+    expect(awardReferencesBadge(ev, issuer, 'other-badge')).toBe(false);
+    expect(awardReferencesBadge(ev, 'b'.repeat(64), 'urouro-tester')).toBe(false);
+    // a タグが無い授与は落とさない
+    expect(awardReferencesBadge({ tags: [['p', 'f'.repeat(64)]] }, issuer, 'urouro-tester')).toBe(true);
+    expect(awardReferencesBadge(null, issuer, 'urouro-tester')).toBe(true);
   });
 });
