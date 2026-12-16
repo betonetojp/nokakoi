@@ -67,6 +67,7 @@ import {
   isBadgeHandRef,
   addProfileBadgeTags,
   removeProfileBadgeTags,
+  moveProfileBadgeTags,
   awardReferencesBadge
 } from './urouro-equipment.js';
 import { publishReplaceableEvent } from '../../core/replaceable-event.js';
@@ -190,6 +191,8 @@ const FALLBACK_TEXT = {
   'urouro.items.badgesTab': 'バッジ',
   'urouro.items.badgesUnaccepted': '授与されたバッジ',
   'urouro.items.badgeRemove': 'プロフィールバッジから外す',
+  'urouro.items.badgeMoveEarlier': '前のバッジと入れ替える',
+  'urouro.items.badgeMoveLater': '後のバッジと入れ替える',
   'urouro.items.badgeMedalStyle': 'メダル風',
   'urouro.items.badgesUnacceptedDesc': 'プロフィールバッジにまだ追加していないバッジだよ。追加すると手に持てるようになるよ',
   'urouro.items.badgeOpen': '開く ▸',
@@ -2581,7 +2584,7 @@ class UrouroController {
     const hand = this._handBadges && this._handBadges.pubkey === this._equipmentPubkey
       ? this._handBadges
       : { badges: [], unaccepted: [] };
-    const renderBadgeCell = (badge, { accepted, medalStyle = false }) => {
+    const renderBadgeCell = (badge, { accepted, medalStyle = false, index = -1, total = 0 }) => {
       const isEquipped = accepted && this._equipment.equipped.hand === badge.ref;
       const wrap = document.createElement('div');
       wrap.className = 'urouro-badge-cellwrap';
@@ -2634,6 +2637,27 @@ class UrouroController {
         remove.setAttribute('aria-label', tr('urouro.items.badgeRemove'));
         remove.addEventListener('click', () => this._removeBadge(badge));
         wrap.appendChild(remove);
+        // 30008 の並び順を前後へ1つ動かす（端では出さない）
+        if (total > 1 && index > 0) {
+          const earlier = document.createElement('button');
+          earlier.type = 'button';
+          earlier.className = 'urouro-badge-move is-earlier';
+          earlier.textContent = '◀';
+          earlier.title = tr('urouro.items.badgeMoveEarlier');
+          earlier.setAttribute('aria-label', tr('urouro.items.badgeMoveEarlier'));
+          earlier.addEventListener('click', () => this._moveBadge(badge, -1));
+          wrap.appendChild(earlier);
+        }
+        if (total > 1 && index >= 0 && index < total - 1) {
+          const later = document.createElement('button');
+          later.type = 'button';
+          later.className = 'urouro-badge-move is-later';
+          later.textContent = '▶';
+          later.title = tr('urouro.items.badgeMoveLater');
+          later.setAttribute('aria-label', tr('urouro.items.badgeMoveLater'));
+          later.addEventListener('click', () => this._moveBadge(badge, 1));
+          wrap.appendChild(later);
+        }
       }
       this.itemBoxGrid.appendChild(wrap);
     };
@@ -2647,7 +2671,7 @@ class UrouroController {
         { ref: BADGE_MEDAL_HAND, name: tr('urouro.items.badgeMedalStyle'), image: '' },
         { accepted: true, medalStyle: true }
       );
-      for (const badge of hand.badges) renderBadgeCell(badge, { accepted: true });
+      hand.badges.forEach((badge, i) => renderBadgeCell(badge, { accepted: true, index: i, total: hand.badges.length }));
     }
     if (hand.unaccepted.length > 0) {
       // 未追加バッジは畳んで置く（開いたときだけ名前が並ぶ）。ボタンだと分かる形にする
@@ -3229,6 +3253,43 @@ class UrouroController {
       this._applyOwnEquipment();
       this._scheduleEquipmentPublish();
       this._sendEquipAction();
+    }
+    this._refreshBadgesAfterPublish();
+    this._renderItemBox();
+    this._syncUiAfterStep();
+  }
+
+  /** バッジの並び順を kind:30008 の中で前後へ1つ動かす（発行ガードは追加・削除と同じ） */
+  async _moveBadge(badge, direction) {
+    const state = this.state || getAppState();
+    const pk = this._equipmentPubkey;
+    if (!state || !pk || this._isReadOnly() || getCurrentPubkey(state) !== pk) return;
+    if (!badge || !isBadgeHandRef(badge.ref)) return;
+    if (this._badgePublishInFlight) return;
+    const visible = this._handBadges && this._handBadges.pubkey === pk
+      ? this._handBadges.badges
+      : [];
+    this._badgePublishInFlight = true;
+    try {
+      const base = await this._profileBadgesBaseForPublish(pk);
+      if (base === undefined || !base) {
+        this._refreshBadgesAfterPublish();
+        return;
+      }
+      const tags = moveProfileBadgeTags(base.tags, badge, direction, visible);
+      if (tags) {
+        await publishReplaceableEvent(state, {
+          kind: 30008,
+          created_at: Math.floor(Date.now() / 1000),
+          tags,
+          content: String(base.content || ''),
+          pubkey: pk
+        });
+      }
+    } catch (_e) {
+      return;
+    } finally {
+      this._badgePublishInFlight = false;
     }
     this._refreshBadgesAfterPublish();
     this._renderItemBox();

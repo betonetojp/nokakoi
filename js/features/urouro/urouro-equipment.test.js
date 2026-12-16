@@ -25,6 +25,7 @@ import {
   profileBadgeATagValue,
   addProfileBadgeTags,
   removeProfileBadgeTags,
+  moveProfileBadgeTags,
   awardReferencesBadge
 } from './urouro-equipment.js';
 
@@ -359,6 +360,53 @@ describe('urouro-equipment', () => {
     expect(removeProfileBadgeTags([['d', 'profile_badges']], badge)).toBeNull();
     expect(removeProfileBadgeTags(null, badge)).toBeNull();
     expect(removeProfileBadgeTags(current, { issuer: 'xyz', d: 'urouro-tester' })).toBeNull();
+  });
+
+  it('moves a visible profile badge pair and keeps hidden pairs and unknown tags in place', () => {
+    const issuer = 'a'.repeat(64);
+    const other = 'b'.repeat(64);
+    const third = 'f'.repeat(64);
+    const b1 = { issuer, d: 'badge-one' };
+    const b2 = { issuer: other, d: 'badge-two' };
+    const b3 = { issuer: third, d: 'badge-three' };
+    const visible = [b1, b2, b3];
+    const current = [
+      ['d', 'profile_badges'],
+      ['a', `30009:${issuer}:badge-one`],
+      ['e', '1'.repeat(64)],
+      // 表示されていない組（裏取りできなかった等）は位置も中身もそのまま
+      ['a', `30009:${other}:hidden-badge`],
+      ['e', '9'.repeat(64)],
+      ['x-custom', 'keep-me'],
+      ['a', `30009:${other}:badge-two`],
+      ['e', '2'.repeat(64)],
+      ['a', `30009:${third}:badge-three`],
+      ['e', '3'.repeat(64)]
+    ];
+    // 真ん中を前へ: 表示中の並びだけ入れ替わり、隠れた組と未知タグは動かない
+    expect(moveProfileBadgeTags(current, b2, -1, visible)).toEqual([
+      ['d', 'profile_badges'],
+      ['a', `30009:${other}:badge-two`],
+      ['e', '2'.repeat(64)],
+      ['a', `30009:${other}:hidden-badge`],
+      ['e', '9'.repeat(64)],
+      ['x-custom', 'keep-me'],
+      ['a', `30009:${issuer}:badge-one`],
+      ['e', '1'.repeat(64)],
+      ['a', `30009:${third}:badge-three`],
+      ['e', '3'.repeat(64)]
+    ]);
+    // 元の配列は壊さない
+    expect(current[1]).toEqual(['a', `30009:${issuer}:badge-one`]);
+    // 後へも同じく隣と入れ替わる
+    expect(moveProfileBadgeTags(current, b2, 1, visible)[6]).toEqual(['a', `30009:${third}:badge-three`]);
+    // 端・表示に無い・土台に無い組がある場合は発行不要（null）
+    expect(moveProfileBadgeTags(current, b1, -1, visible)).toBeNull();
+    expect(moveProfileBadgeTags(current, b3, 1, visible)).toBeNull();
+    expect(moveProfileBadgeTags(current, { issuer, d: 'not-visible' }, 1, visible)).toBeNull();
+    expect(moveProfileBadgeTags([['d', 'profile_badges']], b1, 1, visible)).toBeNull();
+    expect(moveProfileBadgeTags(current, b1, 0, visible)).toBeNull();
+    expect(moveProfileBadgeTags(null, b1, 1, visible)).toBeNull();
   });
 
   it('checks that an award event references the badge definition', () => {

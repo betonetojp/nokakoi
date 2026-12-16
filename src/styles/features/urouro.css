@@ -1815,6 +1815,24 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   line-height: 1;
   cursor: pointer;
 }
+.urouro-badge-move {
+  position: absolute;
+  bottom: 2px;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: rgba(100, 116, 139, 0.14);
+  color: #64748b;
+  font-size: 10px;
+  line-height: 1;
+  cursor: pointer;
+}
+.urouro-badge-move.is-earlier { left: 2px; }
+.urouro-badge-move.is-later { right: 2px; }
+/* 移動ボタンがあるセルは名前がボタンに重ならないよう下に余白を取る */
+.urouro-badge-cellwrap:has(.urouro-badge-move) > .urouro-item-box-item { padding-bottom: 28px; }
 .urouro-item-box-item.is-unaccepted {
   opacity: 0.75;
 }

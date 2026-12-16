@@ -1122,6 +1122,8 @@
   "urouro.items.badgesTab": "Badges",
   "urouro.items.badgesUnaccepted": "Awarded badges",
   "urouro.items.badgeRemove": "Remove from profile badges",
+  "urouro.items.badgeMoveEarlier": "Swap with the previous badge",
+  "urouro.items.badgeMoveLater": "Swap with the next badge",
   "urouro.items.badgeMedalStyle": "Medal style",
   "urouro.items.badgesUnacceptedDesc": "Badges not added to your profile badges yet. Add one to hold it.",
   "urouro.items.badgeOpen": "Open ▸",

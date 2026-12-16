@@ -166,6 +166,78 @@ export function removeProfileBadgeTags(currentTags, badge) {
   return tags;
 }
 
+/**
+ * kind:30008 のバッジの並び順で、表示中のバッジ1件を前後へ1つ動かした新しいタグ列を返す。
+ * direction は -1（前へ）/ +1（後へ）。表示中の並び（visibleBadges の順）で隣と入れ替える。
+ * 表示されていない組（裏取りできなかった組など）と未知のタグは位置も中身もそのまま残す。
+ * 端で動かせない・表示と土台が食い違う・入力が不正な場合は null（発行不要）。
+ */
+export function moveProfileBadgeTags(currentTags, badge, direction, visibleBadges) {
+  const aVal = profileBadgeATagValue(badge && badge.issuer, badge && badge.d);
+  if (!aVal || !Array.isArray(currentTags)) return null;
+  if (direction !== -1 && direction !== 1) return null;
+  const visibleVals = (Array.isArray(visibleBadges) ? visibleBadges : [])
+    .map(b => profileBadgeATagValue(b && b.issuer, b && b.d))
+    .filter(Boolean);
+  const idx = visibleVals.indexOf(aVal);
+  if (idx < 0) return null;
+  const neighborIdx = idx + direction;
+  if (neighborIdx < 0 || neighborIdx >= visibleVals.length) return null;
+  const nextVals = [...visibleVals];
+  [nextVals[idx], nextVals[neighborIdx]] = [nextVals[neighborIdx], nextVals[idx]];
+  const visibleSet = new Set(visibleVals);
+  // タグ列を「バッジの組（a＋続く e）」と「それ以外」に分ける
+  const src = currentTags.filter(t => Array.isArray(t));
+  const segments = [];
+  for (let i = 0; i < src.length; i++) {
+    const tag = src[i];
+    let pairVal = '';
+    if (tag[0] === 'a' && tag[1]) {
+      const parts = String(tag[1]).split(':');
+      if (parts.length >= 3 && parts[0] === '30009') {
+        pairVal = `30009:${parts[1].toLowerCase()}:${parts.slice(2).join(':')}`;
+      }
+    }
+    if (pairVal) {
+      const pairTags = [[...tag]];
+      if (src[i + 1] && src[i + 1][0] === 'e') {
+        pairTags.push([...src[i + 1]]);
+        i += 1;
+      }
+      segments.push({ pairVal, pairTags });
+    } else {
+      segments.push({ other: [...tag] });
+    }
+  }
+  // 表示中の組が占める枠に、新しい並びの組を順に詰める
+  const pairByVal = new Map();
+  for (const seg of segments) {
+    if (seg.pairVal && visibleSet.has(seg.pairVal) && !pairByVal.has(seg.pairVal)) {
+      pairByVal.set(seg.pairVal, seg.pairTags);
+    }
+  }
+  for (const val of visibleVals) {
+    if (!pairByVal.has(val)) return null;
+  }
+  let fill = 0;
+  const tags = [];
+  for (const seg of segments) {
+    if (seg.pairVal && visibleSet.has(seg.pairVal) && fill < nextVals.length) {
+      for (const t of pairByVal.get(nextVals[fill])) tags.push([...t]);
+      fill += 1;
+    } else if (seg.pairVal) {
+      for (const t of seg.pairTags) tags.push([...t]);
+    } else {
+      tags.push([...seg.other]);
+    }
+  }
+  if (fill < nextVals.length) return null;
+  if (!tags.some(t => t[0] === 'd')) tags.unshift(['d', 'profile_badges']);
+  const same = tags.length === src.length
+    && tags.every((t, i) => t.length === src[i].length && t.every((v, j) => v === src[i][j]));
+  return same ? null : tags;
+}
+
 /** 授与イベント（kind:8）がそのバッジ定義を指しているか。a タグが無い授与は落とさない */
 export function awardReferencesBadge(awardEvent, issuerPubkey, d) {
   const aVal = profileBadgeATagValue(issuerPubkey, d);
