@@ -915,6 +915,7 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   left: 10px;
   top: 54px;
   z-index: 4;
+  container-type: inline-size;
   width: min(324px, calc(100% - 20px));
   max-height: min(72%, 420px);
   display: flex;
@@ -1016,6 +1017,20 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   font-size: 9.5px;
   font-weight: 700;
   line-height: 1.6;
+  white-space: nowrap;
+}
+/* × のあるセルでは装備中マークが × に届かない幅に収める（英語の Equipped は長い） */
+.urouro-badge-cellwrap:has(.urouro-badge-remove) .urouro-item-box-badge {
+  max-width: calc(100% - 30px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* パネルが狭いときはマーク自体を少し小さくして文字を欠けさせない */
+@container (max-width: 300px) {
+  .urouro-item-box-badge {
+    font-size: 8px;
+    padding: 0 4px;
+  }
 }
 
 .urouro-item-box-empty {
