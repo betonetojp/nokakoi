@@ -1572,6 +1572,21 @@
     var found = visibleItems.some(function (it) { return it.ev.id === songPlaying.eventId; });
     if (!found) stopSong();
   }
+  // Search results arriving is not the user changing conditions: if newer
+  // arrivals pushed the playing song past the shown page, widen the page
+  // to keep its stop button visible instead of stopping. Stop only when
+  // the song is not in the filtered set at all.
+  function keepSongVisibleOrStop(items, names) {
+    if (!songPlaying || !songPlaying.eventId) return;
+    var filtered = applyGalleryFilter(items, names, true);
+    var idx = -1;
+    filtered.forEach(function (it, i) { if (it.ev.id === songPlaying.eventId) idx = i; });
+    if (idx < 0) { stopSong(); return; }
+    if (idx >= galleryFilter.song.shown) {
+      galleryFilter.song.shown = idx + 1;
+      renderSongGallery(items, names, false);
+    }
+  }
   function rerenderGallery(isSong) {
     if (isSong) {
       if (songGalleryLast) {
@@ -2006,6 +2021,7 @@
   var trackMutes = []; // per-track mute, UI-only (not part of song data)
   var songNameVal = '';
   var songPlaying = null; // {nodes:[], trackGains:[], timer:null, btn, singleRoll, song, eventId}
+  var galleryPlaySeq = 0; // bumped on every gallery play/stop click; stale fork resolves check it
   var playRange = { on: false, start: 0, end: 0 }; // beats, helper window range loop
   function syncPlayLabels() {
     var lbl = songPlaying ? t('stop') : t('play');
@@ -2192,9 +2208,14 @@
     syncPlayLabels();
     // The gallery may have re-rendered while a fork chain was resolving,
     // detaching the clicked button; re-render so the visible button binds
-    // to this playback (stop label + stop-on-click).
-    if (btn && !btn.isConnected && songGalleryLast) {
-      renderSongGallery(songGalleryLast.songs, songGalleryLast.names, songGalleryLast.single);
+    // to this playback (stop label + stop-on-click). If the song is no
+    // longer visible (filtered out meanwhile), stop instead of playing
+    // with no stop button on screen.
+    if (btn && !btn.isConnected && st.eventId) {
+      if (songGalleryLast) {
+        renderSongGallery(songGalleryLast.songs, songGalleryLast.names, songGalleryLast.single);
+      }
+      if (songPlaying === st && (!st.btn || !st.btn.isConnected)) stopSong();
     }
   }
   function renderTrackControls() {
@@ -2553,6 +2574,7 @@
       else saveSongDraft();
     };
     $('songPlay').onclick = function () {
+      galleryPlaySeq++;
       if (songPlaying) { stopSong(); return; }
       if (!currentSong) return;
       playSong(currentSong, $('songPlay'));
@@ -2761,6 +2783,7 @@
         pb.textContent = t('stop');
       }
       pb.onclick = function () {
+        var seq = ++galleryPlaySeq;
         if (songPlaying && songPlaying.btn === pb) { stopSong(); return; }
         var playResolved = function (playTarget, playOpts) {
           playSong(playTarget, pb, playOpts);
@@ -2771,6 +2794,9 @@
           resolveForkChain(ev).then(function (resolved) {
             pb.disabled = false;
             pb.textContent = t('play');
+            // A newer play/stop click happened while resolving; the
+            // latest click wins, so this stale resolve must not start.
+            if (seq !== galleryPlaySeq) return;
             if (resolved.status === 'ok' || resolved.status === 'partial') {
               item._forkSong = resolved.song;
               var mb = songBeats(resolved.song);
@@ -2898,7 +2924,7 @@
         ensureProfiles(items);
       }
       if (isFinal) {
-        stopSongIfNotVisible(applyGalleryFilter(items, names, true).slice(0, galleryFilter.song.shown));
+        keepSongVisibleOrStop(items, names);
         if (!items.length) {
           singleRollState = null;
           $('songGalleryList').innerHTML = '';
@@ -4849,6 +4875,10 @@
         ms.classList.toggle('on', song);
         $('packMode').style.display = song ? 'none' : '';
         $('songMode').style.display = song ? '' : 'none';
+        // Gallery page: hiding the song tab hides the stop button too,
+        // so stop gallery playback when switching to the pack tab.
+        // Editor pages keep their playback (listening while editing).
+        if (!song && songPlaying && songPlaying.eventId && !$('songStudio') && !$('composer')) stopSong();
         if (!skipUrl) {
           try {
             var u = new URL(window.location.href);
