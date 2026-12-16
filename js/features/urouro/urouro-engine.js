@@ -1957,7 +1957,10 @@ export class UrouroEngine {
           av.y + LEAVE_OFFSCREEN_MARGIN,
           this.height + LEAVE_OFFSCREEN_MARGIN - av.y
         );
-        av.opacity = clamp(edgeDist / 40, 0, 1);
+        // 端フェード × 滞在フェード。滞在フェードを掛けないと退場開始の瞬間に
+        // 濃さが戻ってしまう（滞在切れ退場では 0.55 のまま端で消える）
+        av.opacity = clamp(edgeDist / 40, 0, 1)
+          * getStayFadeOpacity(now - av.lastActiveAt, av.stayDurationMs * stayMultiplier);
 
         if (
           av.x <= -LEAVE_OFFSCREEN_MARGIN + 6 ||

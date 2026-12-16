@@ -1771,4 +1771,24 @@ describe('UrouroEngine', () => {
     engine.handleAction(pkActor, 'highfive', BASE_MS, { targetPubkey: pkTarget });
     expect(target.lastActiveAt).toBe(BASE_MS - 1_000);
   });
+
+  it('leaving keeps the stay fade instead of snapping back to full opacity', () => {
+    const engine = new UrouroEngine({
+      width: 900,
+      height: 600,
+      now: BASE_MS,
+      random: makeDeterministicRandom()
+    });
+    const pk = 'f'.repeat(64);
+    engine.handleAction(pk, 'wave', BASE_MS);
+    const av = engine.avatars.get(pk);
+    av.enterProgress = 1;
+    av.x = 450;
+    av.y = 300;
+    // 滞在切れで退場が始まる。ステージ中央なので端フェードはまだ1のはずだが、
+    // 滞在フェードの 0.55 が掛かって濃さは戻らない
+    engine.step(33, BASE_MS + 200_000);
+    expect(av.state).toBe('leaving');
+    expect(av.opacity).toBeCloseTo(STAY_FADE_MIN_OPACITY, 2);
+  });
 });
