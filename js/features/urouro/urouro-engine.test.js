@@ -1744,4 +1744,31 @@ describe('UrouroEngine', () => {
     engine.step(33, BASE_MS + 91_000);
     expect(av.opacity).toBe(1);
   });
+
+  it('highfive extends the target stay a little, like a reaction does', () => {
+    const engine = new UrouroEngine({
+      width: 900,
+      height: 600,
+      now: BASE_MS,
+      random: makeDeterministicRandom()
+    });
+    const pkActor = 'd'.repeat(64);
+    const pkTarget = 'e'.repeat(64);
+    // 相手は滞在の終わり際（残り5秒）にいる
+    engine.handleAction(pkTarget, 'wave', BASE_MS);
+    const target = engine.avatars.get(pkTarget);
+    target.lastActiveAt = BASE_MS - target.stayDurationMs + 5_000;
+    // 近くに置いて即時成立させる
+    engine.handleAction(pkActor, 'wave', BASE_MS);
+    const actor = engine.avatars.get(pkActor);
+    actor.x = target.x + 30;
+    actor.y = target.y;
+    engine.handleAction(pkActor, 'highfive', BASE_MS, { targetPubkey: pkTarget });
+    // 相手の残り滞在が20秒まで延びている
+    expect(target.lastActiveAt).toBe(BASE_MS - target.stayDurationMs + 20_000);
+    // 既に20秒以上残っている相手は短くならない
+    target.lastActiveAt = BASE_MS - 1_000;
+    engine.handleAction(pkActor, 'highfive', BASE_MS, { targetPubkey: pkTarget });
+    expect(target.lastActiveAt).toBe(BASE_MS - 1_000);
+  });
 });

@@ -1177,8 +1177,13 @@ export class UrouroEngine {
         return true;
       }
       if (target && target.state !== 'leaving') {
-        // された側は触ってないので名前ピルの強調は付けない（✋の動きだけ）
+        // された側は触ってないので名前ピルの強調は付けない（✋の動きだけ）。
+        // 滞在はリアクションされた側と同じく少しだけ延ばす（濃さも少し戻る）
         target.action = { type: 'highfive', startedAt: now, until: now + def.durationMs };
+        target.lastActiveAt = Math.max(
+          target.lastActiveAt,
+          now - target.stayDurationMs + 20_000
+        );
         highfiveEstablished = true;
       }
     }
@@ -1710,6 +1715,11 @@ export class UrouroEngine {
               const until = now + UROURO_ACTIONS.highfive.durationMs;
               av.action = { type: 'highfive', startedAt: now, until };
               target.action = { type: 'highfive', startedAt: now, until };
+              // された側の滞在も少しだけ延ばす（即時成立時と同じ扱い）
+              target.lastActiveAt = Math.max(
+                target.lastActiveAt,
+                now - target.stayDurationMs + 20_000
+              );
               // 近寄って成立した瞬間に1回だけ
               this._emitSound('urouroHighfive', av.pubkey, { targetPubkey: target.pubkey });
             }
