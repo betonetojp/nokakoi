@@ -1695,11 +1695,11 @@ describe('UrouroEngine', () => {
     expect(av.lastActiveAt).toBe(BASE_MS);
   });
 
-  it('stay fade keeps avatars solid until 80% of the stay, then fades to 0.55', () => {
+  it('stay fade thins avatars across the whole stay, reaching 0.55 at the end', () => {
     const stay = DEFAULT_STAY_MS;
     expect(getStayFadeOpacity(0, stay)).toBe(1);
-    expect(getStayFadeOpacity(stay * STAY_FADE_START_RATIO, stay)).toBe(1);
-    expect(getStayFadeOpacity(stay * 0.9, stay)).toBeCloseTo(0.78, 2);
+    expect(getStayFadeOpacity(stay * 0.5, stay)).toBeCloseTo(0.78, 2);
+    expect(getStayFadeOpacity(stay * 0.9, stay)).toBeCloseTo(0.6, 2);
     expect(getStayFadeOpacity(stay, stay)).toBe(STAY_FADE_MIN_OPACITY);
     expect(getStayFadeOpacity(stay * 2, stay)).toBe(STAY_FADE_MIN_OPACITY);
     expect(getStayFadeOpacity(1000, 0)).toBe(1);
@@ -1732,8 +1732,8 @@ describe('UrouroEngine', () => {
     expect(av).toBeTruthy();
     av.enterProgress = 1;
     engine.step(33, BASE_MS);
-    // 80/180≈0.44 はまだ濃いまま
-    expect(av.opacity).toBe(1);
+    // 80/180≈0.44 で、最初から薄くなる分もう少し透けている
+    expect(av.opacity).toBeCloseTo(0.8, 2);
     // 滞在の95%まで進めると薄くなる（退場判定は100%なのでまだ残る）
     engine.step(33, BASE_MS + 91_000);
     expect(av.state).not.toBe('leaving');

@@ -370,8 +370,9 @@ export function getCrowdStayMultiplier(activeCount, maxAvatars) {
 }
 
 // 滞在の終わりが近づくとアバターを少し透けさせる（退場の唐突さを和らげる）。
-// 滞在の8割までは濃いまま、残りの2割で 1 → 0.55 へ薄くなる。
-export const STAY_FADE_START_RATIO = 0.8;
+// 滞在の最初から少しずつ薄くなり、終わりで 0.55 になる。早めに薄くなる分、
+// リアクションや返信で滞在が戻ったときの濃さの変化も分かりやすい。
+export const STAY_FADE_START_RATIO = 0;
 export const STAY_FADE_MIN_OPACITY = 0.55;
 
 /**
