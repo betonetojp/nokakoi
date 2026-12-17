@@ -104,7 +104,10 @@
       bgUndo: 'やり直し', bgClearMelody: '編集中のメロディを消す',
       bgEditTrack: '編集:', bgMelody1: 'メロディ1', bgMelody2: 'メロディ2',
       bgHint: 'メロディ1・2ボタンで編集中のトラックを切り替えられます。クリックで音符を置く・消す、ドラッグで移動、右端で長さ変更。濃い色の行がその場所のコードの音、薄い色の行はスケールの音（外れにくい音）です',
-      bgLoopNote: '16拍ループ再生', bgGraduate: '通常モードで開く', bgGraduateHint: '小節のコピペや公開は通常モードでできます'
+      bgLoopNote: '16拍ループ再生', bgGraduate: '通常モードで開く', bgGraduateHint: '小節のコピペや公開は通常モードでできます',
+      openBeginner: 'かんたん作曲で開く',
+      bgLoaded: '「{n}」をかんたん作曲で開きました',
+      bgLoadedOther: '「{n}」をかんたん作曲で開きました（他の人の曲・登録名は引き継ぎません）'
     },
     en: {
       preset: 'Presets:', len: 'Length:', durS: 'Short 0.045', durM: 'Mid 0.09', durL: 'Long 0.18', rest: 'Add rest',
@@ -204,7 +207,10 @@
       bgUndo: 'Undo', bgClearMelody: 'Clear current melody',
       bgEditTrack: 'Edit:', bgMelody1: 'Melody 1', bgMelody2: 'Melody 2',
       bgHint: 'Use the Melody 1/2 buttons to switch the track you are editing. Click to place/remove notes, drag to move, right edge to resize. Darker rows are the chord tones at that spot; lighter rows are scale tones (safe notes)',
-      bgLoopNote: '16-beat loop', bgGraduate: 'Open in normal mode', bgGraduateHint: 'Bar copy/paste and publishing live in normal mode'
+      bgLoopNote: '16-beat loop', bgGraduate: 'Open in normal mode', bgGraduateHint: 'Bar copy/paste and publishing live in normal mode',
+      openBeginner: 'Open in Easy compose',
+      bgLoaded: 'Loaded "{n}" in Easy compose',
+      bgLoadedOther: 'Loaded "{n}" in Easy compose (another author — registered name cleared)'
     }
   };
   var lang = 'ja';
@@ -1138,6 +1144,18 @@
       }
       window.nostr.getPublicKey().then(function (pk) {
         myPubkey = pk;
+        if (currentSong && currentSongPendingOwnMeta && String(pk || '').toLowerCase() === currentSongPendingOwnMeta.pubkey) {
+          if (!songNameVal && currentSongPendingOwnMeta.name) {
+            songNameVal = slugify(currentSongPendingOwnMeta.name);
+            if ($('songName')) $('songName').value = songNameVal;
+            if ($('dvalSong')) $('dvalSong').textContent = 'sfx-song/' + songNameVal;
+          }
+          if (currentSongPendingOwnMeta.collab && !currentSong.collab) {
+            currentSong.collab = true;
+            if ($('songCollab')) $('songCollab').checked = true;
+          }
+          currentSongPendingOwnMeta = null;
+        }
         setWho(t('connected') + npubOf(pk), 'status ok');
         renderPack();
         renderSongPreview();
@@ -1397,6 +1415,26 @@
           ? { id: h.ev.id, pubkey: h.ev.pubkey, created_at: h.ev.created_at, kind: h.ev.kind, tags: h.ev.tags, content: h.content }
           : null;
         loadSongEventForEdit(h.name || 'song', song, handoffEv, true);
+      }
+    } else if (h.type === 'beginner' && $('beginnerMode')) {
+      var bgSongObj = null;
+      try { bgSongObj = sanitizeSong(JSON.parse(h.content)); } catch (e) {}
+      if (bgSongObj) {
+        var bgHandoffEv = (h.ev && typeof h.ev === 'object' && Array.isArray(h.ev.tags))
+          ? { id: h.ev.id, pubkey: h.ev.pubkey, created_at: h.ev.created_at, kind: h.ev.kind, tags: h.ev.tags, content: h.content }
+          : null;
+        var bgOwnerPk = (h.ev && h.ev.pubkey) ? String(h.ev.pubkey).toLowerCase() : null;
+        var loadedBg = typeof loadSongIntoBeginner === 'function' && loadSongIntoBeginner(bgSongObj, {
+          name: h.name || '',
+          collab: !!bgSongObj.collab,
+          ownerPubkey: bgOwnerPk,
+          scroll: true
+        });
+        if (!loadedBg && $('songStudio')) {
+          var ms2 = $('modeSongBtn');
+          if (ms2) ms2.click();
+          loadSongEventForEdit(h.name || 'song', bgSongObj, bgHandoffEv, true);
+        }
       }
     }
   }
@@ -2306,6 +2344,7 @@
   }
   function loadSongEventForEdit(name, song, ev, scroll) {
     loadSong(name, song, scroll);
+    currentSongOwnerPubkey = (ev && ev.pubkey) ? String(ev.pubkey).toLowerCase() : null;
     var ft = ev ? forkTagsOf(ev) : null;
     if (!ft) return;
     var addr = parseSongAddress(ft.address);
@@ -2384,6 +2423,8 @@
 
   /* ================= song player ================= */
   var currentSong = null;
+  var currentSongOwnerPubkey = null;
+  var currentSongPendingOwnMeta = null;
   var trackMutes = []; // per-track mute, UI-only (not part of song data)
   var forkBaseMutes = []; // per-track mute for forkBase.baseSong.tracks, UI-only
   var songNameVal = '';
@@ -2672,7 +2713,13 @@
     var del = $('songDelTrack'); if (del) del.disabled = currentSong.tracks.length <= 1;
     renderHelperMutes();
   }
+  function syncSongOpenBeginnerBtn() {
+    var btn = $('songOpenBeginner');
+    if (!btn) return;
+    btn.hidden = !(currentSong && !forkBase && !pendingForkEdit && typeof parseBeginnerSong === 'function' && parseBeginnerSong(currentSong));
+  }
   function renderSongPreview() {
+    syncSongOpenBeginnerBtn();
     if (!$('songJson')) return;
     var hint = $('songPubHint');
     if (hint) {
@@ -2846,6 +2893,8 @@
   }
   function loadSong(name, song, scroll) {
     if (!forkLoadInProgress) exitForkMode();
+    currentSongOwnerPubkey = null;
+    currentSongPendingOwnMeta = null;
     currentSong = song;
     trackMutes = [];
     rollSel = null;
@@ -3012,6 +3061,7 @@
       st.className = 'status ok';
     };
     if ($('songName')) $('songName').oninput = function () {
+      currentSongPendingOwnMeta = null;
       songNameVal = slugify($('songName').value);
       if ($('dvalSong')) $('dvalSong').textContent = 'sfx-song/' + songNameVal;
       renderSongPreview();
@@ -3072,6 +3122,17 @@
         if (box && typeof box.focus === 'function') {
           try { box.focus(); } catch (e) {}
         }
+      };
+    }
+    if ($('songOpenBeginner')) {
+      $('songOpenBeginner').onclick = function () {
+        if (!currentSong || forkBase || pendingForkEdit) return;
+        loadSongIntoBeginner(currentSong, {
+          name: songNameVal,
+          collab: !!currentSong.collab,
+          ownerPubkey: currentSongOwnerPubkey,
+          scroll: true
+        });
       };
     }
     $('songPublish').onclick = function () {
@@ -3768,6 +3829,16 @@
         lb.onclick = function () { handoffToStudio('song', name, ev.content, ev); };
       }
       arow.appendChild(pb); addShareButton(arow, item, sTitle, '\uD83C\uDFB5', names); addNaddrButton(arow, item); arow.appendChild(cb); arow.appendChild(lb);
+      if (!evForkTags && parseBeginnerSong(song)) {
+        var bgb = document.createElement('button');
+        bgb.textContent = t('openBeginner');
+        if ($('beginnerMode')) {
+          bgb.onclick = function () { loadSongIntoBeginner(song, { name: name, collab: !!song.collab, ownerPubkey: ev.pubkey, scroll: true }); };
+        } else {
+          bgb.onclick = function () { handoffToStudio('beginner', name, ev.content, ev); };
+        }
+        arow.appendChild(bgb);
+      }
       if (song.collab || (evForkTags && item._forkStatus !== 'invalid')) {
         fb = document.createElement('button');
         fb.textContent = t('forkThis');
@@ -5479,6 +5550,8 @@
     if ($('songNew')) $('songNew').onclick = function () {
       exitForkMode();
       currentSong = null;
+      currentSongOwnerPubkey = null;
+      currentSongPendingOwnMeta = null;
       trackMutes = [];
       rollSel = null;
       rollUndoStack = [];
@@ -6136,7 +6209,8 @@
   var bg = {
     active: false, keyIdx: 0, progIdx: 0, bassPattern: BG_PROGS[0].bass, noisePattern: BG_PROGS[0].noise,
     notes: [], notes2: [], editTrack: 0, track2Edited: false,
-    dur: 0.5, snapMode: 'chord', bpm: 120
+    dur: 0.5, snapMode: 'chord', bpm: 120,
+    sourceName: '', sourceCollab: false, sourceOwnerPubkey: null
   };
   function bgNotesKey() { return bg.editTrack === 1 ? 'notes2' : 'notes'; }
   function bgApplyProgDefaults() {
@@ -6146,9 +6220,9 @@
   var bgLoopRef = { on: true };
   var bgGeom = null, bgDrag = null, bgRafId = null, bgInited = false;
 
-  function bgChords() {
-    var keySemi = BG_KEYS[bg.keyIdx].semi;
-    var prog = BG_PROGS[bg.progIdx];
+  function bgChordsFor(keyIdx, progIdx) {
+    var keySemi = BG_KEYS[keyIdx].semi;
+    var prog = BG_PROGS[progIdx];
     return prog.degrees.map(function (deg, i) {
       var rootPc = (keySemi + BG_DEG_SEMI[deg]) % 12;
       var minor = BG_DEG_MINOR[deg];
@@ -6160,6 +6234,7 @@
       };
     });
   }
+  function bgChords() { return bgChordsFor(bg.keyIdx, bg.progIdx); }
   function bgChordAt(beat) {
     var chords = bgChords();
     for (var i = chords.length - 1; i >= 0; i--) {
@@ -6185,24 +6260,24 @@
     }
     return midi;
   }
-  function bgBassSteps() {
-    var keySemi = BG_KEYS[bg.keyIdx].semi;
+  function bgBassStepsFor(keyIdx, progIdx, bassPattern) {
+    var keySemi = BG_KEYS[keyIdx].semi;
     var tonicMidi = 36 + keySemi; // C2..A2 area
     var steps = [];
-    bgChords().forEach(function (ch) {
+    bgChordsFor(keyIdx, progIdx).forEach(function (ch) {
       var root = tonicMidi + BG_DEG_SEMI[ch.degree];
       while (root > 50) root -= 12;
       var third = root + (ch.minor ? 3 : 4), fifth = root + 7, oct = root + 12;
       var seq = [], i;
-      if (bg.bassPattern === 0) {          // eighth-note roots
+      if (bassPattern === 0) {          // eighth-note roots
         for (i = 0; i < ch.beats * 2; i++) seq.push([root, 0.5]);
-      } else if (bg.bassPattern === 1) {   // root / fifth alternating eighths
+      } else if (bassPattern === 1) {   // root / fifth alternating eighths
         for (i = 0; i < ch.beats * 2; i++) seq.push([i % 2 ? fifth : root, 0.5]);
-      } else if (bg.bassPattern === 2) {   // octave bounce eighths
+      } else if (bassPattern === 2) {   // octave bounce eighths
         for (i = 0; i < ch.beats * 2; i++) seq.push([i % 2 ? oct : root, 0.5]);
-      } else if (ch.beats >= 4) {          // quarter-note arpeggio up
+      } else if (ch.beats >= 4) {       // quarter-note arpeggio up
         seq = [[root, 1], [third, 1], [fifth, 1], [oct, 1]];
-      } else {                             // eighth-note arpeggio up
+      } else {                          // eighth-note arpeggio up
         seq = [[root, 0.5], [third, 0.5], [fifth, 0.5], [oct, 0.5]];
       }
       seq.forEach(function (n) {
@@ -6211,24 +6286,26 @@
     });
     return steps;
   }
-  function bgNoiseSteps() {
+  function bgBassSteps() { return bgBassStepsFor(bg.keyIdx, bg.progIdx, bg.bassPattern); }
+  function bgNoiseStepsFor(noisePattern) {
     var perBeat = [
       [[0, 0.5], [1, 0.25], [0, 0.25]],                    // offbeat hat
       [[1, 0.25], [0, 0.25], [1, 0.25], [0, 0.25]],        // eighth hats
       [[1, 0.25], [0, 0.75]],                               // on the beat
       [[0, 0.25], [1, 0.25], [0, 0.25], [1, 0.25]]         // 16th offbeats
-    ][bg.noisePattern];
+    ][noisePattern];
     var steps = [];
     for (var b = 0; b < BG_BEATS; b++) {
       perBeat.forEach(function (n) { steps.push([n[0], n[1]]); });
     }
     return steps;
   }
+  function bgNoiseSteps() { return bgNoiseStepsFor(bg.noisePattern); }
   // Track 2 starts as an auto arpeggio (eighth-note chord tones, root-3-5-3).
   // Once the user edits it, key/progression changes leave it alone.
-  function bgArpNotes() {
+  function bgArpNotesFor(keyIdx, progIdx) {
     var notes = [];
-    bgChords().forEach(function (ch) {
+    bgChordsFor(keyIdx, progIdx).forEach(function (ch) {
       var root = 60 + ch.rootPc; // C5..B5, tones stay inside the roll (C4..C6)
       var third = root + (ch.minor ? 3 : 4), fifth = root + 7;
       var seq = [root, third, fifth, third];
@@ -6237,6 +6314,125 @@
       }
     });
     return notes;
+  }
+  function bgArpNotes() { return bgArpNotesFor(bg.keyIdx, bg.progIdx); }
+  var bgPatternLookup = null;
+  function getBgPatternLookup() {
+    if (bgPatternLookup) return bgPatternLookup;
+    var bass = Object.create(null);
+    for (var ki = 0; ki < BG_KEYS.length; ki++) {
+      for (var pi = 0; pi < BG_PROGS.length; pi++) {
+        for (var bp = 0; bp < 4; bp++) {
+          var sig = bgBassStepsFor(ki, pi, bp).map(function (st) {
+            return Math.round(freqToMidi(st[0])) + ':' + (Math.round(st[1] * 1000) / 1000);
+          }).join(',');
+          bass[sig] = { keyIdx: ki, progIdx: pi, bassPattern: bp };
+        }
+      }
+    }
+    var noise = Object.create(null);
+    for (var np = 0; np < 4; np++) {
+      var cur = 0, hits = [];
+      bgNoiseStepsFor(np).forEach(function (st) {
+        if (st[0] > 0) hits.push((Math.round(cur * 1000) / 1000) + ':' + (Math.round(st[1] * 1000) / 1000));
+        cur += st[1];
+      });
+      noise[hits.join(',')] = np;
+    }
+    bgPatternLookup = { bass: bass, noise: noise };
+    return bgPatternLookup;
+  }
+  function parseBgMelodyTrack(tr) {
+    if (!tr || !Array.isArray(tr.steps)) return null;
+    var notes = [], cursor = 0;
+    var minMidi = BG_TOP_MIDI - BG_ROWS + 1;
+    for (var i = 0; i < tr.steps.length; i++) {
+      var n = tr.steps[i];
+      if (!Array.isArray(n)) return null;
+      var f = typeof n[0] === 'string' ? noteNameToFreq(n[0]) : parseFloat(n[0]);
+      var d = parseFloat(n[1]);
+      if (isNaN(f) || isNaN(d) || d <= 0) return null;
+      if (f > 0) {
+        var beat = Math.round(cursor * 4) / 4;
+        var len = Math.round(d * 4) / 4;
+        if (Math.abs(cursor - beat) >= 0.002) return null;
+        if (len < 0.25 || Math.abs(d - len) >= 0.002) return null;
+        if (beat + len > BG_BEATS + 0.002) return null;
+        var midi = Math.round(freqToMidi(f));
+        if (Math.abs(f - midiToFreq(midi)) >= 1.5) return null;
+        if (midi < minMidi || midi > BG_TOP_MIDI) return null;
+        notes.push({ beat: beat, midi: midi, len: len });
+      }
+      cursor += d;
+    }
+    if (cursor > BG_BEATS + 0.002) return null;
+    return notes;
+  }
+  function bgNotesEqual(a, b) {
+    if (!a || !b || a.length !== b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i].beat !== b[i].beat || a[i].midi !== b[i].midi || a[i].len !== b[i].len) return false;
+    }
+    return true;
+  }
+  function parseBeginnerSong(song) {
+    if (!song || !Array.isArray(song.tracks) || (song.tracks.length !== 3 && song.tracks.length !== 4)) return null;
+    var hasTrack2 = song.tracks.length === 4;
+    if (song.tracks[0].wave !== 'square') return null;
+    if (hasTrack2 && song.tracks[1].wave !== 'sine') return null;
+    var bassTr = song.tracks[song.tracks.length - 2];
+    var noiseTr = song.tracks[song.tracks.length - 1];
+    if (!bassTr || bassTr.wave !== 'triangle' || !Array.isArray(bassTr.steps)) return null;
+    if (!noiseTr || noiseTr.wave !== 'noise' || !Array.isArray(noiseTr.steps)) return null;
+    var bCursor = 0, bParts = [];
+    for (var bi = 0; bi < bassTr.steps.length; bi++) {
+      var bn = bassTr.steps[bi];
+      if (!Array.isArray(bn)) return null;
+      var bf = typeof bn[0] === 'string' ? noteNameToFreq(bn[0]) : parseFloat(bn[0]);
+      var bd = parseFloat(bn[1]);
+      if (isNaN(bf) || isNaN(bd) || bf <= 0 || bd <= 0) return null;
+      var bm = Math.round(freqToMidi(bf));
+      if (Math.abs(bf - midiToFreq(bm)) >= 1.5) return null;
+      bParts.push(bm + ':' + (Math.round(bd * 1000) / 1000));
+      bCursor += bd;
+    }
+    if (Math.abs(bCursor - BG_BEATS) >= 0.002) return null;
+    var lookup = getBgPatternLookup();
+    var bassMatch = lookup.bass[bParts.join(',')];
+    if (!bassMatch) return null;
+    var nCursor = 0, nParts = [];
+    for (var ni = 0; ni < noiseTr.steps.length; ni++) {
+      var nn = noiseTr.steps[ni];
+      if (!Array.isArray(nn)) return null;
+      var nf = parseFloat(nn[0]);
+      var nd = parseFloat(nn[1]);
+      if (isNaN(nf) || isNaN(nd) || nd <= 0) return null;
+      if (nf > 0) nParts.push((Math.round(nCursor * 1000) / 1000) + ':' + (Math.round(nd * 1000) / 1000));
+      nCursor += nd;
+    }
+    if (nCursor > BG_BEATS + 0.002) return null;
+    var noisePattern = lookup.noise[nParts.join(',')];
+    if (noisePattern === undefined) return null;
+    var notes1 = parseBgMelodyTrack(song.tracks[0]);
+    if (!notes1) return null;
+    var notes2 = [], track2Edited = true;
+    if (hasTrack2) {
+      notes2 = parseBgMelodyTrack(song.tracks[1]);
+      if (!notes2) return null;
+      track2Edited = !bgNotesEqual(notes2, bgArpNotesFor(bassMatch.keyIdx, bassMatch.progIdx));
+    }
+    return {
+      keyIdx: bassMatch.keyIdx,
+      progIdx: bassMatch.progIdx,
+      bassPattern: bassMatch.bassPattern,
+      noisePattern: noisePattern,
+      notes: notes1,
+      notes2: notes2,
+      track2Edited: track2Edited,
+      bpm: Math.max(40, Math.min(300, Math.round(song.bpm) || 120)),
+      title: sanitizeTitle(song.title || ''),
+      collab: !!song.collab
+    };
   }
   function bgMelodySteps(notes) {
     var steps = [], cursor = 0;
@@ -6519,11 +6715,28 @@
     bgRestartIfPlaying();
   }
 
-  // Undo: snapshot both melody tracks + track2Edited before each edit.
+  // Undo: snapshot both melody tracks + track2Edited + backing settings before each edit.
   var bgUndoStack = [];
+  function bgApplyBpmUI(v) {
+    bg.bpm = Math.max(40, Math.min(300, Math.round(v) || 120));
+    if ($('bgBpmRange')) $('bgBpmRange').value = Math.max(60, Math.min(180, bg.bpm));
+    if ($('bgBpm')) $('bgBpm').value = bg.bpm;
+  }
+  function bgSyncTrackBtns() {
+    [0, 1].forEach(function (i) {
+      var b = $('bgTrack' + i + 'Btn');
+      if (b) b.classList.toggle('on', bg.editTrack === i);
+    });
+  }
   function bgSnapshot() {
     return JSON.parse(JSON.stringify({
-      notes: bg.notes, notes2: bg.notes2, track2Edited: bg.track2Edited
+      notes: bg.notes, notes2: bg.notes2, track2Edited: bg.track2Edited,
+      keyIdx: bg.keyIdx, progIdx: bg.progIdx,
+      bassPattern: bg.bassPattern, noisePattern: bg.noisePattern,
+      bpm: bg.bpm,
+      title: $('bgSongTitle') ? $('bgSongTitle').value : '',
+      sourceName: bg.sourceName, sourceCollab: bg.sourceCollab,
+      sourceOwnerPubkey: bg.sourceOwnerPubkey
     }));
   }
   function bgUpdateUndoBtn() {
@@ -6540,6 +6753,17 @@
     bg.notes = snap.notes;
     bg.notes2 = snap.notes2;
     bg.track2Edited = snap.track2Edited;
+    if (typeof snap.keyIdx === 'number') bg.keyIdx = snap.keyIdx;
+    if (typeof snap.progIdx === 'number') bg.progIdx = snap.progIdx;
+    if (typeof snap.bassPattern === 'number') bg.bassPattern = snap.bassPattern;
+    if (typeof snap.noisePattern === 'number') bg.noisePattern = snap.noisePattern;
+    if (typeof snap.bpm === 'number') bgApplyBpmUI(snap.bpm);
+    if (typeof snap.title === 'string' && $('bgSongTitle')) $('bgSongTitle').value = snap.title;
+    if (typeof snap.sourceName === 'string') bg.sourceName = snap.sourceName;
+    if (typeof snap.sourceCollab === 'boolean') bg.sourceCollab = snap.sourceCollab;
+    if (snap.sourceOwnerPubkey !== undefined) bg.sourceOwnerPubkey = snap.sourceOwnerPubkey;
+    bgRenderChoiceButtons();
+    bgSyncTrackBtns();
     bgUpdateUndoBtn();
     bgRender(bgIsPlaying() ? currentPlayBeat() : null);
     bgRestartIfPlaying();
@@ -6637,6 +6861,38 @@
     if ($('modeBeginnerBtn')) $('modeBeginnerBtn').classList.remove('on');
     if ($('helperToggle')) $('helperToggle').style.display = '';
   }
+  function loadSongIntoBeginner(song, opts) {
+    var parsed = parseBeginnerSong(song);
+    if (!parsed) return false;
+    var hasDirty = bg.notes.length > 0 || bg.track2Edited || !!($('bgSongTitle') && $('bgSongTitle').value.trim());
+    if (hasDirty) bgPushUndo();
+    bgInited = true;
+    bg.keyIdx = parsed.keyIdx;
+    bg.progIdx = parsed.progIdx;
+    bg.bassPattern = parsed.bassPattern;
+    bg.noisePattern = parsed.noisePattern;
+    bg.notes = parsed.notes;
+    bg.notes2 = parsed.notes2;
+    bg.track2Edited = parsed.track2Edited;
+    bg.editTrack = 0;
+    bgApplyBpmUI(parsed.bpm);
+    if ($('bgSongTitle')) $('bgSongTitle').value = parsed.title;
+    bg.sourceName = (opts && opts.name) ? slugify(opts.name) : '';
+    bg.sourceCollab = (opts && typeof opts.collab === 'boolean') ? opts.collab : !!parsed.collab;
+    bg.sourceOwnerPubkey = (opts && opts.ownerPubkey) ? String(opts.ownerPubkey).toLowerCase() : null;
+    bgSyncTrackBtns();
+    var dispName = parsed.title || (opts && opts.name) || (lang === 'en' ? 'Untitled' : '無題');
+    var isOther = !!(bg.sourceOwnerPubkey && (!myPubkey || String(myPubkey).toLowerCase() !== bg.sourceOwnerPubkey));
+    if ($('bgStatus')) {
+      $('bgStatus').textContent = t(isOther ? 'bgLoadedOther' : 'bgLoaded', { n: dispName });
+      $('bgStatus').className = 'status ok';
+    }
+    bgEnter();
+    if (opts && opts.scroll && $('beginnerStudio') && $('beginnerStudio').scrollIntoView) {
+      $('beginnerStudio').scrollIntoView({ behavior: 'smooth' });
+    }
+    return true;
+  }
   function initBeginner() {
     if (!$('beginnerMode') || !$('modeBeginnerBtn')) return;
     $('modeBeginnerBtn').onclick = bgEnter;
@@ -6680,21 +6936,15 @@
       bg.noisePattern = pick(bg.noisePattern);
       bgRestartIfPlaying();
     };
-    var renderTrackBtns = function () {
-      [0, 1].forEach(function (i) {
-        var b = $('bgTrack' + i + 'Btn');
-        if (b) b.classList.toggle('on', bg.editTrack === i);
-      });
-    };
     [0, 1].forEach(function (i) {
       var b = $('bgTrack' + i + 'Btn');
       if (b) b.onclick = function () {
         bg.editTrack = i;
-        renderTrackBtns();
+        bgSyncTrackBtns();
         bgRender(bgIsPlaying() ? currentPlayBeat() : null);
       };
     });
-    renderTrackBtns();
+    bgSyncTrackBtns();
     if ($('bgClearMelody')) $('bgClearMelody').onclick = function () {
       if (bg[bgNotesKey()].length) bgPushUndo();
       bg[bgNotesKey()] = [];
@@ -6704,9 +6954,7 @@
     };
     var bpmRange = $('bgBpmRange'), bpmNum = $('bgBpm');
     var applyBpm = function (v, restart) {
-      bg.bpm = Math.max(40, Math.min(300, Math.round(v) || 120));
-      if (bpmRange) bpmRange.value = Math.max(60, Math.min(180, bg.bpm));
-      if (bpmNum) bpmNum.value = bg.bpm;
+      bgApplyBpmUI(v);
       if (restart) bgRestartIfPlaying();
     };
     if (bpmRange) {
@@ -6717,6 +6965,12 @@
     if ($('bgPlay')) $('bgPlay').onclick = bgTogglePlay;
     if ($('bgGraduate')) $('bgGraduate').onclick = function () {
       var song = bgSong();
+      var isOwn = !bg.sourceOwnerPubkey || !!(myPubkey && String(myPubkey).toLowerCase() === bg.sourceOwnerPubkey);
+      var carryName = isOwn ? (bg.sourceName || '') : '';
+      if (isOwn && bg.sourceCollab) song.collab = true;
+      var ownerPk = bg.sourceOwnerPubkey || null;
+      var pendingMeta = (!isOwn && ownerPk && !myPubkey && (bg.sourceName || bg.sourceCollab))
+        ? { pubkey: ownerPk, name: bg.sourceName || '', collab: !!bg.sourceCollab } : null;
       bgLeave();
       if ($('packMode')) $('packMode').style.display = 'none';
       if ($('songMode')) $('songMode').style.display = '';
@@ -6724,7 +6978,9 @@
       if ($('modeSongBtn')) $('modeSongBtn').classList.add('on');
       updateHelperVisibility();
       bgSetUrlMode('song');
-      loadSong('', song, true);
+      loadSong(carryName, song, true);
+      currentSongOwnerPubkey = ownerPk;
+      currentSongPendingOwnMeta = pendingMeta;
     };
     ['langToggle', 'themeToggle'].forEach(function (id) {
       var b = $(id);

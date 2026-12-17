@@ -168,6 +168,7 @@
     <h3 data-i18n="editorTitle">曲エディタ</h3>
     <div class="crow">
       <button id="songNew" data-i18n="newSong">新規作成</button>
+      <button id="songOpenBeginner" type="button" data-i18n="openBeginner" hidden>かんたん作曲で開く</button>
       <label class="relaylbl"><input type="checkbox" id="songLoop"> <span data-i18n="loop">全体ループ</span></label>
       <label class="relaylbl"><input type="checkbox" id="songCollab"> <span data-i18n="collab">トラックを足してよい</span></label>
       <span class="status" id="songEditStatus"></span>
@@ -318,6 +319,7 @@
     <div class="crow"><span class="clbl" data-i18n="packTitle">表示名:</span>
       <input type="text" id="bgSongTitle" data-i18n-ph="bgTitlePh" placeholder="">
       <button id="bgClearMelody" type="button" data-i18n="bgClearMelody">編集中のメロディを消す</button>
+      <span class="status" id="bgStatus"></span>
     </div>
     <div class="crow"><span class="clbl" data-i18n="bgKey">キー:</span><span id="bgKeyBtns"></span></div>
     <div class="crow"><span class="clbl" data-i18n="bgProg">コード進行:</span><span id="bgProgBtns"></span></div>
@@ -394,6 +396,6 @@
     <div id="helperHintWrap"><div class="crow"><span class="status helperHint" data-i18n="helperHint">スペースキーで再生/停止</span></div></div>
   </div>
 </div>
-<script src="../studio.js?v=93"></script>
+<script src="../studio.js?v=94"></script>
 </body>
 </html>
