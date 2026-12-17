@@ -2536,8 +2536,8 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   font-size: 12px;
   font-weight: 600;
   line-height: 1.35;
-  /* 残高表示と同じく空で切り替える: 明るい空は黒字、夜は白文字（影は付けない） */
-  color: #1e293b;
+  /* 残高表示と同じく空で切り替える: 明るい空はグレー、夜は落とした白（影は付けない） */
+  color: #475569;
   transition: color 4s ease;
   overflow-wrap: anywhere;
   white-space: pre-line;
@@ -2559,7 +2559,7 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
 }
 .urouro-jukebox-now-label[hidden] { display: none; }
 .urouro-stage[data-sky='night'] .urouro-jukebox-now-label {
-  color: #fff;
+  color: #e2e8f0;
 }
 .urouro-jukebox-lists {
   overflow-y: auto;
