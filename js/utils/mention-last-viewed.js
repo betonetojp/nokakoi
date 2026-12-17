@@ -61,6 +61,11 @@ export function writeMentionLastViewed(
   if (!keys) return false;
   migrateLegacyMentionLastViewed(pubkey);
   try {
+    // 既読位置は後退させない。履歴のバッチ取り込みでは古いイベントが
+    // 後から処理されることがあり、その created_at で上書きすると
+    // 既読済みの分まで未読に戻ってしまう。
+    const currentAt = parseInt(localStorage.getItem(keys.at) || '0', 10) || 0;
+    if (at < currentAt) return false;
     localStorage.setItem(keys.at, String(at));
     localStorage.setItem(keys.id, String(id || ''));
     return true;

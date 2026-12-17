@@ -1057,6 +1057,51 @@ describe('urouro-view', () => {
     pauseUrouroView();
   });
 
+  it('counts only entry-time and live mentions in the badge, not history backfill', () => {
+    const myPk = 'a'.repeat(64);
+    localStorage.setItem('pubkey', myPk);
+    const nowSec = Math.floor(Date.now() / 1000);
+    const live1 = { id: 'live1', pubkey: 'b'.repeat(64), kind: 1, created_at: nowSec - 10, content: 'やっほー', tags: [['p', myPk]] };
+    localStorage.setItem(`mentions_last_viewed_at.${myPk}`, String(nowSec - 7200));
+    const mentionsList = [live1];
+    const state = makeState({
+      pubkey: myPk,
+      feeds: {
+        home: { follows: ['b'.repeat(64)] },
+        mentions: { list: mentionsList, map: new Map([[live1.id, live1]]) }
+      }
+    });
+    const sm = makeSettingsManager();
+    getAppState.mockReturnValue(state);
+    getSettingsManager.mockReturnValue(sm);
+
+    const container = document.getElementById('feed-urouro');
+    initUrouroView(container, state, sm);
+    resumeUrouroView();
+
+    const badge = container.querySelector('.urouro-notif-badge');
+    expect(badge.textContent).toBe('1');
+
+    // 通知タブ側の履歴取得で古い未読が後から入ってもバッジは増えない
+    for (const [id, ago] of [['hist1', 3600], ['hist2', 4000], ['hist3', 5000]]) {
+      const ev = { id, pubkey: 'c'.repeat(64), kind: 1, created_at: nowSec - ago, content: '過去分', tags: [['p', myPk]] };
+      mentionsList.push(ev);
+      state.feeds.mentions.map.set(id, ev);
+    }
+    // 購読が生きている状態の resume（背景復帰相当）で再同期させる
+    resumeUrouroView();
+    expect(badge.textContent).toBe('1');
+
+    // 入場後に受信した新着は数える
+    const live2 = { id: 'live2', pubkey: 'b'.repeat(64), kind: 7, created_at: Math.floor(Date.now() / 1000), content: '🧸', tags: [['p', myPk]] };
+    mentionsList.unshift(live2);
+    state.feeds.mentions.map.set(live2.id, live2);
+    resumeUrouroView();
+    expect(badge.textContent).toBe('2');
+
+    pauseUrouroView();
+  });
+
   it('shows hand-held mentions immediately without fetching history', () => {
     const myPk = 'a'.repeat(64);
     localStorage.setItem('pubkey', myPk);

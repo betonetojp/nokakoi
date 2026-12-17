@@ -541,6 +541,11 @@ class UrouroController {
     this._notifHistTimer = null;
     this._notifHistSuppressing = false;
     this._notifHistLoadedRendered = null;
+    // バッジは「うろうろ入場時に手元にあった未読＋入場後に受信した分」
+    // だけを数える。通知タブや取得ボタンで後から入る履歴分は数えない。
+    this._notifEntryAt = 0;
+    this._notifEntryIds = null;
+    this._notifEntryPk = '';
     this._liveSubKeys = [];
     // 広場の履歴（入場後に広場で表示した kind:1 を端末ローカルに蓄積。
     // 新規購読・履歴取得はしない。タブを離れても保持する）
@@ -4632,6 +4637,8 @@ class UrouroController {
   // 購読も履歴取得もしない。手元にある直近分＋live 新着だけを即表示する
   // （一番軽く、待ちもない）。履歴を遡りたいときは通知タブ側で取得される。
   // 通知タブを開いて履歴が入れば、パネルにも自然に反映される。
+  // バッジの数だけは入場時の手元分＋入場後の受信分に限る（履歴分で
+  // 25や50に跳ね上がらないように）。
 
   _mentionsList() {
     const state = this.state || getAppState();
@@ -4647,15 +4654,38 @@ class UrouroController {
       .sort((a, b) => (b.created_at || 0) - (a.created_at || 0));
   }
 
+  // バッジの基準（入場時刻と入場時に手元にあった通知の集合）を揃える。
+  // アカウントが変わったら取り直す。
+  _ensureNotifEntryBaseline(pk, list) {
+    if (this._notifEntryIds && this._notifEntryPk === pk) return;
+    this._notifEntryPk = pk;
+    this._notifEntryAt = Math.floor(Date.now() / 1000);
+    this._notifEntryIds = new Set((list || []).map(ev => ev && ev.id).filter(Boolean));
+  }
+
+  _resetNotifEntryBaseline() {
+    this._notifEntryAt = 0;
+    this._notifEntryIds = null;
+    this._notifEntryPk = '';
+  }
+
   _unreadMentionCount(list) {
     const pk = getCurrentPubkey(this.state || getAppState());
     if (!pk) return 0;
+    this._ensureNotifEntryBaseline(pk, list);
     const { at, id } = readMentionLastViewed(pk);
     const state = this.state || getAppState();
+    // 入場後に受信した分とみなす下限。リレーの遅延で入場直前に作られた
+    // 通知が入場後に届く分を拾うため、入場時刻から少しだけ遡る。
+    const liveFloor = this._notifEntryAt > 0 ? this._notifEntryAt - 300 : 0;
     let count = 0;
     for (const ev of list) {
       if (!ev || !ev.created_at || ev.created_at <= at) continue;
       if (id && ev.id === id) continue;
+      // 入場時に手元になく、入場よりずっと前に作られた分は履歴取得で
+      // 後から入ったものなのでバッジに数えない（パネルには表示される）
+      const atEntry = this._notifEntryIds && ev.id ? this._notifEntryIds.has(ev.id) : false;
+      if (!atEntry && ev.created_at <= liveFloor) continue;
       // 実効 hide のミュート対象は通知タブの点灯判定と同じく数えない
       const lightable = shouldLightForMentionEvent(ev, (target) =>
         evaluateMuteState(state, target.pubkey, target.content || '', null, target));
@@ -4671,6 +4701,7 @@ class UrouroController {
     this.notifBtnEl.hidden = !show;
     if (!show) {
       this._cancelNotifHistFetch();
+      this._resetNotifEntryBaseline();
       if (this.notifPanelEl) this.notifPanelEl.hidden = true;
       // アカウント切替・ログアウトで前の人の通知が残らないように消す
       if (this.notifListEl && this._notifRenderedKey !== null) {
@@ -5620,6 +5651,11 @@ class UrouroController {
     this.settingsManager = getSettingsManager() || this.settingsManager;
     const wasActiveWithSub = this.active && (typeof this._unsub === 'function' || this._unsubs.length > 0);
     this.active = true;
+    if (!wasActiveWithSub) {
+      // タブ切替で戻ってきた入場では、通知バッジの基準を取り直す
+      // （離れている間に受信した分は入場時の手元分として数える）
+      this._resetNotifEntryBaseline();
+    }
 
     this._syncToolbarState();
     this._measureStage();
