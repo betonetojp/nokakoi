@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   NOTIFICATION_SYNC_D_TAG,
   NOTIFICATION_SYNC_KIND,
@@ -8,7 +8,20 @@ import {
   isNotificationSyncEvent,
   mergeMentionLastViewed,
   parseMentionLastViewedContent,
+  resolveMentionPublishValue,
+  scheduleMentionLastViewedPublish,
 } from './notification-sync.js';
+
+const publishReplaceableEventMock = vi.fn(async () => ({ ok: true }));
+
+vi.mock('../../core/replaceable-event.js', () => ({
+  publishReplaceableEvent: (...args) => publishReplaceableEventMock(...args),
+  fetchLatestEvent: vi.fn(async () => null),
+}));
+
+vi.mock('../../core/account-manager.js', () => ({
+  isReadOnlyAccount: () => false,
+}));
 
 describe('notification sync content', () => {
   beforeEach(() => {
@@ -71,5 +84,61 @@ describe('mergeMentionLastViewed', () => {
   it('handles missing values', () => {
     expect(mergeMentionLastViewed(null, null)).toEqual({ at: 0, id: '' });
     expect(mergeMentionLastViewed({ at: 5, id: 'x' }, null)).toEqual({ at: 5, id: 'x' });
+  });
+});
+
+describe('resolveMentionPublishValue', () => {
+  it('never publishes a value older than the local position', () => {
+    expect(resolveMentionPublishValue({ at: 500, id: 'newer' }, { at: 300, id: 'older' }))
+      .toEqual({ at: 500, id: 'newer' });
+  });
+
+  it('publishes a newer value', () => {
+    expect(resolveMentionPublishValue({ at: 500, id: 'newer' }, { at: 600, id: 'newest' }))
+      .toEqual({ at: 600, id: 'newest' });
+  });
+
+  it('returns null when there is nothing to publish', () => {
+    expect(resolveMentionPublishValue({ at: 0, id: '' }, { at: 0, id: '' })).toBeNull();
+    expect(resolveMentionPublishValue(null, null)).toBeNull();
+  });
+});
+
+describe('scheduleMentionLastViewedPublish', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    publishReplaceableEventMock.mockClear();
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  function publishedContents() {
+    return publishReplaceableEventMock.mock.calls.map(([, draft]) => JSON.parse(draft.content));
+  }
+
+  it('publishes the local position instead of an older scheduled value', async () => {
+    const pk = 'a'.repeat(64);
+    localStorage.setItem('pubkey', pk);
+    localStorage.setItem(`mentions_last_viewed_at.${pk}`, '500');
+    localStorage.setItem(`mentions_last_viewed_id.${pk}`, 'newer');
+
+    scheduleMentionLastViewedPublish({ pubkey: pk }, { at: 300, id: 'older' }, pk);
+    await vi.advanceTimersByTimeAsync(2000);
+
+    expect(publishedContents()).toEqual([{ last_viewed_at: 500, last_viewed_id: 'newer' }]);
+  });
+
+  it('keeps the newer pending value when an older one is scheduled later', async () => {
+    const pk = 'b'.repeat(64);
+    localStorage.setItem('pubkey', pk);
+
+    scheduleMentionLastViewedPublish({ pubkey: pk }, { at: 600, id: 'newest' }, pk);
+    scheduleMentionLastViewedPublish({ pubkey: pk }, { at: 400, id: 'older' }, pk);
+    await vi.advanceTimersByTimeAsync(2000);
+
+    expect(publishedContents()).toEqual([{ last_viewed_at: 600, last_viewed_id: 'newest' }]);
   });
 });

@@ -25,6 +25,7 @@ const _lastFetchAtByPubkey = new Map();
 const _knownRemoteByPubkey = new Map();
 const _lastPublishedByPubkey = new Map();
 const _publishTimersByPubkey = new Map();
+const _pendingPublishByPubkey = new Map();
 
 export function parseMentionLastViewedContent(content) {
   if (typeof content !== 'string' || !content) return null;
@@ -97,13 +98,26 @@ export async function syncMentionLastViewedFromRelay(state, pubkey = localStorag
   }
 }
 
+/**
+ * 公開してよい既読位置を決める。呼び出し側が古い値（履歴バッチの
+ * 処理順などで後退した値）を渡しても、ローカルの現在位置より
+ * 古い値をリレーへ公開しない。ローカル書き込み側の後退ガードと
+ * 同じ規則を公開側にも置く。
+ */
+export function resolveMentionPublishValue(local, value) {
+  const merged = mergeMentionLastViewed(local, value);
+  return merged.at > 0 ? merged : null;
+}
+
 async function publishMentionLastViewedNow(state, normalized, value) {
   try {
     if (!state || isReadOnlyAccount(state)) return false;
+    const effective = resolveMentionPublishValue(readMentionLastViewed(normalized), value);
+    if (!effective) return false;
     const knownRemote = _knownRemoteByPubkey.get(normalized);
-    if (knownRemote && value.at <= knownRemote.at) return false;
+    if (knownRemote && effective.at <= knownRemote.at) return false;
     const lastPublished = _lastPublishedByPubkey.get(normalized);
-    if (lastPublished && value.at <= lastPublished.at) return false;
+    if (lastPublished && effective.at <= lastPublished.at) return false;
     // デバウンス中にアカウントが切り替わっていたら送らない
     if (normalizeMentionAccountPubkey(state.pubkey || localStorage.getItem('pubkey')) !== normalized) return false;
 
@@ -112,13 +126,13 @@ async function publishMentionLastViewedNow(state, normalized, value) {
       kind: NOTIFICATION_SYNC_KIND,
       created_at: Math.floor(Date.now() / 1000),
       tags: [['d', NOTIFICATION_SYNC_D_TAG]],
-      content: buildMentionLastViewedContent(value),
+      content: buildMentionLastViewedContent(effective),
       pubkey: normalized,
     };
     const res = await publishReplaceableEvent(state, draft);
     if (res && res.ok) {
-      _lastPublishedByPubkey.set(normalized, value);
-      _knownRemoteByPubkey.set(normalized, value);
+      _lastPublishedByPubkey.set(normalized, effective);
+      _knownRemoteByPubkey.set(normalized, effective);
       return true;
     }
     return false;
@@ -134,11 +148,20 @@ export function scheduleMentionLastViewedPublish(state, value, pubkey = localSto
   if (!state || !normalized || !value || !Number.isFinite(value.at) || value.at <= 0) return;
   const snapshot = { at: value.at, id: value.id || '' };
 
+  // デバウンス中に古い値が後から予約されても、新しい保留値を捨てない
+  const pending = _pendingPublishByPubkey.get(normalized);
+  _pendingPublishByPubkey.set(
+    normalized,
+    pending ? mergeMentionLastViewed(pending, snapshot) : snapshot
+  );
+
   const existing = _publishTimersByPubkey.get(normalized);
   if (existing) clearTimeout(existing);
   const timer = setTimeout(() => {
     _publishTimersByPubkey.delete(normalized);
-    publishMentionLastViewedNow(state, normalized, snapshot);
+    const toPublish = _pendingPublishByPubkey.get(normalized);
+    _pendingPublishByPubkey.delete(normalized);
+    if (toPublish) publishMentionLastViewedNow(state, normalized, toPublish);
   }, PUBLISH_DEBOUNCE_MS);
   _publishTimersByPubkey.set(normalized, timer);
 }

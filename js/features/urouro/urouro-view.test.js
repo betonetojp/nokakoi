@@ -1102,6 +1102,41 @@ describe('urouro-view', () => {
     pauseUrouroView();
   });
 
+  it('counts cold-start initial-batch mentions in the badge', () => {
+    const myPk = 'a'.repeat(64);
+    localStorage.setItem('pubkey', myPk);
+    const nowSec = Math.floor(Date.now() / 1000);
+    localStorage.setItem(`mentions_last_viewed_at.${myPk}`, String(nowSec - 7200));
+    // 冷起動直後: mentions の初期バッチはまだ届いていない
+    const mentionsList = [];
+    const state = makeState({
+      pubkey: myPk,
+      feeds: {
+        home: { follows: ['b'.repeat(64)] },
+        mentions: { list: mentionsList, map: new Map() }
+      }
+    });
+    const sm = makeSettingsManager();
+    getAppState.mockReturnValue(state);
+    getSettingsManager.mockReturnValue(sm);
+
+    const container = document.getElementById('feed-urouro');
+    initUrouroView(container, state, sm);
+    resumeUrouroView();
+
+    const badge = container.querySelector('.urouro-notif-badge');
+    expect(badge.hidden).toBe(true);
+
+    // 初期バッチで入場前の未読（1時間前）が届く。手元分として数える
+    const initial = { id: 'initial1', pubkey: 'b'.repeat(64), kind: 1, created_at: nowSec - 3600, content: 'やっほー', tags: [['p', myPk]] };
+    mentionsList.push(initial);
+    state.feeds.mentions.map.set(initial.id, initial);
+    resumeUrouroView();
+    expect(badge.textContent).toBe('1');
+
+    pauseUrouroView();
+  });
+
   it('shows hand-held mentions immediately without fetching history', () => {
     const myPk = 'a'.repeat(64);
     localStorage.setItem('pubkey', myPk);

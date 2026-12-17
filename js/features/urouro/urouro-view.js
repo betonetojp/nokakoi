@@ -546,6 +546,7 @@ class UrouroController {
     this._notifEntryAt = 0;
     this._notifEntryIds = null;
     this._notifEntryPk = '';
+    this._notifEntryDeferred = false;
     this._liveSubKeys = [];
     // 広場の履歴（入場後に広場で表示した kind:1 を端末ローカルに蓄積。
     // 新規購読・履歴取得はしない。タブを離れても保持する）
@@ -4658,15 +4659,37 @@ class UrouroController {
   // アカウントが変わったら取り直す。
   _ensureNotifEntryBaseline(pk, list) {
     if (this._notifEntryIds && this._notifEntryPk === pk) return;
-    this._notifEntryPk = pk;
-    this._notifEntryAt = Math.floor(Date.now() / 1000);
-    this._notifEntryIds = new Set((list || []).map(ev => ev && ev.id).filter(Boolean));
+    if (this._notifEntryPk !== pk) {
+      this._notifEntryPk = pk;
+      this._notifEntryAt = Math.floor(Date.now() / 1000);
+      this._notifEntryDeferred = false;
+    }
+    const items = Array.isArray(list) ? list : [];
+    if (items.length === 0 && !this._mentionsHistLoaded()) {
+      // 冷起動直後は mentions の初期バッチがまだ届いていないことがある。
+      // 空の集合で基準を固定すると、初期バッチで届く入場前の未読が
+      // バッジから漏れるため、最初の非空リストまで基準の確定を遅らせる。
+      this._notifEntryDeferred = true;
+      return;
+    }
+    if (this._notifEntryDeferred && this._mentionsHistLoaded()) {
+      // 遅らせている間に履歴取得で埋まった分は履歴として扱う
+      // （入場直前の猶予内だけ live として拾う）
+      const liveFloor = this._notifEntryAt > 0 ? this._notifEntryAt - 300 : 0;
+      this._notifEntryIds = new Set(
+        items.filter(ev => ev && ev.id && (ev.created_at || 0) > liveFloor).map(ev => ev.id)
+      );
+    } else {
+      this._notifEntryIds = new Set(items.map(ev => ev && ev.id).filter(Boolean));
+    }
+    this._notifEntryDeferred = false;
   }
 
   _resetNotifEntryBaseline() {
     this._notifEntryAt = 0;
     this._notifEntryIds = null;
     this._notifEntryPk = '';
+    this._notifEntryDeferred = false;
   }
 
   _unreadMentionCount(list) {
