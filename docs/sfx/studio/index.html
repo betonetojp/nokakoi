@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>サウンドスタジオ — nokakoi sfx</title>
-<link rel="stylesheet" href="../studio.css?v=84">
+<link rel="stylesheet" href="../studio.css?v=85">
 <style>
   html[lang="ja"] .en-only { display: none; }
   html[lang="en"] .ja-only { display: none; }
@@ -44,6 +44,10 @@
   <summary data-i18n="jsonImport">JSON から読み込む</summary>
   <div class="crow"><span class="clbl" data-i18n="jsonImportLabel">パック／曲の content、またはイベント JSON 丸ごとでも可。内容で判定してタブを切り替えます:</span></div>
   <textarea id="jsonPasteBox" rows="4" placeholder='{"version":1,"sounds":{"publish":[[523.25,0.045]]}} / {"version":1,"bpm":120,"tracks":[{"wave":"square","steps":[[440,0.5]]}]}'></textarea>
+  <div class="crow fork-row">
+    <span class="clbl" data-i18n="jsonForkLabel">フォーク元 naddr（曲のフォーク時・任意）:</span>
+    <input type="text" id="jsonForkNaddr" data-i18n-ph="forkNaddrPh" placeholder="naddr1… / nostr:naddr1…" size="30">
+  </div>
   <div class="crow">
     <button id="jsonPasteLoad" data-i18n="pasteLoad">貼り付けた JSON を読み込む</button>
     <span class="status" id="jsonImportStatus"></span>
@@ -171,7 +175,7 @@
     <div class="crow fork-row" id="songForkRow">
       <span class="clbl" data-i18n="forkFromLabel">フォーク元:</span>
       <input type="text" id="songForkNaddr" data-i18n-ph="forkNaddrPh" placeholder="naddr1… / nostr:naddr1…" size="30">
-      <button id="songForkLoad" type="button" data-i18n="forkLoadBtn">読み込んでフォーク</button>
+      <button id="songForkLoad" type="button" data-i18n="forkLoadBtn">フォーク元を設定</button>
       <button id="songForkExit" type="button" data-i18n="forkExit" hidden>フォーク作成をやめる</button>
       <span class="status" id="songForkStatus"></span>
     </div>
@@ -266,6 +270,9 @@
       <pre class="out" id="songJson"></pre>
       <div class="crow">
         <button id="copySong" data-i18n="copySong">曲 JSON をコピー</button><span class="status" id="songCopyStatus"></span>
+      </div>
+      <div class="crow">
+        <button type="button" id="songOpenJsonImport" data-i18n="openJsonImport">曲 JSON を貼り付けて読み込む</button>
       </div>
     </details>
     <h3 data-i18n="nip07">NIP-07 で公開</h3>
@@ -387,6 +394,6 @@
     <div id="helperHintWrap"><div class="crow"><span class="status helperHint" data-i18n="helperHint">スペースキーで再生/停止</span></div></div>
   </div>
 </div>
-<script src="../studio.js?v=92"></script>
+<script src="../studio.js?v=93"></script>
 </body>
 </html>

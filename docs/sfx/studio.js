@@ -19,6 +19,7 @@
       pasteLabel: 'JSON から読み込む（パックの content、またはイベント JSON 丸ごとでも可）:',
       jsonImport: 'JSON から読み込む',
       jsonImportLabel: 'パック／曲の content、またはイベント JSON 丸ごとでも可。内容で判定してタブを切り替えます:',
+      jsonForkLabel: 'フォーク元 naddr（曲のフォーク時・任意）:',
       jsonUnknown: 'パック（sounds）としても曲（tracks）としても読み取れませんでした',
       pasteLoad: '貼り付けた JSON を読み込む',
       nip07: 'NIP-07 で公開', connect: 'NIP-07 で接続', notConnected: '未接続',
@@ -64,11 +65,13 @@
       songPublish: '署名して公開', songEmptyPub: '曲が読み込まれていません',
       tempo: 'テンポ:', loop: '全体ループ', collab: 'トラックを足してよい', galleryLoop: 'ループ', mute: 'ミュート',
       forkLabel: 'フォーク', forkMissingLabel: 'フォーク（欠けあり）', forkThis: 'フォークする',
-      forkFromLabel: 'フォーク元:', forkNaddrPh: 'naddr1… / nostr:naddr1…', forkLoadBtn: '読み込んでフォーク',
+      forkFromLabel: 'フォーク元:', forkNaddrPh: 'naddr1… / nostr:naddr1…', forkLoadBtn: 'フォーク元を設定',
       forkNaddrEmpty: 'フォーク元の naddr を入力してください',
       forkNaddrBad: '曲（sfx-song/）の naddr として読み取れませんでした',
       forkModeNote: 'フォーク作成中: 「{n}」にトラックを重ねます（BPM {bpm} は大元の値で固定）。編集するのは足すトラックだけです',
       forkEditNote: 'フォーク編集中: 「{n}」のフォーク（BPM {bpm} は大元の値で固定）。このまま公開するとフォークとして更新されます',
+      forkActiveNote: 'フォーク中: 「{n}」に重ねます（BPM {bpm} 固定）。このまま編集や JSON・MML 読み込みができます',
+      forkBpmAdjusted: '（BPM を {from} → {to} に合わせました）',
       forkLoading: '大元の曲を読み込んでいます…', forkNotFound: '大元の曲が見つかりませんでした',
       forkNotCollab: 'この曲はトラックを足してよい（collab）になっていないので、フォークできません',
       forkNeedTrack: '足すトラックに音がありません', forkSameName: '大元や親と同じ登録名にはできません（別の名前を付けてください）',
@@ -88,7 +91,7 @@
       rollZoom: '小節の幅:', rollShiftLeft: '← 1拍ずらす', rollShiftRight: '1拍ずらす →',
       rollAddBar: '＋ 空の小節を追加', rollInsertBar: '空の小節を挿入', rollRemoveBar: '末尾の小節を消す', rollDeleteBars: '選択した小節を削除',
       rollOneBar: '1小節表示', rollShowForkBase: 'フォーク元を表示', rollForkTag: '元', rollBarPrev: '← 前', rollBarNext: '次 →', rollBarLabel: '{n}/{total} 小節',
-      rollMoreOps: 'その他の操作', songMmlImport: 'MML読み込み・曲JSON', rollFloatBar: '編集ツールバー', rollRest: '休符',
+      rollMoreOps: 'その他の操作', songMmlImport: 'MML読み込み・曲JSON', openJsonImport: '曲 JSON を貼り付けて読み込む', rollFloatBar: '編集ツールバー', rollRest: '休符',
       octLabel: 'オクターブ:', accLabel: '半音:', sharpBtn: '♯ 上げる', flatBtn: '♭ 下げる', accHint: '押してからドレミを打つと、その1音だけ半音上がる／下がる',
       addTrack: '＋ トラック追加', delTrack: 'このトラックを削除', clearTrack: 'トラックをクリア',
                   editingScore: '楽譜（編集中）', packContentComment: 'サウンドパックの content', songContentComment: '曲の content',
@@ -116,6 +119,7 @@
       pasteLabel: 'Load from JSON (pack content, or a whole event JSON):',
       jsonImport: 'Load from JSON',
       jsonImportLabel: 'Pack or song content, or a whole event JSON. The type is detected and the tab switches to match:',
+      jsonForkLabel: 'Fork source naddr (optional, for song forks):',
       jsonUnknown: 'Could not read this as a pack (sounds) or a song (tracks)',
       pasteLoad: 'Load pasted JSON',
       nip07: 'Publish with NIP-07', connect: 'Connect with NIP-07', notConnected: 'Not connected',
@@ -161,11 +165,13 @@
       songPublish: 'Sign & publish', songEmptyPub: 'No song loaded',
       tempo: 'Tempo:', loop: 'Loop all', collab: 'Allow added tracks', galleryLoop: 'Loop', mute: 'Mute',
       forkLabel: 'Fork', forkMissingLabel: 'Fork (incomplete)', forkThis: 'Fork this',
-      forkFromLabel: 'Fork from:', forkNaddrPh: 'naddr1… / nostr:naddr1…', forkLoadBtn: 'Load & fork',
+      forkFromLabel: 'Fork from:', forkNaddrPh: 'naddr1… / nostr:naddr1…', forkLoadBtn: 'Set fork source',
       forkNaddrEmpty: 'Enter the source song naddr',
       forkNaddrBad: 'Could not read as a song (sfx-song/) naddr',
       forkModeNote: 'Forking "{n}": add tracks on top (BPM {bpm} fixed to the root). You edit only the added tracks',
       forkEditNote: 'Editing fork of "{n}" (BPM {bpm} fixed to the root). Publishing keeps the fork link',
+      forkActiveNote: 'Forking "{n}" (BPM {bpm} fixed). Edit tracks here or load JSON/MML for the added tracks',
+      forkBpmAdjusted: ' (BPM adjusted {from} → {to})',
       forkLoading: 'Loading the original song…', forkNotFound: 'The original song was not found',
       forkNotCollab: 'This song does not allow added tracks (collab), so it cannot be forked',
       forkNeedTrack: 'The added tracks have no notes', forkSameName: 'Use a different registered name from the original and parent',
@@ -185,7 +191,7 @@
       rollZoom: 'Bar width:', rollShiftLeft: '← Shift 1 beat', rollShiftRight: 'Shift 1 beat →',
       rollAddBar: '+ Add empty bar', rollInsertBar: 'Insert empty bar', rollRemoveBar: 'Remove last bar', rollDeleteBars: 'Delete selected bars',
       rollOneBar: 'One bar', rollShowForkBase: 'Show fork source', rollForkTag: 'B', rollBarPrev: '← Prev', rollBarNext: 'Next →', rollBarLabel: 'Bar {n}/{total}',
-      rollMoreOps: 'More operations', songMmlImport: 'MML import / Song JSON', rollFloatBar: 'Editing toolbar', rollRest: 'Rest',
+      rollMoreOps: 'More operations', songMmlImport: 'MML import / Song JSON', openJsonImport: 'Paste & load song JSON', rollFloatBar: 'Editing toolbar', rollRest: 'Rest',
       octLabel: 'Octave:', accLabel: 'Semitone:', sharpBtn: '♯ Raise', flatBtn: '♭ Lower', accHint: 'Arm one, then tap a note: that single note shifts by a semitone',
       addTrack: '+ Add track', delTrack: 'Delete this track', clearTrack: 'Clear track',
                   editingScore: 'Score (editing)', packContentComment: 'Sound pack content', songContentComment: 'Song content',
@@ -217,6 +223,9 @@
     document.querySelectorAll('[data-i18n-title]').forEach(function (el) { el.setAttribute('title', t(el.getAttribute('data-i18n-title'))); });
     document.querySelectorAll('[data-i18n-aria]').forEach(function (el) { el.setAttribute('aria-label', t(el.getAttribute('data-i18n-aria'))); });
     document.documentElement.lang = lang;
+    if (typeof forkBase !== 'undefined' && forkBase && typeof updateForkStatusBanner === 'function') {
+      updateForkStatusBanner();
+    }
   }
 
   /* ================= theme ================= */
@@ -2134,6 +2143,30 @@
       return { status: resolved.missing ? 'missing' : 'not-collab', resolved: null };
     });
   }
+  function syncForkNaddrInputs(val) {
+    var next = String(val || '');
+    ['songForkNaddr', 'jsonForkNaddr'].forEach(function (id) {
+      var el = $(id);
+      if (el && el.value !== next) el.value = next;
+    });
+  }
+  function currentSongHasNotes() {
+    return !!(currentSong && Array.isArray(currentSong.tracks) && currentSong.tracks.some(function (tr) {
+      return tr && Array.isArray(tr.steps) && tr.steps.length > 0;
+    }));
+  }
+  function updateForkStatusBanner(bpmAdjustedFrom) {
+    if (!forkBase) return;
+    var fst = $('songForkStatus');
+    if (!fst) return;
+    var baseLabel = forkBase.parentTitle || forkBase.rootSong.title || forkBase.parentName || forkBase.rootName;
+    var msg = t('forkActiveNote', { n: baseLabel, bpm: forkBase.rawBpm });
+    if (typeof bpmAdjustedFrom === 'number' && isFinite(bpmAdjustedFrom) && bpmAdjustedFrom !== forkBase.rawBpm) {
+      msg += t('forkBpmAdjusted', { from: bpmAdjustedFrom, to: forkBase.rawBpm });
+    }
+    fst.textContent = msg;
+    fst.className = 'status ok';
+  }
   function exitForkMode() {
     var hadState = !!(forkBase || pendingForkEdit || pendingDraftFork);
     forkLoadSeq++;
@@ -2143,8 +2176,7 @@
     pendingForkEdit = null;
     pendingDraftFork = null;
     if (!hadState) return;
-    var nIn = $('songForkNaddr');
-    if (nIn) nIn.value = '';
+    syncForkNaddrInputs('');
     var fst = $('songForkStatus');
     if (fst) { fst.textContent = ''; fst.className = 'status'; }
     applyForkModeUI();
@@ -2171,14 +2203,12 @@
     if ($('songName')) $('songName').value = '';
     songNameVal = '';
     if ($('dvalSong')) $('dvalSong').textContent = 'sfx-song/';
-    var nIn = $('songForkNaddr');
-    if (nIn) {
-      try { nIn.value = naddrOf(parentEv.kind || 30078, parentEv.pubkey, dTagOf({ ev: parentEv })); } catch (e) {}
-    }
-    var fst = $('songForkStatus');
-    if (fst) { fst.textContent = ''; fst.className = 'status'; }
+    var parentNaddr = '';
+    try { parentNaddr = naddrOf(parentEv.kind || 30078, parentEv.pubkey, dTagOf({ ev: parentEv })); } catch (e) {}
+    syncForkNaddrInputs(parentNaddr);
     applyForkModeUI();
     renderSongPreview();
+    updateForkStatusBanner();
     var st = $('songEditStatus');
     if (st) {
       st.textContent = t('forkModeNote', { n: baseLabel, bpm: forkBase.rawBpm });
@@ -2189,6 +2219,7 @@
     if (!currentSong) return;
     var fb = buildForkBase(parentEv, resolved);
     if (!fb) return;
+    var prevBpm = currentSong.bpm;
     forkBase = fb;
     forkBaseMutes = [];
     pendingForkEdit = null;
@@ -2196,19 +2227,13 @@
     currentSong.bpm = forkBase.rawBpm;
     currentSong.loop = !!forkBase.rootSong.loop;
     currentSong.collab = false;
-    var nIn = $('songForkNaddr');
-    if (nIn) {
-      try { nIn.value = naddrOf(parentEv.kind || 30078, parentEv.pubkey, dTagOf({ ev: parentEv })); } catch (e) {}
-    }
+    var parentNaddr = '';
+    try { parentNaddr = naddrOf(parentEv.kind || 30078, parentEv.pubkey, dTagOf({ ev: parentEv })); } catch (e) {}
+    syncForkNaddrInputs(parentNaddr);
     applyForkModeUI();
     renderSongPreview();
     renderPianoRoll();
-    var baseLabel = forkBase.parentTitle || forkBase.rootSong.title || forkBase.parentName || forkBase.rootName;
-    var fst = $('songForkStatus');
-    if (fst) {
-      fst.textContent = t('forkEditNote', { n: baseLabel, bpm: forkBase.rawBpm });
-      fst.className = 'status ok';
-    }
+    updateForkStatusBanner(prevBpm);
   }
   function attachForkBaseForEdit(info, statusEl) {
     if (!info) return;
@@ -2271,7 +2296,7 @@
         return;
       }
       var nIn = $('songForkNaddr');
-      if (nIn && info.naddr && !nIn.value) nIn.value = info.naddr;
+      if (info.naddr && !(nIn && nIn.value)) syncForkNaddrInputs(info.naddr);
       if (statusEl) {
         statusEl.textContent = (outcome.status === 'not-found' || outcome.status === 'missing')
           ? t('forkNotFound') : t('forkNotCollab');
@@ -2295,20 +2320,26 @@
       relays: ft.relays || [],
       naddr: initialNaddr
     };
-    var nIn = $('songForkNaddr');
-    if (nIn && initialNaddr) nIn.value = initialNaddr;
+    if (initialNaddr) syncForkNaddrInputs(initialNaddr);
     renderSongPreview();
     attachForkBaseForEdit(pendingForkEdit, $('songForkStatus'));
   }
-  function startForkFromNaddr(raw, statusEl, silentOnInvalid, preserveCurrent) {
+  function startForkFromNaddr(raw, statusEl, silentOnInvalid, preserveCurrent, opts) {
+    function setSt(text, cls) {
+      if (statusEl) { statusEl.textContent = text; statusEl.className = cls || 'status'; }
+      if (opts && opts.mirrorTo && opts.mirrorTo !== statusEl) {
+        opts.mirrorTo.textContent = text;
+        opts.mirrorTo.className = cls || 'status';
+      }
+    }
     var text = String(raw || '').trim();
     if (!text) {
-      if (!silentOnInvalid && statusEl) { statusEl.textContent = t('forkNaddrEmpty'); statusEl.className = 'status err'; }
+      if (!silentOnInvalid) setSt(t('forkNaddrEmpty'), 'status err');
       return;
     }
     var ref = naddrDecode(text);
     if (!ref || ref.kind !== 30078 || String(ref.identifier || '').indexOf('sfx-song/') !== 0) {
-      if (!silentOnInvalid && statusEl) { statusEl.textContent = t('forkNaddrBad'); statusEl.className = 'status err'; }
+      if (!silentOnInvalid) setSt(t('forkNaddrBad'), 'status err');
       return;
     }
     var msb = $('modeSongBtn');
@@ -2316,7 +2347,7 @@
     var seq = ++forkLoadSeq;
     var loadBtn = $('songForkLoad');
     if (loadBtn) loadBtn.disabled = true;
-    if (statusEl) { statusEl.textContent = t('forkLoading'); statusEl.className = 'status'; }
+    setSt(t('forkLoading'), 'status');
     var urls = (ref.relays && ref.relays.length)
       ? ref.relays.concat(readRelays.filter(function (u) { return ref.relays.indexOf(u) < 0; }))
       : readRelays;
@@ -2328,7 +2359,7 @@
       var items = buildGalleryItems(evs, 'sfx-song/', true);
       var item = items.filter(function (it) { return it.ev.pubkey === ref.pubkey; })[0];
       if (!item || !item.song) {
-        if (statusEl) { statusEl.textContent = t('forkNotFound'); statusEl.className = 'status err'; }
+        setSt(t('forkNotFound'), 'status err');
         return null;
       }
       return resolveForkParentEvent(item.ev).then(function (res) {
@@ -2336,12 +2367,10 @@
         if (res.status === 'ok') {
           if (preserveCurrent) attachForkBase(item.ev, res.resolved);
           else startForkMode(item.ev, res.resolved);
+          if (opts && opts.mirrorTo) mirrorStatus(opts.mirrorTo, $('songForkStatus'));
           return;
         }
-        if (statusEl) {
-          statusEl.textContent = res.status === 'missing' ? t('forkNotFound') : t('forkNotCollab');
-          statusEl.className = 'status err';
-        }
+        setSt(res.status === 'missing' ? t('forkNotFound') : t('forkNotCollab'), 'status err');
       });
     });
   }
@@ -2801,6 +2830,7 @@
     if (fb) forkLoadInProgress = true;
     try { loadFn(); } finally { forkLoadInProgress = prevInProgress; }
     if (fb && currentSong) {
+      var loadedBpm = currentSong.bpm;
       forkBase = fb;
       currentSong.bpm = fb.rawBpm;
       currentSong.loop = !!fb.rootSong.loop;
@@ -2811,6 +2841,7 @@
       applyForkModeUI();
       renderSongPreview();
       renderPianoRoll();
+      updateForkStatusBanner(loadedBpm);
     }
   }
   function loadSong(name, song, scroll) {
@@ -2886,7 +2917,12 @@
   // Common import box above the mode tabs: detect pack vs song from the
   // content (event d tag first, then tracks/sounds shape), switch to that
   // tab, and load. The status message names what was loaded where.
-  function loadAnyJsonText(rawText, st) {
+  function loadAnyJsonText(rawText, st, forkNaddrRaw) {
+    var forkNaddr = String(forkNaddrRaw || '').trim();
+    if (!String(rawText || '').trim() && forkNaddr) {
+      startForkFromNaddr(forkNaddr, $('songForkStatus'), false, currentSongHasNotes(), { mirrorTo: st });
+      return true;
+    }
     var parsed = parseJsonImport(rawText, st);
     if (!parsed) return false;
     var obj = parsed.obj;
@@ -2898,14 +2934,35 @@
       if (order[i] === 'song') {
         var song = sanitizeSong(obj);
         if (!song) continue;
+        var currentParentNaddr = '';
+        if (forkBase && forkBase.parentEv) {
+          try { currentParentNaddr = naddrOf(forkBase.parentEv.kind || 30078, forkBase.parentEv.pubkey, dTagOf({ ev: forkBase.parentEv })); } catch (e) {}
+        }
+        var sameNormFork = !!(forkNaddr && currentParentNaddr && forkNaddr.replace(/^nostr:/i, '').trim() === currentParentNaddr);
+        var needAttachFork = !!(forkNaddr && !sameNormFork);
+        if (needAttachFork) {
+          var decFork = naddrDecode(forkNaddr);
+          if (!decFork || decFork.kind !== 30078 || String(decFork.identifier || '').indexOf('sfx-song/') !== 0) {
+            if (st) { st.textContent = t('forkNaddrBad'); st.className = 'status err'; }
+            return false;
+          }
+        }
         var ms = $('modeSongBtn');
         if (ms && !ms.classList.contains('on')) ms.click();
-        if (parsed.ev && forkTagsOf(parsed.ev)) {
-          loadSongEventForEdit(parsed.name, song, parsed.ev, false);
-        } else {
-          preserveForkAroundLoad(function () { loadSong(parsed.name, song, false); });
+        var preserveName = (forkBase || forkNaddr) && !parsed.name;
+        var effectiveName = parsed.name || (preserveName && $('songName') ? slugify($('songName').value) : '');
+        if (needAttachFork) {
+          loadSong(effectiveName, song, false);
+          syncForkNaddrInputs(forkNaddr);
+          startForkFromNaddr(forkNaddr, $('songForkStatus'), false, true, { mirrorTo: st });
+          return true;
         }
-        mirrorStatus(st, $('songEditStatus'));
+        if (parsed.ev && forkTagsOf(parsed.ev)) {
+          loadSongEventForEdit(effectiveName, song, parsed.ev, false);
+        } else {
+          preserveForkAroundLoad(function () { loadSong(effectiveName, song, false); });
+        }
+        mirrorStatus(st, forkBase ? $('songForkStatus') : $('songEditStatus'));
         return true;
       }
       var pack = sanitizePack(obj);
@@ -2920,9 +2977,20 @@
     return false;
   }
   function initJsonImport() {
+    if ($('jsonForkNaddr')) {
+      $('jsonForkNaddr').addEventListener('input', function () {
+        if ($('songForkNaddr')) $('songForkNaddr').value = $('jsonForkNaddr').value;
+      });
+      $('jsonForkNaddr').addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' && $('jsonPasteLoad')) {
+          e.preventDefault();
+          $('jsonPasteLoad').click();
+        }
+      });
+    }
     if (!$('jsonPasteLoad')) return;
     $('jsonPasteLoad').onclick = function () {
-      loadAnyJsonText($('jsonPasteBox').value, $('jsonImportStatus'));
+      loadAnyJsonText($('jsonPasteBox').value, $('jsonImportStatus'), $('jsonForkNaddr') ? $('jsonForkNaddr').value : '');
     };
   }
 
@@ -2966,11 +3034,14 @@
     };
     if ($('songTempo')) $('songTempo').oninput = syncTempoUI;
     if ($('songForkLoad') && $('songForkNaddr')) {
+      $('songForkNaddr').addEventListener('input', function () {
+        if ($('jsonForkNaddr')) $('jsonForkNaddr').value = $('songForkNaddr').value;
+      });
       var triggerForkFromInput = function () {
         var raw = $('songForkNaddr').value;
         var normRaw = String(raw || '').trim().replace(/^nostr:/i, '').trim();
         var normPending = pendingForkEdit ? String(pendingForkEdit.naddr || '').trim().replace(/^nostr:/i, '').trim() : '';
-        var keepCurrent = !!(pendingForkEdit && currentSong && normPending && normRaw === normPending);
+        var keepCurrent = currentSongHasNotes() || !!(pendingForkEdit && currentSong && normPending && normRaw === normPending);
         startForkFromNaddr(raw, $('songForkStatus'), false, keepCurrent);
       };
       $('songForkLoad').onclick = triggerForkFromInput;
@@ -2984,11 +3055,23 @@
     if ($('songForkExit')) {
       $('songForkExit').onclick = function () {
         exitForkMode();
-        var nIn = $('songForkNaddr');
-        if (nIn) nIn.value = '';
+        syncForkNaddrInputs('');
         var st = $('songEditStatus');
         if (st) { st.textContent = ''; st.className = 'status'; }
         renderSongPreview();
+      };
+    }
+    if ($('songOpenJsonImport')) {
+      $('songOpenJsonImport').onclick = function () {
+        var det = $('jsonImport');
+        if (det) {
+          det.open = true;
+          try { det.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) {}
+        }
+        var box = $('jsonPasteBox');
+        if (box && typeof box.focus === 'function') {
+          try { box.focus(); } catch (e) {}
+        }
       };
     }
     $('songPublish').onclick = function () {
@@ -5705,8 +5788,8 @@
     songEdit.dur = [0.125, 0.25, 0.5, 1, 2].indexOf(Number(edit.dur)) >= 0 ? Number(edit.dur) : 0.5;
     songEdit.oct = Math.max(3, Math.min(6, parseInt(edit.oct, 10) || 5));
     pendingDraftFork = cleanDraftFork(draft.fork);
-    if (pendingDraftFork && $('songForkNaddr') && pendingDraftFork.naddr) {
-      $('songForkNaddr').value = pendingDraftFork.naddr;
+    if (pendingDraftFork && pendingDraftFork.naddr) {
+      syncForkNaddrInputs(pendingDraftFork.naddr);
     }
     draftMeta.song.sig = draftSignature(songDraftState());
     setDraftStatus('song', 'draftRestored', draft.savedAt);
@@ -5717,7 +5800,7 @@
     var info = pendingDraftFork;
     pendingDraftFork = null;
     pendingForkEdit = info;
-    if ($('songForkNaddr') && info.naddr) $('songForkNaddr').value = info.naddr;
+    if (info.naddr) syncForkNaddrInputs(info.naddr);
     attachForkBaseForEdit(pendingForkEdit, $('songForkStatus'));
   }
   function initDrafts() {
