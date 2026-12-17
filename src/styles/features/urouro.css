@@ -2530,15 +2530,21 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   position: absolute;
   left: 12px;
   top: 56px;
-  max-width: min(280px, 70vw);
-  font-size: 11px;
-  line-height: 1.3;
-  color: #fff;
-  text-shadow: 0 1px 3px rgba(15, 23, 42, 0.65);
+  /* 右上のレベル・残高表示（約130px）と重ならない幅に抑える */
+  max-width: min(320px, calc(100% - 170px));
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: #475569;
+  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid rgba(226, 232, 240, 0.6);
+  border-radius: 999px;
+  padding: 3px 10px;
   overflow-wrap: anywhere;
   white-space: pre-line;
   pointer-events: none;
-  z-index: 2;
+  /* アバターや吹き出しより奥に置く（後から追加されるアバターが上に描かれる） */
+  z-index: 0;
 }
 .urouro-jukebox-now-label[hidden] { display: none; }
 .urouro-jukebox-lists {
