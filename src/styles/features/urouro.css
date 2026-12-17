@@ -2533,7 +2533,7 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   top: 56px;
   /* 右上のレベル・残高表示（約130px）と重ならない幅に抑える */
   max-width: min(320px, calc(100% - 170px));
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 600;
   line-height: 1.35;
   /* 残高表示と同じく空で切り替える: 明るい空はグレー、夜は落とした白（影は付けない） */
