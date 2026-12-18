@@ -25,6 +25,23 @@ function getAccountSetting(settings, settingsManager, key) {
   return settings ? settings[key] : undefined;
 }
 
+/**
+ * 指定アカウントの保存済み設定に鍵が実在するか。
+ * loginMethod は「最後に使った方式」の記録にすぎず、未保存ログインや
+ * 鍵削除の後も残るため、バッジ表示は実鍵の有無で判定する。
+ */
+function hasStoredKeyForAccount(accountId, key, settings, settingsManager, isCurrent) {
+  if (isCurrent && getAccountSetting(settings, settingsManager, key)) return true;
+  try {
+    const raw = localStorage.getItem(`appSettings.${String(accountId).toLowerCase()}`);
+    if (!raw) return false;
+    const obj = JSON.parse(raw);
+    return !!(obj && obj[key]);
+  } catch (e) {
+    return false;
+  }
+}
+
 function clearExportNsecPanel() {
   const panel = $('#accountExportNsecPanel');
   if (!panel) return;
@@ -394,7 +411,16 @@ function renderAccountModal(state, settings, settingsManager, authCallbacks) {
         'nip46': { icon: 'link', label: t('account.method.nip46') },
         'read-only': { icon: 'eye', label: t('account.method.read_only') }
       };
-      const methodInfo = methodMap[acc.loginMethod] || { icon: 'warn', label: t('account.method.unsaved') };
+      // パスワード/パスキーのバッジは保存済みの鍵が実在するときだけ出す。
+      // 鍵が無い（未保存ログイン・鍵削除後）場合は「未保存」と表示し、
+      // 保存済みだと誤認させない。
+      let effectiveMethod = acc.loginMethod;
+      if (effectiveMethod === 'nsec' && !hasStoredKeyForAccount(acc.id, 'encryptedNsec', settings, settingsManager, isCurrent)) {
+        effectiveMethod = null;
+      } else if (effectiveMethod === 'nsec-passkey' && !hasStoredKeyForAccount(acc.id, 'passkeyEncryptedNsec', settings, settingsManager, isCurrent)) {
+        effectiveMethod = null;
+      }
+      const methodInfo = methodMap[effectiveMethod] || { icon: 'warn', label: t('account.method.unsaved') };
 
       item.innerHTML = `
         <div class="account-item-main">

@@ -642,10 +642,9 @@ export async function autoLogin(state, settings, settingsManager, loginFn) {
             try { window.__nokakoiAuthPending = false; } catch (e) { }
             return;
           } else {
+            // 復号失敗で保存済み資格情報を消さない。一時的な失敗
+            // （別デバイスのPRF差異等）でも消えると再登録まで復旧できない。
             console.warn('[Auth] ❌ 復号nsecが不正');
-            settingsManager.set('passkeyCredentialId', null);
-            settingsManager.set('passkeyEncryptedNsec', null);
-            settingsManager.set('preferredSigner', null);
           }
         } else {
           console.warn('[Auth] ❌ パスキー認証失敗');
@@ -748,14 +747,13 @@ export async function autoLogin(state, settings, settingsManager, loginFn) {
             state.signer = 'nsec';
             await loginFn();
           } else {
+            // 誤入力とデータ破損は復号失敗として区別できないため、
+            // 保存済みの暗号鍵は消さない（消すと正しいパスワードでも
+            // 二度と復旧できない）。再試行できるよう設定は保持する。
             alert(t('auth.password_incorrect'));
-            settingsManager.set('encryptedNsec', null);
-            settingsManager.set('preferredSigner', null);
           }
         } catch (e) {
           alert(t('auth.decrypt_failed', { msg: (e && e.message) }));
-          settingsManager.set('encryptedNsec', null);
-          settingsManager.set('preferredSigner', null);
         }
       });
       isPasskeyAuthPending = false;

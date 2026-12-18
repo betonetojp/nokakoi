@@ -7,7 +7,9 @@ const mocks = vi.hoisted(() => ({
   clearFullState: vi.fn(),
   clearNip46LocalSecretKey: vi.fn(),
   decryptNip46SessionWithPasskey: vi.fn(),
+  decryptNsec: vi.fn(),
   decryptNsecWithPasskey: vi.fn(),
+  showPasswordModal: vi.fn(),
   getNip46LocalSecretKey: vi.fn(),
   getNip46ProtectedSession: vi.fn(),
   loadProfile: vi.fn(),
@@ -29,7 +31,7 @@ vi.mock('../../utils/utils.js', () => ({
   escapeHtml: value => String(value),
   replaceBadgeEmoji: value => value
 }));
-vi.mock('../crypto.js', () => ({ bytesToHex: vi.fn(), decryptNsec: vi.fn() }));
+vi.mock('../crypto.js', () => ({ bytesToHex: vi.fn(), decryptNsec: mocks.decryptNsec }));
 vi.mock('../nostr-compat.js', () => ({
   getNip19: () => ({}),
   getPublicKey: () => vi.fn()
@@ -72,7 +74,7 @@ vi.mock('../nip46.js', () => ({
   DEFAULT_NIP46_RELAYS: [],
   Nip46Client: mocks.Nip46Client
 }));
-vi.mock('./nsec-auth.js', () => ({ showPasswordModal: vi.fn() }));
+vi.mock('./nsec-auth.js', () => ({ showPasswordModal: mocks.showPasswordModal }));
 vi.mock('./nip46-session.js', () => ({
   clearNip46LocalSecretKey: mocks.clearNip46LocalSecretKey,
   getNip46LocalSecretKey: mocks.getNip46LocalSecretKey,
@@ -231,6 +233,55 @@ describe('auth core', () => {
     expect(state.signer).toBe('nsec');
     expect(loginFn).toHaveBeenCalled();
     expect(window.__nokakoiAuthPending).toBe(false);
+  });
+
+  it('keeps the saved encrypted nsec when the auto-login password is wrong', async () => {
+    vi.useFakeTimers();
+    const settings = {
+      encryptedNsec: 'encrypted-nsec',
+      preferredSigner: 'nsec'
+    };
+    const settingsManager = createSettings(settings);
+    const state = { nip46: {}, pubkey: null, relays: [], signer: 'auto' };
+    const loginFn = vi.fn(async () => {});
+    mocks.decryptNsec.mockResolvedValue(null); // AES-GCM: 誤入力は null になる
+    mocks.showPasswordModal.mockImplementation(async (onConfirm) => {
+      await onConfirm('wrong-password');
+    });
+
+    const result = autoLogin(state, settings, settingsManager, loginFn);
+    await vi.advanceTimersByTimeAsync(350);
+    await result;
+
+    expect(mocks.showPasswordModal).toHaveBeenCalledTimes(1);
+    expect(loginFn).not.toHaveBeenCalled();
+    // 誤入力で保存済みの鍵を消すと正しいパスワードでも復旧できない
+    expect(settingsManager.set).not.toHaveBeenCalledWith('encryptedNsec', null);
+    expect(settingsManager.set).not.toHaveBeenCalledWith('preferredSigner', null);
+    expect(settingsManager.settings.encryptedNsec).toBe('encrypted-nsec');
+  });
+
+  it('keeps passkey credentials when passkey auto-login decryption is invalid', async () => {
+    vi.useFakeTimers();
+    const settings = {
+      passkeyCredentialId: 'credential',
+      passkeyEncryptedNsec: 'encrypted',
+      preferredSigner: 'nsec-passkey'
+    };
+    const settingsManager = createSettings(settings);
+    const state = { pubkey: null, relays: [], signer: 'auto' };
+    const loginFn = vi.fn(async () => {});
+    mocks.authenticateWithPasskey.mockResolvedValue({ prfKey: 'prf', success: true });
+    mocks.decryptNsecWithPasskey.mockResolvedValue(null);
+
+    const result = autoLogin(state, settings, settingsManager, loginFn);
+    await vi.advanceTimersByTimeAsync(350);
+    await result;
+
+    expect(loginFn).not.toHaveBeenCalled();
+    expect(settingsManager.set).not.toHaveBeenCalledWith('passkeyCredentialId', null);
+    expect(settingsManager.set).not.toHaveBeenCalledWith('passkeyEncryptedNsec', null);
+    expect(settingsManager.set).not.toHaveBeenCalledWith('preferredSigner', null);
   });
 
   it('restores a protected NIP-46 session through its dedicated passkey', async () => {

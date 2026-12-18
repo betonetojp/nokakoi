@@ -142,6 +142,51 @@ describe('account-modal', () => {
     expect(authCore.logout).toHaveBeenCalledWith(mockState, mockSettings, mockSettingsManager, restartFeeds);
   });
 
+  it('shows the unsaved label for an nsec account with no stored key behind it', () => {
+    // loginMethod='nsec' でも保存済み鍵が無ければ「パスワード」ではなく「未保存」
+    localStorage.removeItem('appSettings.target_pk_456');
+    localStorage.removeItem('appSettings.active_pk_123');
+
+    openAccountModal(mockState, mockSettings, mockSettingsManager, {});
+
+    const metas = document.querySelectorAll('.account-user-meta');
+    expect(metas.length).toBe(2);
+    metas.forEach(meta => {
+      expect(meta.textContent).toContain('account.method.unsaved');
+      expect(meta.textContent).not.toContain('account.method.password');
+    });
+  });
+
+  it('shows the password label only when a stored encrypted key exists for that account', () => {
+    localStorage.setItem('appSettings.target_pk_456', JSON.stringify({ encryptedNsec: 'enc' }));
+    localStorage.removeItem('appSettings.active_pk_123');
+
+    openAccountModal(mockState, mockSettings, mockSettingsManager, {});
+
+    const metas = document.querySelectorAll('.account-user-meta');
+    expect(metas.length).toBe(2);
+    // active (鍵なし) は未保存、target (鍵あり) はパスワード
+    expect(metas[0].textContent).toContain('account.method.unsaved');
+    expect(metas[1].textContent).toContain('account.method.password');
+    expect(metas[1].textContent).not.toContain('account.method.unsaved');
+  });
+
+  it('shows the unsaved label for a passkey account with no stored passkey key', () => {
+    accountManager.getAccountList.mockReturnValue({
+      activeAccountId: 'active_pk_123',
+      accounts: [
+        { id: 'active_pk_123', loginMethod: 'nsec-passkey', displayName: 'Account 1', createdAt: 1000 }
+      ]
+    });
+    localStorage.removeItem('appSettings.active_pk_123');
+
+    openAccountModal(mockState, mockSettings, mockSettingsManager, {});
+
+    const meta = document.querySelector('.account-user-meta');
+    expect(meta.textContent).toContain('account.method.unsaved');
+    expect(meta.textContent).not.toContain('account.method.passkey');
+  });
+
   it('hides secret key export button for nip07, nip46, and read-only accounts', () => {
     for (const method of ['nip07', 'nip46', 'read-only']) {
       mockState.signer = method;

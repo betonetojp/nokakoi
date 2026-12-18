@@ -74,14 +74,12 @@ export function setupAuthUI(state, settings, settingsManager, {
                 state.signer = 'nsec';
                 try { await login(state, settings, settingsManager, restartFeeds, enableComposerScroll); } catch (e) { console.warn('[Auth] パスワード復号後のログインに失敗', e); }
               } else {
+                // 誤入力で保存済みの暗号鍵を消さない（auth-core の
+                // 自動ログイン側と同じ理由。再試行で復旧できるようにする）
                 alert(t('auth.password_incorrect'));
-                settingsManager.set('encryptedNsec', null);
-                settingsManager.set('preferredSigner', null);
               }
             } catch (e) {
               alert(t('auth.decrypt_failed', { msg: (e && e.message) }));
-              settingsManager.set('encryptedNsec', null);
-              settingsManager.set('preferredSigner', null);
             }
           });
           return;
