@@ -966,6 +966,26 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   opacity: 0.85;
 }
 
+/* コインシャワーの今月集計（もちもの残高行。初回イベント経験後にだけ出る） */
+.urouro-coin-shower-total {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 10px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  opacity: 0.9;
+}
+
+.urouro-coin-shower-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #ef4444;
+  border: 1.5px solid #991b1b;
+  flex: none;
+}
+
 @keyframes urouro-coin-event-result-pop {
   0% { transform: translate(-50%, -50%) scale(0.85); opacity: 0; }
   100% { transform: translate(-50%, -50%) scale(1); opacity: 1; }

@@ -385,11 +385,15 @@ describe('urouro-view', () => {
     expect(container.querySelector('.urouro-sign-body').textContent)
       .toContain('更新情報はうろうろチャンネルで流してるよ');
 
-    // 遊び方タブには出ない
+    // 遊び方タブにはチャンネルボタンは出ず、統計リンクが出る
     const howtoTab = [...container.querySelectorAll('.urouro-sign-tab')]
       .find(el => el.textContent === '遊び方');
     howtoTab.click();
-    expect(container.querySelector('.urouro-sign-channel-btn')).toBeNull();
+    expect(container.querySelector('.urouro-sign-stats-btn')).toBeTruthy();
+    expect(container.querySelector('.urouro-sign-stats-btn').textContent)
+      .toContain('統計');
+    expect([...container.querySelectorAll('.urouro-sign-channel-btn')]
+      .filter(el => el.textContent.includes('チャンネル'))).toHaveLength(0);
 
     pauseUrouroView();
   });

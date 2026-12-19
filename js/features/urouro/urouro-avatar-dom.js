@@ -4,7 +4,7 @@
 
 import { truncateByGraphemeVisible, truncateName, getGraphemeClusterEnd, createIconEl } from '../../utils/utils.js';
 import { sanitizeUrlCandidate } from '../../utils/sanitize-url.js';
-import { getUrouroItem, isBadgeHandRef, BADGE_MEDAL_HAND, URO_COIN_DROP_ID, URO_COIN_IMAGE_SRC, OMIKUJI_RESULTS } from './urouro-equipment.js';
+import { getUrouroItem, isBadgeHandRef, BADGE_MEDAL_HAND, URO_COIN_DROP_ID, URO_COIN_IMAGE_SRC, URO_COIN_RED_IMAGE_SRC, OMIKUJI_RESULTS } from './urouro-equipment.js';
 import { t } from '../../utils/i18n.js';
 
 const MEDIA_URL_RE = /https?:\/\/[^\s<>"'`]+\.(?:png|jpe?g|gif|webp|avif|svg|mp4|webm|mov)(?:\?[^\s<>"'`]*)?/gi;
@@ -566,6 +566,9 @@ export class UrouroRenderer {
     if (typeof Image === 'function') {
       this._coinImg = new Image();
       this._coinImg.src = URO_COIN_IMAGE_SRC;
+      // コインシャワーは赤コイン画像（残高コインと見分ける）
+      this._coinRedImg = new Image();
+      this._coinRedImg.src = URO_COIN_RED_IMAGE_SRC;
     }
     this._coinCanvasW = 0;
     this._coinCanvasH = 0;
@@ -1864,7 +1867,7 @@ export class UrouroRenderer {
     if (ctx) {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, w, h);
-      const imgReady = this._coinImg && this._coinImg.complete && this._coinImg.naturalWidth > 0;
+      const imgReady = this._coinRedImg && this._coinRedImg.complete && this._coinRedImg.naturalWidth > 0;
       const sparklePhase = Math.floor(nowMs / 220);
       let coinIndex = 0;
       for (const coin of state.coins) {
@@ -1874,17 +1877,17 @@ export class UrouroRenderer {
         ctx.fillStyle = 'rgba(100, 116, 139, 0.22)';
         ctx.fill();
         if (imgReady) {
-          ctx.drawImage(this._coinImg, coin.x - 11, coin.y - 11, 22, 22);
+          ctx.drawImage(this._coinRedImg, coin.x - 11, coin.y - 11, 22, 22);
         } else {
-          // 画像が読めるまでの代替: 金の円＋「の」
+          // 画像が読めるまでの代替: 赤い円＋「の」
           ctx.beginPath();
           ctx.arc(coin.x, coin.y, 10, 0, Math.PI * 2);
-          ctx.fillStyle = '#fbbf24';
+          ctx.fillStyle = '#ef4444';
           ctx.fill();
           ctx.lineWidth = 2;
-          ctx.strokeStyle = '#b45309';
+          ctx.strokeStyle = '#991b1b';
           ctx.stroke();
-          ctx.fillStyle = '#92400e';
+          ctx.fillStyle = '#fff7ed';
           ctx.font = 'bold 11px sans-serif';
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';

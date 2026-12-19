@@ -131,6 +131,7 @@ const FALLBACK_TEXT = {
   'urouro.sign.newsSeasonNewYear': '・1/7までは正月限定のアイテムも落ちるよ。おみくじも引けるよ🎍',
   'urouro.sign.newsBodyBeta': '・ここはベータ広場だよ。本番とはデータが別だよ\n・装備・ウーロ・実績はまっさらから始まるよ\n・右上の人数は、今アクションしてる人の数だよ\n・更新情報はうろうろチャンネルで流してるよ',
   'urouro.sign.channel': 'うろうろチャンネルを見る',
+  'urouro.sign.stats': 'みんなの統計を見る',
   'urouro.sign.howtoBody': '・落ちてるものに近づくと拾えるよ\n・アクションメニューでジャンプ・ダンス・ハイタッチ\n・他のうろびとに近づくと、ハイタッチできるよ\n・他のうろびとをタップすると、その人の投稿が見えるよ\n・アイテムボックスで付け替え、図鑑でコレクション確認\n・クラッカーと花火と焚き火はウーロで買えるよ',
   'urouro.sign.from': 'べたみゅより🧸',
   'urouro.event.christmas.name': 'クリスマスイベント',
@@ -312,7 +313,8 @@ const FALLBACK_TEXT = {
   'urouro.coinEvent.anchor': 'アンカーへ移動',
   'urouro.coinEvent.result': '{count}まい拾ったよ！',
   'urouro.coinEvent.resultZero': '今回は拾えなかった…次に期待！',
-  'urouro.coinEvent.periodTotal': '今月 {count}まい'
+  'urouro.coinEvent.periodTotal': '今月 {count}まい',
+  'urouro.coinEvent.monthTotal': 'シャワー 今月 {count}まい'
 };
 
 // 実績帳。hidden は達成するまで存在が見えない
@@ -1076,6 +1078,19 @@ class UrouroController {
       this.signPanelEl.appendChild(channelBtn);
     } else {
       this.signPanelEl.appendChild(body);
+      // 遊び方の末尾に統計ページへのリンク（ベータはベータ用統計へ）
+      const statsBtn = document.createElement('button');
+      statsBtn.type = 'button';
+      statsBtn.className = 'urouro-sign-channel-btn urouro-sign-stats-btn';
+      statsBtn.textContent = tr('urouro.sign.stats');
+      statsBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const url = UROURO_BETA
+          ? 'https://nokakoi.com/docs/urouro/stats-beta/'
+          : 'https://nokakoi.com/docs/urouro/stats/';
+        try { window.open(url, '_blank', 'noopener'); } catch (_e) { }
+      });
+      this.signPanelEl.appendChild(statsBtn);
     }
     const from = document.createElement('button');
     from.type = 'button';
@@ -2314,6 +2329,24 @@ class UrouroController {
       }
       this.uroBalanceEl.appendChild(makeCoin());
       this.uroBalanceEl.appendChild(balanceText);
+      // コインシャワーの今月集計は、イベントを一度でも経験してから見せる
+      const coinResults = this._equipment && this._equipment.coinEvents
+        ? this._equipment.coinEvents.results : null;
+      if (coinResults && Object.keys(coinResults).length > 0) {
+        const shower = document.createElement('span');
+        shower.className = 'urouro-coin-shower-total';
+        const dot = document.createElement('span');
+        dot.className = 'urouro-coin-shower-dot';
+        shower.appendChild(dot);
+        const showerText = document.createElement('span');
+        showerText.textContent = tr('urouro.coinEvent.monthTotal', {
+          count: coinEventPeriodTotal(
+            this._equipment.coinEvents, jstDateKey(Date.now()).slice(0, 7)
+          )
+        });
+        shower.appendChild(showerText);
+        this.uroBalanceEl.appendChild(shower);
+      }
     }
     if (this.plazaBalanceEl) {
       const show = !!this._equipmentPubkey;
@@ -2486,6 +2519,7 @@ class UrouroController {
       periodTotal = coinEventPeriodTotal(
         this._equipment.coinEvents, jstDateKey(Date.now()).slice(0, 7)
       );
+      this._updateUroBalanceUi(uroBalance(this._equipment.uro));
     }
     if (!this.active) return;
     try {
