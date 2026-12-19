@@ -34,7 +34,13 @@ import {
   addProfileBadgeTags,
   removeProfileBadgeTags,
   moveProfileBadgeTags,
-  awardReferencesBadge
+  awardReferencesBadge,
+  sanitizeCoinEvents,
+  mergeCoinEvents,
+  recordCoinEventResult,
+  coinEventTotal,
+  coinEventPeriodTotal,
+  COIN_EVENT_RESULT_MAX
 } from './urouro-equipment.js';
 
 describe('urouro-equipment', () => {
@@ -77,13 +83,15 @@ describe('urouro-equipment', () => {
     expect(parseEquipmentState(content))
       .toEqual({
         equipped: { head: 'cap' }, owned: ['cap', 'flag'],
-        uro: { earned: 0, spent: 0 }, achievements: ['plaza-post'], counters: {}
+        uro: { earned: 0, spent: 0 }, achievements: ['plaza-post'], counters: {},
+        coinEvents: { results: {} }
       });
     // v:1（ownedなし）は装備中を所持として読む
     expect(parseEquipmentState('{"v":1,"equipped":{"hand":"umbrella"}}'))
       .toEqual({
         equipped: { hand: 'umbrella' }, owned: ['umbrella'],
-        uro: { earned: 0, spent: 0 }, achievements: [], counters: {}
+        uro: { earned: 0, spent: 0 }, achievements: [], counters: {},
+        coinEvents: { results: {} }
       });
     // 実績フラグは和集合で統合される
     const merged = mergeEquipmentState(
@@ -137,6 +145,9 @@ describe('urouro-equipment', () => {
     // あいさつ連鎖カウンタも同期対象（参加したかどうかだけで、相手は分からない）
     expect(sanitizeCounters({ waveChain: 1 })).toEqual({ waveChain: 1 });
     expect(mergeCounters({ waveChain: 1 }, {})).toEqual({ waveChain: 1 });
+    // コインイベントのカウンタも回数・枚数だけを同期する
+    expect(sanitizeCounters({ coinEventPlays: 2, coinEventCoins: 31, anchorDashes: 9 }))
+      .toEqual({ coinEventPlays: 2, coinEventCoins: 31, anchorDashes: 9 });
 
     const merged = mergeEquipmentState(
       { counters: { pickups: 5 } }, { counters: { pickups: 2, fireworks: 1 } }, 1000, 2000
@@ -547,5 +558,63 @@ describe('urouro-equipment', () => {
     // a タグが無い授与は落とさない
     expect(awardReferencesBadge({ tags: [['p', 'f'.repeat(64)]] }, issuer, 'urouro-tester')).toBe(true);
     expect(awardReferencesBadge(null, issuer, 'urouro-tester')).toBe(true);
+  });
+
+  it('merges coin event results per event so double participation counts once', () => {
+    // スマホで12枚、PCで9枚拾った同じイベントは多い方だけ数える
+    const phone = { results: { 'coin-100': 12, 'coin-101': 5 } };
+    const pc = { results: { 'coin-100': 9, 'coin-102': 7 } };
+    const merged = mergeCoinEvents(phone, pc);
+    expect(merged.results).toEqual({ 'coin-100': 12, 'coin-101': 5, 'coin-102': 7 });
+    expect(coinEventTotal(merged)).toBe(24);
+    // 記録も同じ規則（小さい結果で上書きされない）
+    expect(recordCoinEventResult(merged, 'coin-100', 3).results['coin-100']).toBe(12);
+    expect(recordCoinEventResult(merged, 'coin-103', 4).results['coin-103']).toBe(4);
+    // 0枚・不正ID・テストIDは記録しない
+    expect(recordCoinEventResult(merged, 'coin-104', 0).results['coin-104']).toBeUndefined();
+    expect(recordCoinEventResult(merged, 'coin-test-123', 5).results['coin-test-123']).toBeUndefined();
+  });
+
+  it('sanitizes coin event results and caps the retained window', () => {
+    expect(sanitizeCoinEvents(null)).toEqual({ results: {} });
+    expect(sanitizeCoinEvents({ results: { 'coin-1': 5, 'coin-x': 3, 'coin-2': -1, 'coin-3': 1e9 } }))
+      .toEqual({ results: { 'coin-1': 5, 'coin-3': 10_000 } });
+    const many = { results: {} };
+    for (let i = 0; i < COIN_EVENT_RESULT_MAX + 25; i++) {
+      many.results[`coin-${1000 + i}`] = 1;
+    }
+    const capped = sanitizeCoinEvents(many);
+    expect(Object.keys(capped.results)).toHaveLength(COIN_EVENT_RESULT_MAX);
+    // 新しい方（バケット番号の大きい方）が残る
+    expect(capped.results['coin-1224']).toBe(1);
+    expect(capped.results['coin-1000']).toBeUndefined();
+  });
+
+  it('totals coin events per JST month from the retained results', () => {
+    // バケット開始時刻の JST 月で振り分ける
+    const decBucket = Math.floor(Date.UTC(2026, 11, 20, 3, 0) / (30 * 60 * 1000));
+    const janBucket = Math.floor(Date.UTC(2027, 0, 5, 3, 0) / (30 * 60 * 1000));
+    const state = { results: { [`coin-${decBucket}`]: 10, [`coin-${janBucket}`]: 7 } };
+    expect(coinEventPeriodTotal(state, '2026-12')).toBe(10);
+    expect(coinEventPeriodTotal(state, '2027-01')).toBe(7);
+    expect(coinEventPeriodTotal(state, '2027-02')).toBe(0);
+    expect(coinEventTotal(state)).toBe(17);
+  });
+
+  it('round-trips coin events through equipment content and merge', () => {
+    const content = buildEquipmentContent({}, [], null, [], null, { results: { 'coin-7': 11 } });
+    expect(parseEquipmentState(content).coinEvents).toEqual({ results: { 'coin-7': 11 } });
+    const merged = mergeEquipmentState(
+      { coinEvents: { results: { 'coin-7': 11 } } },
+      { coinEvents: { results: { 'coin-7': 4, 'coin-8': 2 } } },
+      1000, 2000
+    );
+    expect(merged.coinEvents.results).toEqual({ 'coin-7': 11, 'coin-8': 2 });
+    expect(merged.differsFromRemote).toBe(true);
+    expect(mergeEquipmentState(
+      { coinEvents: { results: { 'coin-7': 11 } } },
+      { coinEvents: { results: { 'coin-7': 11 } } },
+      1000, 2000
+    ).differsFromRemote).toBe(false);
   });
 });

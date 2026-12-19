@@ -1019,6 +1019,74 @@ describe('urouro-view', () => {
     expect(computeSky(after).sky).toBe('night');
   });
 
+  it('coin event end records the result and counters; test events are not recorded', () => {
+    const myPk = 'a'.repeat(64);
+    const state = makeState({ pubkey: myPk });
+    const sm = makeSettingsManager();
+    getAppState.mockReturnValue(state);
+    getSettingsManager.mockReturnValue(sm);
+    const container = document.getElementById('feed-urouro');
+    initUrouroView(container, state, sm);
+    resumeUrouroView();
+    const view = _getUrouroControllerForTest();
+    view._ensureOwnEquipment();
+
+    view._onCoinEventEnd({
+      eventId: 'coin-5', tally: 7, totalCoins: 27,
+      startedAt: Date.now() - 30_000, endsAt: Date.now(), test: false
+    });
+    expect(view._equipment.coinEvents.results['coin-5']).toBe(7);
+    const ach = view._ensureAchievements();
+    expect(ach.counters.coinEventPlays).toBe(1);
+    expect(ach.counters.coinEventCoins).toBe(7);
+    // 結果行が出る
+    expect(view.coinResultEl.hidden).toBe(false);
+    expect(view.coinResultEl.textContent).toContain('7');
+
+    // テスト用イベントの結果は記録されない
+    view._onCoinEventEnd({
+      eventId: 'coin-test-1', tally: 9, totalCoins: 27,
+      startedAt: Date.now() - 30_000, endsAt: Date.now(), test: true
+    });
+    expect(view._equipment.coinEvents.results['coin-test-1']).toBeUndefined();
+    expect(ach.counters.coinEventPlays).toBe(1);
+    expect(ach.counters.coinEventCoins).toBe(7);
+  });
+
+  it('coin event HUD shows during the event and anchor taps perform the anchor action', () => {
+    const myPk = 'a'.repeat(64);
+    const state = makeState({ pubkey: myPk });
+    const sm = makeSettingsManager();
+    getAppState.mockReturnValue(state);
+    getSettingsManager.mockReturnValue(sm);
+    const container = document.getElementById('feed-urouro');
+    initUrouroView(container, state, sm);
+    resumeUrouroView();
+    const view = _getUrouroControllerForTest();
+    view._ensureOwnEquipment();
+    expect(view.coinHudEl.hidden).toBe(true);
+
+    const t0 = Date.now() - 1_000;
+    expect(view.engine.startCoinEventForTest(t0, 40_000)).toBe(true);
+    view._syncCoinEventHud();
+    expect(view.coinHudEl.hidden).toBe(false);
+    expect(view.coinHudCountEl.textContent).toContain('0');
+
+    const anchor = view.engine.getCoinEventState(Date.now()).anchor;
+    expect(anchor).not.toBeNull();
+    const perform = vi.fn();
+    view._performAction = perform;
+    view._onCoinAnchorTap(anchor.id);
+    expect(perform).toHaveBeenCalledTimes(1);
+    const [action, tags, options] = perform.mock.calls[0];
+    expect(action).toBe('anchor');
+    expect(tags[0][0]).toBe('target');
+    expect(options.anchorTarget).toEqual({ rx: anchor.rx, ry: anchor.ry });
+    // 期限切れ・不明なアンカーでは何もしない
+    view._onCoinAnchorTap('bogus');
+    expect(perform).toHaveBeenCalledTimes(1);
+  });
+
   it('computeFlyingCompanionShadow: ground Y is fixed and higher means smaller and lighter', () => {
     const low = computeFlyingCompanionShadow(20);
     const usual = computeFlyingCompanionShadow(36);

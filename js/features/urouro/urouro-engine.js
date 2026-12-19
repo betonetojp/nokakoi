@@ -8,6 +8,19 @@ import { sanitizeUrlCandidate } from '../../utils/sanitize-url.js';
 import { extractMatchWords, findSharedWordTarget } from './urouro-words.js';
 import { pickDropItem, sanitizeEquipped, URO_COIN_DROP_ID, jstDateKey, activeSeasonalEventsJst, omikujiResultFor } from './urouro-equipment.js';
 import { UROURO_ACTION_KIND as UROURO_ACTION_KIND_ENV } from './urouro-env.js';
+import {
+  coinEventAt,
+  coinCountForArea,
+  coinPositions,
+  coinAnchorSchedule,
+  coinRatioToPx,
+  segmentDistance,
+  COIN_DASH_SPEED_PX_S,
+  COIN_DASH_ARRIVE_PX,
+  COIN_ANCHOR_LIFETIME_MS,
+  COIN_EVENT_GAP_MS,
+  COIN_EVENT_JOIN_LATE_MIN_REMAINING_MS
+} from './urouro-coin-event.js';
 
 export const REPLY_DISTANCE = 78;
 export const WORD_DISTANCE = 175;
@@ -137,7 +150,10 @@ export const UROURO_ACTIONS = {
   // ジュークボックスで曲を流す合図（naddr タグに曲のアドレス）
   jukebox: { durationMs: 1_600, cooldownMs: 30_000 },
   // おみくじ（正月期間だけ。結果は pubkey＋JST日付で決定的に決まる）
-  omikuji: { durationMs: 2_600, cooldownMs: 15_000 }
+  omikuji: { durationMs: 2_600, cooldownMs: 15_000 },
+  // コインイベントのアンカー直線移動（目標は target タグのステージ比）。
+  // 走り回るのクールダウンとは別枠なので、先に走ってもアンカー移動は使える
+  anchor: { durationMs: 6_000, cooldownMs: 600 }
 };
 /** ダンスが伝播する半径 */
 const DANCE_SPREAD_RADIUS = 160;
@@ -573,6 +589,10 @@ export class UrouroEngine {
     this.onWaveChain = typeof options.onWaveChain === 'function' ? options.onWaveChain : null;
     this.onRemoteAchievement = typeof options.onRemoteAchievement === 'function' ? options.onRemoteAchievement : null;
     this.onRemoteJukebox = typeof options.onRemoteJukebox === 'function' ? options.onRemoteJukebox : null;
+    // 突発コインイベントの通知先（音・HUD・結果の保存はビュー側）
+    this.onCoinEventStart = typeof options.onCoinEventStart === 'function' ? options.onCoinEventStart : null;
+    this.onCoinEventEnd = typeof options.onCoinEventEnd === 'function' ? options.onCoinEventEnd : null;
+    this.onCoinPickup = typeof options.onCoinPickup === 'function' ? options.onCoinPickup : null;
     this._nearSelf = new Set();
     this.fixedMaxAvatars = typeof options.maxAvatars === 'number' ? options.maxAvatars : null;
     this.fixedMaxBubbles = typeof options.maxBubbles === 'number' ? options.maxBubbles : null;
@@ -609,6 +629,11 @@ export class UrouroEngine {
     // 同じブラウザの複数窓ではドロップ担当の1窓だけが抽選・拾いを行う。
     // 担当でない窓では出現・拾い・寿命を止め、ドロップも表示しない
     this._dropLeaderEnabled = true;
+    // 突発コインイベント（個人別フィールド）。開催中だけ保持する
+    this.coinEvent = null;
+    // 終了・見送り済みのイベントID（再開・再生防止）
+    this._coinEventHandled = new Set();
+    this._coinEventLastStepAt = initialNow;
   }
 
   /** 拾える人（ログイン中・署名できる自分）を設定する。空なら誰も拾えない */
@@ -675,6 +700,14 @@ export class UrouroEngine {
         drop.y = clamp(drop.y, b.minY, Math.max(b.minY, h - 90));
       }
     }
+    // コインイベントのコイン・アンカーはステージ比で保持するのでリサイズで
+    // 増減しない。ダッシュ目標だけ px を引き直す
+    for (const av of this.avatars.values()) {
+      if (av.state !== 'coin_dash') continue;
+      const pt = coinRatioToPx(av.dashRx, av.dashRy, b);
+      av.dashX = pt.x;
+      av.dashY = pt.y;
+    }
   }
 
   /** ステージが小さく、ドロップの範囲が狭すぎる間は出現・拾い・寿命を止める */
@@ -712,6 +745,9 @@ export class UrouroEngine {
     this.departedStats.clear();
     this.drops = [];
     this.bonfires = [];
+    this.coinEvent = null;
+    this._coinEventHandled.clear();
+    this._coinEventLastStepAt = now;
     this._nearSelf.clear();
     this._waveChain = null;
     this._nextDropAt = now + 20_000;
@@ -908,6 +944,7 @@ export class UrouroEngine {
     av.knockVx = 0;
     av.knockVy = 0;
     av.knockUntil = 0;
+    av.dashUntil = 0;
 
     const dLeft = av.x;
     const dRight = this.width - av.x;
@@ -1026,7 +1063,16 @@ export class UrouroEngine {
       knockAnchorX: x,
       knockAnchorY: y,
       knockFollow: 0,
-      knockUntil: 0
+      knockUntil: 0,
+      // コインイベントのアンカー直線移動（目標はステージ比＋px）
+      dashRx: 0,
+      dashRy: 0,
+      dashX: x,
+      dashY: y,
+      dashUntil: 0,
+      // 拾い判定（移動経路の線分）用の前フレーム位置
+      _prevX: x,
+      _prevY: y
     };
     this._pickWanderTarget(av, now);
     this.avatars.set(pubkey, av);
@@ -1133,6 +1179,20 @@ export class UrouroEngine {
         if (!activeSeasonalEventsJst(eventMs).has('newyear')) return false;
         options.omikujiDateKey = jstDateKey(eventMs);
       }
+      if (action === 'anchor' && Array.isArray(ev.tags)) {
+        // 目標はステージ比（雪玉の向き・距離と同じく相対情報で渡す）
+        const targetTag = ev.tags.find(t => Array.isArray(t) && t[0] === 'target');
+        if (targetTag) {
+          const [rxRaw, ryRaw] = String(targetTag[1] || '').split(',');
+          const rx = Number(rxRaw);
+          const ry = Number(ryRaw);
+          if (Number.isFinite(rx) && Number.isFinite(ry)) {
+            options.anchorTarget = { rx, ry };
+          }
+        }
+        const eventTag = ev.tags.find(t => Array.isArray(t) && t[0] === 'coin-event');
+        if (eventTag) options.coinEventId = String(eventTag[1] || '').slice(0, 64);
+      }
       this.handleAction(pk, action, now, options);
       return true;
     }
@@ -1223,6 +1283,23 @@ export class UrouroEngine {
         highfiveEstablished = true;
       }
     }
+    if (action === 'anchor') {
+      // アンカー直線移動。目標が読めなければ何もしない（出現だけは済んでいる）
+      const rx = options.anchorTarget ? Number(options.anchorTarget.rx) : NaN;
+      const ry = options.anchorTarget ? Number(options.anchorTarget.ry) : NaN;
+      if (!Number.isFinite(rx) || !Number.isFinite(ry)) return false;
+      av.state = 'coin_dash';
+      av.approachTargetPubkey = null;
+      av.dashRx = clamp(rx, 0, 1);
+      av.dashRy = clamp(ry, 0, 1);
+      const b = getStageBounds(this.width, this.height);
+      const pt = coinRatioToPx(av.dashRx, av.dashRy, b);
+      av.dashX = pt.x;
+      av.dashY = pt.y;
+      const dist = Math.hypot(pt.x - av.x, pt.y - av.y);
+      // 押し合い等で届かない場合の保険（到着しなくてもダッシュは終わる）
+      av.dashUntil = now + (dist / COIN_DASH_SPEED_PX_S) * 1000 + 1_500;
+    }
     av.lastActiveAt = now;
     av.stayDurationMs = DEFAULT_STAY_MS;
     // 「今触ってるかも」の気配。30秒だけ名前の背景色が変わる
@@ -1241,8 +1318,9 @@ export class UrouroEngine {
     else if (action === 'cracker') this._emitSound('urouroCracker', pk);
     else if (action === 'firework') this._emitSound('urouroFireworks', pk);
     else if (action === 'bonfire') this._emitSound('urouroBonfire', pk);
+    else if (action === 'anchor') this._emitSound('urouroAnchorDash', pk);
     // 運動したら痩せる。無言で動き続けるとデフォルトより細くなる
-    const SLIM_AMOUNT = { run: 0.75, dance: 0.4, jump: 0.15 };
+    const SLIM_AMOUNT = { run: 0.75, dance: 0.4, jump: 0.15, anchor: 0.3 };
     if (SLIM_AMOUNT[action]) {
       av.postCount = Math.max(-6, (av.postCount || 0) - SLIM_AMOUNT[action]);
     }
@@ -1695,7 +1773,8 @@ export class UrouroEngine {
       }
       if (av.pendingDanceAt && now >= av.pendingDanceAt) {
         av.pendingDanceAt = 0;
-        if (av.state !== 'leaving') {
+        // ダッシュ中はダンスで足を止めない（直線移動を完走させる）
+        if (av.state !== 'leaving' && av.state !== 'coin_dash') {
           av.action = { type: 'dance', startedAt: now, until: now + UROURO_ACTIONS.dance.durationMs };
           av.postCount = Math.max(-6, (av.postCount || 0) - 0.4);
           av.lastActiveAt = Math.max(av.lastActiveAt, now - av.stayDurationMs + UROURO_ACTIONS.dance.durationMs + 5_000);
@@ -1779,6 +1858,22 @@ export class UrouroEngine {
 
       if (isDancing) {
         // 踊っている間はその場で
+      } else if (av.state === 'coin_dash') {
+        // アンカー直線移動。速さは絶対値（体型倍率だけ既存の公平さに合わせる）。
+        // イベントが終わっても移動は最後まで完走する（拾いだけ止まる）
+        const dx = av.dashX - av.x;
+        const dy = av.dashY - av.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist <= COIN_DASH_ARRIVE_PX || now >= (av.dashUntil || 0)) {
+          av.state = 'idle';
+          av.idleTimer = 900 + this.random() * 900;
+          av.homeX = av.x;
+          av.homeY = av.y;
+        } else {
+          const speed = COIN_DASH_SPEED_PX_S * speedMultiplier;
+          desiredVx = (dx / dist) * speed;
+          desiredVy = (dy / dist) * speed;
+        }
       } else if (av.state === 'wander') {
         const dx = av.targetX - av.x;
         const dy = av.targetY - av.y;
@@ -1849,8 +1944,8 @@ export class UrouroEngine {
         // 接近中（返信・ハイタッチ等）やダンス中の相手は巻き込まない
         const aRunning = !!(a.action && a.action.type === 'run');
         const cRunning = !!(c.action && c.action.type === 'run');
-        const aBusy = a.state.startsWith('approach_') || !!(a.action && a.action.type === 'dance');
-        const cBusy = c.state.startsWith('approach_') || !!(c.action && c.action.type === 'dance');
+        const aBusy = a.state.startsWith('approach_') || a.state === 'coin_dash' || !!(a.action && a.action.type === 'dance');
+        const cBusy = c.state.startsWith('approach_') || c.state === 'coin_dash' || !!(c.action && c.action.type === 'dance');
         // 弾かれて飛んでいる体も運動量を持つ（集団への連鎖）。相対速度に含める
         const aKnockSpeed = Math.hypot(a.knockVx || 0, a.knockVy || 0);
         const cKnockSpeed = Math.hypot(c.knockVx || 0, c.knockVy || 0);
@@ -1967,6 +2062,8 @@ export class UrouroEngine {
 
     // 3. 位置更新・向き・歩行位相・退場完了チェック
     for (const av of avatarList) {
+      av._prevX = av.x;
+      av._prevY = av.y;
       av.x += av.vx * dt;
       av.y += av.vy * dt;
 
@@ -2072,6 +2169,9 @@ export class UrouroEngine {
 
     // 6. 装備ドロップの出現・寿命・拾い判定
     this._stepDrops(now, activeCount);
+
+    // 6.2 突発コインイベントの開始・終了・拾い判定
+    this._stepCoinEvent(now);
 
     // 6.5 自分の近くに来た人を数える（入った瞬間に1回、離れるまで次は数えない）
     if (this.onBump && this.selfPubkey) {
@@ -2214,6 +2314,238 @@ export class UrouroEngine {
       });
       if (this.onPickup) {
         try { this.onPickup(drop.itemId, drop); } catch (_e) { }
+      }
+    }
+  }
+
+  // ---- 突発コインイベント（個人別フィールド） ----
+  // 開始時刻は決定的スケジュール（urouro-coin-event.js）。コインは自分の
+  // アバターの移動経路（線分）でだけ拾える。他人のダッシュは見た目だけで、
+  // 自分のコインは減らない。報酬はウーロ残高とは別のイベント集計。
+
+  _startCoinEvent(schedule, now, test = false) {
+    const count = coinCountForArea(this.width, this.height);
+    if (count <= 0) {
+      this._coinEventHandled.add(schedule.eventId);
+      return false;
+    }
+    this.coinEvent = {
+      eventId: schedule.eventId,
+      startedAt: schedule.startMs,
+      endsAt: schedule.endMs,
+      durationMs: schedule.durationMs,
+      test: !!test,
+      paused: false,
+      tally: 0,
+      coins: coinPositions(schedule.eventId, count).map(p => ({ ...p, taken: false })),
+      anchors: coinAnchorSchedule(schedule.eventId, schedule.durationMs)
+    };
+    if (this.onCoinEventStart) {
+      try { this.onCoinEventStart(this.getCoinEventState(now)); } catch (_e) { }
+    }
+    return true;
+  }
+
+  _endCoinEvent(now) {
+    const ev = this.coinEvent;
+    if (!ev) return;
+    this.coinEvent = null;
+    this._coinEventHandled.add(ev.eventId);
+    while (this._coinEventHandled.size > 64) {
+      this._coinEventHandled.delete(this._coinEventHandled.keys().next().value);
+    }
+    const result = {
+      eventId: ev.eventId,
+      tally: ev.tally,
+      totalCoins: ev.coins.length,
+      startedAt: ev.startedAt,
+      endsAt: ev.endsAt,
+      test: ev.test
+    };
+    if (this.onCoinEventEnd) {
+      try { this.onCoinEventEnd(result); } catch (_e) { }
+    }
+  }
+
+  /**
+   * テスト用に今すぐイベントを始める（試作用。結果は test フラグ付きで返る）。
+   * ステージが小さい間は始まらない（通常イベントと同じ見送り）。
+   */
+  startCoinEventForTest(now = Date.now(), durationMs = 40_000) {
+    if (this.isDropPaused()) return false;
+    if (this.coinEvent) this._endCoinEvent(now);
+    const duration = Math.max(5_000, Math.min(120_000, Number(durationMs) || 40_000));
+    return this._startCoinEvent({
+      eventId: `coin-test-${now}`,
+      startMs: now,
+      durationMs: duration,
+      endMs: now + duration
+    }, now, true);
+  }
+
+  _currentCoinAnchor(now) {
+    const ev = this.coinEvent;
+    if (!ev || ev.paused) return null;
+    const elapsed = now - ev.startedAt;
+    for (const anchor of ev.anchors) {
+      if (elapsed >= anchor.spawnOffsetMs && elapsed < anchor.expiresOffsetMs) {
+        return anchor;
+      }
+    }
+    return null;
+  }
+
+  /**
+   * アンカーの px 位置。外周の少し内側に置き、隅の操作ボタン
+   * （投稿・アクション）に隠れないようにする。
+   */
+  _coinAnchorPx(anchor, bounds) {
+    const inset = 20;
+    const inner = {
+      minX: bounds.minX + inset,
+      maxX: Math.max(bounds.minX + inset + 1, bounds.maxX - inset),
+      minY: bounds.minY + inset,
+      maxY: Math.max(bounds.minY + inset + 1, bounds.maxY - inset)
+    };
+    return coinRatioToPx(anchor.rx, anchor.ry, inner);
+  }
+
+  /**
+   * アンカーをタップしたときの検証。生きているアンカーなら目標（ステージ比）を
+   * 返し、期限切れ・停止中なら null（何も起きない）。
+   */
+  tapCoinAnchor(anchorId, now = Date.now()) {
+    const ev = this.coinEvent;
+    if (!ev || ev.paused) return null;
+    const anchor = this._currentCoinAnchor(now);
+    if (!anchor || anchor.id !== anchorId) return null;
+    const b = getStageBounds(this.width, this.height);
+    const pt = this._coinAnchorPx(anchor, b);
+    return {
+      rx: clamp((pt.x - b.minX) / Math.max(1, b.maxX - b.minX), 0, 1),
+      ry: clamp((pt.y - b.minY) / Math.max(1, b.maxY - b.minY), 0, 1),
+      eventId: ev.eventId
+    };
+  }
+
+  /** 描画・HUD 用のスナップショット（コイン・アンカーは px に展開済み） */
+  getCoinEventState(now = Date.now()) {
+    const ev = this.coinEvent;
+    if (!ev) {
+      return {
+        active: false, eventId: null, tally: 0, totalCoins: 0,
+        remainingMs: 0, durationMs: 0, paused: false, test: false,
+        coins: [], anchor: null
+      };
+    }
+    const b = getStageBounds(this.width, this.height);
+    const coins = [];
+    for (const coin of ev.coins) {
+      if (coin.taken) continue;
+      coins.push(coinRatioToPx(coin.rx, coin.ry, b));
+    }
+    let anchor = null;
+    const current = this._currentCoinAnchor(now);
+    if (current) {
+      const pt = this._coinAnchorPx(current, b);
+      anchor = {
+        id: current.id,
+        x: pt.x,
+        y: pt.y,
+        rx: clamp((pt.x - b.minX) / Math.max(1, b.maxX - b.minX), 0, 1),
+        ry: clamp((pt.y - b.minY) / Math.max(1, b.maxY - b.minY), 0, 1),
+        remainingMs: Math.max(0, ev.startedAt + current.expiresOffsetMs - now),
+        lifetimeMs: COIN_ANCHOR_LIFETIME_MS
+      };
+    }
+    return {
+      active: true,
+      eventId: ev.eventId,
+      tally: ev.tally,
+      totalCoins: ev.coins.length,
+      remainingMs: Math.max(0, ev.endsAt - now),
+      durationMs: ev.durationMs,
+      paused: ev.paused,
+      test: ev.test,
+      coins,
+      anchor
+    };
+  }
+
+  _stepCoinEvent(now) {
+    const prevStepAt = Number.isFinite(this._coinEventLastStepAt) ? this._coinEventLastStepAt : now;
+    const gapMs = Math.max(0, now - prevStepAt);
+    this._coinEventLastStepAt = now;
+
+    if (!this.coinEvent) {
+      const schedule = coinEventAt(now);
+      if (!schedule || this._coinEventHandled.has(schedule.eventId)) return;
+      // ステージが小さい間は開始を遅らせる（狭い帯で拾い放題にしない）。
+      // 見送り確定にはしない: 広げ直せば残り時間で参加できる
+      if (this.isDropPaused()) return;
+      // 離れている間に始まっていたら、残りが短い場合は見送る（古いイベントの再生をしない）
+      const remainingMs = schedule.endMs - now;
+      if (gapMs > COIN_EVENT_GAP_MS
+        && now - schedule.startMs > 5_000
+        && remainingMs < COIN_EVENT_JOIN_LATE_MIN_REMAINING_MS) {
+        this._coinEventHandled.add(schedule.eventId);
+        return;
+      }
+      if (!this._startCoinEvent(schedule, now, false)) return;
+    }
+
+    const ev = this.coinEvent;
+    if (this.isDropPaused()) {
+      // 小さい間は時計を止める（ドロップの寿命停止と同じ流儀）。
+      // ただし離れていた分（大きな gap）は経過として扱い、止め直さない
+      if (gapMs > 0 && gapMs <= COIN_EVENT_GAP_MS) {
+        ev.startedAt += gapMs;
+        ev.endsAt += gapMs;
+      }
+      ev.paused = true;
+      if (now >= ev.endsAt) this._endCoinEvent(now);
+      return;
+    }
+    ev.paused = false;
+    if (now >= ev.endsAt) {
+      this._endCoinEvent(now);
+      return;
+    }
+    this._stepCoinPickup(now);
+  }
+
+  _stepCoinPickup(now) {
+    const ev = this.coinEvent;
+    if (!ev || !this.selfPubkey) return;
+    const self = this.avatars.get(this.selfPubkey);
+    if (!self || self.state === 'leaving') return;
+    const b = getStageBounds(this.width, this.height);
+    // 拾い範囲はドロップと同じ短辺係数（画面比率で相対的な広さを揃える）
+    const pickupRadius = getDropPickupRadius(
+      getAvatarBodyWidth(self),
+      Math.min(this.width, this.height)
+    );
+    // 移動経路（線分）で判定する。中心はドロップ拾いと同じく胴体の高さ
+    const x1 = Number.isFinite(self._prevX) ? self._prevX : self.x;
+    const y1 = (Number.isFinite(self._prevY) ? self._prevY : self.y) - 24;
+    const x2 = self.x;
+    const y2 = self.y - 24;
+    for (const coin of ev.coins) {
+      if (coin.taken) continue;
+      const pt = coinRatioToPx(coin.rx, coin.ry, b);
+      if (segmentDistance(pt.x, pt.y, x1, y1, x2, y2) > pickupRadius) continue;
+      coin.taken = true;
+      ev.tally += 1;
+      this.pops.push({
+        id: `pop_${this._nextEntityId++}`,
+        x: pt.x,
+        y: pt.y - 8,
+        ageMs: 0,
+        durationMs: POP_DURATION_MS,
+        visual: { type: 'emoji', text: '✨' }
+      });
+      if (this.onCoinPickup) {
+        try { this.onCoinPickup(ev.tally, { x: pt.x, y: pt.y }); } catch (_e) { }
       }
     }
   }

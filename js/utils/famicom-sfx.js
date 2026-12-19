@@ -68,7 +68,14 @@ const SFX_PATTERNS = {
     [2093, 0.03], [0, 0.06], [2637.02, 0.03], [0, 0.06],
     [2093, 0.03], [0, 0.06], [2637.02, 0.03], [0, 0.06],
     [2093, 0.03], [0, 0.24], [987.77, 0.07], [783.99, 0.14]
-  ]
+  ],
+  // 突発コインイベント: 開始のファンファーレ、拾いの短いブリップ
+  // （連続で拾うほど呼び出し側で音程を少し上げる）、終了の締め、
+  // アンカー直線移動の上昇スイープ
+  urouroCoinEventStart: [[523.25, 0.05], [659.25, 0.05], [783.99, 0.05], [1046.5, 0.08], [1318.51, 0.14]],
+  urouroCoinPickup: [[1567.98, 0.03], [2093, 0.05]],
+  urouroCoinEventEnd: [[783.99, 0.05], [1046.5, 0.05], [1318.51, 0.16]],
+  urouroAnchorDash: [[392, 0.03], [523.25, 0.03], [659.25, 0.03], [783.99, 0.05]]
 };
 
 // 設定 UI で個別に ON/OFF できるグループ（select 系・うろうろ系は1グループ）
@@ -92,7 +99,11 @@ const SFX_KIND_GROUPS = {
   urouroBounce: 'urouro',
   urouroWheelTick: 'urouro',
   urouroOmikuji: 'urouro',
-  urouroOmikujiKyou: 'urouro'
+  urouroOmikujiKyou: 'urouro',
+  urouroCoinEventStart: 'urouro',
+  urouroCoinPickup: 'urouro',
+  urouroCoinEventEnd: 'urouro',
+  urouroAnchorDash: 'urouro'
 };
 
 export function sfxKindGroup(kind) {

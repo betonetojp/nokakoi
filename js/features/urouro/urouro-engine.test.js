@@ -40,6 +40,11 @@ import {
   isFoodEmoji,
   resolveReactionVisual
 } from './urouro-engine.js';
+import {
+  coinEventForBucket,
+  coinCountForArea,
+  COIN_EVENT_BUCKET_MS
+} from './urouro-coin-event.js';
 
 function makeDeterministicRandom(values = [0.25, 0.65, 0.4, 0.8, 0.15, 0.55]) {
   let idx = 0;
@@ -1854,5 +1859,284 @@ describe('UrouroEngine', () => {
     engine.step(33, BASE_MS + 200_000);
     expect(av.state).toBe('leaving');
     expect(av.opacity).toBeCloseTo(STAY_FADE_MIN_OPACITY, 2);
+  });
+});
+
+describe('UrouroEngine coin event', () => {
+  const BASE_MS = 1_700_000_000_000;
+  const SELF = 'a'.repeat(64);
+  const OTHER = 'b'.repeat(64);
+
+  function makeEngine(width = 800, height = 520, extra = {}) {
+    return new UrouroEngine({
+      width, height, now: BASE_MS, random: makeDeterministicRandom(), ...extra
+    });
+  }
+
+  function nextSchedule(fromMs) {
+    let bucket = Math.floor(fromMs / COIN_EVENT_BUCKET_MS);
+    for (let i = 0; i < 200; i++, bucket++) {
+      const schedule = coinEventForBucket(bucket);
+      if (schedule && schedule.endMs > fromMs) return schedule;
+    }
+    return null;
+  }
+
+  function placeSelf(engine, x, y, now) {
+    engine.handleAction(SELF, 'jump', now);
+    const av = engine.avatars.get(SELF);
+    av.x = x;
+    av.y = y;
+    av.homeX = x;
+    av.homeY = y;
+    av.targetX = x;
+    av.targetY = y;
+    av.state = 'idle';
+    av.idleTimer = 1e9;
+    av._prevX = x;
+    av._prevY = y;
+    return av;
+  }
+
+  it('starts and ends on the deterministic schedule with area-based coin count', () => {
+    const schedule = nextSchedule(BASE_MS);
+    expect(schedule).not.toBeNull();
+    const starts = [];
+    const ends = [];
+    const engine = makeEngine(800, 520, {
+      onCoinEventStart: (s) => starts.push(s),
+      onCoinEventEnd: (r) => ends.push(r)
+    });
+    engine.step(33, schedule.startMs - 100);
+    expect(engine.getCoinEventState(schedule.startMs - 100).active).toBe(false);
+    engine.step(33, schedule.startMs + 100);
+    const state = engine.getCoinEventState(schedule.startMs + 100);
+    expect(state.active).toBe(true);
+    expect(state.eventId).toBe(schedule.eventId);
+    expect(state.totalCoins).toBe(coinCountForArea(800, 520));
+    expect(state.test).toBe(false);
+    expect(starts).toHaveLength(1);
+    engine.step(33, schedule.endMs + 100);
+    expect(engine.getCoinEventState(schedule.endMs + 100).active).toBe(false);
+    expect(ends).toHaveLength(1);
+    expect(ends[0].eventId).toBe(schedule.eventId);
+    expect(ends[0].test).toBe(false);
+    // 終了後にもう一度ステップしても再発火しない
+    engine.step(33, schedule.endMs + 200);
+    expect(ends).toHaveLength(1);
+  });
+
+  it('delays the start while the stage is too small, then joins when it grows', () => {
+    const schedule = nextSchedule(BASE_MS);
+    expect(schedule).not.toBeNull();
+    const engine = makeEngine(800, 400); // 高さ420未満 = ドロップ停止中
+    engine.step(33, schedule.startMs + 100);
+    expect(engine.getCoinEventState(schedule.startMs + 100).active).toBe(false);
+    engine.setStageSize(800, 520);
+    engine.step(33, schedule.startMs + 200);
+    const state = engine.getCoinEventState(schedule.startMs + 200);
+    expect(state.active).toBe(true);
+    expect(state.eventId).toBe(schedule.eventId);
+  });
+
+  it('picks up coins along the anchor dash path and validates anchor taps', () => {
+    const engine = makeEngine();
+    engine.setSelfPubkey(SELF);
+    expect(engine.startCoinEventForTest(BASE_MS, 40_000)).toBe(true);
+    // 最初のアンカー（900ms後）が生きている間はタップできる
+    engine.step(33, BASE_MS + 1_000);
+    const state = engine.getCoinEventState(BASE_MS + 1_000);
+    expect(state.anchor).not.toBeNull();
+    const tapped = engine.tapCoinAnchor(state.anchor.id, BASE_MS + 1_000);
+    expect(tapped).not.toBeNull();
+    expect(tapped.eventId).toBe(state.eventId);
+    // 期限切れのアンカーはタップできない
+    expect(engine.tapCoinAnchor(state.anchor.id, BASE_MS + 1_000 + 2_600)).toBeNull();
+    expect(engine.tapCoinAnchor('bogus', BASE_MS + 1_000)).toBeNull();
+
+    // コインの左に立って、コインの向こうへダッシュする
+    const coin = engine.coinEvent.coins[0];
+    const coinPx = state.coins[0];
+    const av = placeSelf(engine, coinPx.x - 120, coinPx.y + 24, BASE_MS + 1_000);
+    engine.handleAction(SELF, 'anchor', BASE_MS + 1_000, {
+      anchorTarget: { rx: Math.min(1, coin.rx + 0.25), ry: coin.ry }
+    });
+    expect(av.state).toBe('coin_dash');
+    for (let i = 1; i <= 60; i++) {
+      engine.step(33, BASE_MS + 1_000 + i * 33);
+    }
+    expect(coin.taken).toBe(true);
+    expect(engine.coinEvent.tally).toBeGreaterThanOrEqual(1);
+    expect(av.state).not.toBe('coin_dash');
+  });
+
+  it('picks up coins with normal movement too', () => {
+    const engine = makeEngine();
+    engine.setSelfPubkey(SELF);
+    engine.startCoinEventForTest(BASE_MS, 40_000);
+    const state = engine.getCoinEventState(BASE_MS);
+    const coinPx = state.coins[0];
+    placeSelf(engine, coinPx.x, coinPx.y + 24, BASE_MS);
+    engine.step(33, BASE_MS + 33);
+    expect(engine.coinEvent.coins[0].taken).toBe(true);
+    expect(engine.coinEvent.tally).toBe(1);
+  });
+
+  it('keeps coin count and ratios across a mid-event resize', () => {
+    const engine = makeEngine();
+    engine.startCoinEventForTest(BASE_MS, 40_000);
+    const before = engine.coinEvent.coins.map(c => ({ rx: c.rx, ry: c.ry }));
+    engine.setStageSize(1280, 720);
+    const state = engine.getCoinEventState(BASE_MS + 100);
+    expect(state.totalCoins).toBe(before.length);
+    expect(engine.coinEvent.coins.map(c => ({ rx: c.rx, ry: c.ry }))).toEqual(before);
+    // px は新しいステージに合わせて引き直される
+    expect(state.coins[0].x).toBeGreaterThan(0);
+  });
+
+  it('pauses the event clock while the stage is squeezed and resumes after', () => {
+    const engine = makeEngine();
+    engine.startCoinEventForTest(BASE_MS, 40_000);
+    engine.step(33, BASE_MS + 33);
+    const remainingBefore = engine.getCoinEventState(BASE_MS + 33).remainingMs;
+    engine.setStageSize(300, 300);
+    for (let i = 1; i <= 10; i++) {
+      engine.step(33, BASE_MS + 33 + i * 33);
+    }
+    const pausedState = engine.getCoinEventState(BASE_MS + 363);
+    expect(pausedState.active).toBe(true);
+    expect(pausedState.paused).toBe(true);
+    expect(pausedState.anchor).toBeNull();
+    // 止まっている間は残り時間がほぼ減らない
+    expect(Math.abs(pausedState.remainingMs - remainingBefore)).toBeLessThan(80);
+    engine.setStageSize(800, 520);
+    engine.step(33, BASE_MS + 396);
+    expect(engine.getCoinEventState(BASE_MS + 396).paused).toBe(false);
+  });
+
+  it('skips a scheduled event while the stage is squeezed', () => {
+    const schedule = nextSchedule(BASE_MS);
+    const engine = makeEngine(300, 300);
+    engine.step(33, schedule.startMs + 100);
+    expect(engine.getCoinEventState(schedule.startMs + 100).active).toBe(false);
+    // 大きく戻せば、残り時間で参加できる（見送り確定にはしない）
+    engine.setStageSize(800, 520);
+    engine.step(33, schedule.startMs + 200);
+    expect(engine.getCoinEventState(schedule.startMs + 200).active).toBe(true);
+    // テスト開始も小さい間は始まらない
+    const small = makeEngine(300, 300);
+    expect(small.startCoinEventForTest(BASE_MS)).toBe(false);
+  });
+
+  it('finalizes once after a background gap and never replays stale events', () => {
+    const ends = [];
+    const engine = makeEngine(800, 520, { onCoinEventEnd: (r) => ends.push(r) });
+    engine.startCoinEventForTest(BASE_MS, 10_000);
+    engine.step(33, BASE_MS + 100);
+    // 離れている間にイベントが終わった
+    engine.step(33, BASE_MS + 60_000);
+    expect(ends).toHaveLength(1);
+    expect(engine.getCoinEventState(BASE_MS + 60_000).active).toBe(false);
+    engine.step(33, BASE_MS + 61_000);
+    expect(ends).toHaveLength(1);
+
+    // 離れている間に始まって終わった予定イベントは始まらない
+    const schedule = nextSchedule(BASE_MS);
+    const starts2 = [];
+    const engine2 = makeEngine(800, 520, { onCoinEventStart: (s) => starts2.push(s) });
+    engine2.step(33, schedule.startMs - 60_000);
+    engine2.step(33, schedule.endMs + 60_000);
+    expect(starts2).toHaveLength(0);
+    expect(engine2.getCoinEventState(schedule.endMs + 60_000).active).toBe(false);
+
+    // 残りが短い途中参加は見送り、十分残っていれば参加できる
+    const engine3 = makeEngine();
+    engine3.step(33, schedule.startMs - 1_000);
+    engine3.step(33, schedule.endMs - 5_000);
+    expect(engine3.getCoinEventState(schedule.endMs - 5_000).active).toBe(false);
+    const engine4 = makeEngine();
+    engine4.step(33, schedule.startMs - 1_000);
+    engine4.step(33, schedule.startMs + 6_000);
+    expect(engine4.getCoinEventState(schedule.startMs + 6_000).active).toBe(true);
+  });
+
+  it('completes a dash that crosses the event end, without further pickups', () => {
+    const ends = [];
+    const engine = makeEngine(800, 520, { onCoinEventEnd: (r) => ends.push(r) });
+    engine.setSelfPubkey(SELF);
+    engine.startCoinEventForTest(BASE_MS, 5_000);
+    const av = placeSelf(engine, 80, 300, BASE_MS);
+    engine.handleAction(SELF, 'anchor', BASE_MS, { anchorTarget: { rx: 1, ry: 0.5 } });
+    expect(av.state).toBe('coin_dash');
+    // イベント終了を跨いでステップする（到着後は徘徊に戻るので最接近距離を見る）
+    let minDist = Infinity;
+    for (let i = 1; i <= 200; i++) {
+      engine.step(33, BASE_MS + i * 33);
+      minDist = Math.min(minDist, Math.hypot(av.x - av.dashX, av.y - av.dashY));
+    }
+    expect(ends).toHaveLength(1);
+    expect(engine.coinEvent).toBeNull();
+    // ダッシュは完走して目標に到達する
+    expect(av.state).not.toBe('coin_dash');
+    expect(minDist).toBeLessThan(15);
+  });
+
+  it('shows remote anchor dashes without consuming my coins', () => {
+    const engine = makeEngine();
+    engine.setSelfPubkey(SELF);
+    engine.startCoinEventForTest(BASE_MS, 40_000);
+    const state = engine.getCoinEventState(BASE_MS);
+    const coin = engine.coinEvent.coins[0];
+    const coinPx = state.coins[0];
+    // 自分は遠くで静止、他人がコインを横切るダッシュをする
+    placeSelf(engine, 70, 160, BASE_MS);
+    engine.handleAction(OTHER, 'jump', BASE_MS);
+    const other = engine.avatars.get(OTHER);
+    other.x = coinPx.x - 120;
+    other.y = coinPx.y + 24;
+    other._prevX = other.x;
+    other._prevY = other.y;
+    const accepted = engine.handleEvent({
+      id: 'anchor-ev-1',
+      pubkey: OTHER,
+      kind: UROURO_ACTION_KIND,
+      created_at: Math.floor(BASE_MS / 1000),
+      content: '',
+      tags: [['t', 'nokakoi-urouro'], ['action', 'anchor'],
+        ['target', `${Math.min(1, coin.rx + 0.25)},${coin.ry}`],
+        ['coin-event', state.eventId]]
+    }, BASE_MS);
+    expect(accepted).toBe(true);
+    expect(other.state).toBe('coin_dash');
+    for (let i = 1; i <= 60; i++) {
+      engine.step(33, BASE_MS + i * 33);
+    }
+    expect(other.state).not.toBe('coin_dash');
+    expect(coin.taken).toBe(false);
+    expect(engine.coinEvent.tally).toBe(0);
+  });
+
+  it('keeps the run cooldown trap: anchor dash is its own action', () => {
+    expect(UROURO_ACTIONS.run.cooldownMs).toBe(10_000);
+    expect(UROURO_ACTIONS.anchor.cooldownMs).toBeLessThan(UROURO_ACTIONS.run.cooldownMs);
+    const engine = makeEngine();
+    engine.setSelfPubkey(SELF);
+    const av = placeSelf(engine, 200, 300, BASE_MS);
+    engine.handleAction(SELF, 'run', BASE_MS);
+    // 走り回るの直後でもアンカー移動は始まる（クールダウンはアクション別）
+    engine.handleAction(SELF, 'anchor', BASE_MS + 100, { anchorTarget: { rx: 0.9, ry: 0.5 } });
+    expect(av.state).toBe('coin_dash');
+  });
+
+  it('spawns the avatar on its first anchor action', () => {
+    const engine = makeEngine();
+    expect(engine.avatars.has(OTHER)).toBe(false);
+    engine.handleAction(OTHER, 'anchor', BASE_MS, { anchorTarget: { rx: 0.9, ry: 0.5 } });
+    const av = engine.avatars.get(OTHER);
+    expect(av).toBeTruthy();
+    expect(av.state).toBe('coin_dash');
+    // 目標が読めないアンカーはダッシュしない
+    engine.handleAction(OTHER, 'anchor', BASE_MS + 100, {});
+    expect(av.state).toBe('coin_dash');
   });
 });

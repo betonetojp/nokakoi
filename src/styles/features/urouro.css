@@ -815,6 +815,167 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   50% { opacity: 0.35; }
 }
 
+/* --- 突発コインイベント（canvas のコイン＋外周アンカー＋集計HUD） --- */
+.urouro-coin-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.urouro-coin-canvas[hidden] {
+  display: none;
+}
+
+/* アンカー: 外周に現れるタップ対象。残り寿命は外側リングで見せる */
+.urouro-coin-anchor {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 52px;
+  height: 52px;
+  padding: 0;
+  border-radius: 50%;
+  border: 3px solid #f59e0b;
+  background: rgba(255, 251, 235, 0.94);
+  box-shadow: 0 2px 10px rgba(146, 64, 14, 0.35);
+  font-size: 24px;
+  line-height: 1;
+  cursor: pointer;
+  pointer-events: auto;
+  animation: urouro-coin-anchor-pulse 0.55s ease-in-out infinite;
+}
+
+.urouro-coin-anchor::before {
+  content: '';
+  position: absolute;
+  inset: -8px;
+  border-radius: 50%;
+  background: conic-gradient(rgba(245, 158, 11, 0.95) calc(var(--anchor-progress, 1) * 1turn), rgba(245, 158, 11, 0.15) 0);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3px));
+}
+
+.urouro-coin-anchor[hidden] {
+  display: none;
+}
+
+@keyframes urouro-coin-anchor-pulse {
+  0%, 100% { scale: 1; }
+  50% { scale: 1.09; }
+}
+
+/* イベント中の集計（右上の残高の下。拾った枚数＋残り時間バー） */
+.urouro-coin-event-hud {
+  position: absolute;
+  top: 88px;
+  right: 12px;
+  /* アンカー（fx層 z-index:5）より奥に置き、タップ対象を隠さない */
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  min-width: 132px;
+  padding: 6px 10px 8px;
+  border-radius: 14px;
+  background: rgba(255, 251, 235, 0.94);
+  border: 1px solid rgba(245, 158, 11, 0.65);
+  box-shadow: 0 2px 10px rgba(146, 64, 14, 0.22);
+  color: #92400e;
+  pointer-events: none;
+}
+
+.urouro-coin-event-hud[hidden] {
+  display: none;
+}
+
+.urouro-coin-event-hud-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.86rem;
+  font-weight: 800;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.urouro-coin-event-hud .urouro-uro-coin {
+  width: 20px;
+  height: 20px;
+}
+
+.urouro-coin-event-name {
+  font-size: 0.72rem;
+  font-weight: 700;
+  opacity: 0.85;
+}
+
+.urouro-coin-event-bar {
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(245, 158, 11, 0.22);
+  overflow: hidden;
+}
+
+.urouro-coin-event-bar-fill {
+  height: 100%;
+  width: 100%;
+  border-radius: 999px;
+  background: #f59e0b;
+}
+
+.urouro-coin-event-hint {
+  font-size: 0.7rem;
+  font-weight: 600;
+  opacity: 0.8;
+  white-space: nowrap;
+}
+
+/* 終了時の結果（数秒だけ中央に出る） */
+.urouro-coin-event-result {
+  position: absolute;
+  left: 50%;
+  top: 38%;
+  transform: translate(-50%, -50%);
+  z-index: 7;
+  max-width: calc(100% - 48px);
+  padding: 12px 20px;
+  border-radius: 999px;
+  background: rgba(255, 251, 235, 0.96);
+  border: 2px solid rgba(245, 158, 11, 0.8);
+  box-shadow: 0 4px 18px rgba(146, 64, 14, 0.3);
+  color: #92400e;
+  font-size: 1.05rem;
+  font-weight: 800;
+  line-height: 1.35;
+  text-align: center;
+  pointer-events: none;
+  animation: urouro-coin-event-result-pop 0.35s ease-out;
+}
+
+.urouro-coin-event-result[hidden] {
+  display: none;
+}
+
+.urouro-coin-event-result-sub {
+  display: block;
+  font-size: 0.78rem;
+  font-weight: 700;
+  opacity: 0.85;
+}
+
+@keyframes urouro-coin-event-result-pop {
+  0% { transform: translate(-50%, -50%) scale(0.85); opacity: 0; }
+  100% { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .urouro-coin-anchor { animation: none; }
+  .urouro-coin-event-result { animation: none; }
+}
+
 /* 装備オーバーレイ（絵文字）。機種差の輪郭を白い影でそろえる */
 .urouro-equip {
   position: absolute;

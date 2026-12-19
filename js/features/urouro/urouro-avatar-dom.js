@@ -552,6 +552,37 @@ export class UrouroRenderer {
     this._skyParticles = [];
     this._crowded = false;
     this._avatarCount = 0;
+
+    // 突発コインイベント: コインは canvas 1枚に描く（DOM 量産しない）。
+    // アンカーはタップ対象なのでボタン1つだけを fx 層に置く
+    this.coinCanvas = document.createElement('canvas');
+    this.coinCanvas.className = 'urouro-coin-canvas';
+    this.coinCanvas.setAttribute('aria-hidden', 'true');
+    this.coinCanvas.hidden = true;
+    this.dropsLayer.appendChild(this.coinCanvas);
+    this._coinCtx = typeof this.coinCanvas.getContext === 'function'
+      ? this.coinCanvas.getContext('2d') : null;
+    this._coinImg = null;
+    if (typeof Image === 'function') {
+      this._coinImg = new Image();
+      this._coinImg.src = URO_COIN_IMAGE_SRC;
+    }
+    this._coinCanvasW = 0;
+    this._coinCanvasH = 0;
+    this._coinDrawn = false;
+    this.coinAnchorEl = document.createElement('button');
+    this.coinAnchorEl.type = 'button';
+    this.coinAnchorEl.className = 'urouro-coin-anchor';
+    this.coinAnchorEl.hidden = true;
+    this.coinAnchorEl.textContent = '⚓';
+    this.coinAnchorEl.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (this._coinAnchorId && typeof this.callbacks.onCoinAnchorTap === 'function') {
+        this.callbacks.onCoinAnchorTap(this._coinAnchorId);
+      }
+    });
+    this.fxLayer.appendChild(this.coinAnchorEl);
+    this._coinAnchorId = null;
   }
 
   /** 空の状態を反映する（時刻・季節・間欠の降雪/桜吹雪） */
@@ -1515,6 +1546,13 @@ export class UrouroRenderer {
           }
         }
       }
+      if (av.state === 'coin_dash') {
+        // アンカー直線移動: 進行方向へ身を傾け、先行する腕を伸ばす
+        // （腕そのものの伸びは canvas 側で目標まで引く）
+        actionTilt = Math.max(-12, Math.min(12, av.vx * 0.045));
+        if (av.facing > 0) armOverrideR = -92;
+        else armOverrideL = 92;
+      }
       const totalY = walkBob + hopY + actionY;
       this._spawnActionSymbol(av, entry, act, nowMs);
       this._spawnEatSymbol(av, entry, nowMs);
@@ -1787,5 +1825,117 @@ export class UrouroRenderer {
       }
       writeStyleCached(el, 'transform', `translate3d(${drop.x.toFixed(1)}px, ${drop.y.toFixed(1)}px, 0)`);
     }
+
+    // 6. 突発コインイベント（canvas のコイン＋腕の伸び、アンカーボタン）
+    this._syncCoinEvent(engine, nowMs);
+  }
+
+  _syncCoinEvent(engine, nowMs) {
+    const state = typeof engine.getCoinEventState === 'function'
+      ? engine.getCoinEventState(nowMs) : null;
+    if (!state || !state.active) {
+      if (this._coinDrawn) {
+        this._coinDrawn = false;
+        if (this._coinCtx) {
+          this._coinCtx.clearRect(0, 0, this.coinCanvas.width, this.coinCanvas.height);
+        }
+        this.coinCanvas.hidden = true;
+      }
+      if (this._coinAnchorId !== null) {
+        this._coinAnchorId = null;
+        this.coinAnchorEl.hidden = true;
+      }
+      return;
+    }
+
+    // canvas サイズをステージに合わせる（DPR は2で頭打ち）
+    const w = Math.max(1, Math.round(engine.width));
+    const h = Math.max(1, Math.round(engine.height));
+    const dpr = Math.min(2, (typeof window !== 'undefined' && window.devicePixelRatio) || 1);
+    if (this._coinCanvasW !== w || this._coinCanvasH !== h) {
+      this._coinCanvasW = w;
+      this._coinCanvasH = h;
+      this.coinCanvas.width = Math.round(w * dpr);
+      this.coinCanvas.height = Math.round(h * dpr);
+    }
+    this.coinCanvas.hidden = false;
+    this._coinDrawn = true;
+    const ctx = this._coinCtx;
+    if (ctx) {
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, w, h);
+      const imgReady = this._coinImg && this._coinImg.complete && this._coinImg.naturalWidth > 0;
+      const sparklePhase = Math.floor(nowMs / 220);
+      let coinIndex = 0;
+      for (const coin of state.coins) {
+        // 地面の影
+        ctx.beginPath();
+        ctx.ellipse(coin.x, coin.y + 9, 9, 3.2, 0, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(100, 116, 139, 0.22)';
+        ctx.fill();
+        if (imgReady) {
+          ctx.drawImage(this._coinImg, coin.x - 11, coin.y - 11, 22, 22);
+        } else {
+          // 画像が読めるまでの代替: 金の円＋「の」
+          ctx.beginPath();
+          ctx.arc(coin.x, coin.y, 10, 0, Math.PI * 2);
+          ctx.fillStyle = '#fbbf24';
+          ctx.fill();
+          ctx.lineWidth = 2;
+          ctx.strokeStyle = '#b45309';
+          ctx.stroke();
+          ctx.fillStyle = '#92400e';
+          ctx.font = 'bold 11px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('の', coin.x, coin.y + 0.5);
+        }
+        // きらめきは間引く（全コインを毎フレーム光らせない）
+        if (!this.reducedMotion && (coinIndex + sparklePhase) % 7 === 0) {
+          ctx.beginPath();
+          ctx.arc(coin.x + 7, coin.y - 7, 1.8, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
+          ctx.fill();
+        }
+        coinIndex += 1;
+      }
+      // ダッシュ中の腕の伸び（体からアンカー目標まで）
+      for (const av of engine.avatars.values()) {
+        if (av.state !== 'coin_dash') continue;
+        ctx.beginPath();
+        ctx.moveTo(av.x, av.y - 24);
+        ctx.lineTo(av.dashX, av.dashY - 10);
+        ctx.lineWidth = 5;
+        ctx.lineCap = 'round';
+        ctx.strokeStyle = av.palette ? av.palette.bodyStroke : 'rgba(100, 116, 139, 0.8)';
+        ctx.globalAlpha = 0.85;
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+        ctx.beginPath();
+        ctx.arc(av.dashX, av.dashY - 10, 5, 0, Math.PI * 2);
+        ctx.fillStyle = av.palette ? av.palette.bodyStroke : 'rgba(100, 116, 139, 0.8)';
+        ctx.fill();
+      }
+    }
+
+    // アンカーボタン（寿命の残りをリングで見せる）
+    const anchor = state.anchor;
+    if (!anchor) {
+      if (this._coinAnchorId !== null) {
+        this._coinAnchorId = null;
+        this.coinAnchorEl.hidden = true;
+      }
+      return;
+    }
+    if (this.coinAnchorEl.parentNode !== this.fxLayer) {
+      this.fxLayer.appendChild(this.coinAnchorEl);
+    }
+    this._coinAnchorId = anchor.id;
+    this.coinAnchorEl.hidden = false;
+    const progress = anchor.lifetimeMs > 0
+      ? Math.max(0, Math.min(1, anchor.remainingMs / anchor.lifetimeMs)) : 0;
+    writeStyleCached(this.coinAnchorEl, 'transform',
+      `translate3d(${anchor.x.toFixed(1)}px, ${anchor.y.toFixed(1)}px, 0) translate(-50%, -50%)`);
+    writeStyleCached(this.coinAnchorEl, '--anchor-progress', progress.toFixed(3));
   }
 }

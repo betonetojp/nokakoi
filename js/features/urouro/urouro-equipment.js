@@ -423,7 +423,9 @@ export const UROURO_COUNTER_KEYS = [
   // H. 会話（返信・チャンネルリアクションの回数だけ）
   'plazaReplies', 'channelReacts',
   // I. 装備（付け替え回数）
-  'equipChanges'
+  'equipChanges',
+  // J. 突発コインイベント（参加回数・拾った枚数・アンカー移動回数だけ）
+  'coinEventPlays', 'coinEventCoins', 'anchorDashes'
 ];
 export const UROURO_COUNTER_MAX = 10_000_000;
 
@@ -450,6 +452,82 @@ export function mergeCounters(a, b) {
   return merged;
 }
 
+// ---- 突発コインイベントの集計（ウーロ残高とは別枠） ----
+// イベントID単位で「そのイベントで何枚拾ったか」を記録し、統合時は
+// イベントごとに max を取る。スマホ+PC で同じイベントに参加しても
+// 1回分（多い方）だけが数えられ、二重取りにならない。
+// 期間集計は JST の月単位で、結果一覧からその場で算出する（保存しない）。
+// 一覧は新しい順に上限まで保持し、それより古い分は期間集計から外れる。
+
+/** 保持するイベント結果の上限（1日2回でも約100日分） */
+export const COIN_EVENT_RESULT_MAX = 200;
+/** 1イベントの枚数の上限（異常値の伝播防止） */
+export const COIN_EVENT_COUNT_MAX = 10_000;
+const COIN_EVENT_ID_PATTERN = /^coin-(\d{1,12})$/;
+
+/** イベントIDからバケット番号を取り出す（不正なら -1） */
+export function coinEventBucketOf(eventId) {
+  const m = COIN_EVENT_ID_PATTERN.exec(String(eventId || ''));
+  return m ? Number(m[1]) : -1;
+}
+
+export function sanitizeCoinEvents(input) {
+  const results = {};
+  const raw = input && typeof input === 'object' ? input.results : null;
+  if (!raw || typeof raw !== 'object') return { results };
+  const entries = [];
+  for (const [eventId, countRaw] of Object.entries(raw)) {
+    if (coinEventBucketOf(eventId) < 0) continue;
+    const count = Number(countRaw);
+    if (!Number.isFinite(count) || count <= 0) continue;
+    entries.push([eventId, Math.min(COIN_EVENT_COUNT_MAX, Math.floor(count))]);
+  }
+  entries.sort((a, b) => coinEventBucketOf(b[0]) - coinEventBucketOf(a[0]));
+  for (const [eventId, count] of entries.slice(0, COIN_EVENT_RESULT_MAX)) {
+    results[eventId] = count;
+  }
+  return { results };
+}
+
+/** 結果同士をイベントごと max で統合する（同じイベントは1回だけ数える） */
+export function mergeCoinEvents(a, b) {
+  const left = sanitizeCoinEvents(a).results;
+  const right = sanitizeCoinEvents(b).results;
+  const merged = { ...left };
+  for (const [eventId, count] of Object.entries(right)) {
+    merged[eventId] = Math.max(merged[eventId] || 0, count);
+  }
+  return sanitizeCoinEvents({ results: merged });
+}
+
+/** 1イベントの結果を記録した新しい集計を返す（同じIDは max で上書き） */
+export function recordCoinEventResult(coinEvents, eventId, count) {
+  if (coinEventBucketOf(eventId) < 0) return sanitizeCoinEvents(coinEvents);
+  const n = Number(count);
+  if (!Number.isFinite(n) || n <= 0) return sanitizeCoinEvents(coinEvents);
+  return mergeCoinEvents(coinEvents, { results: { [eventId]: Math.floor(n) } });
+}
+
+/** 保持している全イベントの合計枚数 */
+export function coinEventTotal(coinEvents) {
+  const { results } = sanitizeCoinEvents(coinEvents);
+  let total = 0;
+  for (const count of Object.values(results)) total += count;
+  return total;
+}
+
+/** JST の月（'YYYY-MM'）に始まったイベントだけの合計（期間リセットは月替わりで自然に起きる） */
+export function coinEventPeriodTotal(coinEvents, periodKey) {
+  const { results } = sanitizeCoinEvents(coinEvents);
+  let total = 0;
+  for (const [eventId, count] of Object.entries(results)) {
+    const bucket = coinEventBucketOf(eventId);
+    if (bucket < 0) continue;
+    if (jstDateKey(bucket * 30 * 60 * 1000).slice(0, 7) === periodKey) total += count;
+  }
+  return total;
+}
+
 export function sanitizeOwned(input) {
   if (!Array.isArray(input)) return [];
   const owned = [];
@@ -472,7 +550,7 @@ export function parseEquipmentState(content) {
     for (const id of Object.values(equipped)) {
       if (!owned.includes(id)) owned.push(id);
     }
-    return { equipped, owned, uro: sanitizeUro(parsed.uro), achievements: sanitizeAchievements(parsed.achievements), counters: sanitizeCounters(parsed.counters) };
+    return { equipped, owned, uro: sanitizeUro(parsed.uro), achievements: sanitizeAchievements(parsed.achievements), counters: sanitizeCounters(parsed.counters), coinEvents: sanitizeCoinEvents(parsed.coinEvents) };
   } catch (_e) {
     return null;
   }
@@ -484,19 +562,20 @@ export function parseEquipmentContent(content) {
   return state ? state.equipped : null;
 }
 
-export function buildEquipmentContent(equipped, owned = [], uro = null, achievements = [], counters = null) {
+export function buildEquipmentContent(equipped, owned = [], uro = null, achievements = [], counters = null, coinEvents = null) {
   const cleanEquipped = sanitizeEquipped(equipped);
   const cleanOwned = sanitizeOwned(owned);
   for (const id of Object.values(cleanEquipped)) {
     if (!cleanOwned.includes(id)) cleanOwned.push(id);
   }
   return JSON.stringify({
-    v: 4,
+    v: 5,
     equipped: cleanEquipped,
     owned: cleanOwned,
     uro: sanitizeUro(uro),
     achievements: sanitizeAchievements(achievements),
-    counters: sanitizeCounters(counters)
+    counters: sanitizeCounters(counters),
+    coinEvents: sanitizeCoinEvents(coinEvents)
   });
 }
 
@@ -534,6 +613,9 @@ export function mergeEquipmentState(local, remote, localAt = 0, remoteAt = 0) {
   const countersDiffer = UROURO_COUNTER_KEYS.some(
     key => (counters[key] || 0) !== (remoteCounters[key] || 0)
   );
+  const coinEvents = mergeCoinEvents(local && local.coinEvents, remote && remote.coinEvents);
+  const remoteCoinEvents = sanitizeCoinEvents(remote && remote.coinEvents);
+  const coinEventsDiffer = JSON.stringify(coinEvents.results) !== JSON.stringify(remoteCoinEvents.results);
   const differsFromRemote = owned.length !== remoteOwned.length
     || owned.some(id => !remoteOwned.includes(id))
     || JSON.stringify(equipped) !== JSON.stringify(remoteEquipped)
@@ -541,13 +623,15 @@ export function mergeEquipmentState(local, remote, localAt = 0, remoteAt = 0) {
     || uro.spent !== remoteUro.spent
     || achievements.length !== remoteAchievements.length
     || achievements.some(id => !remoteAchievements.includes(id))
-    || countersDiffer;
+    || countersDiffer
+    || coinEventsDiffer;
   return {
     equipped,
     owned,
     uro,
     achievements,
     counters,
+    coinEvents,
     updatedAt: Math.max(localAt || 0, remoteAt || 0),
     differsFromRemote
   };
