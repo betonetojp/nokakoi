@@ -15,6 +15,7 @@ import {
   REPLY_DISTANCE,
   UrouroEngine,
   UROURO_ACTIONS,
+  UROURO_ACTION_KIND,
   WORD_DISTANCE,
   SEPARATION_DISTANCE,
   BODY_WIDTH_REFERENCE,
@@ -90,6 +91,50 @@ describe('UrouroEngine', () => {
     expect(engine.handleEvent(liveEvent, BASE_MS)).toBe(true);
     expect(engine.handleEvent(liveEvent, BASE_MS + 100)).toBe(false);
     expect(engine.avatars.size).toBe(2);
+  });
+
+  it('shows a deterministic omikuji bubble only during the New Year window', () => {
+    const engine = new UrouroEngine({ width: 800, height: 520, now: BASE_MS, random: makeDeterministicRandom() });
+    const pk = 'a'.repeat(64);
+    // 2027-01-01 12:00 JST（= 03:00 UTC）は正月期間中
+    const newYearMs = Date.UTC(2027, 0, 1, 3, 0);
+    expect(engine.handleAction(pk, 'omikuji', newYearMs)).toBe(true);
+    const av = engine.avatars.get(pk);
+    expect(av.speech.reason).toBe('omikuji');
+    expect(av.speech.eventId).toBe('omikuji:2027-01-01');
+    // 箱を振る間は結果を伏せ、少し遅れて吹き出しが出る
+    expect(av.speech.visibleAt).toBe(newYearMs + 900);
+    expect(av.speech.expiresAt).toBe(newYearMs + 7_000);
+    // 同じ日の引き直しでも結果は同じ
+    const firstResult = av.speech.omikujiResult;
+    engine.handleAction(pk, 'omikuji', newYearMs + 20_000);
+    expect(engine.avatars.get(pk).speech.omikujiResult).toBe(firstResult);
+    // 期間外（1/8 JST）は引けない
+    const afterMs = Date.UTC(2027, 0, 8, 3, 0);
+    expect(engine.handleAction(pk, 'omikuji', afterMs)).toBe(false);
+    // イベント経由でも、イベント時刻が期間外なら受け付けない
+    const engine2 = new UrouroEngine({ width: 800, height: 520, now: afterMs, random: makeDeterministicRandom() });
+    const accepted = engine2.handleEvent({
+      id: 'omikuji-out',
+      pubkey: pk,
+      kind: UROURO_ACTION_KIND,
+      created_at: Math.floor(afterMs / 1000),
+      content: '',
+      tags: [['t', 'nokakoi-urouro'], ['action', 'omikuji']]
+    }, afterMs);
+    expect(accepted).toBe(false);
+    // イベント時刻が期間中なら、受信が少し遅れても結果はイベント日付で決まる
+    const engine3 = new UrouroEngine({ width: 800, height: 520, now: newYearMs, random: makeDeterministicRandom() });
+    const accepted3 = engine3.handleEvent({
+      id: 'omikuji-in',
+      pubkey: pk,
+      kind: UROURO_ACTION_KIND,
+      created_at: Math.floor(newYearMs / 1000),
+      content: '',
+      tags: [['t', 'nokakoi-urouro'], ['action', 'omikuji']]
+    }, newYearMs + 5_000);
+    expect(accepted3).toBe(true);
+    expect(engine3.avatars.get(pk).speech.omikujiResult).toBe(firstResult);
   });
 
   it('walks closer when replying than when sharing a topic word, and extends reply target stay', () => {
@@ -1167,6 +1212,25 @@ describe('UrouroEngine', () => {
     // 寿命で消える
     engine.step(16, BASE_MS + 1000 + 180_001);
     expect(engine.bonfires.length).toBe(0);
+  });
+
+  it('notifies item drop spawns for the pickup-rate counter', () => {
+    const spawns = [];
+    const engine = new UrouroEngine({
+      width: 900,
+      height: 600,
+      now: BASE_MS,
+      random: makeDeterministicRandom(),
+      onDropSpawn: (itemId) => spawns.push(itemId)
+    });
+    const pkSelf = 'a'.repeat(64);
+    engine.setSelfPubkey(pkSelf);
+    engine.handleAction(pkSelf, 'wave', BASE_MS);
+    engine.step(16, BASE_MS + 31_000);
+    expect(engine.drops.length).toBe(1);
+    // アイテムドロップだけが通知される（ウーロコインは拾い率の分母に入れない）
+    expect(spawns).toEqual([engine.drops[0].itemId]);
+    expect(spawns[0]).not.toBe('uro-coin');
   });
 
   it('spawns equipment drops locally and only self can pick them up by approaching', () => {

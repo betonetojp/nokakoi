@@ -135,6 +135,7 @@ import {
   _getUrouroControllerForTest,
   _resetUrouroControllerForTest,
   actionWheelVisibleCount,
+  buildSignNewsBody,
   actionWheelRotateStart,
   actionWheelOrder,
   actionWheelAccumulate,
@@ -905,6 +906,84 @@ describe('urouro-view', () => {
     expect(view.snowballBtn.classList.contains('is-wheel-hidden')).toBe(true);
     expect(view.snowballBtn.classList.contains('is-wheel-peek-top')).toBe(false);
     vi.useRealTimers();
+  });
+
+  it('action wheel: omikuji appears only during the New Year window (JST) and unlocks hatsumode', async () => {
+    const myPk = 'a'.repeat(64);
+    localStorage.setItem('pubkey', myPk);
+    vi.useFakeTimers();
+    // 2026-12-25 12:00 JST（クリスマス期間中、正月はまだ）
+    vi.setSystemTime(Date.UTC(2026, 11, 25, 3, 0));
+    const state = makeState({ pubkey: myPk });
+    const sm = makeSettingsManager();
+    getAppState.mockReturnValue(state);
+    getSettingsManager.mockReturnValue(sm);
+    const container = document.getElementById('feed-urouro');
+    initUrouroView(container, state, sm);
+    resumeUrouroView();
+    const view = _getUrouroControllerForTest();
+    view._openActionMenu();
+    expect(view._activeWheelItems()).not.toContain(view.omikujiBtn);
+
+    // 2026-12-26 00:00 JST で正月に入るとメニューに加わる
+    vi.setSystemTime(Date.UTC(2026, 11, 25, 15, 0));
+    view._updateOmikujiButton();
+    expect(view._activeWheelItems()).toContain(view.omikujiBtn);
+
+    // 引くとカウンタが増え、初詣が解除される（結果は決定的）
+    await view._performAction('omikuji');
+    const ach = JSON.parse(localStorage.getItem(`urouro-achievements:${myPk}`));
+    expect(ach.counters.omikujiDraws).toBe(1);
+    expect(ach.unlocked.hatsumode).toBeTruthy();
+    // 吹き出しはエンジン側で決定的に付く（署名モックの id 重複を避けて直接確認）
+    view.engine.handleAction(myPk, 'omikuji', Date.now());
+    const self = view.engine.avatars.get(myPk);
+    expect(self.speech.reason).toBe('omikuji');
+    expect(self.speech.eventId).toBe('omikuji:2026-12-26');
+
+    // 2027-01-08 JST で期間が終わるとメニューから消える
+    vi.setSystemTime(Date.UTC(2027, 0, 7, 15, 0));
+    view._updateOmikujiButton();
+    expect(view._activeWheelItems()).not.toContain(view.omikujiBtn);
+    expect(view.omikujiBtn.classList.contains('is-wheel-hidden')).toBe(true);
+    vi.useRealTimers();
+    pauseUrouroView();
+  });
+
+  it('sign news swaps the seasonal line at the Christmas/New Year boundary', () => {
+    const base = '・ようこそ\n{seasonLine}\n・人数の話';
+    expect(buildSignNewsBody(base, '・クリスマス行')).toBe('・ようこそ\n・クリスマス行\n・人数の話');
+    expect(buildSignNewsBody(base, '・正月行')).toBe('・ようこそ\n・正月行\n・人数の話');
+    // 開催中が無ければ季節行ごと消える（空行を残さない）
+    expect(buildSignNewsBody(base, '')).toBe('・ようこそ\n・人数の話');
+
+    vi.useFakeTimers();
+    const state = makeState({ pubkey: null });
+    const sm = makeSettingsManager();
+    getAppState.mockReturnValue(state);
+    getSettingsManager.mockReturnValue(sm);
+    const container = document.getElementById('feed-urouro');
+    initUrouroView(container, state, sm);
+    resumeUrouroView();
+    const view = _getUrouroControllerForTest();
+    // 12/25 はクリスマス行、12/26 で正月行に切り替わる
+    vi.setSystemTime(new Date(2026, 11, 25, 12, 0));
+    view._renderSignPanel();
+    expect(container.querySelector('.urouro-sign-body').textContent)
+      .toContain('12/25まではクリスマス限定');
+    vi.setSystemTime(new Date(2026, 11, 26, 12, 0));
+    view._renderSignPanel();
+    const body26 = container.querySelector('.urouro-sign-body').textContent;
+    expect(body26).toContain('1/7までは正月限定');
+    expect(body26).not.toContain('クリスマス限定');
+    // 1/8 以降は季節行なし
+    vi.setSystemTime(new Date(2027, 0, 8, 12, 0));
+    view._renderSignPanel();
+    const bodyAfter = container.querySelector('.urouro-sign-body').textContent;
+    expect(bodyAfter).not.toContain('正月限定');
+    expect(bodyAfter).not.toContain('{seasonLine}');
+    vi.useRealTimers();
+    pauseUrouroView();
   });
 
   it('action wheel: wheel and swipe accumulation fire one step per threshold', () => {
@@ -2043,8 +2122,10 @@ it('resizes history overlay by dragging its top handle within min/max', () => {
       '雨宿り', 'ダンスの輪', 'お供ドロップ率アップを体験した'
     ]);
     expect(titles).not.toContain('ウーロ長者');
+    // 初詣（正月のおみくじ）を足して表示実績は23件
+    expect(titles).toContain('初詣');
     expect(container.querySelector('.urouro-item-box-title').textContent)
-      .toContain('5 / 22');
+      .toContain('5 / 23');
 
     pauseUrouroView();
   });

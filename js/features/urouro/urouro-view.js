@@ -64,6 +64,9 @@ import {
   markActivityCoinClaimed,
   UROURO_SEASONAL_EVENTS,
   activeSeasonalEvents,
+  activeSeasonalEventsJst,
+  UROURO_COUNTER_MAX,
+  consumeActiveDay,
   makeBadgeHandRef,
   BADGE_MEDAL_HAND,
   parseBadgeHandRef,
@@ -106,17 +109,29 @@ const FALLBACK_TEXT = {
   'urouro.action.dance': 'ダンス',
   'urouro.action.clap': '拍手',
   'urouro.action.snowball': '雪玉',
+  'urouro.action.omikuji': 'おみくじ',
+  'urouro.omikuji.daikichi': '大吉',
+  'urouro.omikuji.choukichi': '中吉',
+  'urouro.omikuji.kichi': '吉',
+  'urouro.omikuji.shoukichi': '小吉',
+  'urouro.omikuji.suekichi': '末吉',
+  'urouro.omikuji.kyou': '凶',
+  'urouro.omikuji.kyouNote': '持ち帰ると吉に転じるよ',
   'urouro.snowballHint': '雪が降っているときに投げられるよ',
   'urouro.action.highfive': 'ハイタッチ',
   'urouro.sign.news': 'お知らせ',
   'urouro.sign.howto': '遊び方',
-  'urouro.sign.newsBody': '・うろうろ、本番公開したよ。ようこそ🧸\n・12/25まではクリスマス限定のアイテムも落ちるよ🎄\n・右上の人数は、今アクションしてる人の数だよ\n・更新情報はうろうろチャンネルで流してるよ',
+  'urouro.sign.newsBody': '・うろうろ、本番公開したよ。ようこそ🧸\n{seasonLine}\n・右上の人数は、今アクションしてる人の数だよ\n・更新情報はうろうろチャンネルで流してるよ',
+  'urouro.sign.newsSeasonChristmas': '・12/25まではクリスマス限定のアイテムも落ちるよ🎄',
+  'urouro.sign.newsSeasonNewYear': '・1/7までは正月限定のアイテムも落ちるよ。おみくじも引けるよ🎍',
   'urouro.sign.newsBodyBeta': '・ここはベータ広場だよ。本番とはデータが別だよ\n・装備・ウーロ・実績はまっさらから始まるよ\n・右上の人数は、今アクションしてる人の数だよ\n・更新情報はうろうろチャンネルで流してるよ',
   'urouro.sign.channel': 'うろうろチャンネルを見る',
   'urouro.sign.howtoBody': '・落ちてるものに近づくと拾えるよ\n・アクションメニューでジャンプ・ダンス・ハイタッチ\n・他のうろびとに近づくと、ハイタッチできるよ\n・他のうろびとをタップすると、その人の投稿が見えるよ\n・アイテムボックスで付け替え、図鑑でコレクション確認\n・クラッカーと花火と焚き火はウーロで買えるよ',
   'urouro.sign.from': 'べたみゅより🧸',
   'urouro.event.christmas.name': 'クリスマスイベント',
   'urouro.event.christmas.guide': '12月20日から25日まで、クリスマス限定のアイテムが広場に落ちるよ。拾ったものはイベントが終わっても使えるよ。',
+  'urouro.event.newyear.name': '正月イベント',
+  'urouro.event.newyear.guide': '12月26日から1月7日まで、正月限定のアイテムが広場に落ちるよ。おみくじも引けるよ。拾ったものはイベントが終わっても使えるよ。',
   'urouro.highfiveHint': 'ハイタッチしたい人をタップ',
   'urouro.bag': 'もちもの',
   'urouro.itemBox': 'アイテム',
@@ -144,6 +159,11 @@ const FALLBACK_TEXT = {
   'urouro.item.present': 'プレゼント',
   'urouro.item.bell': 'ベル',
   'urouro.item.snowman': '雪だるま',
+  'urouro.item.kagami-mochi': 'かがみもち',
+  'urouro.item.hagoita': '羽子板',
+  'urouro.item.fukubukuro': '福袋',
+  'urouro.item.hamaya': '破魔矢',
+  'urouro.item.sheep': 'ひつじ',
   'urouro.uroUnit': 'ウーロ',
   'urouro.level': 'わかり手 Lv.{level}',
   'urouro.levelShort': 'Lv.{level}',
@@ -247,6 +267,8 @@ const FALLBACK_TEXT = {
   'urouro.ach.dance-circle.desc': '条件は秘密',
   'urouro.ach.wave-chain': 'あいさつ連鎖',
   'urouro.ach.wave-chain.desc': 'あいさつ連鎖に参加する',
+  'urouro.ach.hatsumode': '初詣',
+  'urouro.ach.hatsumode.desc': '正月におみくじを引く',
   'urouro.ach.uro-100': 'ウーロ長者',
   'urouro.ach.crown': '王冠を手に入れた',
   'urouro.ach.shooting-star': '流れ星を見た',
@@ -303,6 +325,8 @@ const UROURO_ACHIEVEMENTS = [
   { id: 'firework', local: true },
   { id: 'bonfire', local: true },
   { id: 'wave-chain', local: true },
+  // 季節もの: 正月におみくじを引く（毎年戻る）
+  { id: 'hatsumode' },
   // 続けると届く
   { id: 'companion' },
   { id: 'bump-10', local: true },
@@ -330,6 +354,37 @@ const UROURO_HISTORY_MIN_HEIGHT = 96;
 const UROURO_HISTORY_BOTTOM = 74;
 const UROURO_HISTORY_TOP_RESERVE = 96;
 
+// 遊び方カウンタ: アクション→人気カウンタの対応（回数だけ。相手は含まない）
+const ACTION_COUNTER_KEYS = {
+  jump: 'jumps',
+  wave: 'waves',
+  run: 'runs',
+  dance: 'dances',
+  clap: 'claps',
+  snowball: 'snowballThrows',
+  highfive: 'highTouches',
+  omikuji: 'omikujiDraws'
+};
+// 空フェーズ別カウンタに数える行動（投稿・リアクションは別経路で数える）
+const PHASE_COUNTED_ACTIONS = new Set([
+  'jump', 'wave', 'run', 'dance', 'clap', 'snowball', 'highfive',
+  'firework', 'bonfire', 'cracker', 'omikuji'
+]);
+const SKY_COUNTER_KEYS = {
+  dawn: 'actionsDawn',
+  day: 'actionsDay',
+  dusk: 'actionsDusk',
+  night: 'actionsNight'
+};
+const PANEL_COUNTER_KEYS = {
+  items: 'itemsOpens',
+  zukan: 'catalogOpens',
+  badges: 'badgesOpens',
+  achievements: 'achievementsOpens'
+};
+// 来訪の端末振り分け境界（アバター人数上限と同じ幅判定に合わせる）
+const VISIT_MOBILE_MAX_WIDTH = 520;
+
 // アクションメニューは機能カテゴリで色分けする（動き=空色/交流=ピンク/持ち物・記録=金色）
 const UROURO_ACTION_BUTTONS = [
   { action: 'jump', labelKey: 'urouro.action.jump', category: 'move' },
@@ -337,7 +392,8 @@ const UROURO_ACTION_BUTTONS = [
   { action: 'wave', labelKey: 'urouro.action.wave', category: 'social' },
   { action: 'clap', labelKey: 'urouro.action.clap', category: 'social' },
   { action: 'dance', labelKey: 'urouro.action.dance', category: 'social' },
-  { action: 'snowball', labelKey: 'urouro.action.snowball', category: 'social' }
+  { action: 'snowball', labelKey: 'urouro.action.snowball', category: 'social' },
+  { action: 'omikuji', labelKey: 'urouro.action.omikuji', category: 'social' }
 ];
 
 // アクションメニューのホイール式回転。スクロールバーの代わりに、
@@ -412,6 +468,19 @@ export function actionWheelAccumulate(acc, delta, step) {
   const steps = Math.trunc(rest / size);
   rest -= steps * size;
   return { steps, acc: rest };
+}
+
+/**
+ * 看板お知らせ本文の季節行を差し替える。{seasonLine} の行を開催中の
+ * 季節イベントの1行に置き換え、開催中が無ければその行ごと消す。
+ * 休眠出荷でも 12/25→26 の境界で自動で切り替わる。
+ */
+export function buildSignNewsBody(base, seasonLine) {
+  return String(base || '')
+    .split('\n')
+    .map(line => (line === '{seasonLine}' ? String(seasonLine || '') : line))
+    .filter(line => line !== '')
+    .join('\n');
 }
 
 function tr(key, params) {
@@ -770,13 +839,17 @@ class UrouroController {
         this._resetStageAndResubscribe();
       }
     };
-    this._onPlazaPublished = () => {
+    this._onPlazaPublished = (e) => {
       if (!this.active) return;
       const ach = this._ensureAchievements();
       if (ach) {
         ach.counters.plazaPosts = (ach.counters.plazaPosts || 0) + 1;
         this._saveAchievements();
       }
+      // 返信かどうかだけを数える（誰への返信かは含めない）
+      if (e && e.detail && e.detail.reply) this._bumpCounter('plazaReplies');
+      this._countScopeActivity();
+      this._countPlayActivity();
       this._performAction('post');
       this._checkAchievements();
     };
@@ -819,6 +892,7 @@ class UrouroController {
         height: 520,
         onSound: (kind, pk, detail) => this._playUrouroSound(kind, pk, detail),
         onPickup: (itemId, drop) => this._onPickup(itemId, drop),
+        onDropSpawn: () => this._bumpCounter('dropsSeen'),
         onBump: (pk) => this._onBump(pk),
         onDanceSpread: (pk, count) => this._onDanceSpread(pk, count),
         onWaveChain: (pks) => this._onWaveChain(pks),
@@ -867,7 +941,10 @@ class UrouroController {
       );
     }
     this._updateSnowballButton();
+    this._updateOmikujiButton();
     this._updateSeasonalDecoration();
+    // 看板を開いたまま日付境界をまたいでも季節行が切り替わるように
+    if (this.signPanelEl && !this.signPanelEl.hidden) this._renderSignPanel();
     if (this._equipmentPubkey) {
       const ach = this._ensureAchievements();
       // 雨・雪の日に傘をさして広場にいる
@@ -949,9 +1026,20 @@ class UrouroController {
     this.signPanelEl.appendChild(tabs);
     const body = document.createElement('div');
     body.className = 'urouro-sign-body';
-    body.textContent = tab === 'news' && UROURO_BETA
-      ? tr('urouro.sign.newsBodyBeta')
-      : tr(`urouro.sign.${tab}Body`);
+    if (tab === 'news' && !UROURO_BETA) {
+      // 季節行は開催中のイベントで切り替える（ドロップ・装飾と同じ地元日付判定）
+      const active = activeSeasonalEvents(new Date());
+      const seasonLine = active.has('christmas')
+        ? tr('urouro.sign.newsSeasonChristmas')
+        : active.has('newyear')
+          ? tr('urouro.sign.newsSeasonNewYear')
+          : '';
+      body.textContent = buildSignNewsBody(tr('urouro.sign.newsBody'), seasonLine);
+    } else {
+      body.textContent = tab === 'news' && UROURO_BETA
+        ? tr('urouro.sign.newsBodyBeta')
+        : tr(`urouro.sign.${tab}Body`);
+    }
     if (tab === 'news') {
       const channelBtn = document.createElement('button');
       channelBtn.type = 'button';
@@ -991,7 +1079,7 @@ class UrouroController {
       if (this.seasonalGuideEl) this.seasonalGuideEl.hidden = true;
       return;
     }
-    const decorEmoji = { christmas: '🎄' }[ev.id] || '🎉';
+    const decorEmoji = { christmas: '🎄', newyear: '🎍' }[ev.id] || '🎉';
     this.seasonalDecorEl.textContent = decorEmoji;
     this.seasonalDecorEl.hidden = false;
     if (this.seasonalGuideEl) {
@@ -1072,6 +1160,7 @@ class UrouroController {
         this._performAction(action);
       });
       if (action === 'snowball') this.snowballBtn = btn;
+      if (action === 'omikuji') this.omikujiBtn = btn;
       actionButtons.set(action, btn);
       actionMenu.appendChild(btn);
     }
@@ -1500,6 +1589,7 @@ class UrouroController {
     this.actionMenu = actionMenu;
     this.actionButtons = actionButtons;
     this._updateSnowballButton();
+    this._updateOmikujiButton();
     this.itemBoxEl = itemBox;
     this.itemBoxTitle = itemBoxTitle;
     this.itemBoxGrid = itemBoxGrid;
@@ -1525,6 +1615,8 @@ class UrouroController {
       this._saveSource('home');
       if (this.source !== 'home') {
         this.source = 'home';
+        // 自分で切り替えた回数だけを数える（ログイン直後の自動寄せは数えない）
+        this._bumpCounter('scopeToggles');
         this._syncToolbarState();
         this._keepStageAndResubscribe();
       }
@@ -1566,6 +1658,7 @@ class UrouroController {
       this._saveSource('global');
       if (this.source !== 'global') {
         this.source = 'global';
+        this._bumpCounter('scopeToggles');
         this._syncToolbarState();
         this._keepStageAndResubscribe();
       }
@@ -1574,6 +1667,7 @@ class UrouroController {
     emptySwitchBtn.addEventListener('click', () => {
       this.userChoseSource = true;
       this._saveSource('global');
+      if (this.source !== 'global') this._bumpCounter('scopeToggles');
       this.source = 'global';
       this._syncToolbarState();
       this._keepStageAndResubscribe();
@@ -1711,13 +1805,19 @@ class UrouroController {
     this._renderActionWheel(0);
   }
 
-  /** ホイールに出すアイテム。季節アクション（雪玉）は条件を満たす時だけ出す */
+  /** ホイールに出すアイテム。季節アクション（雪玉・おみくじ）は条件を満たす時だけ出す */
   _activeWheelItems() {
     const wheel = this._actionWheel;
     if (!wheel) return [];
     const sky = computeSky(new Date());
     const snowing = sky.season === 'snow' && sky.falling;
-    return wheel.items.filter((btn) => btn !== this.snowballBtn || snowing);
+    // おみくじの期間は結果の決定的判定とそろえて JST で見る
+    const omikujiActive = activeSeasonalEventsJst(Date.now()).has('newyear');
+    return wheel.items.filter((btn) => {
+      if (btn === this.snowballBtn) return snowing;
+      if (btn === this.omikujiBtn) return omikujiActive;
+      return true;
+    });
   }
 
   _rotateActionWheel(steps) {
@@ -1865,6 +1965,30 @@ class UrouroController {
     this._renderActionWheel(0);
   }
 
+  /** おみくじボタンは正月期間（JST）だけメニューに出す（期間外は消す） */
+  _updateOmikujiButton() {
+    if (!this.omikujiBtn) return;
+    const cooling = (this._actionCooldownUntil && this._actionCooldownUntil.get('omikuji') || 0) > Date.now();
+    this.omikujiBtn.disabled = cooling;
+    this.omikujiBtn.title = '';
+    if (!this._actionWheel) return;
+    // おみくじが新たに加わった時は、窓の裏に埋もれないよう窓の中へ入れる
+    const active = this._activeWheelItems();
+    const omikujiIndex = active.indexOf(this.omikujiBtn);
+    const wasActive = this._omikujiWasActive === true;
+    this._omikujiWasActive = omikujiIndex >= 0;
+    if (omikujiIndex >= 0 && !wasActive) {
+      const total = active.length;
+      const stageHeight = this.stageEl ? this.stageEl.clientHeight : 0;
+      const visible = actionWheelVisibleCount(stageHeight, total);
+      const order = actionWheelOrder(total, this._actionWheel.start, visible);
+      if (!order.includes(omikujiIndex)) {
+        this._actionWheel.start = omikujiIndex;
+      }
+    }
+    this._renderActionWheel(0);
+  }
+
   /** 雪玉: 向いている側の近い人を狙い、向きと距離をタグに載せて投げる */
   _performSnowball() {
     const sky = computeSky(new Date());
@@ -1915,12 +2039,19 @@ class UrouroController {
     if (!this._actionCooldownUntil) this._actionCooldownUntil = new Map();
     if ((this._actionCooldownUntil.get(action) || 0) > now) return;
     this._actionCooldownUntil.set(action, now + UROURO_ACTIONS[action].cooldownMs);
+    // 遊び方カウンタ: 自分が実行したアクションだけを数える（伝播・連鎖の
+    // 受動側はここを通らない）。署名の成否によらず自分の画面では実行される
+    const actionCounterKey = ACTION_COUNTER_KEYS[action];
+    if (actionCounterKey) this._bumpCounter(actionCounterKey);
+    if (PHASE_COUNTED_ACTIONS.has(action)) this._countPlayActivity();
+    if (action === 'omikuji') this._checkAchievements();
     const btn = this.actionButtons ? this.actionButtons.get(action) : null;
     if (btn) {
       btn.disabled = true;
       setTimeout(() => {
         // 雪玉は天気で有効・無効が変わるので、戻すときも天気を見て決める
         if (action === 'snowball') this._updateSnowballButton();
+        else if (action === 'omikuji') this._updateOmikujiButton();
         else btn.disabled = false;
       }, UROURO_ACTIONS[action].cooldownMs);
     }
@@ -2340,6 +2471,40 @@ class UrouroController {
     this._checkAchievements();
   }
 
+  // 遊び方カウンタ: 回数だけを数える。誰に・何を・どの投稿に、は含めない。
+  // 上限で頭打ちにし、保存は既存の実績帳→同期の経路に乗せる
+  _bumpCounter(key) {
+    const ach = this._ensureAchievements();
+    if (!ach) return;
+    ach.counters[key] = Math.min(UROURO_COUNTER_MAX, (ach.counters[key] || 0) + 1);
+    this._saveAchievements();
+  }
+
+  // 行動1回分を空フェーズと来訪日数へ振り分ける（投稿・リアクション・
+  // アクションの共通経路）。時刻そのものは残さず、空フェーズだけを数える
+  _countPlayActivity() {
+    const ach = this._ensureAchievements();
+    if (!ach) return;
+    const skyKey = SKY_COUNTER_KEYS[computeSky(new Date()).sky];
+    if (skyKey) {
+      ach.counters[skyKey] = Math.min(UROURO_COUNTER_MAX, (ach.counters[skyKey] || 0) + 1);
+    }
+    if (consumeActiveDay(this._equipmentPubkey)) {
+      ach.counters.activeDays = Math.min(UROURO_COUNTER_MAX, (ach.counters.activeDays || 0) + 1);
+    }
+    this._saveAchievements();
+  }
+
+  // そのときの表示スコープで行動を振り分ける（ホーム派/リレー派の実態）
+  _countScopeActivity() {
+    this._bumpCounter(this.source === 'home' ? 'homeActions' : 'globalActions');
+  }
+
+  _countPanelOpen(mode) {
+    const key = PANEL_COUNTER_KEYS[mode];
+    if (key) this._bumpCounter(key);
+  }
+
   // チュートリアル系実績: 初めての操作でカウンタを立てて解除する。
   // 回数は数えない（同期は「やったかどうか」だけ）
   _markTutorialCounter(key) {
@@ -2370,6 +2535,7 @@ class UrouroController {
       case 'rain-shelter': return (ach.counters.rainShelter || 0) > 0;
       case 'dance-circle': return (ach.counters.danceCircle || 0) > 0;
       case 'wave-chain': return (ach.counters.waveChain || 0) > 0;
+      case 'hatsumode': return (ach.counters.omikujiDraws || 0) > 0;
       case 'crown': return owned.includes('crown');
       case 'shooting-star': return (ach.counters.shootingStars || 0) > 0;
       case 'sign-read': return (ach.counters.signReads || 0) > 0;
@@ -2460,6 +2626,7 @@ class UrouroController {
 
   _toggleItemBox(force) {
     if (!this.itemBoxEl) return;
+    const wasHidden = this.itemBoxEl.hidden;
     const open = typeof force === 'boolean' ? force : this.itemBoxEl.hidden;
     this.itemBoxEl.hidden = !open;
     if (this.bagBtnEl) {
@@ -2468,6 +2635,8 @@ class UrouroController {
     }
     if (open) {
       this._ensureOwnEquipment();
+      // 開いた瞬間に表示されるタブだけを数える（再描画では数えない）
+      if (wasHidden) this._countPanelOpen(this._itemBoxMode || 'items');
       this._renderItemBox();
     }
   }
@@ -2510,6 +2679,7 @@ class UrouroController {
               ? tr('urouro.items.badgesTab')
               : tr('urouro.itemBox');
         tab.addEventListener('click', () => {
+          if (this._itemBoxMode !== mode) this._countPanelOpen(mode);
           this._itemBoxMode = mode;
           this._renderItemBox();
         });
@@ -3182,6 +3352,8 @@ class UrouroController {
     this._saveOwnEquipment();
     this._applyOwnEquipment();
     this._scheduleEquipmentPublish();
+    // バッジ手持ちの付け替えも装備変更として数える（拾ったときの自動装備は含めない）
+    this._bumpCounter('equipChanges');
     this._sendEquipAction();
     this._renderItemBox();
     this._syncUiAfterStep();
@@ -3340,6 +3512,7 @@ class UrouroController {
     this._saveOwnEquipment();
     this._applyOwnEquipment();
     this._scheduleEquipmentPublish();
+    this._bumpCounter('equipChanges');
     this._sendEquipAction();
     this._renderItemBox();
     this._syncUiAfterStep();
@@ -3694,6 +3867,11 @@ class UrouroController {
     });
     if (queued) {
       this._markTutorialCounter('jukeboxRequests');
+      // リクエスト時のモードで振り分ける（曲名・作者は含めない）。
+      // 「流さない」モードのリクエストはどちらにも数えない
+      const jukeboxMode = this._ensureJukeboxState().mode;
+      if (jukeboxMode === 'others') this._bumpCounter('jukeboxRequestsAll');
+      else if (jukeboxMode === 'own') this._bumpCounter('jukeboxRequestsMine');
       this._jukeboxInputValue = '';
       const inputEl = this.jukeboxPanelEl
         ? this.jukeboxPanelEl.querySelector('.urouro-jukebox-input') : null;
@@ -5183,6 +5361,8 @@ class UrouroController {
         ach.counters.plazaReacts = (ach.counters.plazaReacts || 0) + 1;
         this._saveAchievements();
       }
+      this._countScopeActivity();
+      this._countPlayActivity();
       this._performAction('react');
       this._checkAchievements();
       // うろうろから開いたときだけ、リアクションが飛んでいく動きを
@@ -5488,6 +5668,18 @@ class UrouroController {
         });
         return;
       }
+      if (kind === 'urouroOmikuji') {
+        // おみくじ: 箱を振るカラカラ＋結果のチャイム（凶だけ締めが低い）。
+        // 自分が引いた分は確実に、他人の分は間引いて控えめに
+        const isSelf = !!(myPubkey && pk === myPubkey);
+        const nowOmikuji = Date.now();
+        if (!isSelf && nowOmikuji - (this._lastSoundAt[kind] || 0) < 600) return;
+        this._lastSoundAt[kind] = nowOmikuji;
+        const sfxKind = detail && detail.omikujiResult === 'kyou'
+          ? 'urouroOmikujiKyou' : 'urouroOmikuji';
+        playFamicomSfx(sfxKind, { volumeScale: isSelf ? 0.6 : 0.4 });
+        return;
+      }
       if (kind === 'urouroSnowball') {
         // 雪玉が当たった「ぽふ」: 固定の物音。当てた人・当たった人が自分なら
         // 確実に、他人同士は間引いて控えめに
@@ -5706,6 +5898,15 @@ class UrouroController {
       // タブ切替で戻ってきた入場では、通知バッジの基準を取り直す
       // （離れている間に受信した分は入場時の手元分として数える）
       this._resetNotifEntryBaseline();
+      // 来訪カウンタ: 入場1回と、そのときの画面幅での端末振り分け
+      this._ensureOwnEquipment();
+      this._bumpCounter('plazaVisits');
+      const stageWidth = this.stageEl ? this.stageEl.clientWidth : 0;
+      const visitWidth = stageWidth > 0 ? stageWidth
+        : (typeof window !== 'undefined' ? window.innerWidth : 0);
+      this._bumpCounter(visitWidth > 0 && visitWidth < VISIT_MOBILE_MAX_WIDTH
+        ? 'visitsMobile' : 'visitsDesktop');
+      if (consumeActiveDay(this._equipmentPubkey)) this._bumpCounter('activeDays');
     }
 
     this._syncToolbarState();

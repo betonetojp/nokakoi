@@ -35,7 +35,9 @@ export const UROURO_EQUIPMENT_SLOTS = ['head', 'hand', 'companion'];
 // 季節イベント: 期間中だけ限定アイテムがドロップする。逃すと次は1年後。
 // from / to は [月, 日]（両端含む）。年をまたぐ期間（正月など）も書ける。
 export const UROURO_SEASONAL_EVENTS = [
-  { id: 'christmas', from: [12, 20], to: [12, 25] }
+  { id: 'christmas', from: [12, 20], to: [12, 25] },
+  // 正月（12/26〜1/7）。干支のお供（ひつじ＝2027年未年）は年替わりで差し替える
+  { id: 'newyear', from: [12, 26], to: [1, 7] }
 ];
 
 /** その日に開催中の季節イベント id の集合 */
@@ -84,7 +86,13 @@ export const UROURO_ITEMS = [
   { id: 'christmas-tree', slot: 'hand', emoji: '🎄', rarity: 'common', event: 'christmas', render: { dx: 0, dy: -8, size: 30, rotate: 0 } },
   { id: 'present', slot: 'hand', emoji: '🎁', rarity: 'common', event: 'christmas', render: { dx: 0, dy: 0, size: 28, rotate: 0 } },
   { id: 'bell', slot: 'hand', emoji: '🔔', rarity: 'rare', event: 'christmas', render: { dx: 0, dy: 0, size: 26, rotate: 10 } },
-  { id: 'snowman', slot: 'companion', emoji: '⛄', rarity: 'epic', event: 'christmas', render: { size: 27, face: 'front' } }
+  { id: 'snowman', slot: 'companion', emoji: '⛄', rarity: 'epic', event: 'christmas', render: { size: 27, face: 'front' } },
+  // --- 正月限定（12/26〜1/7）。クリスマスと同型: 頭rare／手持ちcommon×2／手持ちrare／お供epic ---
+  { id: 'kagami-mochi', slot: 'head', emoji: '🍊', rarity: 'rare', event: 'newyear', render: { dx: 0, dy: -2, size: 28, rotate: 0 } },
+  { id: 'hagoita', slot: 'hand', emoji: '🏸', rarity: 'common', event: 'newyear', render: { dx: 0, dy: -4, size: 28, rotate: -10 } },
+  { id: 'fukubukuro', slot: 'hand', emoji: '🛍️', rarity: 'common', event: 'newyear', render: { dx: 0, dy: 0, size: 28, rotate: 0 } },
+  { id: 'hamaya', slot: 'hand', emoji: '🏹', rarity: 'rare', event: 'newyear', render: { dx: 0, dy: 0, size: 28, rotate: 0 } },
+  { id: 'sheep', slot: 'companion', emoji: '🐑', rarity: 'epic', event: 'newyear', render: { size: 27, face: 'left' } }
 ];
 
 const ITEM_BY_ID = new Map(UROURO_ITEMS.map(item => [item.id, item]));
@@ -394,7 +402,28 @@ export const UROURO_COUNTER_KEYS = [
   'rainShelter', 'danceCircle', 'waveChain',
   // チュートリアル系（やったかどうかだけ。誰に・何を、は含まない）
   'signReads', 'historyOpens', 'notifOpens', 'jukeboxRequests', 'easyComposeClicks',
-  'channelPosts', 'badgeEquips'
+  'channelPosts', 'badgeEquips',
+  // --- 遊び方カウンタ束（2026-12-18 決定）。数えるのは回数だけ。
+  // 誰に・何を・どの投稿に、は一切含めない。Zap回数・金額、対人関係、
+  // 投稿内容・曲名、言語・地域は数えない（既存の線引きを束全体に適用）。
+  // A. スコープ（そのときの表示スコープで振り分ける）
+  'homeActions', 'globalActions', 'scopeToggles',
+  // B. アクション人気（送信した回数だけ。相手は含まない）
+  'jumps', 'waves', 'runs', 'dances', 'highTouches', 'claps', 'snowballThrows', 'omikujiDraws',
+  // C. 来訪・端末（滞在秒数は max 統合と相性が悪いので数えない）
+  'plazaVisits', 'activeDays', 'visitsMobile', 'visitsDesktop',
+  // D. 時間帯（空フェーズ別。時刻そのものは残さない）
+  'actionsDawn', 'actionsDay', 'actionsDusk', 'actionsNight',
+  // E. ジュークボックス（リクエスト時のモード別。既存 jukeboxRequests は互換で残す）
+  'jukeboxRequestsAll', 'jukeboxRequestsMine',
+  // F. パネル利用（もちもの4タブの表示回数）
+  'itemsOpens', 'catalogOpens', 'badgesOpens', 'achievementsOpens',
+  // G. ドロップ（自分の画面に表示されたアイテムドロップ数。pickups と合わせて拾い率）
+  'dropsSeen',
+  // H. 会話（返信・チャンネルリアクションの回数だけ）
+  'plazaReplies', 'channelReacts',
+  // I. 装備（付け替え回数）
+  'equipChanges'
 ];
 export const UROURO_COUNTER_MAX = 10_000_000;
 
@@ -787,12 +816,12 @@ export function recordActivityCount(pubkey, kind) {
 export const UROURO_CHANNEL_ID = '41178cc45e20836972495b154252e7f48b9570af1668806fade09a60b8611fe0';
 
 /**
- * うろうろチャンネルへの投稿を実績カウンタへ記録する。
+ * うろうろチャンネルへの投稿・リアクションを実績カウンタへ記録する。
  * うろうろビューがまだ初期化されていない（広場を一度も開いていない）
  * 状態でも数えられるよう、localStorage の実績レコードへ直接書く。
  * 解除のお知らせは次に広場へ来たときに出る。
  */
-export function recordUrouroChannelPost(pubkey) {
+function bumpStoredCounter(pubkey, counterKey) {
   if (!pubkey) return;
   try {
     const key = urouroAchievementsStorageKey(String(pubkey).toLowerCase());
@@ -803,13 +832,96 @@ export function recordUrouroChannelPost(pubkey) {
     } catch (_e) { }
     const record = (data && typeof data === 'object') ? data : {};
     const counters = sanitizeCounters(record.counters);
-    counters.channelPosts = Math.min(UROURO_COUNTER_MAX, (counters.channelPosts || 0) + 1);
+    counters[counterKey] = Math.min(UROURO_COUNTER_MAX, (counters[counterKey] || 0) + 1);
     localStorage.setItem(key, JSON.stringify({
       unlocked: (record.unlocked && typeof record.unlocked === 'object') ? record.unlocked : {},
       bumps: (record.bumps && typeof record.bumps === 'object') ? record.bumps : {},
       counters
     }));
   } catch (_e) { }
+}
+
+export function recordUrouroChannelPost(pubkey) {
+  bumpStoredCounter(pubkey, 'channelPosts');
+}
+
+/** うろうろチャンネルの投稿へのリアクション回数を記録する（回数だけ） */
+export function recordUrouroChannelReact(pubkey) {
+  bumpStoredCounter(pubkey, 'channelReacts');
+}
+
+/**
+ * JST の日付キー（YYYY-MM-DD）。来訪日数とおみくじの決定的結果で使う。
+ * 端末のタイムゾーンに依らず全端末で同じ日にそろう。
+ */
+export function jstDateKey(nowMs = Date.now()) {
+  const ms = Number.isFinite(nowMs) ? nowMs : Date.now();
+  const jst = new Date(ms + 9 * 60 * 60 * 1000);
+  const y = jst.getUTCFullYear();
+  const m = String(jst.getUTCMonth() + 1).padStart(2, '0');
+  const d = String(jst.getUTCDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+const ACTIVE_DAY_KEY_PREFIX = `urouro-active-day${UROURO_STORAGE_SUFFIX}:`;
+
+/**
+ * JST で日が変わって最初の行動なら true（呼び出し側で activeDays を +1 する）。
+ * 最後に数えた日付を端末ローカルに保持し、過去日付（端末時計のずれ）では
+ * 数えない。複数端末では max 統合のため下限値になる（同日複数端末は
+ * 1日として数えられる方向に寄るので、むしろ正確側）。
+ */
+/** JST の日付で開催中の季節イベント id の集合（おみくじの期間判定用） */
+export function activeSeasonalEventsJst(nowMs = Date.now()) {
+  const ms = Number.isFinite(nowMs) ? nowMs : Date.now();
+  const jst = new Date(ms + 9 * 60 * 60 * 1000);
+  return activeSeasonalEvents(new Date(
+    jst.getUTCFullYear(), jst.getUTCMonth(), jst.getUTCDate()
+  ));
+}
+
+// おみくじ: 結果は pubkey＋JST日付のハッシュで決定的に決める。
+// 同じ人は同じ日は全端末で同じ結果になり、引き直しで大吉を狙えない。
+// 確率: 大吉10 / 中吉15 / 吉25 / 小吉20 / 末吉20 / 凶10（%）。
+// 凶には「持ち帰ると吉に転じるよ」の添え書きを付ける（2026-12-18 決定）。
+export const OMIKUJI_RESULTS = [
+  { id: 'daikichi', weight: 10, labelJa: '大吉' },
+  { id: 'choukichi', weight: 15, labelJa: '中吉' },
+  { id: 'kichi', weight: 25, labelJa: '吉' },
+  { id: 'shoukichi', weight: 20, labelJa: '小吉' },
+  { id: 'suekichi', weight: 20, labelJa: '末吉' },
+  { id: 'kyou', weight: 10, labelJa: '凶' }
+];
+
+export function omikujiResultFor(pubkey, dateKey) {
+  const src = `${String(pubkey || '').toLowerCase()}:${String(dateKey || '')}`;
+  let hash = 2166136261;
+  for (let i = 0; i < src.length; i++) {
+    hash ^= src.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  // FNV-1a の下位ビットの偏りを避けるため、乗算で散らしてから 0〜999 に落とす
+  const roll = ((hash >>> 0) * 2654435761 >>> 0) % 1000;
+  let acc = 0;
+  for (const result of OMIKUJI_RESULTS) {
+    acc += result.weight * 10;
+    if (roll < acc) return result;
+  }
+  return OMIKUJI_RESULTS[OMIKUJI_RESULTS.length - 1];
+}
+
+export function consumeActiveDay(pubkey, nowMs = Date.now()) {
+  if (!pubkey) return false;
+  const today = jstDateKey(nowMs);
+  try {
+    const key = `${ACTIVE_DAY_KEY_PREFIX}${String(pubkey).toLowerCase()}`;
+    const last = localStorage.getItem(key) || '';
+    if (last >= today) return false;
+    localStorage.setItem(key, today);
+    return true;
+  } catch (_e) {
+    return false;
+  }
 }
 
 /** うろうろタブが今開いているか（活動カウントを広場経由に絞る判定） */

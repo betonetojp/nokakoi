@@ -4,7 +4,8 @@
 
 import { truncateByGraphemeVisible, truncateName, getGraphemeClusterEnd, createIconEl } from '../../utils/utils.js';
 import { sanitizeUrlCandidate } from '../../utils/sanitize-url.js';
-import { getUrouroItem, isBadgeHandRef, BADGE_MEDAL_HAND, URO_COIN_DROP_ID, URO_COIN_IMAGE_SRC } from './urouro-equipment.js';
+import { getUrouroItem, isBadgeHandRef, BADGE_MEDAL_HAND, URO_COIN_DROP_ID, URO_COIN_IMAGE_SRC, OMIKUJI_RESULTS } from './urouro-equipment.js';
+import { t } from '../../utils/i18n.js';
 
 const MEDIA_URL_RE = /https?:\/\/[^\s<>"'`]+\.(?:png|jpe?g|gif|webp|avif|svg|mp4|webm|mov)(?:\?[^\s<>"'`]*)?/gi;
 const ANY_URL_RE = /https?:\/\/[^\s<>"'`]+/gi;
@@ -304,7 +305,25 @@ function populateSpeechBubble(bubbleEl, speech) {
   badgeEl.textContent = '';
   badgeEl.hidden = true;
 
-  bubbleEl.classList.remove('is-reply', 'is-word');
+  bubbleEl.classList.remove('is-reply', 'is-word', 'is-omikuji');
+  if (speech.reason === 'omikuji') {
+    // おみくじの結果吹き出し。結果は決定的に決まっているので、
+    // 表示文だけを言語に合わせて作る（凶には添え書きを付ける）
+    bubbleEl.classList.add('is-omikuji');
+    const result = OMIKUJI_RESULTS.find(r => r.id === speech.omikujiResult);
+    const labelKey = `urouro.omikuji.${speech.omikujiResult || ''}`;
+    const translated = t(labelKey);
+    const label = translated && translated !== labelKey
+      ? translated
+      : (result ? result.labelJa : '');
+    let text = `${label}🧸`;
+    if (speech.omikujiResult === 'kyou') {
+      const note = t('urouro.omikuji.kyouNote');
+      text += ` ${note && note !== 'urouro.omikuji.kyouNote' ? note : '持ち帰ると吉に転じるよ'}`;
+    }
+    textEl.textContent = text;
+    return;
+  }
   if (speech.reason === 'reply') {
     bubbleEl.classList.add('is-reply');
     badgeEl.appendChild(createIconEl('reply', { className: 'urouro-inline-icon' }));
@@ -633,9 +652,10 @@ export class UrouroRenderer {
       highfive: ['✋', '✨'],
       cracker: ['🎉', '✨'],
       achievement: ['🏅', '✨'],
-      jukebox: ['🎵', '✨']
+      jukebox: ['🎵', '✨'],
+      omikuji: ['🎍', '✨']
     };
-    const INTERVALS = { jump: 0, wave: 520, clap: 220, snowball: 380, run: 300, dance: 430, post: 380, react: 380, equip: 380, highfive: 380, cracker: 420, achievement: 380, jukebox: 380 };
+    const INTERVALS = { jump: 0, wave: 520, clap: 220, snowball: 380, run: 300, dance: 430, post: 380, react: 380, equip: 380, highfive: 380, cracker: 420, achievement: 380, jukebox: 380, omikuji: 420 };
     const symbols = SYMBOLS[act.type];
     if (!symbols) return;
     if (entry.lastActionStartedAt !== act.startedAt) {
@@ -977,6 +997,13 @@ export class UrouroRenderer {
 
     bubble.addEventListener('click', (e) => {
       e.stopPropagation();
+      // おみくじの吹き出しは投稿ではないので、タップではプロフィールを開く
+      if (entry.currentAvatarRef?.speech?.reason === 'omikuji') {
+        if (typeof this.callbacks.onOpenProfile === 'function') {
+          this.callbacks.onOpenProfile(av.pubkey);
+        }
+        return;
+      }
       const targetEv = entry.currentAvatarRef?.speech?.event || entry.currentAvatarRef?.lastEvent;
       if (targetEv && typeof this.callbacks.onOpenEvent === 'function') {
         this.callbacks.onOpenEvent(targetEv);
@@ -1477,6 +1504,15 @@ export class UrouroRenderer {
             entry.lastFireworkAt = act.startedAt;
             this._launchFireworks(av.x, av.y);
           }
+        } else if (act.type === 'omikuji') {
+          // おみくじ箱を振る: 最初の約0.9秒だけ両手を上げて小刻みに揺れる
+          const elapsed = nowMs - act.startedAt;
+          if (elapsed < 900) {
+            const shake = Math.sin(nowMs / 45) * 5;
+            actionTilt = shake;
+            armOverrideL = 130 + shake * 2;
+            armOverrideR = -130 - shake * 2;
+          }
         }
       }
       const totalY = walkBob + hopY + actionY;
@@ -1573,8 +1609,8 @@ export class UrouroRenderer {
       const shadowScale = Math.max(0.68, 1 - Math.abs(hopY) * 0.025);
       writeStyleCached(entry.shadow, 'transform', `translateX(-50%) scale(${shadowScale.toFixed(2)})`);
 
-      // 吹き出し同期
-      if (av.speech) {
+      // 吹き出し同期（おみくじは箱を振る間だけ結果を伏せる）
+      if (av.speech && !(av.speech.visibleAt && nowMs < av.speech.visibleAt)) {
         if (entry.bubble.hidden) entry.bubble.hidden = false;
         const speechKey = `${av.speech.eventId}:${av.speech.reason}`;
         if (entry.lastSpeechEventId !== speechKey) {

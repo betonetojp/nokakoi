@@ -19,6 +19,12 @@ import {
   uroBalance,
   duplicateUroValue,
   recordUrouroChannelPost,
+  recordUrouroChannelReact,
+  jstDateKey,
+  consumeActiveDay,
+  activeSeasonalEventsJst,
+  omikujiResultFor,
+  OMIKUJI_RESULTS,
   urouroAchievementsStorageKey,
   urouroEquipmentStorageKey,
   makeBadgeHandRef,
@@ -252,6 +258,61 @@ describe('urouro-equipment', () => {
     expect(sanitizeOwned(['present'])).toEqual(['present']);
   });
 
+  it('drops New Year items only during the year-crossing window', () => {
+    const mochi = getUrouroItem('kagami-mochi');
+    const sheep = getUrouroItem('sheep');
+    // 境界: 12/25 はクリスマス、12/26 から正月、1/7 まで、1/8 で終わる
+    expect(activeSeasonalEvents(new Date(2026, 11, 25)).has('newyear')).toBe(false);
+    expect(activeSeasonalEvents(new Date(2026, 11, 26)).has('newyear')).toBe(true);
+    expect(activeSeasonalEvents(new Date(2027, 0, 7)).has('newyear')).toBe(true);
+    expect(activeSeasonalEvents(new Date(2027, 0, 8)).has('newyear')).toBe(false);
+    expect(activeSeasonalEvents(new Date(2026, 11, 26)).has('christmas')).toBe(false);
+    expect(dropWeight(mochi, { date: new Date(2026, 11, 25) })).toBe(0);
+    expect(dropWeight(mochi, { date: new Date(2026, 11, 26) })).toBeGreaterThan(0);
+    expect(dropWeight(sheep, { date: new Date(2027, 0, 7) })).toBeGreaterThan(0);
+    expect(dropWeight(sheep, { date: new Date(2027, 0, 8) })).toBe(0);
+    // 期間中の抽選では正月アイテムが選ばれうる。期間外では選ばれない
+    for (let i = 0; i <= 50; i++) {
+      const picked = pickDropItem({ date: new Date(2027, 0, 20) }, () => i / 50);
+      expect(picked.event).toBeUndefined();
+    }
+    // 拾った限定アイテムは期間後も装備・所持できる
+    expect(sanitizeEquipped({ head: 'kagami-mochi', companion: 'sheep' }))
+      .toEqual({ head: 'kagami-mochi', companion: 'sheep' });
+    // JST 判定: 2026-12-26 00:00 JST（= 12/25 15:00 UTC）から正月
+    expect(activeSeasonalEventsJst(Date.UTC(2026, 11, 25, 14, 59)).has('newyear')).toBe(false);
+    expect(activeSeasonalEventsJst(Date.UTC(2026, 11, 25, 15, 0)).has('newyear')).toBe(true);
+    expect(activeSeasonalEventsJst(Date.UTC(2027, 0, 7, 14, 59)).has('newyear')).toBe(true);
+    expect(activeSeasonalEventsJst(Date.UTC(2027, 0, 7, 15, 0)).has('newyear')).toBe(false);
+  });
+
+  it('draws deterministic omikuji results per pubkey and JST date', () => {
+    const pk = 'c'.repeat(64);
+    // 同じ pubkey＋日付では何度引いても同じ（全端末一致）
+    const first = omikujiResultFor(pk, '2027-01-01');
+    expect(omikujiResultFor(pk, '2027-01-01')).toBe(first);
+    expect(omikujiResultFor(pk.toUpperCase(), '2027-01-01')).toBe(first);
+    // 日付が変われば結果も変わりうる（少なくとも固定ではない）
+    const byDay = new Set();
+    for (let d = 1; d <= 31; d++) {
+      byDay.add(omikujiResultFor(pk, `2027-01-${String(d).padStart(2, '0')}`).id);
+    }
+    expect(byDay.size).toBeGreaterThan(1);
+    // 分布: 凶は約10%、大吉も約10%（大量の pubkey で検証）
+    const counts = {};
+    const N = 4000;
+    for (let i = 0; i < N; i++) {
+      const fakePk = i.toString(16).padStart(64, '0');
+      const r = omikujiResultFor(fakePk, '2027-01-01');
+      counts[r.id] = (counts[r.id] || 0) + 1;
+    }
+    for (const result of OMIKUJI_RESULTS) {
+      const share = (counts[result.id] || 0) / N;
+      expect(Math.abs(share - result.weight / 100)).toBeLessThan(0.03);
+    }
+    expect(OMIKUJI_RESULTS.reduce((s, r) => s + r.weight, 0)).toBe(100);
+  });
+
   it('records urouro channel posts into the achievements record', () => {
     const store = new Map();
     globalThis.localStorage = {
@@ -276,6 +337,64 @@ describe('urouro-equipment', () => {
     const pk2 = 'e'.repeat(64);
     recordUrouroChannelPost(pk2);
     expect(JSON.parse(localStorage.getItem(`urouro-achievements:${pk2}`)).counters.channelPosts).toBe(1);
+  });
+
+  it('syncs playstyle counters by per-key max and caps them', () => {
+    // 遊び方カウンタ束の新キーも既存と同じく max 統合・上限で頭打ちになる
+    expect(sanitizeCounters({ jumps: 5, homeActions: 2, dropsSeen: 1e30, zaps: 9 }))
+      .toEqual({ jumps: 5, homeActions: 2, dropsSeen: 10_000_000 });
+    expect(mergeCounters(
+      { jumps: 3, activeDays: 4, plazaReplies: 1 },
+      { jumps: 7, activeDays: 2, channelReacts: 5 }
+    )).toEqual({ jumps: 7, activeDays: 4, plazaReplies: 1, channelReacts: 5 });
+    // 旧 30078（新キー無し）を取り込んでも 0 扱いで壊れない
+    const content = buildEquipmentContent({}, [], null, [], { pickups: 1 });
+    expect(parseEquipmentState(content).counters).toEqual({ pickups: 1 });
+    const merged = mergeEquipmentState(
+      { counters: { jumps: 2 } }, { counters: { pickups: 1 } }, 1000, 2000
+    );
+    expect(merged.counters).toEqual({ jumps: 2, pickups: 1 });
+    expect(merged.differsFromRemote).toBe(true);
+  });
+
+  it('records urouro channel reactions into the achievements record', () => {
+    const store = new Map();
+    globalThis.localStorage = {
+      getItem: (k) => (store.has(k) ? store.get(k) : null),
+      setItem: (k, v) => store.set(k, String(v)),
+      removeItem: (k) => store.delete(k)
+    };
+    const pk = 'a'.repeat(64);
+    recordUrouroChannelReact(pk);
+    recordUrouroChannelReact(pk);
+    recordUrouroChannelPost(pk);
+    const record = JSON.parse(localStorage.getItem(`urouro-achievements:${pk}`));
+    expect(record.counters.channelReacts).toBe(2);
+    expect(record.counters.channelPosts).toBe(1);
+  });
+
+  it('counts active days once per JST day and never for past dates', () => {
+    const store = new Map();
+    globalThis.localStorage = {
+      getItem: (k) => (store.has(k) ? store.get(k) : null),
+      setItem: (k, v) => store.set(k, String(v)),
+      removeItem: (k) => store.delete(k)
+    };
+    const pk = 'b'.repeat(64);
+    // 2026-12-26 00:30 JST = 2026-12-25 15:30 UTC
+    const jst0030 = Date.UTC(2026, 11, 25, 15, 30);
+    expect(jstDateKey(jst0030)).toBe('2026-12-26');
+    // JST 23:59 は同じ日、翌 00:00 で日が変わる
+    expect(jstDateKey(Date.UTC(2026, 11, 26, 14, 59))).toBe('2026-12-26');
+    expect(jstDateKey(Date.UTC(2026, 11, 26, 15, 0))).toBe('2026-12-27');
+    expect(consumeActiveDay(pk, jst0030)).toBe(true);
+    // 同日2回目は数えない
+    expect(consumeActiveDay(pk, jst0030 + 60 * 60 * 1000)).toBe(false);
+    // 翌日は数える
+    expect(consumeActiveDay(pk, Date.UTC(2026, 11, 26, 15, 0))).toBe(true);
+    // 端末時計が過去へずれたら数えない（二重計上防止）
+    expect(consumeActiveDay(pk, jst0030)).toBe(false);
+    expect(consumeActiveDay('', jst0030)).toBe(false);
   });
 
   it('keeps production local storage keys unchanged outside beta', () => {

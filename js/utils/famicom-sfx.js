@@ -56,7 +56,19 @@ const SFX_PATTERNS = {
   // （人ごとの音程は付けない。強さは呼び出し側の音量で表す）
   urouroBounce: [[523.25, 0.03], [392, 0.03], [293.66, 0.04], [392, 0.03], [523.25, 0.03], [659.25, 0.06]],
   // アクションメニューのホイール回転。初代iPodのクリックホイール風の短いカチッ
-  urouroWheelTick: [[2637.02, 0.008], [0, 0.004]]
+  urouroWheelTick: [[2637.02, 0.008], [0, 0.004]],
+  // おみくじ: 箱を振るカラカラ（約0.9秒）のあと結果の小さなチャイム。
+  // 凶だけ最後を少し低く落として、優しく締める
+  urouroOmikuji: [
+    [2093, 0.03], [0, 0.06], [2637.02, 0.03], [0, 0.06],
+    [2093, 0.03], [0, 0.06], [2637.02, 0.03], [0, 0.06],
+    [2093, 0.03], [0, 0.24], [1567.98, 0.06], [2093, 0.12]
+  ],
+  urouroOmikujiKyou: [
+    [2093, 0.03], [0, 0.06], [2637.02, 0.03], [0, 0.06],
+    [2093, 0.03], [0, 0.06], [2637.02, 0.03], [0, 0.06],
+    [2093, 0.03], [0, 0.24], [987.77, 0.07], [783.99, 0.14]
+  ]
 };
 
 // 設定 UI で個別に ON/OFF できるグループ（select 系・うろうろ系は1グループ）
@@ -78,7 +90,9 @@ const SFX_KIND_GROUPS = {
   urouroFireworks: 'urouro',
   urouroBonfire: 'urouro',
   urouroBounce: 'urouro',
-  urouroWheelTick: 'urouro'
+  urouroWheelTick: 'urouro',
+  urouroOmikuji: 'urouro',
+  urouroOmikujiKyou: 'urouro'
 };
 
 export function sfxKindGroup(kind) {

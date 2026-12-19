@@ -6,7 +6,7 @@ import { pickETagWithHint } from '../../ui/renderers/render-helpers.js';
 import { getGraphemeClusterEnd, resolveReactionCustomEmoji } from '../../utils/utils.js';
 import { sanitizeUrlCandidate } from '../../utils/sanitize-url.js';
 import { extractMatchWords, findSharedWordTarget } from './urouro-words.js';
-import { pickDropItem, sanitizeEquipped, URO_COIN_DROP_ID } from './urouro-equipment.js';
+import { pickDropItem, sanitizeEquipped, URO_COIN_DROP_ID, jstDateKey, activeSeasonalEventsJst, omikujiResultFor } from './urouro-equipment.js';
 import { UROURO_ACTION_KIND as UROURO_ACTION_KIND_ENV } from './urouro-env.js';
 
 export const REPLY_DISTANCE = 78;
@@ -135,7 +135,9 @@ export const UROURO_ACTIONS = {
   // 実績解除の合図（隠し・条件秘密のものだけ送る）
   achievement: { durationMs: 1_600, cooldownMs: 1_000 },
   // ジュークボックスで曲を流す合図（naddr タグに曲のアドレス）
-  jukebox: { durationMs: 1_600, cooldownMs: 30_000 }
+  jukebox: { durationMs: 1_600, cooldownMs: 30_000 },
+  // おみくじ（正月期間だけ。結果は pubkey＋JST日付で決定的に決まる）
+  omikuji: { durationMs: 2_600, cooldownMs: 15_000 }
 };
 /** ダンスが伝播する半径 */
 const DANCE_SPREAD_RADIUS = 160;
@@ -562,6 +564,8 @@ export class UrouroEngine {
     this.onSound = typeof options.onSound === 'function' ? options.onSound : null;
     // 装備ドロップを拾ったときの通知先（装備・保存・公開はビュー側）
     this.onPickup = typeof options.onPickup === 'function' ? options.onPickup : null;
+    // アイテムドロップが自分の画面に現れたときの通知先（拾い率カウンタ用）
+    this.onDropSpawn = typeof options.onDropSpawn === 'function' ? options.onDropSpawn : null;
     // 自分の近くに来た人の通知先（実績帳のすれ違いカウント用）
     this.onBump = typeof options.onBump === 'function' ? options.onBump : null;
     this.onDanceSpread = typeof options.onDanceSpread === 'function' ? options.onDanceSpread : null;
@@ -1122,6 +1126,13 @@ export class UrouroEngine {
           options.jukeboxNaddr = naddr;
         }
       }
+      if (action === 'omikuji') {
+        // 結果の日付はイベント時刻の JST 日付で決める（全員の画面でそろう）。
+        // 期間外のおみくじは受け付けない
+        const eventMs = (Number(ev.created_at) || 0) * 1000;
+        if (!activeSeasonalEventsJst(eventMs).has('newyear')) return false;
+        options.omikujiDateKey = jstDateKey(eventMs);
+      }
       this.handleAction(pk, action, now, options);
       return true;
     }
@@ -1159,6 +1170,29 @@ export class UrouroEngine {
     }
     if (action === 'jukebox' && options.jukeboxNaddr && this.onRemoteJukebox) {
       try { this.onRemoteJukebox(pk, options.jukeboxNaddr); } catch (_e) { }
+    }
+    if (action === 'omikuji') {
+      // 期間外は引けない（メニュー側でも消すが、受信側でも守る）。
+      // イベント経由はイベント時刻で判定済みなので、ローカル実行時だけ見る
+      if (!options.omikujiDateKey && !activeSeasonalEventsJst(now).has('newyear')) return false;
+      const dateKey = options.omikujiDateKey || jstDateKey(now);
+      const result = omikujiResultFor(pk, dateKey);
+      // 箱を振る間（約0.9秒）は結果を伏せて、吹き出しは少し遅れて出す
+      av.speech = {
+        eventId: `omikuji:${dateKey}`,
+        content: '',
+        tags: [],
+        tokens: new Set(),
+        createdAt: now,
+        visibleAt: now + 900,
+        expiresAt: now + 7_000,
+        reason: 'omikuji',
+        matchedLabel: '',
+        event: null,
+        omikujiResult: result.id
+      };
+      this._enforceBubbleLimit(pk);
+      this._emitSound('urouroOmikuji', pk, { omikujiResult: result.id });
     }
     let highfiveEstablished = false;
     if (action === 'highfive') {
@@ -2113,6 +2147,10 @@ export class UrouroEngine {
       spawnedAt: now,
       expiresAt: now + DROP_LIFETIME_MS
     });
+    // ウーロコインは拾い率の分母に入れない（pickups がアイテムだけを数えるため）
+    if (this.onDropSpawn) {
+      try { this.onDropSpawn(item.id); } catch (_e) { }
+    }
   }
 
   _stepDrops(now, activeCount) {

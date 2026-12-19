@@ -1302,6 +1302,11 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   background: linear-gradient(180deg, #ffffff 0%, #f5fdf9 100%);
 }
 
+.urouro-bubble.is-omikuji {
+  border-color: rgba(245, 197, 66, 0.95);
+  background: linear-gradient(180deg, #fffef8 0%, #fff8e1 100%);
+}
+
 .urouro-bubble-badge {
   display: inline-block;
   margin-right: 5px;
@@ -1367,6 +1372,12 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   background: #f5fdf9;
   border-right-color: rgba(134, 211, 184, 0.92);
   border-bottom-color: rgba(134, 211, 184, 0.92);
+}
+
+.urouro-bubble.is-omikuji .urouro-bubble-tail {
+  background: #fff8e1;
+  border-right-color: rgba(245, 197, 66, 0.95);
+  border-bottom-color: rgba(245, 197, 66, 0.95);
 }
 
 /* --- 飛んでいくリアクション絵文字 --- */
