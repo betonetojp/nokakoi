@@ -606,6 +606,29 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   min-height: 0;
 }
 
+/* ベータ広場の地面メッセージ（チョークで書いた感じに薄く） */
+.urouro-beta-ground-message {
+  position: absolute;
+  left: 50%;
+  bottom: 58px;
+  transform: translateX(-50%);
+  z-index: 1;
+  width: max-content;
+  max-width: calc(100% - 110px);
+  text-align: center;
+  white-space: pre-line;
+  font-size: clamp(12px, 3.4vw, 15px);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: rgba(100, 116, 139, 0.55);
+  pointer-events: none;
+  user-select: none;
+}
+
+.urouro-stage[data-sky='night'] .urouro-beta-ground-message {
+  color: rgba(226, 232, 240, 0.5);
+}
+
 .urouro-avatars-layer,
 .urouro-fx-layer,
 .urouro-footprints-layer,
@@ -2869,6 +2892,23 @@ body.color-theme-okramodoki:not(.theme-light) .urouro-notif-panel .reply-to-cont
   opacity: 0.65;
 }
 .urouro-history-text {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+.urouro-history-name {
+  min-width: 0;
+  max-width: min(10em, 45%);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.urouro-history-sep {
+  flex-shrink: 0;
+  white-space: pre;
+}
+.urouro-history-body {
+  flex: 1;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;

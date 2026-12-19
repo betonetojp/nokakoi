@@ -963,9 +963,10 @@
   "urouro.snowballHint": "You can throw one while it's snowing",
   "urouro.sign.news": "News",
   "urouro.sign.howto": "How to play",
-  "urouro.sign.newsBody": "・Updates are posted in the urouro channel\n・New achievements: channel posts, omochat hugs and trout\n・The number at the top right counts people acting right now\n・Production launch is on Dec 20. Migration notes will come closer to the day",
+  "urouro.sign.newsBody": "・Urouro is now live in production. Welcome🧸\n・Christmas-only items drop until Dec 25🎄\n・The number at the top right counts people acting right now\n・Updates are posted in the urouro channel",
+  "urouro.sign.newsBodyBeta": "・This is the beta plaza. Its data is separate from production\n・Equipment, uro and achievements start fresh here\n・The number at the top right counts people acting right now\n・Updates are posted in the urouro channel",
   "urouro.sign.channel": "Open the urouro channel",
-  "urouro.sign.howtoBody": "・Walk close to dropped items to pick them up\n・Jump, dance and high-five from the action menu\n・Swap equipment in the item box, check the catalog\n・Crackers, fireworks and bonfires cost uro",
+  "urouro.sign.howtoBody": "・Walk close to dropped items to pick them up\n・Jump, dance and high-five from the action menu\n・Get close to another urobito to high-five them\n・Tap another urobito to see their post\n・Swap equipment in the item box, check the catalog\n・Crackers, fireworks and bonfires cost uro",
   "urouro.sign.from": "— betamyu 🧸",
   "urouro.event.christmas.name": "Christmas event",
   "urouro.event.christmas.guide": "From Dec 20 to 25, Christmas-only items drop in the plaza. Anything you pick up stays yours after the event.",
@@ -1130,7 +1131,7 @@
   "urouro.items.badgesUnacceptedDesc": "Badges not added to your profile badges yet. Add one to hold it.",
   "urouro.items.badgeOpen": "Open ▸",
   "urouro.items.badgeClose": "Close ▾",
-  "sfxSong.forkModeRoot": "Original only",
-  "sfxSong.forkModeAll": "Layered",
-  "sfxSong.forkModeAdded": "Added only"
+  "sfxSong.forkModeRoot": "Original",
+  "sfxSong.forkModeAll": "Session",
+  "sfxSong.forkModeAdded": "Added tracks"
 }

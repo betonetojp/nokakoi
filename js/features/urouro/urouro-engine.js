@@ -7,6 +7,7 @@ import { getGraphemeClusterEnd, resolveReactionCustomEmoji } from '../../utils/u
 import { sanitizeUrlCandidate } from '../../utils/sanitize-url.js';
 import { extractMatchWords, findSharedWordTarget } from './urouro-words.js';
 import { pickDropItem, sanitizeEquipped, URO_COIN_DROP_ID } from './urouro-equipment.js';
+import { UROURO_ACTION_KIND as UROURO_ACTION_KIND_ENV } from './urouro-env.js';
 
 export const REPLY_DISTANCE = 78;
 export const WORD_DISTANCE = 175;
@@ -109,8 +110,9 @@ const WORD_CONTEXT_WINDOW_MS = 90_000;
 const MAX_SEEN_EVENT_IDS = 2000;
 const MAX_RECENT_AUTHORS = 1000;
 
-/** 広場アクションのエフェメラル kind（yabu.me は約5分保持するので古いものは無視する） */
-export const UROURO_ACTION_KIND = 20777;
+/** 広場アクションのエフェメラル kind（yabu.me は約5分保持するので古いものは無視する）。
+ * ベータ環境は別の kind を使い、本番の広場と合図を混ぜない。 */
+export const UROURO_ACTION_KIND = UROURO_ACTION_KIND_ENV;
 export const UROURO_ACTIONS = {
   jump: { durationMs: 700, cooldownMs: 1_000 },
   wave: { durationMs: 1_600, cooldownMs: 3_000 },

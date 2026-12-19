@@ -963,9 +963,10 @@
   "urouro.snowballHint": "雪が降っているときに投げられるよ",
   "urouro.sign.news": "お知らせ",
   "urouro.sign.howto": "遊び方",
-  "urouro.sign.newsBody": "・更新情報はうろうろチャンネルで流してるよ\n・実績が増えたよ（チャンネル投稿、omochatのハグと魚）\n・右上の人数は、今アクションしてる人の数だよ\n・12/20に本番公開だよ。移行の案内は近づいたら出すね",
+  "urouro.sign.newsBody": "・うろうろ、本番公開したよ。ようこそ🧸\n・12/25まではクリスマス限定のアイテムも落ちるよ🎄\n・右上の人数は、今アクションしてる人の数だよ\n・更新情報はうろうろチャンネルで流してるよ",
+  "urouro.sign.newsBodyBeta": "・ここはベータ広場だよ。本番とはデータが別だよ\n・装備・ウーロ・実績はまっさらから始まるよ\n・右上の人数は、今アクションしてる人の数だよ\n・更新情報はうろうろチャンネルで流してるよ",
   "urouro.sign.channel": "うろうろチャンネルを見る",
-  "urouro.sign.howtoBody": "・落ちてるものに近づくと拾えるよ\n・アクションメニューでジャンプ・ダンス・ハイタッチ\n・アイテムボックスで付け替え、図鑑でコレクション確認\n・クラッカーと花火と焚き火はウーロで買えるよ",
+  "urouro.sign.howtoBody": "・落ちてるものに近づくと拾えるよ\n・アクションメニューでジャンプ・ダンス・ハイタッチ\n・他のうろびとに近づくと、ハイタッチできるよ\n・他のうろびとをタップすると、その人の投稿が見えるよ\n・アイテムボックスで付け替え、図鑑でコレクション確認\n・クラッカーと花火と焚き火はウーロで買えるよ",
   "urouro.sign.from": "べたみゅより🧸",
   "urouro.event.christmas.name": "クリスマスイベント",
   "urouro.event.christmas.guide": "12月20日から25日まで、クリスマス限定のアイテムが広場に落ちるよ。拾ったものはイベントが終わっても使えるよ。",
@@ -1130,7 +1131,7 @@
   "urouro.items.badgesUnacceptedDesc": "プロフィールバッジにまだ追加していないバッジだよ。追加すると手に持てるようになるよ",
   "urouro.items.badgeOpen": "開く ▸",
   "urouro.items.badgeClose": "閉じる ▾",
-  "sfxSong.forkModeRoot": "大元のみ",
-  "sfxSong.forkModeAll": "重ねて聴く",
-  "sfxSong.forkModeAdded": "追加分のみ"
+  "sfxSong.forkModeRoot": "原曲",
+  "sfxSong.forkModeAll": "セッション",
+  "sfxSong.forkModeAdded": "追加トラック"
 }

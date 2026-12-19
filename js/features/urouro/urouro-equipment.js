@@ -8,11 +8,28 @@
 // 絵文字だけを選び、位置・大きさはスロットごとに固定する。
 // ============================================================================
 
+import { UROURO_BETA, UROURO_PROFILE_D_TAG, UROURO_STORAGE_SUFFIX } from './urouro-env.js';
+
 export const UROURO_EQUIPMENT_KIND = 30078;
 // kind:30078 は他アプリと共用なので、d タグはアプリ名で名前空間を切る。
 // 旧名は読み取りだけ対応し、公開は新名のみ（移行は自然に進む）。
-export const UROURO_EQUIPMENT_D_TAG = 'nokakoi/urouro/profile';
-export const UROURO_EQUIPMENT_LEGACY_D_TAG = 'urouro/profile';
+// ベータ環境は別の d タグに保存し、本番データと混ぜない。
+export const UROURO_EQUIPMENT_D_TAG = UROURO_PROFILE_D_TAG;
+export const UROURO_EQUIPMENT_LEGACY_D_TAG = UROURO_BETA
+  ? UROURO_PROFILE_D_TAG
+  : 'urouro/profile';
+
+// 端末ローカルの装備キャッシュキー。ベータは接尾辞で分けて新規スタートにする。
+export function urouroEquipmentStorageKey(pubkey) {
+  return `urouro-equipment${UROURO_STORAGE_SUFFIX}:${pubkey}`;
+}
+
+// 端末ローカルの実績帳キー。ベータは接尾辞で分けて新規スタートにする
+// （分けないと、分離前のテスト環境で解除した実績とカウンタが
+// ベータへ持ち込まれ、profile-beta へも書き込まれてしまう）。
+export function urouroAchievementsStorageKey(pubkey) {
+  return `urouro-achievements${UROURO_STORAGE_SUFFIX}:${pubkey}`;
+}
 export const UROURO_EQUIPMENT_SLOTS = ['head', 'hand', 'companion'];
 
 // 季節イベント: 期間中だけ限定アイテムがドロップする。逃すと次は1年後。
@@ -597,7 +614,7 @@ export function pickDropItem(context = {}, random = Math.random) {
   return lastPositive || UROURO_ITEMS[0];
 }
 
-const ACTIVITY_KEY_PREFIX = 'urouro-activity:';
+const ACTIVITY_KEY_PREFIX = `urouro-activity${UROURO_STORAGE_SUFFIX}:`;
 const ACTIVITY_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 export function recordLocalActivity(pubkey) {
@@ -622,7 +639,7 @@ export function hasLocalActivity(pubkey, now = Date.now()) {
   }
 }
 
-const ACTIVITY_COIN_KEY_PREFIX = 'urouro-activity-coin:';
+const ACTIVITY_COIN_KEY_PREFIX = `urouro-activity-coin${UROURO_STORAGE_SUFFIX}:`;
 
 function localActivityAt(pubkey) {
   if (!pubkey) return 0;
@@ -732,7 +749,7 @@ export function computeWakariType(counters, ownedCount = 0) {
 // 活動カウントの土台: Zap と omochat を端末ローカルで数える（将来材料）。
 // 投稿・リアクションは同期カウンタ（plazaPosts/plazaReacts）に寄せたので数えない。
 // 公開も同期もしない。
-const ACTIVITY_COUNT_KEY_PREFIX = 'urouro-activity-counts:';
+const ACTIVITY_COUNT_KEY_PREFIX = `urouro-activity-counts${UROURO_STORAGE_SUFFIX}:`;
 export const UROURO_ACTIVITY_KINDS = ['zaps', 'omochatHug', 'omochatFish'];
 
 export function getActivityCounts(pubkey) {
@@ -778,7 +795,7 @@ export const UROURO_CHANNEL_ID = '41178cc45e20836972495b154252e7f48b9570af166880
 export function recordUrouroChannelPost(pubkey) {
   if (!pubkey) return;
   try {
-    const key = `urouro-achievements:${String(pubkey).toLowerCase()}`;
+    const key = urouroAchievementsStorageKey(String(pubkey).toLowerCase());
     let data = null;
     try {
       const raw = localStorage.getItem(key);

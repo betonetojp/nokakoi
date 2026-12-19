@@ -306,8 +306,8 @@ export function buildSfxSongForkModes(song) {
   const mask = (start, end) => Array.from({ length: n }, (_, i) => i >= start && i < end);
   const last = layers[layers.length - 1];
   return [
-    { id: 'root', labelKey: 'sfxSong.forkModeRoot', mask: mask(0, layers[0].count) },
     { id: 'all', labelKey: 'sfxSong.forkModeAll', mask: mask(0, n) },
+    { id: 'root', labelKey: 'sfxSong.forkModeRoot', mask: mask(0, layers[0].count) },
     { id: 'added', labelKey: 'sfxSong.forkModeAdded', mask: mask(last.start, last.start + last.count) }
   ];
 }

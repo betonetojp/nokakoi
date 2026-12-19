@@ -16,9 +16,9 @@ vi.mock('./i18n.js', () => ({
       'sfxSong.withdrawn': '取り下げられています',
       'sfxSong.fork': 'フォーク',
       'sfxSong.forkMissing': 'フォーク（欠けあり）',
-      'sfxSong.forkModeRoot': '大元のみ',
-      'sfxSong.forkModeAll': '重ねて聴く',
-      'sfxSong.forkModeAdded': '追加分のみ'
+      'sfxSong.forkModeRoot': '原曲',
+      'sfxSong.forkModeAll': 'セッション',
+      'sfxSong.forkModeAdded': '追加トラック'
     };
     let s = dict[key] || key;
     if (params && typeof params === 'object') {
@@ -297,7 +297,7 @@ describe('sfx song playback', () => {
       expect(holder.querySelectorAll('.sfx-song-fork-mode')).toHaveLength(3);
       // 現在のカードの切替ボタンで再生中モードが変わる
       const addedBtn = [...holder.querySelectorAll('.sfx-song-fork-mode')]
-        .find((el) => el.textContent === '追加分のみ');
+        .find((el) => el.textContent === '追加トラック');
       addedBtn.click();
       expect(addedBtn.getAttribute('aria-pressed')).toBe('true');
       secondRoot.querySelector('.sfx-song-play').click();
@@ -710,16 +710,16 @@ describe('JP-04 fork helpers', () => {
     ]);
   });
 
-  it('buildSfxSongForkModes masks root / all / added', () => {
+  it('buildSfxSongForkModes masks all / root / added', () => {
     const mk = (n) => ({
       title: 't', bpm: 120, loop: false,
       tracks: Array.from({ length: n }, () => ({ wave: 'square', volume: 0.2, steps: [[440, 1]] }))
     });
     const merged = mergeSfxSongForkSongs([mk(2), mk(1)]);
     const modes = buildSfxSongForkModes(merged);
-    expect(modes.map((m) => m.id)).toEqual(['root', 'all', 'added']);
-    expect(modes[0].mask).toEqual([true, true, false]);
-    expect(modes[1].mask).toEqual([true, true, true]);
+    expect(modes.map((m) => m.id)).toEqual(['all', 'root', 'added']);
+    expect(modes[0].mask).toEqual([true, true, true]);
+    expect(modes[1].mask).toEqual([true, true, false]);
     expect(modes[2].mask).toEqual([false, false, true]);
     expect(buildSfxSongForkModes(mk(2))).toEqual([]);
   });

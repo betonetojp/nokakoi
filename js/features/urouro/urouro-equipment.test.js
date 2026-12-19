@@ -19,6 +19,8 @@ import {
   uroBalance,
   duplicateUroValue,
   recordUrouroChannelPost,
+  urouroAchievementsStorageKey,
+  urouroEquipmentStorageKey,
   makeBadgeHandRef,
   parseBadgeHandRef,
   isBadgeHandRef,
@@ -274,6 +276,14 @@ describe('urouro-equipment', () => {
     const pk2 = 'e'.repeat(64);
     recordUrouroChannelPost(pk2);
     expect(JSON.parse(localStorage.getItem(`urouro-achievements:${pk2}`)).counters.channelPosts).toBe(1);
+  });
+
+  it('keeps production local storage keys unchanged outside beta', () => {
+    // 本番では従来のキーそのまま（既存ユーザーの端末保存を壊さない）。
+    // ベータでは接尾辞が付き、分離前の実績・カウンタを持ち込まない。
+    const pk = 'f'.repeat(64);
+    expect(urouroEquipmentStorageKey(pk)).toBe(`urouro-equipment:${pk}`);
+    expect(urouroAchievementsStorageKey(pk)).toBe(`urouro-achievements:${pk}`);
   });
 
   it('picks a catalog item', () => {

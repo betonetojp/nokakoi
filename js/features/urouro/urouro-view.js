@@ -26,6 +26,7 @@ import {
 import { t } from '../../utils/i18n.js';
 import { playFamicomSfx, sfxPitchForPubkey, isFamicomSfxKindEnabled, isFamicomSfxEnabled } from '../../utils/famicom-sfx.js';
 import { UrouroEngine, UROURO_ACTION_KIND, UROURO_ACTIONS, RETURN_GRACE_MS, MIN_DROP_STAGE_HEIGHT, MIN_DROP_STAGE_WIDTH, getAvatarBodyWidth, getHighfiveRange, pubkeyToPastelColor } from './urouro-engine.js';
+import { UROURO_BETA, UROURO_BETA_GROUND_MESSAGE, UROURO_T_TAG } from './urouro-env.js';
 import { UrouroRenderer, computeSky, computeNextShootingStar, frameIntervalMsFor } from './urouro-avatar-dom.js';
 import { DropLeader } from './urouro-drop-leader.js';
 import {
@@ -33,6 +34,8 @@ import {
   UROURO_EQUIPMENT_KIND,
   UROURO_EQUIPMENT_D_TAG,
   UROURO_EQUIPMENT_LEGACY_D_TAG,
+  urouroEquipmentStorageKey,
+  urouroAchievementsStorageKey,
   getUrouroItem,
   sanitizeEquipped,
   sanitizeOwned,
@@ -107,9 +110,10 @@ const FALLBACK_TEXT = {
   'urouro.action.highfive': 'ハイタッチ',
   'urouro.sign.news': 'お知らせ',
   'urouro.sign.howto': '遊び方',
-  'urouro.sign.newsBody': '・更新情報はうろうろチャンネルで流してるよ\n・実績が増えたよ（チャンネル投稿、omochatのハグと魚）\n・右上の人数は、今アクションしてる人の数だよ\n・12/20に本番公開だよ。移行の案内は近づいたら出すね',
+  'urouro.sign.newsBody': '・うろうろ、本番公開したよ。ようこそ🧸\n・12/25まではクリスマス限定のアイテムも落ちるよ🎄\n・右上の人数は、今アクションしてる人の数だよ\n・更新情報はうろうろチャンネルで流してるよ',
+  'urouro.sign.newsBodyBeta': '・ここはベータ広場だよ。本番とはデータが別だよ\n・装備・ウーロ・実績はまっさらから始まるよ\n・右上の人数は、今アクションしてる人の数だよ\n・更新情報はうろうろチャンネルで流してるよ',
   'urouro.sign.channel': 'うろうろチャンネルを見る',
-  'urouro.sign.howtoBody': '・落ちてるものに近づくと拾えるよ\n・アクションメニューでジャンプ・ダンス・ハイタッチ\n・アイテムボックスで付け替え、図鑑でコレクション確認\n・クラッカーと花火と焚き火はウーロで買えるよ',
+  'urouro.sign.howtoBody': '・落ちてるものに近づくと拾えるよ\n・アクションメニューでジャンプ・ダンス・ハイタッチ\n・他のうろびとに近づくと、ハイタッチできるよ\n・他のうろびとをタップすると、その人の投稿が見えるよ\n・アイテムボックスで付け替え、図鑑でコレクション確認\n・クラッカーと花火と焚き火はウーロで買えるよ',
   'urouro.sign.from': 'べたみゅより🧸',
   'urouro.event.christmas.name': 'クリスマスイベント',
   'urouro.event.christmas.guide': '12月20日から25日まで、クリスマス限定のアイテムが広場に落ちるよ。拾ったものはイベントが終わっても使えるよ。',
@@ -663,7 +667,7 @@ class UrouroController {
       // storage イベントは書き込んだ窓自身には届かないので、自分の保存では発火しない
       const pk = this._equipmentPubkey;
       if (!pk || !e || !e.key || !e.newValue) return;
-      if (e.key === `urouro-equipment:${pk}`) {
+      if (e.key === urouroEquipmentStorageKey(pk)) {
         let incoming = null;
         try { incoming = JSON.parse(e.newValue); } catch (_err) { }
         if (!incoming || typeof incoming !== 'object') return;
@@ -687,7 +691,7 @@ class UrouroController {
           this._saveOwnEquipment();
           this._scheduleEquipmentPublish();
         }
-      } else if (e.key === `urouro-achievements:${pk}`) {
+      } else if (e.key === urouroAchievementsStorageKey(pk)) {
         if (!this._achievements || this._achievementsPubkey !== pk) return;
         let incoming = null;
         try { incoming = JSON.parse(e.newValue); } catch (_err) { }
@@ -733,7 +737,7 @@ class UrouroController {
         if (this._achievements && this._achievementsPubkey) {
           const ach = this._achievements;
           try {
-            const raw = localStorage.getItem(`urouro-achievements:${this._achievementsPubkey}`);
+            const raw = localStorage.getItem(urouroAchievementsStorageKey(this._achievementsPubkey));
             const stored = raw ? JSON.parse(raw) : null;
             if (stored && stored.counters) {
               ach.counters = mergeCounters(ach.counters, stored.counters);
@@ -945,7 +949,9 @@ class UrouroController {
     this.signPanelEl.appendChild(tabs);
     const body = document.createElement('div');
     body.className = 'urouro-sign-body';
-    body.textContent = tr(`urouro.sign.${tab}Body`);
+    body.textContent = tab === 'news' && UROURO_BETA
+      ? tr('urouro.sign.newsBodyBeta')
+      : tr(`urouro.sign.${tab}Body`);
     if (tab === 'news') {
       const channelBtn = document.createElement('button');
       channelBtn.type = 'button';
@@ -1139,6 +1145,16 @@ class UrouroController {
     emptyCloud.appendChild(emptySwitchBtn);
     emptyHint.appendChild(emptyCloud);
     stage.appendChild(emptyHint);
+
+    // ベータ広場だけ、地面にテスト中であることを書いておく
+    if (UROURO_BETA && UROURO_BETA_GROUND_MESSAGE) {
+      const groundMsg = document.createElement('div');
+      groundMsg.className = 'urouro-beta-ground-message';
+      groundMsg.setAttribute('aria-hidden', 'true');
+      groundMsg.textContent = UROURO_BETA_GROUND_MESSAGE;
+      stage.appendChild(groundMsg);
+    }
+
     stageWrap.appendChild(stage);
 
     // 広場右上のウーロ残高（アイコン行の下。枠・背景なし）
@@ -1914,7 +1930,7 @@ class UrouroController {
       signed = await signEventWithMode(state, {
         kind: UROURO_ACTION_KIND,
         created_at: Math.floor(now / 1000),
-        tags: [['t', 'nokakoi-urouro'], ['action', action], ...extraTags],
+        tags: [['t', UROURO_T_TAG], ['action', action], ...extraTags],
         content: ''
       });
     } catch (_e) { }
@@ -1973,7 +1989,7 @@ class UrouroController {
       this._equipment = { equipped: {}, owned: [], uro: { earned: 0, spent: 0 }, achievements: [], counters: {}, updatedAt: 0 };
       if (pk) {
         try {
-          const raw = localStorage.getItem(`urouro-equipment:${pk}`);
+          const raw = localStorage.getItem(urouroEquipmentStorageKey(pk));
           if (raw) {
             const parsed = JSON.parse(raw);
             this._equipment = {
@@ -2028,7 +2044,7 @@ class UrouroController {
     if (!this._equipmentPubkey) return;
     try {
       localStorage.setItem(
-        `urouro-equipment:${this._equipmentPubkey}`,
+        urouroEquipmentStorageKey(this._equipmentPubkey),
         JSON.stringify(this._equipment)
       );
     } catch (_e) { }
@@ -2249,7 +2265,7 @@ class UrouroController {
     if (this._achievements && this._achievementsPubkey === pk) return this._achievements;
     let data = null;
     try {
-      const raw = localStorage.getItem(`urouro-achievements:${pk}`);
+      const raw = localStorage.getItem(urouroAchievementsStorageKey(pk));
       if (raw) data = JSON.parse(raw);
     } catch (_e) { }
     const fresh = !data || typeof data !== 'object';
@@ -2273,7 +2289,7 @@ class UrouroController {
     if (!this._achievements || !this._achievementsPubkey) return;
     try {
       localStorage.setItem(
-        `urouro-achievements:${this._achievementsPubkey}`,
+        urouroAchievementsStorageKey(this._achievementsPubkey),
         JSON.stringify(this._achievements)
       );
     } catch (_e) { }
@@ -4196,7 +4212,7 @@ class UrouroController {
       await publishReplaceableEvent(state, {
         kind: UROURO_EQUIPMENT_KIND,
         created_at: Math.floor(Date.now() / 1000),
-        tags: [['d', UROURO_EQUIPMENT_D_TAG], ['t', 'nokakoi-urouro']],
+        tags: [['d', UROURO_EQUIPMENT_D_TAG], ['t', UROURO_T_TAG]],
         content: buildEquipmentContent(this._equipment.equipped, this._equipment.owned, this._equipment.uro, this._equipment.achievements, this._equipment.counters),
         pubkey: pk
       });
@@ -5128,7 +5144,15 @@ class UrouroController {
       time.textContent = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
       const text = document.createElement('span');
       text.className = 'urouro-history-text';
+      const nameEl = document.createElement('span');
+      nameEl.className = 'urouro-history-name';
       const name = this._resolveProfile(ev.pubkey).name.replace(/^📛 /, '');
+      nameEl.textContent = name;
+      const sep = document.createElement('span');
+      sep.className = 'urouro-history-sep';
+      sep.textContent = ': ';
+      const bodyEl = document.createElement('span');
+      bodyEl.className = 'urouro-history-body';
       const cwTag = Array.isArray(ev.tags) ? ev.tags.find(tag => Array.isArray(tag) && tag[0] === 'content-warning') : null;
       let body;
       if (cwTag) {
@@ -5137,7 +5161,11 @@ class UrouroController {
       } else {
         body = String(ev.content || '').replace(/\s+/g, ' ').trim();
       }
-      text.textContent = `${name}: ${body}`;
+      bodyEl.textContent = body;
+      row.title = `${name}: ${body}`;
+      text.appendChild(nameEl);
+      text.appendChild(sep);
+      text.appendChild(bodyEl);
       row.appendChild(time);
       row.appendChild(text);
       row.addEventListener('click', () => this._openEvent(ev));
