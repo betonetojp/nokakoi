@@ -1151,6 +1151,7 @@
   "urouro.coinEvent.resultZeroWithTotal": "0/{total} this time… next shower!",
   "urouro.coinEvent.resultZero": "None this time… next shower!",
   "urouro.coinEvent.periodTotal": "This month: {count}",
+  "urouro.coinEvent.uroReward": "+{count} uro",
   "urouro.coinEvent.monthTotal": "Shower this month: {count}",
   "urouro.coinPractice.name": "Coin Practice (today)",
   "urouro.coinPractice.best": "Today's practice best: {count}",

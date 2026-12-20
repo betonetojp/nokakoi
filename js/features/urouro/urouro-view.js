@@ -50,9 +50,12 @@ import {
   mergeEquipmentState,
   sanitizeCoinEvents,
   recordCoinEventResult,
+  coinEventUroReward,
   sanitizeCoinPractice,
   recordCoinPracticeBest,
   coinPracticeBest,
+  coinPracticeUroReward,
+  gainUro,
   coinEventPeriodTotal,
   jstDateKey,
   hasLocalActivity,
@@ -320,6 +323,7 @@ const FALLBACK_TEXT = {
   'urouro.coinEvent.resultZeroWithTotal': '0/{total}まい…次に期待！',
   'urouro.coinEvent.resultZero': '今回は拾えなかった…次に期待！',
   'urouro.coinEvent.periodTotal': '今月 {count}まい',
+  'urouro.coinEvent.uroReward': '+{count}ウーロ',
   'urouro.coinEvent.monthTotal': 'シャワー 今月 {count}まい',
   'urouro.coinPractice.name': 'コイン練習（今日）',
   'urouro.coinPractice.best': '今日の練習ベスト {count}まい',
@@ -2488,8 +2492,9 @@ class UrouroController {
   }
 
   // ---- 突発コインイベント ----
-  // 報酬はウーロ残高とは別のイベント集計（kind:30078 の coinEvents）。
-  // テスト用イベント（?coin-event=now）の結果は記録しない。
+  // 記録はイベント集計（kind:30078 の coinEvents）。ウーロ報酬は
+  // シャワーが拾った枚数分、練習がベスト更新の差分だけ払う。
+  // テスト用イベント（?coin-event=now）の結果は記録も報酬もしない。
 
   _onCoinEventStart(_state) {
     if (!this.active) return;
@@ -2533,6 +2538,7 @@ class UrouroController {
     // 日替わり練習: その日のベストだけを記録する。本番集計とカウンタには混ぜない
     let practiceBest = null;
     let practiceBestUpdated = false;
+    let uroReward = 0;
     if (result.practice && this._equipmentPubkey && !this._isReadOnly()) {
       const dateKey = result.practiceDate || jstDateKey(Date.now());
       const prevBest = coinPracticeBest(this._equipment.coinPractice, dateKey);
@@ -2543,8 +2549,12 @@ class UrouroController {
       );
       practiceBest = coinPracticeBest(this._equipment.coinPractice, dateKey);
       practiceBestUpdated = tally > 0 && (prevBest === null || tally > prevBest);
+      // ウーロ報酬はベスト更新の差分だけ（周回稼ぎにならない）
+      uroReward = coinPracticeUroReward(prevBest, tally);
+      if (uroReward > 0) this._equipment.uro = gainUro(this._equipment.uro, uroReward);
       this._equipment.updatedAt = Date.now();
       this._saveOwnEquipment();
+      if (uroReward > 0) this._updateUroBalanceUi(uroBalance(this._equipment.uro));
       // イベント系の結果は即時公開（順位の鮮度）
       this._scheduleEquipmentPublish();
       // 自己ベスト更新だけ、広場のみんなへエフェメラル合図で即時に知らせる
@@ -2559,9 +2569,12 @@ class UrouroController {
     // 記録は通常イベントだけ。閲覧専用・未ログインは演出だけ
     let periodTotal = null;
     if (!result.test && !result.practice && this._equipmentPubkey && !this._isReadOnly()) {
+      // ウーロ報酬は拾った枚数分（再記録では増分だけ）
+      uroReward = coinEventUroReward(this._equipment.coinEvents, result.eventId, tally);
       this._equipment.coinEvents = recordCoinEventResult(
         this._equipment.coinEvents, result.eventId, tally
       );
+      if (uroReward > 0) this._equipment.uro = gainUro(this._equipment.uro, uroReward);
       this._equipment.updatedAt = Date.now();
       this._saveOwnEquipment();
       // イベント結果は順位の鮮度が要るので即時公開（まとめ公開に回さない）
@@ -2610,6 +2623,12 @@ class UrouroController {
         sub.textContent = practiceBestUpdated
           ? tr('urouro.coinPractice.bestUpdate', { count: practiceBest })
           : tr('urouro.coinPractice.best', { count: practiceBest });
+        this.coinResultEl.appendChild(sub);
+      }
+      if (uroReward > 0) {
+        const sub = document.createElement('span');
+        sub.className = 'urouro-coin-event-result-sub';
+        sub.textContent = tr('urouro.coinEvent.uroReward', { count: uroReward });
         this.coinResultEl.appendChild(sub);
       }
       this.coinResultEl.hidden = false;

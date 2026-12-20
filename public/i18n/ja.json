@@ -1151,6 +1151,7 @@
   "urouro.coinEvent.resultZeroWithTotal": "0/{total}まい…次に期待！",
   "urouro.coinEvent.resultZero": "今回は拾えなかった…次に期待！",
   "urouro.coinEvent.periodTotal": "今月 {count}まい",
+  "urouro.coinEvent.uroReward": "+{count}ウーロ",
   "urouro.coinEvent.monthTotal": "シャワー 今月 {count}まい",
   "urouro.coinPractice.name": "コイン練習（今日）",
   "urouro.coinPractice.best": "今日の練習ベスト {count}まい",

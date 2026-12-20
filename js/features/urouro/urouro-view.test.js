@@ -1097,9 +1097,20 @@ describe('urouro-view', () => {
     const ach = view._ensureAchievements();
     expect(ach.counters.coinEventPlays).toBe(1);
     expect(ach.counters.coinEventCoins).toBe(7);
+    // 拾った枚数分のウーロが払われる
+    expect(view._equipment.uro.earned).toBe(7);
     // 結果行が出る
     expect(view.coinResultEl.hidden).toBe(false);
     expect(view.coinResultEl.textContent).toContain('7');
+    expect(view.coinResultEl.textContent).toContain('+7ウーロ');
+
+    // 同じイベントの再終了では二重に払わない
+    view._onCoinEventEnd({
+      eventId: 'coin-5', tally: 7, totalCoins: 27,
+      startedAt: Date.now() - 30_000, endsAt: Date.now(), test: false
+    });
+    expect(view._equipment.uro.earned).toBe(7);
+    expect(view.coinResultEl.textContent).not.toContain('+7ウーロ');
 
     // テスト用イベントの結果は記録されない
     view._onCoinEventEnd({
@@ -1107,8 +1118,11 @@ describe('urouro-view', () => {
       startedAt: Date.now() - 30_000, endsAt: Date.now(), test: true
     });
     expect(view._equipment.coinEvents.results['coin-test-1']).toBeUndefined();
-    expect(ach.counters.coinEventPlays).toBe(1);
-    expect(ach.counters.coinEventCoins).toBe(7);
+    // カウンタは終了回数を数える（coin-5 の再終了分を含む）。記録と報酬は max 規則
+    expect(ach.counters.coinEventPlays).toBe(2);
+    expect(ach.counters.coinEventCoins).toBe(14);
+    // テスト用イベントではウーロも払われない
+    expect(view._equipment.uro.earned).toBe(7);
   });
 
   it('daily practice end records only the best, publishes immediately, and shows the best', () => {
@@ -1149,6 +1163,9 @@ describe('urouro-view', () => {
     // 結果に分母つき枚数とベスト更新が出る
     expect(view.coinResultEl.textContent).toContain('12/60');
     expect(view.coinResultEl.textContent).toContain('ベスト更新');
+    // 初回はベスト分のウーロが払われる
+    expect(view._equipment.uro.earned).toBe(12);
+    expect(view.coinResultEl.textContent).toContain('+12ウーロ');
 
     // 低い記録では上書きされず、ベスト表示になる
     view._onCoinEventEnd({
@@ -1162,6 +1179,9 @@ describe('urouro-view', () => {
     expect(view.coinResultEl.textContent).not.toContain('ベスト更新');
     // 更新でない終了では合図を送らない
     expect(perform).toHaveBeenCalledTimes(1);
+    // 更新でない回はウーロも払われない
+    expect(view._equipment.uro.earned).toBe(12);
+    expect(view.coinResultEl.textContent).not.toContain('ウーロ');
 
     // 同点でも総数の大きい回の対に差し替わる（ベスト判定は枚数基準のまま）
     view._onCoinEventEnd({
@@ -1173,6 +1193,19 @@ describe('urouro-view', () => {
     expect(view.coinResultEl.textContent).toContain('12/115');
     expect(view.coinResultEl.textContent).not.toContain('ベスト更新');
     expect(perform).toHaveBeenCalledTimes(1);
+    // 同点でもウーロは払われない
+    expect(view._equipment.uro.earned).toBe(12);
+
+    // ベストを更新したら差分だけ払われる
+    view._onCoinEventEnd({
+      eventId: 'practice-20261221', tally: 15, totalCoins: 60,
+      startedAt: Date.now() - 30_000, endsAt: Date.now(),
+      test: false, practice: true, practiceDate: '2026-12-21'
+    });
+    expect(view._equipment.coinPractice['2026-12-21']).toEqual({ best: 15, total: 60 });
+    expect(view._equipment.uro.earned).toBe(15);
+    expect(view.coinResultEl.textContent).toContain('+3ウーロ');
+    expect(perform).toHaveBeenCalledTimes(2);
 
     // 0枚の初回記録でも合図は送らない（記録自体は総数つきで残る）
     view._onCoinEventEnd({
@@ -1181,7 +1214,9 @@ describe('urouro-view', () => {
       test: false, practice: true, practiceDate: '2026-12-22'
     });
     expect(view._equipment.coinPractice['2026-12-22']).toEqual({ best: 0, total: 60 });
-    expect(perform).toHaveBeenCalledTimes(1);
+    expect(perform).toHaveBeenCalledTimes(2);
+    // 0枚の初回ではウーロも払われない
+    expect(view._equipment.uro.earned).toBe(15);
 
     // 自由練習（テスト用）も分母つき。0枚でも分母が出る
     view._onCoinEventEnd({

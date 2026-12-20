@@ -40,6 +40,9 @@ import {
   sanitizeCoinEvents,
   mergeCoinEvents,
   recordCoinEventResult,
+  coinEventUroReward,
+  coinPracticeUroReward,
+  gainUro,
   coinEventTotal,
   coinEventPeriodTotal,
   COIN_EVENT_RESULT_MAX,
@@ -590,6 +593,40 @@ describe('urouro-equipment', () => {
     // 0枚・不正ID・テストIDは記録しない
     expect(recordCoinEventResult(merged, 'coin-104', 0).results['coin-104']).toBeUndefined();
     expect(recordCoinEventResult(merged, 'coin-test-123', 5).results['coin-test-123']).toBeUndefined();
+  });
+
+  it('pays uro for coin showers once per event, by the increase only', () => {
+    const empty = { results: {} };
+    expect(coinEventUroReward(empty, 'coin-200', 7)).toBe(7);
+    const recorded = recordCoinEventResult(empty, 'coin-200', 7);
+    // 同じ結果の再記録では二重に払わない
+    expect(coinEventUroReward(recorded, 'coin-200', 7)).toBe(0);
+    expect(coinEventUroReward(recorded, 'coin-200', 3)).toBe(0);
+    // 増えた分だけ払う
+    expect(coinEventUroReward(recorded, 'coin-200', 10)).toBe(3);
+    // 0枚・不正ID・テストIDは払わない
+    expect(coinEventUroReward(empty, 'coin-201', 0)).toBe(0);
+    expect(coinEventUroReward(empty, 'coin-test-1', 5)).toBe(0);
+    expect(coinEventUroReward(empty, 'practice-20261221', 5)).toBe(0);
+  });
+
+  it('pays uro for daily practice only on best improvement, by the difference', () => {
+    // 初回はベスト分
+    expect(coinPracticeUroReward(null, 12)).toBe(12);
+    expect(coinPracticeUroReward(0, 12)).toBe(12);
+    // 更新差分だけ
+    expect(coinPracticeUroReward(12, 15)).toBe(3);
+    // 同点・低下・0枚は払わない
+    expect(coinPracticeUroReward(12, 12)).toBe(0);
+    expect(coinPracticeUroReward(12, 5)).toBe(0);
+    expect(coinPracticeUroReward(null, 0)).toBe(0);
+  });
+
+  it('gainUro adds to earned with clamping', () => {
+    expect(gainUro({ earned: 10, spent: 3 }, 5)).toEqual({ earned: 15, spent: 3 });
+    expect(gainUro(null, 5)).toEqual({ earned: 5, spent: 0 });
+    expect(gainUro({ earned: 10, spent: 3 }, -2)).toEqual({ earned: 10, spent: 3 });
+    expect(gainUro({ earned: 10, spent: 3 }, 0)).toEqual({ earned: 10, spent: 3 });
   });
 
   it('sanitizes coin event results and caps the retained window', () => {

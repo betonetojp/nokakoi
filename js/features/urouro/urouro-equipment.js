@@ -552,6 +552,38 @@ export function recordCoinEventResult(coinEvents, eventId, count) {
   return mergeCoinEvents(coinEvents, { results: { [eventId]: Math.floor(n) } });
 }
 
+/**
+ * コインシャワーのウーロ報酬。拾った枚数＝ウーロ（1:1）。
+ * 同じイベントの再記録では、記録済み枚数からの増分だけを払う（二重払い防止）。
+ */
+export function coinEventUroReward(coinEvents, eventId, count) {
+  if (coinEventBucketOf(eventId) < 0) return 0;
+  const n = Number(count);
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  const prev = sanitizeCoinEvents(coinEvents).results[eventId] || 0;
+  return Math.max(0, Math.floor(n) - prev);
+}
+
+/**
+ * 日替わり練習のウーロ報酬。ベスト更新の差分だけを払う（初回はベスト分）。
+ * 更新しない再プレイは 0 なので、周回稼ぎにならない。
+ */
+export function coinPracticeUroReward(prevBest, tally) {
+  const t = Number(tally);
+  if (!Number.isFinite(t) || t <= 0) return 0;
+  const prev = prevBest === null || prevBest === undefined
+    ? 0
+    : Math.max(0, Math.floor(Number(prevBest) || 0));
+  return Math.max(0, Math.floor(t) - prev);
+}
+
+/** ウーロを稼いだ新しい残高カウンタを返す */
+export function gainUro(uro, amount) {
+  const clean = sanitizeUro(uro);
+  const add = Math.max(0, Math.floor(Number(amount) || 0));
+  return { earned: Math.min(URO_COUNTER_MAX, clean.earned + add), spent: clean.spent };
+}
+
 /** 保持している全イベントの合計枚数 */
 export function coinEventTotal(coinEvents) {
   const { results } = sanitizeCoinEvents(coinEvents);
