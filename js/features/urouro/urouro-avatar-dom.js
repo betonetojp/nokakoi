@@ -305,7 +305,17 @@ function populateSpeechBubble(bubbleEl, speech) {
   badgeEl.textContent = '';
   badgeEl.hidden = true;
 
-  bubbleEl.classList.remove('is-reply', 'is-word', 'is-omikuji');
+  bubbleEl.classList.remove('is-reply', 'is-word', 'is-omikuji', 'is-practice-best');
+  if (speech.reason === 'practice-best') {
+    // 日替わり練習の自己ベスト更新。枚数だけを言語に合わせて出す
+    bubbleEl.classList.add('is-practice-best');
+    const key = 'urouro.coinPractice.bestBubble';
+    const translated = t(key, { count: speech.practiceBestTally });
+    textEl.textContent = translated && translated !== key
+      ? translated
+      : `ベスト更新！ ${speech.practiceBestTally}まい`;
+    return;
+  }
   if (speech.reason === 'omikuji') {
     // おみくじの結果吹き出し。結果は決定的に決まっているので、
     // 表示文だけを言語に合わせて作る（凶には添え書きを付ける）

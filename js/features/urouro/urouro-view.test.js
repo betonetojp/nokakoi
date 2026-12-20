@@ -1063,6 +1063,133 @@ describe('urouro-view', () => {
     expect(ach.counters.coinEventCoins).toBe(7);
   });
 
+  it('daily practice end records only the best, publishes immediately, and shows the best', () => {
+    const myPk = 'a'.repeat(64);
+    const state = makeState({ pubkey: myPk });
+    const sm = makeSettingsManager();
+    getAppState.mockReturnValue(state);
+    getSettingsManager.mockReturnValue(sm);
+    const container = document.getElementById('feed-urouro');
+    initUrouroView(container, state, sm);
+    resumeUrouroView();
+    const view = _getUrouroControllerForTest();
+    view._ensureOwnEquipment();
+    const perform = vi.fn();
+    view._performAction = perform;
+
+    view._onCoinEventEnd({
+      eventId: 'practice-20261221', tally: 12, totalCoins: 60,
+      startedAt: Date.now() - 30_000, endsAt: Date.now(),
+      test: false, practice: true, practiceDate: '2026-12-21'
+    });
+    // ベスト更新のときだけ、みんなへの合図が送られる
+    expect(perform).toHaveBeenCalledTimes(1);
+    expect(perform.mock.calls[0][0]).toBe('practice-best');
+    expect(perform.mock.calls[0][1]).toContainEqual(['tally', '12']);
+    expect(perform.mock.calls[0][1]).toContainEqual(['practice-date', '2026-12-21']);
+    // ベスト枚数とその回の総数（分母）が対で記録される
+    expect(view._equipment.coinPractice['2026-12-21']).toEqual({ best: 12, total: 60 });
+    // 本番集計とカウンタには混ざらない
+    expect(view._equipment.coinEvents.results['practice-20261221']).toBeUndefined();
+    const ach = view._ensureAchievements();
+    expect(ach.counters.coinEventPlays || 0).toBe(0);
+    expect(ach.counters.coinEventCoins || 0).toBe(0);
+    // イベント系は即時公開（まとめ公開に回らない）
+    expect(view._equipmentPublishDirty).toBe(true);
+    expect(view._equipmentPublishTimer).not.toBeNull();
+    expect(view._equipmentBatchTimer).toBeNull();
+    // 結果に分母つき枚数とベスト更新が出る
+    expect(view.coinResultEl.textContent).toContain('12/60');
+    expect(view.coinResultEl.textContent).toContain('ベスト更新');
+
+    // 低い記録では上書きされず、ベスト表示になる
+    view._onCoinEventEnd({
+      eventId: 'practice-20261221', tally: 5, totalCoins: 60,
+      startedAt: Date.now() - 30_000, endsAt: Date.now(),
+      test: false, practice: true, practiceDate: '2026-12-21'
+    });
+    expect(view._equipment.coinPractice['2026-12-21']).toEqual({ best: 12, total: 60 });
+    expect(view.coinResultEl.textContent).toContain('5/60');
+    expect(view.coinResultEl.textContent).toContain('練習ベスト 12');
+    expect(view.coinResultEl.textContent).not.toContain('ベスト更新');
+    // 更新でない終了では合図を送らない
+    expect(perform).toHaveBeenCalledTimes(1);
+
+    // 同点でも総数の大きい回の対に差し替わる（ベスト判定は枚数基準のまま）
+    view._onCoinEventEnd({
+      eventId: 'practice-20261221', tally: 12, totalCoins: 115,
+      startedAt: Date.now() - 30_000, endsAt: Date.now(),
+      test: false, practice: true, practiceDate: '2026-12-21'
+    });
+    expect(view._equipment.coinPractice['2026-12-21']).toEqual({ best: 12, total: 115 });
+    expect(view.coinResultEl.textContent).toContain('12/115');
+    expect(view.coinResultEl.textContent).not.toContain('ベスト更新');
+    expect(perform).toHaveBeenCalledTimes(1);
+
+    // 0枚の初回記録でも合図は送らない（記録自体は総数つきで残る）
+    view._onCoinEventEnd({
+      eventId: 'practice-20261222', tally: 0, totalCoins: 60,
+      startedAt: Date.now() - 30_000, endsAt: Date.now(),
+      test: false, practice: true, practiceDate: '2026-12-22'
+    });
+    expect(view._equipment.coinPractice['2026-12-22']).toEqual({ best: 0, total: 60 });
+    expect(perform).toHaveBeenCalledTimes(1);
+
+    // 自由練習（テスト用）も分母つき。0枚でも分母が出る
+    view._onCoinEventEnd({
+      eventId: 'coin-test-2', tally: 0, totalCoins: 32,
+      startedAt: Date.now() - 30_000, endsAt: Date.now(), test: true
+    });
+    expect(view.coinResultEl.textContent).toContain('0/32');
+
+    // 本番イベントは分母なし（現行どおり）
+    view._onCoinEventEnd({
+      eventId: 'coin-11', tally: 4, totalCoins: 27,
+      startedAt: Date.now() - 30_000, endsAt: Date.now(), test: false
+    });
+    expect(view.coinResultEl.textContent).toContain('4まい');
+    expect(view.coinResultEl.textContent).not.toContain('4/27');
+  });
+
+  it('signboard how-to practice button starts the daily practice; daily URL works too', () => {
+    const myPk = 'a'.repeat(64);
+    const state = makeState({ pubkey: myPk });
+    const sm = makeSettingsManager();
+    getAppState.mockReturnValue(state);
+    getSettingsManager.mockReturnValue(sm);
+    const container = document.getElementById('feed-urouro');
+    initUrouroView(container, state, sm);
+    resumeUrouroView();
+    const view = _getUrouroControllerForTest();
+    view._ensureOwnEquipment();
+
+    view._signTab = 'howto';
+    view._renderSignPanel();
+    const practiceBtn = container.querySelector('.urouro-sign-practice-btn');
+    expect(practiceBtn).not.toBeNull();
+    expect(practiceBtn.textContent).toContain('コイン練習');
+    view.signPanelEl.hidden = false;
+    practiceBtn.click();
+    expect(view.engine.coinEvent).not.toBeNull();
+    expect(view.engine.coinEvent.practice).toBe(true);
+    expect(view.signPanelEl.hidden).toBe(true);
+    view._syncCoinEventHud();
+    expect(view.coinHudNameEl.textContent).toContain('コイン練習');
+
+    // URL ?coin-event=daily でも始まる（別ページ読み込みを模して済みフラグを戻す）
+    view.engine._endCoinEvent(Date.now());
+    view._coinPracticeUrlDone = false;
+    window.history.replaceState({}, '', '/?coin-event=daily');
+    view._maybeStartCoinEventTest();
+    expect(view.engine.coinEvent).not.toBeNull();
+    expect(view.engine.coinEvent.practice).toBe(true);
+    // 同じURLでは二重に始めない（終わった後は再開しない）
+    view.engine._endCoinEvent(Date.now());
+    view._maybeStartCoinEventTest();
+    expect(view.engine.coinEvent).toBeNull();
+    window.history.replaceState({}, '', '/');
+  });
+
   it('counts plaza replies only when the publish signal carries detail.reply', () => {
     const myPk = 'a'.repeat(64);
     const state = makeState({ pubkey: myPk });

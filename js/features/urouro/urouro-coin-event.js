@@ -34,8 +34,41 @@ export const COIN_ANCHOR_LIFETIME_MS = 2_500;
 /** 最初のアンカーまでの間隔（コインが見えてから少し置く） */
 export const COIN_ANCHOR_FIRST_DELAY_MS = 900;
 
-/** アンカー直線移動の速度（px/秒。画面比ではなく絶対速度） */
+/** アンカー直線移動の基準速度（px/秒。基準短辺のときの速度） */
 export const COIN_DASH_SPEED_PX_S = 260;
+/** ダッシュ速度の基準ステージ短辺（この短辺で基準速度になる） */
+export const COIN_DASH_SPEED_REFERENCE_SHORT_SIDE = 520;
+
+/**
+ * ステージ短辺に連動したダッシュ速度（px/秒）。
+ * 速度を短辺に比例させることで、ステージ比で測った到達時間が画面の
+ * 大きさによらずほぼ一定になる。途中リサイズでステージを圧縮しても、
+ * 距離が縮む分だけ速度も落ちるため、圧縮の得はない。
+ * クランプはしない（クランプの外側では圧縮の得が残るため）。
+ * 速すぎる場合の到着の行き過ぎは、エンジン側で1フレームの移動量を
+ * 残り距離で抑えて防ぐ。
+ */
+export function coinDashSpeedPxS(stageShortSide) {
+  const shortSide = Number(stageShortSide);
+  if (!Number.isFinite(shortSide) || shortSide <= 0) return COIN_DASH_SPEED_PX_S;
+  return COIN_DASH_SPEED_PX_S * (shortSide / COIN_DASH_SPEED_REFERENCE_SHORT_SIDE);
+}
+
+/** 日替わり練習の持続（30秒固定。枚数とダッシュ速度は本番と同じ条件） */
+export const COIN_PRACTICE_DURATION_MS = 30_000;
+
+const PRACTICE_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * 日替わり練習のイベントID。JST日付キー（'YYYY-MM-DD'）から作る。
+ * 同じ日なら全員同じID＝同じコイン配置・アンカー順序になる。
+ * 不正な日付キーは null。
+ */
+export function coinPracticeEventId(dateKey) {
+  const key = String(dateKey || '');
+  if (!PRACTICE_DATE_PATTERN.test(key)) return null;
+  return `practice-${key.replace(/-/g, '')}`;
+}
 /** ダッシュ到着とみなす距離 */
 export const COIN_DASH_ARRIVE_PX = 10;
 
@@ -113,30 +146,121 @@ export function coinCountForArea(width, height) {
 }
 
 /**
- * コイン配置（ステージ比 0〜1）。ジッタ付き格子で偏りを抑えつつ、
- * イベントIDシードで決定的に決める。枚数が違う画面でも格子は比で引くため、
- * リサイズで増減しない。
+ * コイン配置（ステージ比 0〜1）。イベントIDシードで決定的な「配置列」を
+ * 先に作り、枚数はその先頭から取る。だから枚数が違う画面でも小さい画面の
+ * 配置は大きい画面の配置の先頭と一致し、大きい画面ほど同じ列から多く取る。
+ *
+ * 配置列は 16×16 格子のセルを、粗い区画の中心から細かい区画へ広げる順で
+ * 並べる（区画の中心候補と回る順番はシードで決める）。先頭の数枚でも
+ * ステージ全体に散り、枚数が増えるほど格子が埋まっていく。
  * @returns {{ rx: number, ry: number }[]}
  */
+const COIN_POSITION_GRID = 16;
+
+function coinPositionSequence(eventId) {
+  const rng = coinEventRng(coinEventHash32(`urouro-coin-pos:${eventId}`));
+  const cells = [];
+  for (let row = 0; row < COIN_POSITION_GRID; row++) {
+    for (let col = 0; col < COIN_POSITION_GRID; col++) {
+      cells.push({
+        col,
+        row,
+        // セル中央寄りのジッタ（端に寄りすぎないよう 0.18〜0.82）
+        jx: 0.18 + rng() * 0.64,
+        jy: 0.18 + rng() * 0.64
+      });
+    }
+  }
+  const cellAt = (col, row) => cells[row * COIN_POSITION_GRID + col];
+  const emitted = new Set();
+  const order = [];
+  const emit = (cell) => {
+    const key = cell.row * COIN_POSITION_GRID + cell.col;
+    if (emitted.has(key)) return;
+    emitted.add(key);
+    order.push(cell);
+  };
+  const shuffle = (list) => {
+    for (let i = list.length - 1; i > 0; i--) {
+      const j = Math.floor(rng() * (i + 1));
+      [list[i], list[j]] = [list[j], list[i]];
+    }
+    return list;
+  };
+  // 区画を粗い順に回り、中心寄りのセルを1つずつ出す（階層ごとの幅優先）。
+  // 次の階層は親区画ごとに1つずつ回して混ぜるので、途中の枚数でも
+  // 特定の区画だけ先に埋まらない。回る順番はシードで混ぜる
+  let level = [{ x0: 0, y0: 0, x1: COIN_POSITION_GRID, y1: COIN_POSITION_GRID }];
+  while (level.length > 0) {
+    const childGroups = [];
+    for (const region of level) {
+      const cxOptions = [...new Set([
+        Math.floor((region.x0 + region.x1 - 1) / 2),
+        Math.ceil((region.x0 + region.x1 - 1) / 2)
+      ])];
+      const cyOptions = [...new Set([
+        Math.floor((region.y0 + region.y1 - 1) / 2),
+        Math.ceil((region.y0 + region.y1 - 1) / 2)
+      ])];
+      const candidates = [];
+      for (const cy of cyOptions) {
+        for (const cx of cxOptions) {
+          const cell = cellAt(cx, cy);
+          if (!emitted.has(cell.row * COIN_POSITION_GRID + cell.col)) candidates.push(cell);
+        }
+      }
+      if (candidates.length > 0) emit(candidates[Math.floor(rng() * candidates.length)]);
+      const width = region.x1 - region.x0;
+      const height = region.y1 - region.y0;
+      if (width <= 1 && height <= 1) continue;
+      const parts = [];
+      if (width > 1 && height > 1) {
+        const mx = region.x0 + Math.floor(width / 2);
+        const my = region.y0 + Math.floor(height / 2);
+        parts.push(
+          { x0: region.x0, y0: region.y0, x1: mx, y1: my },
+          { x0: mx, y0: region.y0, x1: region.x1, y1: my },
+          { x0: region.x0, y0: my, x1: mx, y1: region.y1 },
+          { x0: mx, y0: my, x1: region.x1, y1: region.y1 }
+        );
+      } else if (width > 1) {
+        const mx = region.x0 + Math.floor(width / 2);
+        parts.push(
+          { x0: region.x0, y0: region.y0, x1: mx, y1: region.y1 },
+          { x0: mx, y0: region.y0, x1: region.x1, y1: region.y1 }
+        );
+      } else {
+        const my = region.y0 + Math.floor(height / 2);
+        parts.push(
+          { x0: region.x0, y0: region.y0, x1: region.x1, y1: my },
+          { x0: region.x0, y0: my, x1: region.x1, y1: region.y1 }
+        );
+      }
+      childGroups.push(shuffle(parts));
+    }
+    const nextLevel = [];
+    const maxChildren = Math.max(0, ...childGroups.map(g => g.length));
+    for (let i = 0; i < maxChildren; i++) {
+      for (const group of childGroups) {
+        if (group[i]) nextLevel.push(group[i]);
+      }
+    }
+    level = nextLevel;
+  }
+  // 念のため、出し切れていないセルがあれば末尾に足す
+  for (const cell of shuffle(cells.filter(c => !emitted.has(c.row * COIN_POSITION_GRID + c.col)))) {
+    emit(cell);
+  }
+  return order.map(cell => ({
+    rx: (cell.col + cell.jx) / COIN_POSITION_GRID,
+    ry: (cell.row + cell.jy) / COIN_POSITION_GRID
+  }));
+}
+
 export function coinPositions(eventId, count) {
   const n = Math.max(0, Math.floor(Number(count) || 0));
   if (n === 0) return [];
-  const rng = coinEventRng(coinEventHash32(`urouro-coin-pos:${eventId}`));
-  const cols = Math.ceil(Math.sqrt(n));
-  const rows = Math.ceil(n / cols);
-  const positions = [];
-  for (let i = 0; i < n; i++) {
-    const col = i % cols;
-    const row = Math.floor(i / cols);
-    // セル中央寄りのジッタ（端に寄りすぎないよう 0.18〜0.82）
-    const jx = 0.18 + rng() * 0.64;
-    const jy = 0.18 + rng() * 0.64;
-    positions.push({
-      rx: (col + jx) / cols,
-      ry: (row + jy) / rows
-    });
-  }
-  return positions;
+  return coinPositionSequence(eventId).slice(0, n);
 }
 
 /**

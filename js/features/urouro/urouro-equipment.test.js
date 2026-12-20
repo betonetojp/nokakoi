@@ -40,7 +40,13 @@ import {
   recordCoinEventResult,
   coinEventTotal,
   coinEventPeriodTotal,
-  COIN_EVENT_RESULT_MAX
+  COIN_EVENT_RESULT_MAX,
+  sanitizeCoinPractice,
+  mergeCoinPractice,
+  recordCoinPracticeBest,
+  coinPracticeBest,
+  coinPracticeEntry,
+  COIN_PRACTICE_KEEP_DAYS
 } from './urouro-equipment.js';
 
 describe('urouro-equipment', () => {
@@ -84,14 +90,14 @@ describe('urouro-equipment', () => {
       .toEqual({
         equipped: { head: 'cap' }, owned: ['cap', 'flag'],
         uro: { earned: 0, spent: 0 }, achievements: ['plaza-post'], counters: {},
-        coinEvents: { results: {} }
+        coinEvents: { results: {} }, coinPractice: {}
       });
     // v:1（ownedなし）は装備中を所持として読む
     expect(parseEquipmentState('{"v":1,"equipped":{"hand":"umbrella"}}'))
       .toEqual({
         equipped: { hand: 'umbrella' }, owned: ['umbrella'],
         uro: { earned: 0, spent: 0 }, achievements: [], counters: {},
-        coinEvents: { results: {} }
+        coinEvents: { results: {} }, coinPractice: {}
       });
     // 実績フラグは和集合で統合される
     const merged = mergeEquipmentState(
@@ -616,5 +622,117 @@ describe('urouro-equipment', () => {
       { coinEvents: { results: { 'coin-7': 11 } } },
       1000, 2000
     ).differsFromRemote).toBe(false);
+  });
+
+  it('keeps only the daily best for coin practice and merges per date', () => {
+    // 低い記録では上書きされない。0枚の挑戦も「今日やった」として残る。
+    // 記録は { best, total } の対で、total はベスト回の総コイン数
+    let practice = recordCoinPracticeBest({}, '2026-12-21', 12, 60);
+    expect(practice['2026-12-21']).toEqual({ best: 12, total: 60 });
+    practice = recordCoinPracticeBest(practice, '2026-12-21', 5, 60);
+    expect(practice['2026-12-21']).toEqual({ best: 12, total: 60 });
+    practice = recordCoinPracticeBest(practice, '2026-12-21', 20, 25);
+    expect(practice['2026-12-21']).toEqual({ best: 20, total: 25 });
+    // 0枚でもその回の総数が記録される
+    practice = recordCoinPracticeBest(practice, '2026-12-22', 0, 9);
+    expect(practice['2026-12-22']).toEqual({ best: 0, total: 9 });
+    expect(coinPracticeBest(practice, '2026-12-21')).toBe(20);
+    expect(coinPracticeBest(practice, '2026-12-23')).toBeNull();
+    expect(coinPracticeEntry(practice, '2026-12-21')).toEqual({ best: 20, total: 25 });
+    expect(coinPracticeEntry(practice, '2026-12-23')).toBeNull();
+    // 不正な日付・値は落とす。旧形式（数値のみ）は total: null として読める
+    expect(recordCoinPracticeBest(practice, '20261221', 9)['20261221']).toBeUndefined();
+    expect(sanitizeCoinPractice({ '2026-12-21': -3, 'x': 5, '2026-12-20': 1e9 }))
+      .toEqual({ '2026-12-20': { best: 10_000, total: null } });
+    // 信用できない総数（枚数未満・0・非数値）は null に落とす
+    expect(sanitizeCoinPractice({
+      '2026-12-21': { best: 12, total: 5 },
+      '2026-12-20': { best: 0, total: 0 },
+      '2026-12-19': { best: 3, total: 'x' },
+      '2026-12-18': { best: 3, total: 18 },
+      '2026-12-17': null
+    })).toEqual({
+      '2026-12-21': { best: 12, total: null },
+      '2026-12-20': { best: 0, total: null },
+      '2026-12-19': { best: 3, total: null },
+      '2026-12-18': { best: 3, total: 18 }
+    });
+    // 端末間統合: 枚数の大きい方を勝ちとし、その回の総数を対で保持する
+    const merged = mergeCoinPractice(
+      { '2026-12-21': { best: 12, total: 60 }, '2026-12-20': { best: 3, total: 9 } },
+      { '2026-12-21': { best: 9, total: 115 }, '2026-12-22': { best: 7, total: 25 } }
+    );
+    expect(merged).toEqual({
+      '2026-12-21': { best: 12, total: 60 },
+      '2026-12-20': { best: 3, total: 9 },
+      '2026-12-22': { best: 7, total: 25 }
+    });
+    // 同点は総数の大きい方を残す（総数なしの旧形式より総数ありが勝つ）
+    expect(mergeCoinPractice(
+      { '2026-12-21': { best: 12, total: 60 } },
+      { '2026-12-21': { best: 12, total: 115 } }
+    )['2026-12-21']).toEqual({ best: 12, total: 115 });
+    expect(mergeCoinPractice(
+      { '2026-12-21': 12 },
+      { '2026-12-21': { best: 12, total: 60 } }
+    )['2026-12-21']).toEqual({ best: 12, total: 60 });
+    // 旧形式（数値のみ）が混ざっても統合できる
+    expect(mergeCoinPractice(
+      { '2026-12-21': 14, '2026-12-20': { best: 3, total: 9 } },
+      { '2026-12-21': { best: 6, total: 60 }, '2026-12-22': 7 }
+    )).toEqual({
+      '2026-12-21': { best: 14, total: null },
+      '2026-12-20': { best: 3, total: 9 },
+      '2026-12-22': { best: 7, total: null }
+    });
+    // 直近14日分だけ残す（新しい日付が残る）
+    const many = {};
+    for (let d = 1; d <= 20; d++) {
+      many[`2026-12-${String(d).padStart(2, '0')}`] = { best: d, total: 100 };
+    }
+    const pruned = sanitizeCoinPractice(many);
+    expect(Object.keys(pruned)).toHaveLength(COIN_PRACTICE_KEEP_DAYS);
+    expect(pruned['2026-12-20']).toEqual({ best: 20, total: 100 });
+    expect(pruned['2026-12-01']).toBeUndefined();
+  });
+
+  it('round-trips coin practice through equipment content and merge', () => {
+    const content = buildEquipmentContent(
+      {}, [], null, [], null, { results: {} }, { '2026-12-21': { best: 14, total: 25 } }
+    );
+    expect(JSON.parse(content).v).toBe(6);
+    expect(JSON.parse(content).coinPractice).toEqual({ '2026-12-21': { best: 14, total: 25 } });
+    expect(parseEquipmentState(content).coinPractice)
+      .toEqual({ '2026-12-21': { best: 14, total: 25 } });
+    // 練習記録の無い旧contentも読める
+    const legacy = JSON.stringify({ v: 5, equipped: {}, owned: [], coinEvents: { results: {} } });
+    expect(parseEquipmentState(legacy).coinPractice).toEqual({});
+    // 数値のみの旧形式の練習記録も読める（total は null）
+    const legacyNumeric = JSON.stringify({
+      v: 6, equipped: {}, owned: [], coinPractice: { '2026-12-21': 14 }
+    });
+    expect(parseEquipmentState(legacyNumeric).coinPractice)
+      .toEqual({ '2026-12-21': { best: 14, total: null } });
+    const merged = mergeEquipmentState(
+      { coinPractice: { '2026-12-21': { best: 14, total: 25 } } },
+      { coinPractice: { '2026-12-21': { best: 6, total: 60 }, '2026-12-20': { best: 2, total: 9 } } },
+      1000, 2000
+    );
+    expect(merged.coinPractice).toEqual({
+      '2026-12-21': { best: 14, total: 25 },
+      '2026-12-20': { best: 2, total: 9 }
+    });
+    expect(merged.differsFromRemote).toBe(true);
+    expect(mergeEquipmentState(
+      { coinPractice: { '2026-12-21': { best: 14, total: 25 } } },
+      { coinPractice: { '2026-12-21': { best: 14, total: 25 } } },
+      1000, 2000
+    ).differsFromRemote).toBe(false);
+    // 同点で総数だけ大きい統合はリモートと差分になる（公開し直す）
+    expect(mergeEquipmentState(
+      { coinPractice: { '2026-12-21': { best: 14, total: 60 } } },
+      { coinPractice: { '2026-12-21': { best: 14, total: 25 } } },
+      1000, 2000
+    ).differsFromRemote).toBe(true);
   });
 });

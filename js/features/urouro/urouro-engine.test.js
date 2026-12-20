@@ -24,6 +24,7 @@ import {
   getBodyWidth,
   getBodySpeedMultiplier,
   getDropPickupRadius,
+  getCoinPickupRadius,
   getHighfiveRange,
   getHighfiveRangeScale,
   getSeparationDistance,
@@ -43,7 +44,10 @@ import {
 import {
   coinEventForBucket,
   coinCountForArea,
-  COIN_EVENT_BUCKET_MS
+  COIN_EVENT_BUCKET_MS,
+  COIN_DASH_SPEED_PX_S,
+  coinDashSpeedPxS,
+  COIN_PRACTICE_DURATION_MS
 } from './urouro-coin-event.js';
 
 function makeDeterministicRandom(values = [0.25, 0.65, 0.4, 0.8, 0.15, 0.55]) {
@@ -1994,6 +1998,200 @@ describe('UrouroEngine coin event', () => {
     expect(state.coins[0].x).toBeGreaterThan(0);
   });
 
+  it('daily practice: same date shares the layout sequence and anchors, count follows area', () => {
+    const phone = makeEngine(390, 700);
+    const pc = makeEngine(1600, 900);
+    expect(phone.startCoinPractice('2026-12-21', BASE_MS)).toBe(true);
+    expect(pc.startCoinPractice('2026-12-21', BASE_MS)).toBe(true);
+    const a = phone.getCoinEventState(BASE_MS + 100);
+    const b = pc.getCoinEventState(BASE_MS + 100);
+    expect(a.eventId).toBe('practice-20261221');
+    expect(a.practice).toBe(true);
+    expect(a.practiceDate).toBe('2026-12-21');
+    expect(a.test).toBe(false);
+    expect(a.durationMs).toBe(COIN_PRACTICE_DURATION_MS);
+    // 枚数は本番と同じ面積比例。配置列は共通で、小さい画面は先頭分だけ取る
+    expect(a.totalCoins).toBe(coinCountForArea(390, 700));
+    expect(b.totalCoins).toBe(coinCountForArea(1600, 900));
+    expect(b.totalCoins).toBeGreaterThan(a.totalCoins);
+    const phoneCoins = phone.coinEvent.coins.map(c => ({ rx: c.rx, ry: c.ry }));
+    const pcCoins = pc.coinEvent.coins.map(c => ({ rx: c.rx, ry: c.ry }));
+    expect(pcCoins.slice(0, phoneCoins.length)).toEqual(phoneCoins);
+    expect(phone.coinEvent.anchors).toEqual(pc.coinEvent.anchors);
+    // 途中リサイズでは枚数も配置も変わらない（開始時点で確定）
+    phone.setStageSize(1600, 900);
+    expect(phone.getCoinEventState(BASE_MS + 200).totalCoins).toBe(a.totalCoins);
+    expect(phone.coinEvent.coins.map(c => ({ rx: c.rx, ry: c.ry }))).toEqual(phoneCoins);
+    // 翌日は別配置
+    const next = makeEngine(390, 700);
+    next.startCoinPractice('2026-12-22', BASE_MS);
+    expect(next.coinEvent.coins.map(c => ({ rx: c.rx, ry: c.ry })))
+      .not.toEqual(phoneCoins);
+    // 不正な日付キーは始めない
+    expect(makeEngine().startCoinPractice('20261221', BASE_MS)).toBe(false);
+  });
+
+  it('dash speed follows the current stage short side in practice and real events alike', () => {
+    const dashOn = (width, height, start) => {
+      const engine = makeEngine(width, height);
+      engine.setSelfPubkey(SELF);
+      start(engine);
+      const av = placeSelf(engine, 100, 300, BASE_MS);
+      engine.handleAction(SELF, 'anchor', BASE_MS, {
+        anchorTarget: { rx: 0.9, ry: 0.5 }
+      });
+      expect(av.state).toBe('coin_dash');
+      // 到着予定は現在のステージ短辺に連動した速度で決まる
+      const dist = Math.hypot(av.dashX - 100, av.dashY - 300);
+      const speed = coinDashSpeedPxS(Math.min(width, height));
+      expect(av.dashUntil).toBeCloseTo(BASE_MS + (dist / speed) * 1000 + 1_500, 5);
+      engine.step(33, BASE_MS + 33);
+      return Math.hypot(av.vx, av.vy);
+    };
+    const startPractice = (engine) => engine.startCoinPractice('2026-12-21', BASE_MS);
+    const startTest = (engine) => engine.startCoinEventForTest(BASE_MS, 40_000);
+    // 短辺520pxでは従来どおり260px/秒（体型倍率は同じアバターで共通）
+    const referenceSpeed = dashOn(800, 520, startPractice);
+    const phoneSpeed = dashOn(390, 700, startPractice);
+    const pcSpeed = dashOn(1600, 900, startPractice);
+    expect(phoneSpeed / referenceSpeed).toBeCloseTo(390 / 520, 3);
+    expect(pcSpeed / referenceSpeed).toBeCloseTo(900 / 520, 3);
+    // 自由練習（テスト用）も同じ連動。本番イベントも共通経路なので同じ
+    expect(dashOn(390, 700, startTest) / referenceSpeed).toBeCloseTo(390 / 520, 3);
+  });
+
+  it('mid-dash shrink does not shorten the arrival time', () => {
+    const runDash = (shrinkAtFrame) => {
+      const engine = makeEngine(1600, 900);
+      engine.setSelfPubkey(SELF);
+      engine.startCoinPractice('2026-12-21', BASE_MS);
+      const av = placeSelf(engine, 200, 450, BASE_MS);
+      engine.handleAction(SELF, 'anchor', BASE_MS, {
+        anchorTarget: { rx: 0.95, ry: 0.5 }
+      });
+      expect(av.state).toBe('coin_dash');
+      let frame = 0;
+      while (av.state === 'coin_dash' && frame < 400) {
+        frame += 1;
+        if (frame === shrinkAtFrame) engine.setStageSize(800, 450);
+        engine.step(33, BASE_MS + frame * 33);
+      }
+      return { frames: frame, tally: engine.coinEvent.tally };
+    };
+    const steady = runDash(-1);
+    const shrunk = runDash(8);
+    expect(steady.frames).toBeGreaterThan(10);
+    // 圧縮しても到達フレーム数はほぼ変わらない（固定速度なら半分近くになる）
+    expect(shrunk.frames).toBeGreaterThanOrEqual(Math.floor(steady.frames * 0.8));
+    expect(shrunk.frames).toBeLessThanOrEqual(Math.ceil(steady.frames * 1.25));
+    // 拾えた数も大きくは増えない。ステージの固定パディング（上144px等）で
+    // 境界の縮尺が短辺とずれる分だけ残る得があるため、上限を固定しておく
+    expect(shrunk.tally).toBeLessThanOrEqual(steady.tally + Math.max(3, Math.ceil(steady.tally * 0.4)));
+    expect(shrunk.tally).toBeGreaterThanOrEqual(Math.floor(steady.tally * 0.6));
+  });
+
+  it('coin pickup radius scales with the short side without the drop clamp', () => {
+    // 基準体型18では短辺520で42px。速度と同じ比例で上限・下限なし
+    expect(getCoinPickupRadius(BODY_WIDTH_REFERENCE, 520)).toBe(DROP_PICKUP_RADIUS);
+    expect(getCoinPickupRadius(BODY_WIDTH_REFERENCE, 1040)).toBe(DROP_PICKUP_RADIUS * 2);
+    expect(getCoinPickupRadius(BODY_WIDTH_REFERENCE, 260)).toBe(Math.round(DROP_PICKUP_RADIUS / 2));
+    // ドロップ用は従来どおり 0.6〜1.15 で頭打ち（コインだけ比例を貫く）
+    expect(getDropPickupRadius(BODY_WIDTH_REFERENCE, 1040))
+      .toBeLessThan(getCoinPickupRadius(BODY_WIDTH_REFERENCE, 1040));
+    expect(getCoinPickupRadius(BODY_WIDTH_REFERENCE, 0)).toBe(DROP_PICKUP_RADIUS);
+  });
+
+  it('practice-best signal shows a silent bubble on the sender avatar', () => {
+    const sounds = [];
+    const engine = makeEngine(800, 520, {
+      onSound: (kind, pk) => sounds.push([kind, pk])
+    });
+    engine.setSelfPubkey(SELF);
+    const accepted = engine.handleEvent({
+      id: 'pb-1',
+      pubkey: OTHER,
+      kind: UROURO_ACTION_KIND,
+      created_at: Math.floor(BASE_MS / 1000),
+      content: '',
+      tags: [['t', 'nokakoi-urouro'], ['action', 'practice-best'],
+        ['tally', '23'], ['practice-date', '2026-12-21']]
+    }, BASE_MS);
+    expect(accepted).toBe(true);
+    const av = engine.avatars.get(OTHER);
+    expect(av.speech.reason).toBe('practice-best');
+    expect(av.speech.practiceBestTally).toBe(23);
+    expect(av.speech.visibleAt).toBe(BASE_MS);
+    expect(av.speech.expiresAt).toBe(BASE_MS + 5_000);
+    // 受動側では音を鳴らさない
+    expect(sounds).toEqual([]);
+
+    // 短時間に同じ以下の枚数が来ても吹き出しは差し替えない。増えたら最新に差し替える
+    engine.handleEvent({
+      id: 'pb-2', pubkey: OTHER, kind: UROURO_ACTION_KIND,
+      created_at: Math.floor(BASE_MS / 1000), content: '',
+      tags: [['t', 'nokakoi-urouro'], ['action', 'practice-best'], ['tally', '20']]
+    }, BASE_MS + 1_000);
+    expect(av.speech.practiceBestTally).toBe(23);
+    engine.handleEvent({
+      id: 'pb-3', pubkey: OTHER, kind: UROURO_ACTION_KIND,
+      created_at: Math.floor(BASE_MS / 1000), content: '',
+      tags: [['t', 'nokakoi-urouro'], ['action', 'practice-best'], ['tally', '31']]
+    }, BASE_MS + 1_500);
+    expect(av.speech.practiceBestTally).toBe(31);
+
+    // 0枚・不正な tally は合図として受け付けない
+    expect(engine.handleEvent({
+      id: 'pb-4', pubkey: OTHER, kind: UROURO_ACTION_KIND,
+      created_at: Math.floor(BASE_MS / 1000), content: '',
+      tags: [['t', 'nokakoi-urouro'], ['action', 'practice-best'], ['tally', '0']]
+    }, BASE_MS + 2_000)).toBe(false);
+    expect(engine.handleEvent({
+      id: 'pb-5', pubkey: OTHER, kind: UROURO_ACTION_KIND,
+      created_at: Math.floor(BASE_MS / 1000), content: '',
+      tags: [['t', 'nokakoi-urouro'], ['action', 'practice-best'], ['tally', 'abc']]
+    }, BASE_MS + 2_000)).toBe(false);
+  });
+
+  it('practice-best bubble for self waits until the result display is gone', () => {
+    const engine = makeEngine(800, 520);
+    engine.setSelfPubkey(SELF);
+    expect(engine.handleAction(SELF, 'practice-best', BASE_MS, {
+      practiceBestTally: 12, practiceBestDate: '2026-12-21'
+    })).toBe(true);
+    const av = engine.avatars.get(SELF);
+    expect(av.speech.reason).toBe('practice-best');
+    expect(av.speech.visibleAt).toBe(BASE_MS + 4_600);
+    expect(av.speech.expiresAt).toBe(BASE_MS + 4_600 + 5_000);
+  });
+
+  it('daily practice: refuses during a real event, restarts over a practice, reports practice result', () => {
+    const ends = [];
+    const engine = makeEngine(800, 520, { onCoinEventEnd: (r) => ends.push(r) });
+    engine.setSelfPubkey(SELF);
+    const schedule = nextSchedule(BASE_MS);
+    engine.step(33, schedule.startMs + 100);
+    expect(engine.coinEvent.practice).toBe(false);
+    // 本番イベント中は練習を始めない
+    expect(engine.startCoinPractice('2026-12-21', schedule.startMs + 200)).toBe(false);
+    expect(engine.coinEvent.eventId).toBe(schedule.eventId);
+    engine.step(33, schedule.endMs + 100);
+    expect(ends).toHaveLength(1);
+    expect(ends[0].practice).toBe(false);
+
+    // 練習は始められて、途中で再開すると前の練習は結果として終わる
+    expect(engine.startCoinPractice('2026-12-21', schedule.endMs + 200)).toBe(true);
+    expect(engine.startCoinPractice('2026-12-21', schedule.endMs + 300)).toBe(true);
+    expect(ends).toHaveLength(2);
+    expect(ends[1].practice).toBe(true);
+    expect(ends[1].practiceDate).toBe('2026-12-21');
+    expect(ends[1].test).toBe(false);
+    // 30秒で終わる
+    engine.step(33, schedule.endMs + 300 + COIN_PRACTICE_DURATION_MS + 100);
+    expect(ends).toHaveLength(3);
+    expect(ends[2].practice).toBe(true);
+    expect(engine.coinEvent).toBeNull();
+  });
+
   it('pauses the event clock while the stage is squeezed and resumes after', () => {
     const engine = makeEngine();
     engine.startCoinEventForTest(BASE_MS, 40_000);
@@ -2088,8 +2286,16 @@ describe('UrouroEngine coin event', () => {
     const state = engine.getCoinEventState(BASE_MS);
     const coin = engine.coinEvent.coins[0];
     const coinPx = state.coins[0];
-    // 自分は遠くで静止、他人がコインを横切るダッシュをする
-    placeSelf(engine, 70, 160, BASE_MS);
+    // 自分は全コインから十分離れた場所で静止、他人がコインを横切るダッシュをする
+    let farthest = { x: 70, y: 160, d: -1 };
+    for (const x of [70, 200, 400, 600, 730]) {
+      for (const y of [160, 260, 360, 460]) {
+        const d = Math.min(...state.coins.map(c => Math.hypot(c.x - x, c.y - (y - 24))));
+        if (d > farthest.d) farthest = { x, y, d };
+      }
+    }
+    expect(farthest.d).toBeGreaterThan(80);
+    placeSelf(engine, farthest.x, farthest.y, BASE_MS);
     engine.handleAction(OTHER, 'jump', BASE_MS);
     const other = engine.avatars.get(OTHER);
     other.x = coinPx.x - 120;

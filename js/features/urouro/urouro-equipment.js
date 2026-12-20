@@ -572,6 +572,101 @@ export function coinEventPeriodTotal(coinEvents, periodKey) {
   return total;
 }
 
+// ---- 日替わりコイン練習の記録 ----
+// JST日付ごとに「その日のベスト枚数」だけを保持する。何回でも挑戦でき、
+// 低い記録では上書きされない。統合は日付ごと max。本番イベントの
+// 集計（coinEvents）とは混ぜない。0枚の挑戦も「今日やった」として残す。
+
+/** 練習記録を保持する日数（直近分だけ残す） */
+export const COIN_PRACTICE_KEEP_DAYS = 14;
+const COIN_PRACTICE_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * 練習記録の1件を { best, total } に整える。読めなければ null。
+ * total はベスト回の総コイン数（分母）。旧形式（数値のみ）は total: null。
+ * 総数が枚数を下回る・0以下など信用できない値は null に落とす。
+ */
+function sanitizeCoinPracticeEntry(raw) {
+  if (raw === null || raw === undefined || typeof raw === 'boolean') return null;
+  let bestRaw = raw;
+  let totalRaw = null;
+  if (raw && typeof raw === 'object') {
+    bestRaw = raw.best;
+    totalRaw = raw.total;
+  }
+  const bestNum = Number(bestRaw);
+  if (!Number.isFinite(bestNum) || bestNum < 0) return null;
+  const best = Math.min(COIN_EVENT_COUNT_MAX, Math.floor(bestNum));
+  let total = null;
+  if (totalRaw !== null && totalRaw !== undefined && typeof totalRaw !== 'boolean') {
+    const totalNum = Number(totalRaw);
+    if (Number.isFinite(totalNum)) {
+      const t = Math.min(COIN_EVENT_COUNT_MAX, Math.floor(totalNum));
+      if (t >= 1 && t >= best) total = t;
+    }
+  }
+  return { best, total };
+}
+
+/** 2件のうち残す方。枚数の大きい方、同点なら総数の大きい方（null は最下位） */
+function betterCoinPracticeEntry(a, b) {
+  if (!a) return b;
+  if (!b) return a;
+  if (b.best !== a.best) return b.best > a.best ? b : a;
+  return (b.total ?? -1) > (a.total ?? -1) ? b : a;
+}
+
+export function sanitizeCoinPractice(input) {
+  const out = {};
+  if (!input || typeof input !== 'object') return out;
+  const entries = [];
+  for (const [dateKey, entryRaw] of Object.entries(input)) {
+    if (!COIN_PRACTICE_DATE_PATTERN.test(String(dateKey))) continue;
+    const entry = sanitizeCoinPracticeEntry(entryRaw);
+    if (!entry) continue;
+    entries.push([dateKey, entry]);
+  }
+  entries.sort((a, b) => (a[0] < b[0] ? 1 : -1));
+  for (const [dateKey, entry] of entries.slice(0, COIN_PRACTICE_KEEP_DAYS)) {
+    out[dateKey] = entry;
+  }
+  return out;
+}
+
+/**
+ * 練習記録同士を日付ごとに統合する。枚数の大きい方を勝ちとし、
+ * その回の総数を対で保持する。同点なら総数の大きい方を残す。
+ */
+export function mergeCoinPractice(a, b) {
+  const merged = { ...sanitizeCoinPractice(a) };
+  for (const [dateKey, entry] of Object.entries(sanitizeCoinPractice(b))) {
+    merged[dateKey] = betterCoinPracticeEntry(merged[dateKey], entry);
+  }
+  return sanitizeCoinPractice(merged);
+}
+
+/** 1回の練習結果（枚数とその回の総数）をベストとして記録した新しい記録を返す */
+export function recordCoinPracticeBest(practice, dateKey, count, total = null) {
+  if (!COIN_PRACTICE_DATE_PATTERN.test(String(dateKey || ''))) {
+    return sanitizeCoinPractice(practice);
+  }
+  const n = Number(count);
+  if (!Number.isFinite(n) || n < 0) return sanitizeCoinPractice(practice);
+  return mergeCoinPractice(practice, { [dateKey]: { best: Math.floor(n), total } });
+}
+
+/** その日の記録 { best, total }（記録がなければ null） */
+export function coinPracticeEntry(practice, dateKey) {
+  const clean = sanitizeCoinPractice(practice);
+  return Object.prototype.hasOwnProperty.call(clean, dateKey) ? clean[dateKey] : null;
+}
+
+/** その日のベスト枚数（記録がなければ null） */
+export function coinPracticeBest(practice, dateKey) {
+  const entry = coinPracticeEntry(practice, dateKey);
+  return entry ? entry.best : null;
+}
+
 export function sanitizeOwned(input) {
   if (!Array.isArray(input)) return [];
   const owned = [];
@@ -594,7 +689,7 @@ export function parseEquipmentState(content) {
     for (const id of Object.values(equipped)) {
       if (!owned.includes(id)) owned.push(id);
     }
-    return { equipped, owned, uro: sanitizeUro(parsed.uro), achievements: sanitizeAchievements(parsed.achievements), counters: sanitizeCounters(parsed.counters), coinEvents: sanitizeCoinEvents(parsed.coinEvents) };
+    return { equipped, owned, uro: sanitizeUro(parsed.uro), achievements: sanitizeAchievements(parsed.achievements), counters: sanitizeCounters(parsed.counters), coinEvents: sanitizeCoinEvents(parsed.coinEvents), coinPractice: sanitizeCoinPractice(parsed.coinPractice) };
   } catch (_e) {
     return null;
   }
@@ -606,20 +701,21 @@ export function parseEquipmentContent(content) {
   return state ? state.equipped : null;
 }
 
-export function buildEquipmentContent(equipped, owned = [], uro = null, achievements = [], counters = null, coinEvents = null) {
+export function buildEquipmentContent(equipped, owned = [], uro = null, achievements = [], counters = null, coinEvents = null, coinPractice = null) {
   const cleanEquipped = sanitizeEquipped(equipped);
   const cleanOwned = sanitizeOwned(owned);
   for (const id of Object.values(cleanEquipped)) {
     if (!cleanOwned.includes(id)) cleanOwned.push(id);
   }
   return JSON.stringify({
-    v: 5,
+    v: 6,
     equipped: cleanEquipped,
     owned: cleanOwned,
     uro: sanitizeUro(uro),
     achievements: sanitizeAchievements(achievements),
     counters: sanitizeCounters(counters),
-    coinEvents: sanitizeCoinEvents(coinEvents)
+    coinEvents: sanitizeCoinEvents(coinEvents),
+    coinPractice: sanitizeCoinPractice(coinPractice)
   });
 }
 
@@ -660,6 +756,9 @@ export function mergeEquipmentState(local, remote, localAt = 0, remoteAt = 0) {
   const coinEvents = mergeCoinEvents(local && local.coinEvents, remote && remote.coinEvents);
   const remoteCoinEvents = sanitizeCoinEvents(remote && remote.coinEvents);
   const coinEventsDiffer = JSON.stringify(coinEvents.results) !== JSON.stringify(remoteCoinEvents.results);
+  const coinPractice = mergeCoinPractice(local && local.coinPractice, remote && remote.coinPractice);
+  const remoteCoinPractice = sanitizeCoinPractice(remote && remote.coinPractice);
+  const coinPracticeDiffer = JSON.stringify(coinPractice) !== JSON.stringify(remoteCoinPractice);
   const differsFromRemote = owned.length !== remoteOwned.length
     || owned.some(id => !remoteOwned.includes(id))
     || JSON.stringify(equipped) !== JSON.stringify(remoteEquipped)
@@ -668,7 +767,8 @@ export function mergeEquipmentState(local, remote, localAt = 0, remoteAt = 0) {
     || achievements.length !== remoteAchievements.length
     || achievements.some(id => !remoteAchievements.includes(id))
     || countersDiffer
-    || coinEventsDiffer;
+    || coinEventsDiffer
+    || coinPracticeDiffer;
   return {
     equipped,
     owned,
@@ -676,6 +776,7 @@ export function mergeEquipmentState(local, remote, localAt = 0, remoteAt = 0) {
     achievements,
     counters,
     coinEvents,
+    coinPractice,
     updatedAt: Math.max(localAt || 0, remoteAt || 0),
     differsFromRemote
   };

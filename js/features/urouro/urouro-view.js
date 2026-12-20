@@ -50,7 +50,9 @@ import {
   mergeEquipmentState,
   sanitizeCoinEvents,
   recordCoinEventResult,
-  coinEventTotal,
+  sanitizeCoinPractice,
+  recordCoinPracticeBest,
+  coinPracticeBest,
   coinEventPeriodTotal,
   jstDateKey,
   hasLocalActivity,
@@ -132,8 +134,9 @@ const FALLBACK_TEXT = {
   'urouro.sign.newsBodyBeta': '・ここはベータ広場だよ。本番とはデータが別だよ\n・装備・ウーロ・実績はまっさらから始まるよ\n・右上の人数は、今アクションしてる人の数だよ\n・更新情報はうろうろチャンネルで流してるよ',
   'urouro.sign.channel': 'うろうろチャンネルを見る',
   'urouro.sign.stats': 'みんなの統計を見る',
+  'urouro.sign.practice': '今日のコイン練習',
   'urouro.betaGround': 'ここはベータテスト用広場です🧸',
-  'urouro.sign.howtoBody': '・落ちてるものに近づくと拾えるよ\n・アクションメニューでジャンプ・ダンス・ハイタッチ\n・他のうろびとに近づくと、ハイタッチできるよ\n・他のうろびとをタップすると、その人の投稿が見えるよ\n・アイテムボックスで付け替え、図鑑でコレクション確認\n・クラッカーと花火と焚き火はウーロで買えるよ',
+  'urouro.sign.howtoBody': '・落ちてるものに近づくと拾えるよ\n・アクションメニューでジャンプ・ダンス・ハイタッチ\n・他のうろびとに近づくと、ハイタッチできるよ\n・他のうろびとをタップすると、その人の投稿が見えるよ\n・アイテムボックスで付け替え、図鑑でコレクション確認\n・クラッカーと花火と焚き火はウーロで買えるよ\n・赤いコインが降る練習は、上のボタンから毎日できるよ\n・画面の大きさでコインの数が変わるよ。全画面でも試してみてね',
   'urouro.sign.from': 'べたみゅより🧸',
   'urouro.event.christmas.name': 'クリスマスイベント',
   'urouro.event.christmas.guide': '12月20日から25日まで、クリスマス限定のアイテムが広場に落ちるよ。拾ったものはイベントが終わっても使えるよ。',
@@ -313,9 +316,15 @@ const FALLBACK_TEXT = {
   'urouro.coinEvent.hint': 'アンカー⚓をタップ！',
   'urouro.coinEvent.anchor': 'アンカーへ移動',
   'urouro.coinEvent.result': '{count}まい拾ったよ！',
+  'urouro.coinEvent.resultWithTotal': '{count}/{total}まい拾ったよ！',
+  'urouro.coinEvent.resultZeroWithTotal': '0/{total}まい…次に期待！',
   'urouro.coinEvent.resultZero': '今回は拾えなかった…次に期待！',
   'urouro.coinEvent.periodTotal': '今月 {count}まい',
-  'urouro.coinEvent.monthTotal': 'シャワー 今月 {count}まい'
+  'urouro.coinEvent.monthTotal': 'シャワー 今月 {count}まい',
+  'urouro.coinPractice.name': 'コイン練習（今日）',
+  'urouro.coinPractice.best': '今日の練習ベスト {count}まい',
+  'urouro.coinPractice.bestUpdate': '今日の練習ベスト更新！ {count}まい',
+  'urouro.coinPractice.bestBubble': 'ベスト更新！ {count}まい'
 };
 
 // 実績帳。hidden は達成するまで存在が見えない
@@ -593,7 +602,7 @@ class UrouroController {
     this._lastPersonSoundAt = new Map();
     this._lastBackfillAt = 0;
     // 装備ドロップ: 自分の所持・装備（ローカル保存）と、他人の装備キャッシュ
-    this._equipment = { equipped: {}, owned: [], uro: { earned: 0, spent: 0 }, achievements: [], counters: {}, coinEvents: { results: {} }, updatedAt: 0 };
+    this._equipment = { equipped: {}, owned: [], uro: { earned: 0, spent: 0 }, achievements: [], counters: {}, coinEvents: { results: {} }, coinPractice: {}, updatedAt: 0 };
     this._equipmentPubkey = '';
     this._dropLeader = null;
     this._equipmentCache = new Map();
@@ -769,6 +778,7 @@ class UrouroController {
           achievements: merged.achievements,
           counters: merged.counters,
           coinEvents: merged.coinEvents,
+          coinPractice: merged.coinPractice,
           updatedAt: merged.updatedAt
         };
         if (JSON.stringify(next) === JSON.stringify(this._equipment)) return;
@@ -1080,6 +1090,18 @@ class UrouroController {
       this.signPanelEl.appendChild(body);
       this.signPanelEl.appendChild(channelBtn);
     } else {
+      // 日替わりコイン練習の入口はタブ直下（狭い画面でもスクロールなしで届く）
+      const practiceBtn = document.createElement('button');
+      practiceBtn.type = 'button';
+      practiceBtn.className = 'urouro-sign-channel-btn urouro-sign-practice-btn';
+      practiceBtn.textContent = tr('urouro.sign.practice');
+      practiceBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (this._startCoinPractice() && this.signPanelEl) {
+          this.signPanelEl.hidden = true;
+        }
+      });
+      this.signPanelEl.appendChild(practiceBtn);
       this.signPanelEl.appendChild(body);
       // 遊び方の末尾に統計ページへのリンク（ベータはベータ用統計へ）
       const statsBtn = document.createElement('button');
@@ -2197,7 +2219,7 @@ class UrouroController {
       }
       this._equipmentPublishDirty = false;
       this._equipmentPubkey = pk;
-      this._equipment = { equipped: {}, owned: [], uro: { earned: 0, spent: 0 }, achievements: [], counters: {}, coinEvents: { results: {} }, updatedAt: 0 };
+      this._equipment = { equipped: {}, owned: [], uro: { earned: 0, spent: 0 }, achievements: [], counters: {}, coinEvents: { results: {} }, coinPractice: {}, updatedAt: 0 };
       if (pk) {
         try {
           const raw = localStorage.getItem(urouroEquipmentStorageKey(pk));
@@ -2210,6 +2232,7 @@ class UrouroController {
               achievements: sanitizeAchievements(parsed && parsed.achievements),
               counters: sanitizeCounters(parsed && parsed.counters),
               coinEvents: sanitizeCoinEvents(parsed && parsed.coinEvents),
+              coinPractice: sanitizeCoinPractice(parsed && parsed.coinPractice),
               updatedAt: Number(parsed && parsed.updatedAt) || 0
             };
           }
@@ -2505,10 +2528,37 @@ class UrouroController {
     this._syncCoinEventHud();
     if (!result) return;
     if (result.test) this._coinEventTestDone = true;
+    if (result.practice) this._coinPracticeUrlDone = true;
     const tally = Math.max(0, Math.floor(Number(result.tally) || 0));
+    // 日替わり練習: その日のベストだけを記録する。本番集計とカウンタには混ぜない
+    let practiceBest = null;
+    let practiceBestUpdated = false;
+    if (result.practice && this._equipmentPubkey && !this._isReadOnly()) {
+      const dateKey = result.practiceDate || jstDateKey(Date.now());
+      const prevBest = coinPracticeBest(this._equipment.coinPractice, dateKey);
+      // ベスト枚数と、その回の総コイン数（分母）を対で記録する
+      const practiceTotal = Math.max(0, Math.floor(Number(result.totalCoins) || 0));
+      this._equipment.coinPractice = recordCoinPracticeBest(
+        this._equipment.coinPractice, dateKey, tally, practiceTotal
+      );
+      practiceBest = coinPracticeBest(this._equipment.coinPractice, dateKey);
+      practiceBestUpdated = tally > 0 && (prevBest === null || tally > prevBest);
+      this._equipment.updatedAt = Date.now();
+      this._saveOwnEquipment();
+      // イベント系の結果は即時公開（順位の鮮度）
+      this._scheduleEquipmentPublish();
+      // 自己ベスト更新だけ、広場のみんなへエフェメラル合図で即時に知らせる
+      // （0枚の初回記録・更新でない終了では送らない）
+      if (practiceBestUpdated) {
+        this._performAction('practice-best', [
+          ['tally', String(practiceBest)],
+          ['practice-date', dateKey]
+        ], { practiceBestTally: practiceBest, practiceBestDate: dateKey });
+      }
+    }
     // 記録は通常イベントだけ。閲覧専用・未ログインは演出だけ
     let periodTotal = null;
-    if (!result.test && this._equipmentPubkey && !this._isReadOnly()) {
+    if (!result.test && !result.practice && this._equipmentPubkey && !this._isReadOnly()) {
       this._equipment.coinEvents = recordCoinEventResult(
         this._equipment.coinEvents, result.eventId, tally
       );
@@ -2536,14 +2586,30 @@ class UrouroController {
     if (this.coinResultEl) {
       this.coinResultEl.replaceChildren();
       const main = document.createElement('span');
-      main.textContent = tally > 0
-        ? tr('urouro.coinEvent.result', { count: tally })
-        : tr('urouro.coinEvent.resultZero');
+      // 練習系（日替わり・自由練習）は分母つきで回収率が分かる形にする。
+      // 本番イベントは現行どおり枚数だけ
+      const showTotal = !!(result.practice || result.test);
+      const total = Math.max(0, Math.floor(Number(result.totalCoins) || 0));
+      main.textContent = showTotal
+        ? (tally > 0
+          ? tr('urouro.coinEvent.resultWithTotal', { count: tally, total })
+          : tr('urouro.coinEvent.resultZeroWithTotal', { total }))
+        : (tally > 0
+          ? tr('urouro.coinEvent.result', { count: tally })
+          : tr('urouro.coinEvent.resultZero'));
       this.coinResultEl.appendChild(main);
       if (periodTotal !== null) {
         const sub = document.createElement('span');
         sub.className = 'urouro-coin-event-result-sub';
         sub.textContent = tr('urouro.coinEvent.periodTotal', { count: periodTotal });
+        this.coinResultEl.appendChild(sub);
+      }
+      if (practiceBest !== null) {
+        const sub = document.createElement('span');
+        sub.className = 'urouro-coin-event-result-sub';
+        sub.textContent = practiceBestUpdated
+          ? tr('urouro.coinPractice.bestUpdate', { count: practiceBest })
+          : tr('urouro.coinPractice.best', { count: practiceBest });
         this.coinResultEl.appendChild(sub);
       }
       this.coinResultEl.hidden = false;
@@ -2565,10 +2631,15 @@ class UrouroController {
     }
     const ratio = state.durationMs > 0
       ? Math.max(0, Math.min(1, state.remainingMs / state.durationMs)) : 0;
-    const sig = `${state.tally}:${Math.round(ratio * 40)}:${state.paused ? 1 : 0}`;
+    const sig = `${state.tally}:${Math.round(ratio * 40)}:${state.paused ? 1 : 0}:${state.practice ? 1 : 0}`;
     if (sig === this._coinHudSig && !this.coinHudEl.hidden) return;
     this._coinHudSig = sig;
     this.coinHudEl.hidden = false;
+    if (this.coinHudNameEl) {
+      this.coinHudNameEl.textContent = state.practice
+        ? tr('urouro.coinPractice.name')
+        : tr('urouro.coinEvent.name');
+    }
     if (this.coinHudCountEl) {
       this.coinHudCountEl.textContent = tr('urouro.coinEvent.count', { count: state.tally });
     }
@@ -2588,14 +2659,26 @@ class UrouroController {
   }
 
   /**
-   * テスト用トリガー（試作用）: URL に ?coin-event=now があるときだけ、
-   * ログイン済みの広場でイベントを即開始する。本番の決定的スケジュールとは
-   * 別枠で、結果は記録されない。?coin-event-seconds=N で持続を変えられる。
+   * 日替わり練習を始める（看板ボタンと URL の両方から）。
+   * 同じ JST 日付なら全員同じ配置・アンカー順序で競う。始めたら true。
+   */
+  _startCoinPractice() {
+    if (!this.active || !this.engine) return false;
+    if (!this._equipmentPubkey || this._isReadOnly()) return false;
+    const started = this.engine.startCoinPractice(jstDateKey(Date.now()), Date.now());
+    if (started) this._syncUiAfterStep();
+    return started;
+  }
+
+  /**
+   * URL トリガー: ?coin-event=now は自由練習（記録なし、?coin-event-seconds=N
+   * で持続変更可）。?coin-event=daily は日替わり練習（ベストを記録）。
+   * どちらもログイン済みの広場で即開始する。本番の決定的スケジュールとは別枠。
    */
   _maybeStartCoinEventTest() {
-    if (this._coinEventTestDone || !this.active || !this.engine) return;
+    if (!this.active || !this.engine) return;
     if (!this._equipmentPubkey || this._isReadOnly()) return;
-    // ログイン直後の再購読でエンジンがリセットされても、テストイベントが
+    // ログイン直後の再購読でエンジンがリセットされても、イベントが
     // 最後まで終わるまでは開始を試み直す（終わったら再開しない）
     if (this.engine.coinEvent) return;
     let params = null;
@@ -2604,7 +2687,15 @@ class UrouroController {
         typeof location !== 'undefined' ? location.search : ''
       );
     } catch (_e) { }
-    if (!params || params.get('coin-event') !== 'now') return;
+    const mode = params ? params.get('coin-event') : null;
+    if (mode === 'daily') {
+      // 終了までは開始を試み直す（ログイン直後のエンジンリセット対策）。
+      // 済みフラグは練習の終了時に立てる
+      if (this._coinPracticeUrlDone) return;
+      this._startCoinPractice();
+      return;
+    }
+    if (this._coinEventTestDone || mode !== 'now') return;
     const seconds = Number(params.get('coin-event-seconds'));
     const durationMs = Number.isFinite(seconds) && seconds > 0
       ? Math.min(120, Math.max(5, seconds)) * 1000 : 40_000;
@@ -4660,7 +4751,7 @@ class UrouroController {
         kind: UROURO_EQUIPMENT_KIND,
         created_at: Math.floor(Date.now() / 1000),
         tags: [['d', UROURO_EQUIPMENT_D_TAG], ['t', UROURO_T_TAG]],
-        content: buildEquipmentContent(this._equipment.equipped, this._equipment.owned, this._equipment.uro, this._equipment.achievements, this._equipment.counters, this._equipment.coinEvents),
+        content: buildEquipmentContent(this._equipment.equipped, this._equipment.owned, this._equipment.uro, this._equipment.achievements, this._equipment.counters, this._equipment.coinEvents, this._equipment.coinPractice),
         pubkey: pk
       });
     } catch (_e) {
@@ -4741,6 +4832,7 @@ class UrouroController {
               achievements: merged.achievements,
               counters: merged.counters,
               coinEvents: merged.coinEvents,
+              coinPractice: merged.coinPractice,
               updatedAt: merged.updatedAt
             };
             this._absorbSyncedAchievements();
@@ -4950,7 +5042,11 @@ class UrouroController {
     if (this.smallStageNoteEl) {
       this.smallStageNoteEl.textContent = tr('urouro.smallStageDropsPaused');
     }
-    if (this.coinHudNameEl) this.coinHudNameEl.textContent = tr('urouro.coinEvent.name');
+    if (this.coinHudNameEl) {
+      this.coinHudNameEl.textContent = this.engine && this.engine.coinEvent && this.engine.coinEvent.practice
+        ? tr('urouro.coinPractice.name')
+        : tr('urouro.coinEvent.name');
+    }
     if (this.coinHudHintEl) this.coinHudHintEl.textContent = tr('urouro.coinEvent.hint');
     if (this.renderer && this.renderer.coinAnchorEl) {
       const anchorLabel = tr('urouro.coinEvent.anchor');

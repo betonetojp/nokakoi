@@ -202,6 +202,31 @@ describe('UrouroRenderer write skipping', () => {
     expect(writesAfterOneFrame).toBeLessThanOrEqual(1);
   });
 
+  it('shows the practice-best bubble with the tally', () => {
+    const renderer = makeRenderer();
+    const now = Date.now();
+    const av = makeAvatar('d'.repeat(64), {
+      speech: {
+        eventId: 'pb-1',
+        content: '',
+        tags: [],
+        tokens: new Set(),
+        createdAt: now,
+        visibleAt: now,
+        expiresAt: now + 5_000,
+        reason: 'practice-best',
+        matchedLabel: '',
+        event: null,
+        practiceBestTally: 23
+      }
+    });
+    renderer.sync(makeEngine([av]));
+    const entry = renderer.avatarEntries.get(av.pubkey);
+    expect(entry.bubble.hidden).toBe(false);
+    expect(entry.bubble.classList.contains('is-practice-best')).toBe(true);
+    expect(entry.bubble.textContent).toContain('23');
+  });
+
   it('renders only the newest orbiters when crowded', () => {
     const renderer = makeRenderer();
     const orbiters = Array.from({ length: 6 }, (_, i) => ({

@@ -15,11 +15,13 @@ import {
   coinAnchorSchedule,
   coinRatioToPx,
   segmentDistance,
-  COIN_DASH_SPEED_PX_S,
   COIN_DASH_ARRIVE_PX,
+  coinDashSpeedPxS,
   COIN_ANCHOR_LIFETIME_MS,
   COIN_EVENT_GAP_MS,
-  COIN_EVENT_JOIN_LATE_MIN_REMAINING_MS
+  COIN_EVENT_JOIN_LATE_MIN_REMAINING_MS,
+  COIN_PRACTICE_DURATION_MS,
+  coinPracticeEventId
 } from './urouro-coin-event.js';
 
 export const REPLY_DISTANCE = 78;
@@ -153,7 +155,10 @@ export const UROURO_ACTIONS = {
   omikuji: { durationMs: 2_600, cooldownMs: 15_000 },
   // コインイベントのアンカー直線移動（目標は target タグのステージ比）。
   // 走り回るのクールダウンとは別枠なので、先に走ってもアンカー移動は使える
-  anchor: { durationMs: 6_000, cooldownMs: 600 }
+  anchor: { durationMs: 6_000, cooldownMs: 600 },
+  // 日替わり練習の自己ベスト更新合図（tally タグに更新後のベスト枚数。
+  // 受信側はその人のアバターに吹き出しを出す。音は鳴らさない）
+  'practice-best': { durationMs: 2_600, cooldownMs: 10_000 }
 };
 /** ダンスが伝播する半径 */
 const DANCE_SPREAD_RADIUS = 160;
@@ -478,6 +483,24 @@ export function getDropPickupRadius(width, stageShortSide) {
   return Math.round(base * getStageShortSideScale(stageShortSide));
 }
 
+/**
+ * コイン拾い範囲（半径px）。ドロップと違い係数に上限・下限を付けず、
+ * 短辺に比例させる。ダッシュ速度も短辺比例なので、ステージ比で測った
+ * 拾い回廊の幅と到達時間が画面の大きさによらず揃い、途中圧縮で
+ * 拾いやすくなる得が残らない。
+ */
+export function getCoinPickupRadius(width, stageShortSide) {
+  const w = clampBodyWidth(width);
+  const base = clamp(
+    DROP_PICKUP_RADIUS + (w - BODY_WIDTH_REFERENCE) * DROP_PICKUP_RADIUS_PER_WIDTH,
+    DROP_PICKUP_RADIUS_MIN,
+    DROP_PICKUP_RADIUS_MAX
+  );
+  const shortSide = Number(stageShortSide);
+  if (!Number.isFinite(shortSide) || shortSide <= 0) return Math.round(base);
+  return Math.round(base * (shortSide / HIGHFIVE_RANGE_STAGE_REFERENCE));
+}
+
 /** ステージ短辺から画面比率の係数を返す（小さい画面ほど範囲も小さく、相対的な広さを揃える） */
 export function getStageShortSideScale(stageShortSide) {
   const shortSide = Number(stageShortSide);
@@ -678,20 +701,38 @@ export class UrouroEngine {
   setStageSize(width, height) {
     const w = Math.max(240, Number(width) || this.width);
     const h = Math.max(220, Number(height) || this.height);
+    const oldB = getStageBounds(this.width, this.height);
     this.width = w;
     this.height = h;
     this.maxAvatars = this.fixedMaxAvatars ?? responsiveMaxAvatars(w);
     this.maxBubbles = this.fixedMaxBubbles ?? responsiveMaxBubbles(w);
 
     const b = getStageBounds(w, h);
+    // コインイベント中はアバターの相対位置を保つ。端へ寄せるだけだと
+    // 圧縮で端へ寄って得をするため、旧ステージ比のまま新しい範囲へ移す
+    const remap = (v, min, max, nMin, nMax) => {
+      const ratio = clamp((v - min) / Math.max(1, max - min), 0, 1);
+      return nMin + ratio * Math.max(1, nMax - nMin);
+    };
     for (const av of this.avatars.values()) {
       if (av.state === 'leaving') continue;
-      av.x = clamp(av.x, b.minX, b.maxX);
-      av.y = clamp(av.y, b.minY, b.maxY);
-      av.homeX = clamp(av.homeX, b.minX, b.maxX);
-      av.homeY = clamp(av.homeY, b.minY, b.maxY);
-      av.targetX = clamp(av.targetX, b.minX, b.maxX);
-      av.targetY = clamp(av.targetY, b.minY, b.maxY);
+      if (this.coinEvent) {
+        av.x = remap(av.x, oldB.minX, oldB.maxX, b.minX, b.maxX);
+        av.y = remap(av.y, oldB.minY, oldB.maxY, b.minY, b.maxY);
+        av.homeX = remap(av.homeX, oldB.minX, oldB.maxX, b.minX, b.maxX);
+        av.homeY = remap(av.homeY, oldB.minY, oldB.maxY, b.minY, b.maxY);
+        av.targetX = remap(av.targetX, oldB.minX, oldB.maxX, b.minX, b.maxX);
+        av.targetY = remap(av.targetY, oldB.minY, oldB.maxY, b.minY, b.maxY);
+        av._prevX = av.x;
+        av._prevY = av.y;
+      } else {
+        av.x = clamp(av.x, b.minX, b.maxX);
+        av.y = clamp(av.y, b.minY, b.maxY);
+        av.homeX = clamp(av.homeX, b.minX, b.maxX);
+        av.homeY = clamp(av.homeY, b.minY, b.maxY);
+        av.targetX = clamp(av.targetX, b.minX, b.maxX);
+        av.targetY = clamp(av.targetY, b.minY, b.maxY);
+      }
     }
     // 小さい間はドロップを狭い帯へ寄せない。サイズが戻ったとき元の位置で再開する
     if (!this.isDropPaused()) {
@@ -707,6 +748,13 @@ export class UrouroEngine {
       const pt = coinRatioToPx(av.dashRx, av.dashRy, b);
       av.dashX = pt.x;
       av.dashY = pt.y;
+      // 速度も現在のステージで再計算されるので、到着予定の保険も引き直す
+      // （短くはしない。圧縮で到達時間が縮まないことの裏付けになる）
+      if (Number.isFinite(this._lastStepNow)) {
+        const dist = Math.hypot(av.dashX - av.x, av.dashY - av.y);
+        const until = this._lastStepNow + (dist / this._coinDashSpeedPxS()) * 1000 + 1_500;
+        if (until > (av.dashUntil || 0)) av.dashUntil = until;
+      }
     }
   }
 
@@ -1048,6 +1096,7 @@ export class UrouroEngine {
       approachDesiredDist: 0,
       recentTokens: new Set(),
       speech: null,
+      practiceBestShown: null,
       lastEvent: null,
       postCount,
       bodyWidth: getBodyWidth(postCount),
@@ -1179,6 +1228,18 @@ export class UrouroEngine {
         if (!activeSeasonalEventsJst(eventMs).has('newyear')) return false;
         options.omikujiDateKey = jstDateKey(eventMs);
       }
+      if (action === 'practice-best' && Array.isArray(ev.tags)) {
+        // 更新後のベスト枚数だけを受け取る（0枚・不正値は合図として扱わない）
+        const tallyTag = ev.tags.find(t => Array.isArray(t) && t[0] === 'tally');
+        const tally = Math.floor(Number(tallyTag ? tallyTag[1] : NaN));
+        if (!Number.isFinite(tally) || tally <= 0 || tally > 9999) return false;
+        options.practiceBestTally = tally;
+        const dateTag = ev.tags.find(t => Array.isArray(t) && t[0] === 'practice-date');
+        if (dateTag && /^\d{4}-\d{2}-\d{2}$/.test(String(dateTag[1] || ''))) {
+          options.practiceBestDate = String(dateTag[1]);
+        }
+        options.practiceBestEventId = ev.id;
+      }
       if (action === 'anchor' && Array.isArray(ev.tags)) {
         // 目標はステージ比（雪玉の向き・距離と同じく相対情報で渡す）
         const targetTag = ev.tags.find(t => Array.isArray(t) && t[0] === 'target');
@@ -1254,6 +1315,34 @@ export class UrouroEngine {
       this._enforceBubbleLimit(pk);
       this._emitSound('urouroOmikuji', pk, { omikujiResult: result.id });
     }
+    if (action === 'practice-best') {
+      const tally = Math.floor(Number(options.practiceBestTally) || 0);
+      if (tally <= 0) return false;
+      // 同一人物の連続更新は最新の1件だけ見せる。短時間に同じ以下の
+      // 枚数が来たら吹き出しは差し替えない（合図の滞在延長だけ効く）
+      const shown = av.practiceBestShown;
+      if (!(shown && now - shown.at < 3_000 && tally <= shown.tally)) {
+        // 自分の吹き出しは結果表示と重ならないよう、表示が消えてから出す
+        const visibleAt = pk === this.selfPubkey ? now + 4_600 : now;
+        av.speech = {
+          eventId: options.practiceBestEventId
+            || `practice-best:${options.practiceBestDate || jstDateKey(now)}:${tally}:${now}`,
+          content: '',
+          tags: [],
+          tokens: new Set(),
+          createdAt: now,
+          visibleAt,
+          expiresAt: visibleAt + 5_000,
+          reason: 'practice-best',
+          matchedLabel: '',
+          event: null,
+          practiceBestTally: tally
+        };
+        av.practiceBestShown = { tally, at: now };
+        this._enforceBubbleLimit(pk);
+      }
+      // 受動側の音は鳴らさない（本人の結果表示側の音で足りる）
+    }
     let highfiveEstablished = false;
     if (action === 'highfive') {
       const target = options.targetPubkey && options.targetPubkey !== pk
@@ -1298,7 +1387,7 @@ export class UrouroEngine {
       av.dashY = pt.y;
       const dist = Math.hypot(pt.x - av.x, pt.y - av.y);
       // 押し合い等で届かない場合の保険（到着しなくてもダッシュは終わる）
-      av.dashUntil = now + (dist / COIN_DASH_SPEED_PX_S) * 1000 + 1_500;
+      av.dashUntil = now + (dist / this._coinDashSpeedPxS()) * 1000 + 1_500;
     }
     av.lastActiveAt = now;
     av.stayDurationMs = DEFAULT_STAY_MS;
@@ -1750,6 +1839,7 @@ export class UrouroEngine {
    * @param {number} [now]
    */
   step(dtMs, now = Date.now()) {
+    this._lastStepNow = now;
     this._releaseBackfillSpawn(now);
     const safeDtMs = Math.min(Math.max(Number(dtMs) || 0, 0), 50);
     const dt = safeDtMs / 1000;
@@ -1859,7 +1949,9 @@ export class UrouroEngine {
       if (isDancing) {
         // 踊っている間はその場で
       } else if (av.state === 'coin_dash') {
-        // アンカー直線移動。速さは絶対値（体型倍率だけ既存の公平さに合わせる）。
+        // アンカー直線移動。速さは現在のステージ短辺に連動する（体型倍率は
+        // 既存の公平さに合わせる）。リサイズのたびに再計算されるので、
+        // 途中圧縮で距離が縮んでも速度も落ちて到達時間は変わらない。
         // イベントが終わっても移動は最後まで完走する（拾いだけ止まる）
         const dx = av.dashX - av.x;
         const dy = av.dashY - av.y;
@@ -1870,7 +1962,9 @@ export class UrouroEngine {
           av.homeX = av.x;
           av.homeY = av.y;
         } else {
-          const speed = COIN_DASH_SPEED_PX_S * speedMultiplier;
+          // 速いステージでも目標を行き過ぎないよう、1フレーム分で抑える
+          const baseSpeed = this._coinDashSpeedPxS() * speedMultiplier;
+          const speed = dt > 0 ? Math.min(baseSpeed, dist / dt) : baseSpeed;
           desiredVx = (dx / dist) * speed;
           desiredVy = (dy / dist) * speed;
         }
@@ -2323,7 +2417,14 @@ export class UrouroEngine {
   // アバターの移動経路（線分）でだけ拾える。他人のダッシュは見た目だけで、
   // 自分のコインは減らない。報酬はウーロ残高とは別のイベント集計。
 
-  _startCoinEvent(schedule, now, test = false) {
+  /** 現在のステージ短辺に連動したダッシュ速度（px/秒） */
+  _coinDashSpeedPxS() {
+    return coinDashSpeedPxS(Math.min(this.width, this.height));
+  }
+
+  _startCoinEvent(schedule, now, test = false, practice = false) {
+    // 枚数は本番も練習も開始時点のステージ面積で決まる。配置列は
+    // イベントIDシードで全員共通で、大きい画面ほど先頭から多く取る
     const count = coinCountForArea(this.width, this.height);
     if (count <= 0) {
       this._coinEventHandled.add(schedule.eventId);
@@ -2335,6 +2436,8 @@ export class UrouroEngine {
       endsAt: schedule.endMs,
       durationMs: schedule.durationMs,
       test: !!test,
+      practice: !!practice,
+      practiceDate: practice ? (schedule.practiceDate || null) : null,
       paused: false,
       tally: 0,
       coins: coinPositions(schedule.eventId, count).map(p => ({ ...p, taken: false })),
@@ -2360,7 +2463,9 @@ export class UrouroEngine {
       totalCoins: ev.coins.length,
       startedAt: ev.startedAt,
       endsAt: ev.endsAt,
-      test: ev.test
+      test: ev.test,
+      practice: !!ev.practice,
+      practiceDate: ev.practiceDate || null
     };
     if (this.onCoinEventEnd) {
       try { this.onCoinEventEnd(result); } catch (_e) { }
@@ -2381,6 +2486,31 @@ export class UrouroEngine {
       durationMs: duration,
       endMs: now + duration
     }, now, true);
+  }
+
+  /**
+   * 日替わり練習を今すぐ始める。同じ JST 日付なら全員同じイベントID＝
+   * 同じ配置列・アンカー順序で、30秒で競う。枚数とダッシュ速度は
+   * 本番イベントと同じ条件（開始時点の面積で枚数が決まり、速度は固定）。
+   * 画面の大きさや全画面で枚数が変わる試行錯誤をそのまま練習できる。
+   * 本番イベント開催中は始めない（本番を潰さない）。テスト・練習中なら
+   * 終わらせてから始める。何回でも挑戦できる（記録はベストだけ残る）。
+   */
+  startCoinPractice(dateKey, now = Date.now()) {
+    const eventId = coinPracticeEventId(dateKey);
+    if (!eventId) return false;
+    if (this.isDropPaused()) return false;
+    if (this.coinEvent && !this.coinEvent.test && !this.coinEvent.practice) {
+      return false;
+    }
+    if (this.coinEvent) this._endCoinEvent(now);
+    return this._startCoinEvent({
+      eventId,
+      practiceDate: String(dateKey),
+      startMs: now,
+      durationMs: COIN_PRACTICE_DURATION_MS,
+      endMs: now + COIN_PRACTICE_DURATION_MS
+    }, now, false, true);
   }
 
   _currentCoinAnchor(now) {
@@ -2435,6 +2565,7 @@ export class UrouroEngine {
       return {
         active: false, eventId: null, tally: 0, totalCoins: 0,
         remainingMs: 0, durationMs: 0, paused: false, test: false,
+        practice: false, practiceDate: null,
         coins: [], anchor: null
       };
     }
@@ -2467,6 +2598,8 @@ export class UrouroEngine {
       durationMs: ev.durationMs,
       paused: ev.paused,
       test: ev.test,
+      practice: !!ev.practice,
+      practiceDate: ev.practiceDate || null,
       coins,
       anchor
     };
@@ -2520,8 +2653,9 @@ export class UrouroEngine {
     const self = this.avatars.get(this.selfPubkey);
     if (!self || self.state === 'leaving') return;
     const b = getStageBounds(this.width, this.height);
-    // 拾い範囲はドロップと同じ短辺係数（画面比率で相対的な広さを揃える）
-    const pickupRadius = getDropPickupRadius(
+    // 拾い範囲は短辺比例（上限なし）。ダッシュ速度と同じ比例なので、
+    // 圧縮しても相対的な回廊幅と到達時間が変わらない
+    const pickupRadius = getCoinPickupRadius(
       getAvatarBodyWidth(self),
       Math.min(this.width, this.height)
     );

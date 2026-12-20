@@ -13,7 +13,11 @@ import {
   coinPositions,
   coinAnchorSchedule,
   segmentDistance,
-  coinRatioToPx
+  coinRatioToPx,
+  coinPracticeEventId,
+  COIN_PRACTICE_DURATION_MS,
+  COIN_DASH_SPEED_PX_S,
+  coinDashSpeedPxS
 } from './urouro-coin-event.js';
 
 describe('coin event schedule', () => {
@@ -84,6 +88,17 @@ describe('coin count and placement', () => {
     expect(coinPositions('coin-124', 61)).not.toEqual(a);
     expect(coinPositions('coin-123', 0)).toEqual([]);
   });
+
+  it('takes coins from the head of one shared sequence as the count grows', () => {
+    const small = coinPositions('coin-123', 20);
+    const large = coinPositions('coin-123', 61);
+    // 小さい画面の配置は大きい画面の配置の先頭と一致する（大きいほど多く取る）
+    expect(large.slice(0, small.length)).toEqual(small);
+    // 先頭の数枚でもステージ全体に散る（4象限すべてに置かれる）
+    const few = coinPositions('coin-123', 15);
+    const quadrants = new Set(few.map(p => `${p.rx >= 0.5 ? 1 : 0}${p.ry >= 0.5 ? 1 : 0}`));
+    expect(quadrants.size).toBe(4);
+  });
 });
 
 describe('anchor schedule', () => {
@@ -105,6 +120,49 @@ describe('anchor schedule', () => {
       }
       prevSpawn = anchor.spawnOffsetMs;
     }
+  });
+});
+
+describe('daily practice seed', () => {
+  it('builds a stable event id from the JST date key', () => {
+    expect(coinPracticeEventId('2026-12-21')).toBe('practice-20261221');
+    expect(coinPracticeEventId('2026-12-21')).toBe(coinPracticeEventId('2026-12-21'));
+    expect(coinPracticeEventId('20261221')).toBeNull();
+    expect(coinPracticeEventId('')).toBeNull();
+    expect(coinPracticeEventId(null)).toBeNull();
+  });
+
+  it('shares one layout sequence and anchor plan for the same date, sized by area', () => {
+    const id = coinPracticeEventId('2026-12-21');
+    // 枚数は本番と同じ面積比例。配置列は共通で、大きい画面ほど先頭から多く取る
+    const phoneCount = coinCountForArea(360, 640);
+    const pcCount = coinCountForArea(1600, 900);
+    const phoneCoins = coinPositions(id, phoneCount);
+    const pcCoins = coinPositions(id, pcCount);
+    expect(phoneCoins).toHaveLength(phoneCount);
+    expect(pcCoins).toHaveLength(pcCount);
+    expect(pcCoins.slice(0, phoneCount)).toEqual(phoneCoins);
+    const anchorsA = coinAnchorSchedule(id, COIN_PRACTICE_DURATION_MS);
+    const anchorsB = coinAnchorSchedule(id, COIN_PRACTICE_DURATION_MS);
+    expect(anchorsA).toEqual(anchorsB);
+    expect(anchorsA.length).toBeGreaterThan(0);
+    // 翌日は別配置・別アンカー
+    const nextId = coinPracticeEventId('2026-12-22');
+    expect(coinPositions(nextId, pcCount)).not.toEqual(pcCoins);
+    expect(coinAnchorSchedule(nextId, COIN_PRACTICE_DURATION_MS)).not.toEqual(anchorsA);
+  });
+});
+
+describe('dash speed', () => {
+  it('scales with the stage short side around the 520px reference', () => {
+    expect(coinDashSpeedPxS(520)).toBe(COIN_DASH_SPEED_PX_S);
+    expect(coinDashSpeedPxS(260)).toBe(COIN_DASH_SPEED_PX_S / 2);
+    expect(coinDashSpeedPxS(1040)).toBe(COIN_DASH_SPEED_PX_S * 2);
+    expect(coinDashSpeedPxS(390)).toBeCloseTo(COIN_DASH_SPEED_PX_S * 0.75, 10);
+    // 不正な短辺は基準速度に落とす
+    expect(coinDashSpeedPxS(0)).toBe(COIN_DASH_SPEED_PX_S);
+    expect(coinDashSpeedPxS(Number.NaN)).toBe(COIN_DASH_SPEED_PX_S);
+    expect(coinDashSpeedPxS(undefined)).toBe(COIN_DASH_SPEED_PX_S);
   });
 });
 
