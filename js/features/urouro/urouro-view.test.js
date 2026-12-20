@@ -40,7 +40,8 @@ const mocks = vi.hoisted(() => ({
     mocks.composerOpen = false;
     window.dispatchEvent(new CustomEvent('urouro:composerStateChanged', { detail: { open: false } }));
   }),
-  isUrouroComposerOpen: vi.fn(() => mocks.composerOpen)
+  isUrouroComposerOpen: vi.fn(() => mocks.composerOpen),
+  publishReplaceableEvent: vi.fn(async () => ({}))
 }));
 
 vi.mock('../../core/relay.js', () => ({
@@ -66,6 +67,11 @@ vi.mock('../../core/state.js', () => ({
 vi.mock('../../core/account-manager.js', () => ({
   isReadOnlyAccount: mocks.isReadOnlyAccount
 }));
+
+vi.mock('../../core/replaceable-event.js', async (importOriginal) => {
+  const actual = await importOriginal();
+  return { ...actual, publishReplaceableEvent: mocks.publishReplaceableEvent };
+});
 
 vi.mock('../profile/profile.js', () => ({
   loadProfile: mocks.loadProfile,
@@ -1055,6 +1061,81 @@ describe('urouro-view', () => {
     expect(view._equipment.coinEvents.results['coin-test-1']).toBeUndefined();
     expect(ach.counters.coinEventPlays).toBe(1);
     expect(ach.counters.coinEventCoins).toBe(7);
+  });
+
+  it('counts plaza replies only when the publish signal carries detail.reply', () => {
+    const myPk = 'a'.repeat(64);
+    const state = makeState({ pubkey: myPk });
+    const sm = makeSettingsManager();
+    getAppState.mockReturnValue(state);
+    getSettingsManager.mockReturnValue(sm);
+    const container = document.getElementById('feed-urouro');
+    initUrouroView(container, state, sm);
+    resumeUrouroView();
+    const view = _getUrouroControllerForTest();
+    const ach = view._ensureAchievements();
+    expect(ach.counters.plazaReplies || 0).toBe(0);
+
+    // 返信の合図（composer が detail.reply を付ける）
+    window.dispatchEvent(new CustomEvent('urouro:plazaPublished', { detail: { reply: true } }));
+    expect(ach.counters.plazaPosts).toBe(1);
+    expect(ach.counters.plazaReplies).toBe(1);
+
+    // 通常投稿は plazaPosts だけ増える
+    window.dispatchEvent(new CustomEvent('urouro:plazaPublished', { detail: { reply: false } }));
+    expect(ach.counters.plazaPosts).toBe(2);
+    expect(ach.counters.plazaReplies).toBe(1);
+
+    // detail の無い合図でも落ちず、返信としては数えない
+    window.dispatchEvent(new CustomEvent('urouro:plazaPublished'));
+    expect(ach.counters.plazaPosts).toBe(3);
+    expect(ach.counters.plazaReplies).toBe(1);
+  });
+
+  it('publishes coin event results immediately and retries deferred publishes every 60s', async () => {
+    vi.useFakeTimers();
+    const myPk = 'a'.repeat(64);
+    const state = makeState({ pubkey: myPk });
+    const sm = makeSettingsManager();
+    getAppState.mockReturnValue(state);
+    getSettingsManager.mockReturnValue(sm);
+    const container = document.getElementById('feed-urouro');
+    initUrouroView(container, state, sm);
+    resumeUrouroView();
+    const view = _getUrouroControllerForTest();
+    view._ensureOwnEquipment();
+    mocks.publishReplaceableEvent.mockClear();
+
+    // コインイベント終了 → まとめ公開ではなく即時公開（1.5秒デバウンス後）
+    view._onCoinEventEnd({
+      eventId: 'coin-9', tally: 2, totalCoins: 10,
+      startedAt: Date.now() - 30_000, endsAt: Date.now(), test: false
+    });
+    expect(view._equipmentPublishDirty).toBe(true);
+    expect(view._equipmentPublishTimer).not.toBeNull();
+    expect(view._equipmentBatchTimer).toBeNull();
+
+    // 同期でリレーの返事がない（pool に subscribeMany がない）ので見送り＋再試行予約
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(mocks.publishReplaceableEvent).not.toHaveBeenCalled();
+    expect(view._equipmentPublishDirty).toBe(true);
+    expect(view._equipmentBatchTimer).not.toBeNull();
+
+    // 60秒後に再試行し、今度は同期が返れば公開されて止まる
+    view._syncOwnEquipment = vi.fn(async () => ({ responded: true }));
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(mocks.publishReplaceableEvent).toHaveBeenCalledTimes(1);
+    expect(view._equipmentPublishDirty).toBe(false);
+    expect(view._equipmentBatchTimer).toBeNull();
+
+    // batch は60秒で公開される（59秒ではまだ）
+    mocks.publishReplaceableEvent.mockClear();
+    view._scheduleEquipmentPublish({ batch: true });
+    await vi.advanceTimersByTimeAsync(59_000);
+    expect(mocks.publishReplaceableEvent).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(mocks.publishReplaceableEvent).toHaveBeenCalledTimes(1);
+    expect(view._equipmentPublishDirty).toBe(false);
   });
 
   it('coin event HUD shows during the event and anchor taps perform the anchor action', () => {

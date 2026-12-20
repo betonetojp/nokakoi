@@ -1224,9 +1224,12 @@ export function setupComposerUI(state, { getOmochatRelays, consumeShareText }) {
       scheduleClearSuccessPublishResult();
       if (isUrouroTabActive()) {
         closeComposerForUrouro();
-        // 広場から投稿した合図をうろうろへ（キラキラ＋実績カウント）
+        // 広場から投稿した合図をうろうろへ（キラキラ＋実績カウント）。
+        // 返信かどうかだけを添える（誰への返信かは含めない）
         try {
-          window.dispatchEvent(new CustomEvent('urouro:plazaPublished'));
+          window.dispatchEvent(new CustomEvent('urouro:plazaPublished', {
+            detail: { reply: !!replyTarget }
+          }));
         } catch (_e) { }
       }
     }

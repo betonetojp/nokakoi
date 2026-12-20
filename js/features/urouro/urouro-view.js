@@ -360,6 +360,8 @@ const UROURO_ACHIEVEMENTS = [
 const UROURO_SIGN_AUTHOR_PUBKEY = '0eb777d46da351158384c48aa16ac430f2cda208b0a2b13629de47b66fff8a11';
 // うろうろ関連バッジの発行者（べったん）。他人の urouro- バッジは棚に並べない
 const UROURO_BADGE_ISSUER_PUBKEY = '21ac29561b5de90cdc21995fc0707525cd78c8a52d87721ab681d3d609d1e2df';
+// 装備データのまとめ公開の間隔。見送り時の再試行も同じ間隔で回す
+const EQUIPMENT_PUBLISH_BATCH_MS = 60_000;
 // 広場の履歴オーバーレイの高さ（上端ドラッグで変更、端末ローカルに保存）。
 // 下端はアクション／投稿ボタンに被らない 74px 固定、上端はアイコン行
 // （top:8px + 44px）と曲名表示（top:52px、2行まで）・残高行に
@@ -2512,7 +2514,8 @@ class UrouroController {
       );
       this._equipment.updatedAt = Date.now();
       this._saveOwnEquipment();
-      this._scheduleEquipmentPublish({ batch: true });
+      // イベント結果は順位の鮮度が要るので即時公開（まとめ公開に回さない）
+      this._scheduleEquipmentPublish();
       const ach = this._ensureAchievements();
       if (ach) {
         ach.counters.coinEventPlays = Math.min(UROURO_COUNTER_MAX, (ach.counters.coinEventPlays || 0) + 1);
@@ -4557,7 +4560,7 @@ class UrouroController {
    * 装備データの公開予約。
    * 付け替え・花火・新しい装備の拾得みたいな「見せたい変更」はすぐ公開する。
    * コインや重複変換みたいな拾っただけの変更は batch でまとめ、
-   * タブ離脱・画面非表示・5分経過のどれかで公開する（署名の頻発を防ぐ）。
+   * タブ離脱・画面非表示・60秒経過のどれかで公開する（署名の頻発を防ぐ）。
    */
   _scheduleEquipmentPublish(options = {}) {
     if (!this._equipmentPubkey || this._isReadOnly()) return;
@@ -4568,7 +4571,7 @@ class UrouroController {
         this._equipmentBatchTimer = setTimeout(() => {
           this._equipmentBatchTimer = null;
           this._flushEquipmentPublish(pk);
-        }, 5 * 60_000);
+        }, EQUIPMENT_PUBLISH_BATCH_MS);
       }
       return;
     }
@@ -4620,16 +4623,36 @@ class UrouroController {
     return promise;
   }
 
+  /**
+   * 公開を見送った（dirty のまま）ときの再試行予約。
+   * 次の変更が来なくても 60 秒間隔で公開を試み直し、
+   * 公開成功か dirty 解消（アカウント切替など）で止まる。
+   */
+  _scheduleEquipmentPublishRetry(pk) {
+    if (!pk || !this._equipmentPublishDirty) return;
+    if (this._equipmentPublishTimer || this._equipmentBatchTimer) return;
+    this._equipmentBatchTimer = setTimeout(() => {
+      this._equipmentBatchTimer = null;
+      this._flushEquipmentPublish(pk);
+    }, EQUIPMENT_PUBLISH_BATCH_MS);
+  }
+
   async _publishEquipment(pk) {
     const state = this.state || getAppState();
-    if (!state || !state.pool || this._isReadOnly()) return;
+    if (!state || !state.pool || this._isReadOnly()) {
+      this._scheduleEquipmentPublishRetry(pk);
+      return;
+    }
     // デバウンス中にアカウントが切り替わっていたら送らない
     if (getCurrentPubkey(state) !== pk) return;
     // 公開前に他端末分を取り込んで統合する（古い状態で上書きしない）。
     // リレーから一度も返事が無かったら、他端末分を消すおそれがあるので見送る
-    // （dirty のまま残し、次の機会に公開する）。
+    // （dirty のまま残し、60秒後に再試行する）。
     const sync = await this._syncOwnEquipment({ schedulePublish: false });
-    if (!sync || !sync.responded) return;
+    if (!sync || !sync.responded) {
+      this._scheduleEquipmentPublishRetry(pk);
+      return;
+    }
     if (getCurrentPubkey(state) !== pk) return;
     this._equipmentPublishDirty = false;
     try {
@@ -4642,6 +4665,7 @@ class UrouroController {
       });
     } catch (_e) {
       this._equipmentPublishDirty = true;
+      this._scheduleEquipmentPublishRetry(pk);
     }
   }
 

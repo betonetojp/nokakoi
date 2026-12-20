@@ -7,6 +7,7 @@ import { cacheEvent } from '../../core/state.js';
 import { fetchChannelMetadata, pickChannelRootRelayHints } from './channel.js';
 import { getClientAttachInfo, signEventWithMode, reactToEvent, repostEvent, enrichDraftTagsFromContent, notifyPublishedEvent } from '../post/actions.js';
 import { setReplyTarget } from '../post/composer.js';
+import { recordUrouroChannelReact, UROURO_CHANNEL_ID } from '../urouro/urouro-equipment.js';
 import { renderEvent } from '../../ui/renderers/post-renderer.js';
 import { getNip19 } from '../../core/nostr-compat.js';
 import { awaitAny } from '../../utils/utils.js';
@@ -443,7 +444,16 @@ function createChannelMessageElement(ev, state, settingsManager) {
       nip19,
       settings,
       sm,
-      (targetEv, sym) => reactToEvent(state, targetEv, sym),
+      async (targetEv, sym) => {
+        const ok = await reactToEvent(state, targetEv, sym);
+        // うろうろチャンネルの投稿へのリアクション回数だけを数える
+        // （どの投稿か・誰の投稿かは含めない）
+        if (ok && targetEv && targetEv.kind === 42 && Array.isArray(targetEv.tags)
+          && targetEv.tags.some(tag => tag[0] === 'e' && tag[1] === UROURO_CHANNEL_ID)) {
+          recordUrouroChannelReact((state && state.pubkey) || localStorage.getItem('pubkey') || '');
+        }
+        return ok;
+      },
       (targetEv) => { setReplyTarget(state, targetEv, nip19); },
       (targetEv) => repostEvent(state, targetEv),
       'channels'

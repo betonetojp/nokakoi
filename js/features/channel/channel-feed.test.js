@@ -12,8 +12,27 @@ vi.mock('./channel.js', async (importOriginal) => {
   };
 });
 
+// リアクション送信だけ差し替え、renderEvent は実物を呼びつつ
+// リアクション用コールバック（第6引数）を捕捉する
+const reactWiring = vi.hoisted(() => ({ reactToEvent: vi.fn(async () => true), reactCb: null }));
+vi.mock('../post/actions.js', async (importOriginal) => {
+  const actual = await importOriginal();
+  return { ...actual, reactToEvent: reactWiring.reactToEvent };
+});
+vi.mock('../../ui/renderers/post-renderer.js', async (importOriginal) => {
+  const actual = await importOriginal();
+  return {
+    ...actual,
+    renderEvent: vi.fn((...args) => {
+      reactWiring.reactCb = args[5];
+      return actual.renderEvent(...args);
+    }),
+  };
+});
+
 import { sendChannelMessage, subscribeChannelFeed, unsubscribeAllChannelFeeds } from './channel-feed.js';
 import { fetchChannelMetadata, pickChannelRootRelayHints } from './channel.js';
+import { UROURO_CHANNEL_ID, urouroAchievementsStorageKey } from '../urouro/urouro-equipment.js';
 
 describe('channel-feed', () => {
   let containerEl;
@@ -523,6 +542,64 @@ describe('channel-feed', () => {
     expect(published).toHaveLength(1);
     expect(published[0].tags.some(t => t[0] === 'p' && t[1] === bobPubkey)).toBe(true);
     expect(published[0].tags.some(t => t[0] === 'p' && t[1] === carolPubkey)).toBe(true);
+  });
+
+  it('counts reactions to urouro channel posts in the channelReacts counter', async () => {
+    const myPubkey = 'a'.repeat(64);
+    localStorage.removeItem(urouroAchievementsStorageKey(myPubkey));
+    localStorage.setItem('pubkey', myPubkey);
+    mockState.pubkey = myPubkey;
+    reactWiring.reactToEvent.mockReset();
+    reactWiring.reactToEvent.mockResolvedValue(true);
+    reactWiring.reactCb = null;
+
+    let oneventCallback;
+    mockState.pool.subscribeMany = vi.fn((relays, filters, handlers) => {
+      oneventCallback = handlers.onevent;
+      return { close: vi.fn() };
+    });
+
+    await subscribeChannelFeed(UROURO_CHANNEL_ID, mockState, containerEl, mockSettingsManager);
+
+    const urouroPost = {
+      id: 'urouro-post-1',
+      kind: 42,
+      pubkey: 'u1',
+      created_at: 1000,
+      content: 'うろうろの投稿',
+      tags: [['e', UROURO_CHANNEL_ID, '', 'root']]
+    };
+    oneventCallback(urouroPost);
+    expect(containerEl.querySelector('.event[data-event-id="urouro-post-1"]')).toBeTruthy();
+    expect(typeof reactWiring.reactCb).toBe('function');
+
+    const readChannelReacts = () => {
+      const raw = localStorage.getItem(urouroAchievementsStorageKey(myPubkey));
+      return raw ? (JSON.parse(raw).counters.channelReacts || 0) : 0;
+    };
+
+    // うろうろチャンネルの投稿へのリアクションだけ数える
+    await reactWiring.reactCb(urouroPost, '+');
+    expect(readChannelReacts()).toBe(1);
+
+    // 他のチャンネルの投稿は数えない
+    await reactWiring.reactCb({
+      id: 'other-post-1', kind: 42, pubkey: 'u2', created_at: 1000,
+      content: '別のチャンネル', tags: [['e', 'other-channel-id', '', 'root']]
+    }, '+');
+    expect(readChannelReacts()).toBe(1);
+
+    // チャンネル投稿以外（kind:1）も数えない
+    await reactWiring.reactCb({
+      id: 'note-1', kind: 1, pubkey: 'u2', created_at: 1000,
+      content: '通常投稿', tags: [['e', UROURO_CHANNEL_ID]]
+    }, '+');
+    expect(readChannelReacts()).toBe(1);
+
+    // リアクション送信に失敗したら数えない
+    reactWiring.reactToEvent.mockResolvedValue(false);
+    await reactWiring.reactCb(urouroPost, '+');
+    expect(readChannelReacts()).toBe(1);
   });
 });
 
