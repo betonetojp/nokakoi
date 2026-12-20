@@ -52,7 +52,9 @@ import {
   COIN_EVENT_BUCKET_MS,
   COIN_DASH_SPEED_PX_S,
   coinDashSpeedPxS,
-  COIN_PRACTICE_DURATION_MS
+  COIN_PRACTICE_DURATION_MS,
+  COIN_PRACTICE_COINS,
+  COIN_EVENT_MIN_COINS
 } from './urouro-coin-event.js';
 
 function makeDeterministicRandom(values = [0.25, 0.65, 0.4, 0.8, 0.15, 0.55]) {
@@ -1907,6 +1909,16 @@ describe('UrouroEngine coin event', () => {
     return av;
   }
 
+  it('free practice (test trigger) keeps the area-based count with the 24-coin floor', () => {
+    const small = makeEngine(326, 420);
+    expect(small.startCoinEventForTest(BASE_MS, 30_000)).toBe(true);
+    expect(small.getCoinEventState(BASE_MS + 100).totalCoins).toBe(COIN_EVENT_MIN_COINS);
+    expect(small.getCoinEventState(BASE_MS + 100).practice).toBe(false);
+    const pc = makeEngine(1600, 900);
+    expect(pc.startCoinEventForTest(BASE_MS, 30_000)).toBe(true);
+    expect(pc.getCoinEventState(BASE_MS + 100).totalCoins).toBe(coinCountForArea(1600, 900));
+  });
+
   it('starts and ends on the deterministic schedule with area-based coin count', () => {
     const schedule = nextSchedule(BASE_MS);
     expect(schedule).not.toBeNull();
@@ -2003,7 +2015,7 @@ describe('UrouroEngine coin event', () => {
     expect(state.coins[0].x).toBeGreaterThan(0);
   });
 
-  it('daily practice: same date shares the layout sequence and anchors, count follows area', () => {
+  it('daily practice: same date shares the layout and anchors, count is fixed at 40', () => {
     const phone = makeEngine(390, 700);
     const pc = makeEngine(1600, 900);
     expect(phone.startCoinPractice('2026-12-21', BASE_MS)).toBe(true);
@@ -2015,13 +2027,13 @@ describe('UrouroEngine coin event', () => {
     expect(a.practiceDate).toBe('2026-12-21');
     expect(a.test).toBe(false);
     expect(a.durationMs).toBe(COIN_PRACTICE_DURATION_MS);
-    // 枚数は本番と同じ面積比例。配置列は共通で、小さい画面は先頭分だけ取る
-    expect(a.totalCoins).toBe(coinCountForArea(390, 700));
-    expect(b.totalCoins).toBe(coinCountForArea(1600, 900));
-    expect(b.totalCoins).toBeGreaterThan(a.totalCoins);
+    // 枚数は面積によらず固定40枚。全員が配置列の同じ先頭40枚を取る
+    expect(a.totalCoins).toBe(COIN_PRACTICE_COINS);
+    expect(b.totalCoins).toBe(COIN_PRACTICE_COINS);
+    expect(COIN_PRACTICE_COINS).toBe(40);
     const phoneCoins = phone.coinEvent.coins.map(c => ({ rx: c.rx, ry: c.ry }));
     const pcCoins = pc.coinEvent.coins.map(c => ({ rx: c.rx, ry: c.ry }));
-    expect(pcCoins.slice(0, phoneCoins.length)).toEqual(phoneCoins);
+    expect(pcCoins).toEqual(phoneCoins);
     expect(phone.coinEvent.anchors).toEqual(pc.coinEvent.anchors);
     // 途中リサイズでは枚数も配置も変わらない（開始時点で確定）
     phone.setStageSize(1600, 900);
@@ -2090,8 +2102,12 @@ describe('UrouroEngine coin event', () => {
     expect(shrunk.frames).toBeGreaterThanOrEqual(Math.floor(steady.frames * 0.8));
     expect(shrunk.frames).toBeLessThanOrEqual(Math.ceil(steady.frames * 1.25));
     // 拾えた数も大きくは増えない。ステージの固定パディング（上144px等）で
-    // 境界の縮尺が短辺とずれる分だけ残る得があるため、上限を固定しておく
-    expect(shrunk.tally).toBeLessThanOrEqual(steady.tally + Math.max(3, Math.ceil(steady.tally * 0.4)));
+    // 境界の縮尺が短辺とずれる分だけ残る得があるため、上限を固定しておく。
+    // 練習は40枚固定で1本のダッシュの拾い数が小さく、steady比の上限では
+    // 離散的なばらつきに引っかかるため、総数の15%を許容幅にする
+    expect(shrunk.tally).toBeLessThanOrEqual(
+      steady.tally + Math.max(3, Math.ceil(COIN_PRACTICE_COINS * 0.15))
+    );
     expect(shrunk.tally).toBeGreaterThanOrEqual(Math.floor(steady.tally * 0.6));
   });
 

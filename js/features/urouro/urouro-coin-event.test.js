@@ -4,6 +4,8 @@ import {
   COIN_EVENT_MIN_DURATION_MS,
   COIN_EVENT_DURATION_SPAN_MS,
   COIN_EVENT_MAX_COINS,
+  COIN_EVENT_MIN_COINS,
+  COIN_PRACTICE_COINS,
   COIN_ANCHOR_INTERVAL_MIN_MS,
   COIN_ANCHOR_INTERVAL_SPAN_MS,
   COIN_ANCHOR_LIFETIME_MS,
@@ -64,13 +66,20 @@ describe('coin event schedule', () => {
 });
 
 describe('coin count and placement', () => {
-  it('derives the count from stage area at 1 per 15,000px²', () => {
-    expect(coinCountForArea(360, 640)).toBe(15);
-    expect(coinCountForArea(390, 780)).toBe(20);
+  it('derives the count from stage area at 1 per 15,000px² with a floor of 24', () => {
+    // 下限24: 小さい画面でも総数で頭打ちになりすぎない
+    expect(coinCountForArea(360, 640)).toBe(COIN_EVENT_MIN_COINS);
+    expect(coinCountForArea(390, 780)).toBe(COIN_EVENT_MIN_COINS);
+    expect(coinCountForArea(320, 420)).toBe(COIN_EVENT_MIN_COINS);
+    expect(COIN_EVENT_MIN_COINS).toBe(24);
     expect(coinCountForArea(1280, 720)).toBe(61);
     expect(coinCountForArea(1600, 900)).toBe(96);
     expect(coinCountForArea(0, 0)).toBe(0);
     expect(coinCountForArea(4000, 4000)).toBe(COIN_EVENT_MAX_COINS);
+  });
+
+  it('daily practice uses a fixed coin count regardless of area', () => {
+    expect(COIN_PRACTICE_COINS).toBe(40);
   });
 
   it('places coins deterministically inside the stage ratios', () => {

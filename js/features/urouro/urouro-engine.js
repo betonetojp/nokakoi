@@ -27,6 +27,7 @@ import {
   COIN_EVENT_GAP_MS,
   COIN_EVENT_JOIN_LATE_MIN_REMAINING_MS,
   COIN_PRACTICE_DURATION_MS,
+  COIN_PRACTICE_COINS,
   coinPracticeEventId
 } from './urouro-coin-event.js';
 
@@ -2512,9 +2513,12 @@ export class UrouroEngine {
   }
 
   _startCoinEvent(schedule, now, test = false, practice = false) {
-    // 枚数は本番も練習も開始時点のステージ面積で決まる。配置列は
-    // イベントIDシードで全員共通で、大きい画面ほど先頭から多く取る
-    const count = coinCountForArea(this.width, this.height);
+    // 枚数: 日替わり練習は面積によらず固定（全員同じ配置列の先頭）。
+    // シャワーと自由練習は開始時点のステージ面積で決まる（下限あり）。
+    // 配置列はイベントIDシードで全員共通
+    const count = practice
+      ? COIN_PRACTICE_COINS
+      : coinCountForArea(this.width, this.height);
     if (count <= 0) {
       this._coinEventHandled.add(schedule.eventId);
       return false;
@@ -2579,9 +2583,10 @@ export class UrouroEngine {
 
   /**
    * 日替わり練習を今すぐ始める。同じ JST 日付なら全員同じイベントID＝
-   * 同じ配置列・アンカー順序で、30秒で競う。枚数とダッシュ速度は
-   * 本番イベントと同じ条件（開始時点の面積で枚数が決まり、速度は固定）。
-   * 画面の大きさや全画面で枚数が変わる試行錯誤をそのまま練習できる。
+   * 同じ配置列・アンカー順序で、30秒で競う。枚数は面積によらず固定で、
+   * 全員が配置列の同じ先頭を取る（枚数順位を腕比べにする）。
+   * ダッシュ速度と拾い範囲はステージ短辺に連動するので、画面の大きさで
+   * 動きの感触は変わる。試行錯誤の実験場は自由練習（面積比例）の役目。
    * 本番イベント開催中は始めない（本番を潰さない）。テスト・練習中なら
    * 終わらせてから始める。何回でも挑戦できる（記録はベストだけ残る）。
    */

@@ -26,6 +26,16 @@ const COIN_EVENT_BUCKET_MARGIN_SEC = 60;
 export const COIN_EVENT_DENSITY_PX2 = 15_000;
 /** コイン枚数の上限（描画負荷の天井） */
 export const COIN_EVENT_MAX_COINS = 240;
+/**
+ * シャワー（本番イベント・自由練習）のコイン枚数の下限。
+ * 小さい画面でも総数で頭打ちになりすぎないようにする。
+ */
+export const COIN_EVENT_MIN_COINS = 24;
+/**
+ * 日替わり練習のコイン枚数（面積によらず全員同じ）。
+ * 枚数順位を画面の大きさではなく腕比べにするための固定値。
+ */
+export const COIN_PRACTICE_COINS = 40;
 
 /** アンカー出現間隔（3〜4秒）と寿命（約2.5秒） */
 export const COIN_ANCHOR_INTERVAL_MIN_MS = 3_000;
@@ -136,13 +146,17 @@ export function coinEventAt(nowMs) {
   return schedule;
 }
 
-/** ステージ面積からコイン枚数を決める（開始時点で確定） */
+/**
+ * ステージ面積からコイン枚数を決める（開始時点で確定）。
+ * シャワーと自由練習用。下限 COIN_EVENT_MIN_COINS が効く。
+ * 日替わり練習は面積によらず COIN_PRACTICE_COINS 固定（エンジン側）。
+ */
 export function coinCountForArea(width, height) {
   const w = Number(width) || 0;
   const h = Number(height) || 0;
   if (w <= 0 || h <= 0) return 0;
   const count = Math.floor((w * h) / COIN_EVENT_DENSITY_PX2);
-  return Math.min(COIN_EVENT_MAX_COINS, Math.max(0, count));
+  return Math.min(COIN_EVENT_MAX_COINS, Math.max(COIN_EVENT_MIN_COINS, count));
 }
 
 /**
