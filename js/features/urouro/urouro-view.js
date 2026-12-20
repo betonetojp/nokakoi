@@ -132,6 +132,7 @@ const FALLBACK_TEXT = {
   'urouro.sign.newsBodyBeta': '・ここはベータ広場だよ。本番とはデータが別だよ\n・装備・ウーロ・実績はまっさらから始まるよ\n・右上の人数は、今アクションしてる人の数だよ\n・更新情報はうろうろチャンネルで流してるよ',
   'urouro.sign.channel': 'うろうろチャンネルを見る',
   'urouro.sign.stats': 'みんなの統計を見る',
+  'urouro.betaGround': 'ここはベータテスト用広場です🧸',
   'urouro.sign.howtoBody': '・落ちてるものに近づくと拾えるよ\n・アクションメニューでジャンプ・ダンス・ハイタッチ\n・他のうろびとに近づくと、ハイタッチできるよ\n・他のうろびとをタップすると、その人の投稿が見えるよ\n・アイテムボックスで付け替え、図鑑でコレクション確認\n・クラッカーと花火と焚き火はウーロで買えるよ',
   'urouro.sign.from': 'べたみゅより🧸',
   'urouro.event.christmas.name': 'クリスマスイベント',
@@ -1273,7 +1274,9 @@ class UrouroController {
       const groundMsg = document.createElement('div');
       groundMsg.className = 'urouro-beta-ground-message';
       groundMsg.setAttribute('aria-hidden', 'true');
-      groundMsg.textContent = UROURO_BETA_GROUND_MESSAGE;
+      const groundText = tr('urouro.betaGround');
+      groundMsg.textContent = groundText === 'urouro.betaGround'
+        ? UROURO_BETA_GROUND_MESSAGE : groundText;
       stage.appendChild(groundMsg);
     }
 

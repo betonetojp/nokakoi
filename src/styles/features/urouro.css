@@ -1738,7 +1738,9 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
 /* 残高はアイテムとは分けて最下行に固定 */
 .urouro-item-box-balance {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
+  row-gap: 2px;
   margin-top: 10px;
   padding-top: 8px;
   border-top: 1px solid rgba(226, 232, 240, 0.95);
@@ -1885,14 +1887,23 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
 }
 
 .urouro-uro-balance {
-  display: inline-flex;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   align-items: center;
-  gap: 6px;
-  flex: none;
-  white-space: nowrap;
+  gap: 2px 6px;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
   font-size: 0.95rem;
   font-weight: 700;
   color: #92400e;
+}
+/* レベル・コイン・残高・シャワー集計はそれぞれ割らずに並べ、
+   収まらなければシャワー集計から右寄せの2行目へ落とす（はみ出させない） */
+.urouro-uro-balance > * {
+  flex: none;
+  white-space: nowrap;
 }
 
 .urouro-uro-coin {
@@ -1922,11 +1933,52 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   font-size: 0.72rem;
   font-weight: 700;
   color: #b45309;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .urouro-shop-name {
   font-size: 0.8rem;
   white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 狭いパネルでは余白と文字を少し詰めて、Fireworks／クラッカーも省略なしで収める */
+@container (max-width: 296px) {
+  .urouro-shop-firework {
+    padding: 5px 6px 6px;
+  }
+  .urouro-shop-name {
+    font-size: 0.76rem;
+  }
+}
+@container (max-width: 262px) {
+  .urouro-item-box-shop {
+    gap: 6px;
+  }
+  .urouro-shop-firework {
+    padding: 5px 4px 6px;
+  }
+  .urouro-shop-name {
+    font-size: 0.71rem;
+  }
+  .urouro-shop-price {
+    font-size: 0.68rem;
+  }
+}
+@container (max-width: 238px) {
+  .urouro-shop-firework {
+    padding: 4px 3px 5px;
+  }
+  .urouro-shop-name {
+    font-size: 0.65rem;
+  }
+  .urouro-shop-price {
+    font-size: 0.64rem;
+  }
 }
 
 .urouro-shop-firework:hover:not(:disabled) {
@@ -2148,9 +2200,11 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   flex-shrink: 0;
 }
 .urouro-item-box-tab {
-  flex: 1 1 0;
+  /* 等分（1 1 0）だと英語の Achievements のような長いラベルが自分の枠からはみ出す。
+     ラベルの長さに比例して幅を分け、余りは均等に広げる */
+  flex: 1 1 auto;
   min-width: 0;
-  padding: 5px 4px;
+  padding: 5px 2px;
   background: none;
   border: none;
   border-bottom: 2px solid transparent;
@@ -2162,6 +2216,29 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   cursor: pointer;
   white-space: nowrap;
   text-align: center;
+  /* 安全網：文字サイズ設定が大きい端末など、段階縮小でも収まらないときだけ省略する */
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* パネル（コンテナ）が狭いほどタブ文字を小さくして、英語ラベルも省略なしで収める。
+   幅はパネルの内容幅（パネル幅−余白24px−枠2px）。実測で調整 */
+@container (max-width: 284px) {
+  .urouro-item-box-tab {
+    font-size: 0.72rem;
+  }
+}
+@container (max-width: 262px) {
+  .urouro-item-box-tab {
+    font-size: 0.64rem;
+  }
+}
+@container (max-width: 238px) {
+  .urouro-item-box-tabs {
+    gap: 2px;
+  }
+  .urouro-item-box-tab {
+    font-size: 0.58rem;
+  }
 }
 .urouro-item-box-tab:hover {
   color: #2f3542;
@@ -2563,13 +2640,14 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   margin: 6px 0 4px;
 }
 .urouro-jukebox-tab {
-  flex: 1;
+  /* 等分だと Saved songs (12) のような長い側が狭いパネルで欠ける。長さ比例に分ける */
+  flex: 1 1 auto;
   min-width: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 4px;
-  padding: 5px 8px;
+  padding: 5px 6px;
   background: none;
   border: none;
   border-bottom: 2px solid transparent;
@@ -2579,6 +2657,14 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   font-weight: 700;
   color: #64748b;
   cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+}
+/* 安全網：収まらないときは件数ではなくラベル側だけを省略する */
+.urouro-jukebox-tab > span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 .urouro-jukebox-tab:hover {
@@ -2594,6 +2680,7 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   border-bottom-color: var(--accent, #2563eb);
 }
 .urouro-jukebox-tab-count {
+  flex: none;
   font-size: 0.72rem;
   font-weight: 600;
   opacity: 0.75;
