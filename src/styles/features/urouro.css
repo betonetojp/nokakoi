@@ -1410,10 +1410,11 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   top: calc(100% + 4px);
   left: 50%;
   transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 3px;
   white-space: nowrap;
   max-width: 118px;
-  overflow: hidden;
-  text-overflow: ellipsis;
   font-size: 11px;
   font-weight: 600;
   line-height: 1.35;
@@ -1427,6 +1428,34 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   border-radius: 999px;
   box-shadow: 0 2px 6px rgba(148, 163, 184, 0.14);
   pointer-events: none;
+}
+
+.urouro-name-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+/* βマーク: ベータ広場から来てるうろびとの印。名前ピルの右外側に
+   絶対配置し、チップの出入りで名前テキストの左端もピルの幅も
+   動かさない。アクセント色に寄せてほんのり出す（昼夜どちらでも読める） */
+.urouro-beta-chip {
+  position: absolute;
+  left: calc(100% + 3px);
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1;
+  padding: 2px 4px;
+  border-radius: 999px;
+  color: color-mix(in srgb, var(--accent) 70%, #334155);
+  background: color-mix(in srgb, var(--accent) 16%, rgba(255, 255, 255, 0.92));
+  border: 1px solid color-mix(in srgb, var(--accent) 38%, rgba(226, 232, 240, 0.85));
+}
+
+.urouro-beta-chip::before {
+  content: 'β';
 }
 
 .urouro-name .urouro-petname-badge {

@@ -25,7 +25,7 @@ import {
 } from '../post/composer.js';
 import { t } from '../../utils/i18n.js';
 import { playFamicomSfx, sfxPitchForPubkey, isFamicomSfxKindEnabled, isFamicomSfxEnabled } from '../../utils/famicom-sfx.js';
-import { UrouroEngine, UROURO_ACTION_KIND, UROURO_ACTIONS, RETURN_GRACE_MS, MIN_DROP_STAGE_HEIGHT, MIN_DROP_STAGE_WIDTH, getAvatarBodyWidth, getHighfiveRange, pubkeyToPastelColor } from './urouro-engine.js';
+import { UrouroEngine, UROURO_ACTION_KIND, UROURO_ACTION_KINDS, UROURO_ACTIONS, RETURN_GRACE_MS, MIN_DROP_STAGE_HEIGHT, MIN_DROP_STAGE_WIDTH, getAvatarBodyWidth, getHighfiveRange, pubkeyToPastelColor } from './urouro-engine.js';
 import { UROURO_BETA, UROURO_BETA_GROUND_MESSAGE, UROURO_T_TAG } from './urouro-env.js';
 import { UrouroRenderer, computeSky, computeNextShootingStar, frameIntervalMsFor } from './urouro-avatar-dom.js';
 import { DropLeader } from './urouro-drop-leader.js';
@@ -136,7 +136,7 @@ const FALLBACK_TEXT = {
   'urouro.sign.stats': 'みんなの統計を見る',
   'urouro.sign.practice': '今日のコイン練習',
   'urouro.betaGround': 'ここはベータテスト用広場です🧸',
-  'urouro.sign.howtoBody': '・落ちてるものに近づくと拾えるよ\n・アクションメニューでジャンプ・ダンス・ハイタッチ\n・他のうろびとに近づくと、ハイタッチできるよ\n・他のうろびとをタップすると、その人の投稿が見えるよ\n・アイテムボックスで付け替え、図鑑でコレクション確認\n・クラッカーと花火と焚き火はウーロで買えるよ\n・赤いコインが降る練習は、上のボタンから毎日できるよ\n・画面の大きさでコインの数が変わるよ。全画面でも試してみてね',
+  'urouro.sign.howtoBody': '・落ちてるものに近づくと拾えるよ\n・アクションメニューでジャンプ・ダンス・ハイタッチ\n・他のうろびとに近づくと、ハイタッチできるよ\n・他のうろびとをタップすると、その人の投稿が見えるよ\n・βマークはベータ広場から来てるうろびとの印だよ\n・アイテムボックスで付け替え、図鑑でコレクション確認\n・クラッカーと花火と焚き火はウーロで買えるよ\n・赤いコインが降る練習は、上のボタンから毎日できるよ\n・画面の大きさでコインの数が変わるよ。全画面でも試してみてね',
   'urouro.sign.from': 'べたみゅより🧸',
   'urouro.event.christmas.name': 'クリスマスイベント',
   'urouro.event.christmas.guide': '12月20日から25日まで、クリスマス限定のアイテムが広場に落ちるよ。拾ったものはイベントが終わっても使えるよ。',
@@ -2702,6 +2702,87 @@ class UrouroController {
     if (this.engine.startCoinEventForTest(Date.now(), durationMs)) {
       this._syncUiAfterStep();
     }
+  }
+
+  /**
+   * URL トリガー: ?cross-test=1 はクロス環境アクションの再現用。
+   * 架空のベータ／本番うろびとの合図を、購読と同じ受信経路
+   * （_handleEngineEvent）へ流し込む。リレーへは何も送らない。
+   * ?cross-test=expire はβマークの期限切れ確認用に、短い間隔で
+   * ベータ合図を止めて消える様子を再現する。
+   */
+  _maybeStartCrossEnvTest() {
+    if (!this.active || !this.engine || this._crossTestStarted) return;
+    // ログイン後の広場で始める（コインテストと同じく入場順序に依らない）
+    if (!this._equipmentPubkey || this._isReadOnly()) return;
+    let params = null;
+    try {
+      params = new URLSearchParams(
+        typeof location !== 'undefined' ? location.search : ''
+      );
+    } catch (_e) { }
+    const mode = params ? params.get('cross-test') : null;
+    if (mode !== '1' && mode !== 'expire') return;
+    this._crossTestStarted = true;
+
+    const betaPk = 'b1'.repeat(32);
+    const prodPk = 'c2'.repeat(32);
+    const twoPk = 'd3'.repeat(32);
+    const longPk = 'e4'.repeat(32);
+    // 架空うろびとの名前（プロフィール取得なしで読めるように）
+    try {
+      const state = this.state || getAppState();
+      if (state && state.profiles && typeof state.profiles.set === 'function') {
+        state.profiles.set(betaPk, { name: 'べーたさん', picture: '', loaded: true });
+        state.profiles.set(prodPk, { name: 'ほんばんさん', picture: '', loaded: true });
+        state.profiles.set(twoPk, { name: 'にまどさん', picture: '', loaded: true });
+        state.profiles.set(longPk, { name: 'とてもながいなまえのうろびとさんです', picture: '', loaded: true });
+      }
+    } catch (_e) { }
+
+    let seq = 0;
+    const feed = (pubkey, kind, action, extraTags = [], content = '') => {
+      seq += 1;
+      const ev = {
+        id: `cross-test-${seq}`,
+        pubkey,
+        kind,
+        created_at: Math.floor(Date.now() / 1000),
+        content,
+        tags: kind === 1
+          ? extraTags
+          : [['t', kind === 20778 ? 'nokakoi-urouro-beta' : 'nokakoi-urouro'], ['action', action], ...extraTags]
+      };
+      this._handleEngineEvent(ev, Date.now());
+      this._syncUiAfterStep();
+    };
+    const later = (ms, fn) => setTimeout(() => { if (this.active) fn(); }, ms);
+
+    // ベータの人が合図で現れて手を振る（本番表示ではクロス召喚＋βマーク）
+    feed(betaPk, 20778, 'wave');
+    // 本番の人がダンス（ベータ表示ではクロス、本番表示では通常）
+    later(700, () => feed(prodPk, 20777, 'dance'));
+    // ベータの人がアンカーダッシュ
+    later(1500, () => feed(betaPk, 20778, 'anchor', [['target', '0.78,0.62']]));
+    // 吹き出しとβマークの同時表示
+    later(2600, () => feed(betaPk, 1, '', [], 'ベータ広場から来たよ🧸'));
+    // 2窓の人: ベータで振ってから本番でジャンプ（βマークは薄くなる）
+    later(3400, () => feed(twoPk, 20778, 'wave'));
+    later(4200, () => feed(twoPk, 20777, 'jump'));
+    // またベータで振るとβマークの濃さが戻る
+    later(9000, () => feed(twoPk, 20778, 'wave'));
+    // ベータの人がダンス
+    later(5200, () => feed(betaPk, 20778, 'dance'));
+    // 名前の長いベータの人（ピルの省略表示とチップ位置の確認用）
+    later(6000, () => feed(longPk, 20778, 'wave'));
+    if (mode === 'expire') {
+      // 以後はベータ合図を送らず、30秒後の期限切れを待つだけにする
+      return;
+    }
+    // 撮影中もβマークが切れないよう、間隔を空けて手を振り直す
+    later(20_000, () => feed(betaPk, 20778, 'wave'));
+    later(40_000, () => feed(betaPk, 20778, 'wave'));
+    later(60_000, () => feed(betaPk, 20778, 'wave'));
   }
 
   /** ウーロで消費アイテムを買って使う（周りにも見える） */
@@ -5825,8 +5906,8 @@ class UrouroController {
     const readRelays = getReadRelays(state.relays) || [];
     const homeFilters = authors.length > 0
       ? [
-          { kinds: [1, 7, UROURO_ACTION_KIND], authors: authors.slice(0, 500), since, ...limitPart },
-          ...(myPubkey ? [{ kinds: [1, 7, UROURO_ACTION_KIND], '#p': [myPubkey], since, ...limitPart }] : [])
+          { kinds: [1, 7, ...UROURO_ACTION_KINDS], authors: authors.slice(0, 500), since, ...limitPart },
+          ...(myPubkey ? [{ kinds: [1, 7, ...UROURO_ACTION_KINDS], '#p': [myPubkey], since, ...limitPart }] : [])
         ]
       : [];
 
@@ -5855,7 +5936,7 @@ class UrouroController {
       return {
         ready: readRelays.length > 0,
         reason: readRelays.length > 0 ? 'ok' : 'no-relays',
-        filters: [{ kinds: [1, 7, UROURO_ACTION_KIND], since, ...limitPart }],
+        filters: [{ kinds: [1, 7, ...UROURO_ACTION_KINDS], since, ...limitPart }],
         relays: readRelays
       };
     }
@@ -5864,7 +5945,7 @@ class UrouroController {
     return {
       ready: true,
       reason: 'ok',
-      filters: [{ kinds: [1, 7, UROURO_ACTION_KIND], since, ...limitPart }],
+      filters: [{ kinds: [1, 7, ...UROURO_ACTION_KINDS], since, ...limitPart }],
       relays: globalRelays,
       homeMergeFilters: shouldMergeHome ? homeFilters : [],
       homeMergeRelays: shouldMergeHome ? readRelays : []
@@ -6138,7 +6219,9 @@ class UrouroController {
   _syncEmptyAndStatus(force = false) {
     if (!this.engine) return;
     // 退場中（外へ歩いていく途中）は人数に数えない
-    // うろうろ中 = 直近 RETURN_GRACE_MS（5分）以内に 20777 を送った人
+    // うろうろ中 = 直近 RETURN_GRACE_MS（5分）以内に広場アクションを送った人。
+    // 相手環境でアクションした人も「今アクションしてる人」として数える
+    // （アバターは pubkey で一意なので二重には数えない）
     const nowMs = Date.now();
     let count = 0;
     let activeCount = 0;
@@ -6262,6 +6345,7 @@ class UrouroController {
         // （装備同期の単発呼び出しだけだと active 化の順序で取りこぼす）
         if (!this._coinEventTestDone && (this._coinTestTick = (this._coinTestTick || 0) + 1) % 30 === 0) {
           this._maybeStartCoinEventTest();
+          this._maybeStartCrossEnvTest();
         }
       }
       this._rafId = requestAnimationFrame(tick);

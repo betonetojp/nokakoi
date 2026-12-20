@@ -16,6 +16,11 @@ import {
   UrouroEngine,
   UROURO_ACTIONS,
   UROURO_ACTION_KIND,
+  UROURO_ACTION_KINDS,
+  BETA_MARK_TTL_MS,
+  BETA_MARK_DIM_OPACITY,
+  betaMarkActive,
+  betaMarkDimmed,
   WORD_DISTANCE,
   SEPARATION_DISTANCE,
   BODY_WIDTH_REFERENCE,
@@ -2344,5 +2349,307 @@ describe('UrouroEngine coin event', () => {
     // 目標が読めないアンカーはダッシュしない
     engine.handleAction(OTHER, 'anchor', BASE_MS + 100, {});
     expect(av.state).toBe('coin_dash');
+  });
+
+  // テスト環境（localhost）は本番起源。kind:20778 が相手環境（ベータ）になる
+  describe('cross-environment actions', () => {
+    const BASE_SEC = Math.floor(BASE_MS / 1000);
+    const pkBeta = 'e'.repeat(64);
+    const pkProd = 'f'.repeat(64);
+    let seq = 0;
+    const actionEv = (pubkey, kind, action, atMs = BASE_MS, extraTags = []) => {
+      seq += 1;
+      return {
+        id: `cross-${seq}`,
+        pubkey,
+        kind,
+        created_at: Math.floor(atMs / 1000),
+        content: '',
+        tags: [['t', kind === 20778 ? 'nokakoi-urouro-beta' : 'nokakoi-urouro'], ['action', action], ...extraTags]
+      };
+    };
+    const makeCrossEngine = (options = {}) => new UrouroEngine({
+      width: 900, height: 600, now: BASE_MS, random: makeDeterministicRandom(), ...options
+    });
+
+    it('classifies origin by kind and attaches it to the rendered action', () => {
+      expect(UROURO_ACTION_KINDS).toEqual([20777, 20778]);
+      const engine = makeCrossEngine();
+      expect(engine.handleEvent(actionEv(pkBeta, 20778, 'wave'), BASE_MS)).toBe(true);
+      const avBeta = engine.avatars.get(pkBeta);
+      expect(avBeta.action.type).toBe('wave');
+      expect(avBeta.action.origin).toBe('beta');
+      expect(avBeta.action.cross).toBe(true);
+      expect(avBeta.lastActionOrigin).toBe('beta');
+      expect(avBeta.crossSummoned).toBe(true);
+      // 人数勘定の記録はクロスでも付く（「今アクションしてる人」）
+      expect(avBeta.lastSentActionAt).toBe(BASE_MS);
+
+      expect(engine.handleEvent(actionEv(pkProd, 20777, 'wave'), BASE_MS)).toBe(true);
+      const avProd = engine.avatars.get(pkProd);
+      expect(avProd.action.origin).toBe('production');
+      expect(avProd.action.cross).toBe(false);
+      expect(avProd.crossSummoned).toBe(false);
+      expect(betaMarkActive(avProd, BASE_MS)).toBe(false);
+    });
+
+    it('beta mark appears, dims on production actions, refreshes, and expires', () => {
+      const engine = makeCrossEngine();
+      engine.handleEvent(actionEv(pkBeta, 20778, 'jump'), BASE_MS);
+      const av = engine.avatars.get(pkBeta);
+      expect(av.betaMarkUntil).toBe(BASE_MS + BETA_MARK_TTL_MS);
+      expect(betaMarkActive(av, BASE_MS)).toBe(true);
+      // ベータ合図が直近なら濃いまま
+      expect(betaMarkDimmed(av, BASE_MS)).toBe(false);
+
+      // 本番合図では消えずに薄くなる（2窓の人が「ベータにもいる」とほんのり読める）
+      engine.handleEvent(actionEv(pkBeta, 20777, 'jump', BASE_MS + 10_000), BASE_MS + 10_000);
+      expect(av.betaMarkUntil).toBe(BASE_MS + BETA_MARK_TTL_MS);
+      expect(av.lastActionOrigin).toBe('production');
+      expect(betaMarkActive(av, BASE_MS + 10_000)).toBe(true);
+      expect(betaMarkDimmed(av, BASE_MS + 10_000)).toBe(true);
+      // 薄い状態でも期限は最後のベータ合図から30秒で切れる
+      expect(betaMarkDimmed(av, BASE_MS + BETA_MARK_TTL_MS - 1)).toBe(true);
+      expect(betaMarkActive(av, BASE_MS + BETA_MARK_TTL_MS)).toBe(false);
+      expect(betaMarkDimmed(av, BASE_MS + BETA_MARK_TTL_MS)).toBe(false);
+
+      // ベータ合図で濃さが戻り、期限も延びる
+      engine.handleEvent(actionEv(pkBeta, 20778, 'jump', BASE_MS + 20_000), BASE_MS + 20_000);
+      expect(av.betaMarkUntil).toBe(BASE_MS + 20_000 + BETA_MARK_TTL_MS);
+      expect(betaMarkDimmed(av, BASE_MS + 20_000)).toBe(false);
+
+      // 期限を過ぎたら消え、次のベータ合図でまた出る
+      expect(betaMarkActive(av, BASE_MS + 20_000 + BETA_MARK_TTL_MS)).toBe(false);
+      engine.handleEvent(actionEv(pkBeta, 20778, 'jump', BASE_MS + 200_000), BASE_MS + 200_000);
+      expect(betaMarkActive(av, BASE_MS + 200_000)).toBe(true);
+      expect(betaMarkDimmed(av, BASE_MS + 200_000)).toBe(false);
+    });
+
+    it('beta mark dim opacity is a subtle but visible level', () => {
+      expect(BETA_MARK_DIM_OPACITY).toBeGreaterThanOrEqual(0.35);
+      expect(BETA_MARK_DIM_OPACITY).toBeLessThanOrEqual(0.45);
+    });
+
+    it('beta mark ttl is 30 seconds from the last beta signal', () => {
+      expect(BETA_MARK_TTL_MS).toBe(30_000);
+    });
+
+    it('rejects foreign t tags and stale cross actions without resurrecting the mark', () => {
+      const engine = makeCrossEngine();
+      // よその t タグの 20778 は受け付けない
+      expect(engine.handleEvent({
+        id: 'cross-foreign-t', pubkey: pkBeta, kind: 20778, created_at: BASE_SEC,
+        content: '', tags: [['t', 'someone-else'], ['action', 'wave']]
+      }, BASE_MS)).toBe(false);
+      expect(engine.avatars.has(pkBeta)).toBe(false);
+      // t タグなしは従来どおり受け付ける
+      expect(engine.handleEvent({
+        id: 'cross-no-t', pubkey: pkBeta, kind: 20778, created_at: BASE_SEC,
+        content: '', tags: [['action', 'wave']]
+      }, BASE_MS)).toBe(true);
+      const av = engine.avatars.get(pkBeta);
+      expect(betaMarkActive(av, BASE_MS)).toBe(true);
+
+      // 滞留した古いクロス合図は再生されず、期限切れのマークも蘇らない
+      expect(engine.handleEvent(actionEv(pkBeta, 20778, 'dance', BASE_MS), BASE_MS + 200_000)).toBe(false);
+      expect(av.action?.type).not.toBe('dance');
+      expect(betaMarkActive(av, BASE_MS + 200_000)).toBe(false);
+    });
+
+    it('does not summon cross avatars while in background mode', () => {
+      const engine = makeCrossEngine();
+      engine.setBackgroundMode(true);
+      expect(engine.handleEvent(actionEv(pkBeta, 20778, 'wave'), BASE_MS)).toBe(true);
+      expect(engine.avatars.has(pkBeta)).toBe(false);
+      engine.setBackgroundMode(false);
+      expect(engine.handleEvent(actionEv(pkBeta, 20778, 'wave', BASE_MS + 1000), BASE_MS + 1000)).toBe(true);
+      expect(engine.avatars.has(pkBeta)).toBe(true);
+    });
+
+    it('keeps jukebox, achievement notices and equipment env-local', () => {
+      const jukeboxCalls = [];
+      const achievementCalls = [];
+      const engine = makeCrossEngine({
+        onRemoteJukebox: (pk, naddr) => jukeboxCalls.push([pk, naddr]),
+        onRemoteAchievement: (pk, id) => achievementCalls.push([pk, id])
+      });
+      const validNaddr = 'naddr1' + 'q'.repeat(60);
+      engine.handleEvent(actionEv(pkBeta, 20778, 'jukebox', BASE_MS, [['naddr', validNaddr]]), BASE_MS);
+      expect(jukeboxCalls).toEqual([]);
+      expect(engine.avatars.get(pkBeta).action.type).toBe('jukebox');
+      engine.handleEvent(actionEv(pkProd, 20777, 'jukebox', BASE_MS, [['naddr', validNaddr]]), BASE_MS);
+      expect(jukeboxCalls).toEqual([[pkProd, validNaddr]]);
+
+      engine.handleEvent(actionEv(pkBeta, 20778, 'achievement', BASE_MS, [['achievement', 'wave-chain']]), BASE_MS);
+      expect(achievementCalls).toEqual([]);
+      engine.handleEvent(actionEv(pkProd, 20777, 'achievement', BASE_MS, [['achievement', 'wave-chain']]), BASE_MS);
+      expect(achievementCalls).toEqual([[pkProd, 'wave-chain']]);
+
+      // 相手環境の装備合図ではこちらの装備表示を上書きしない
+      engine.setAvatarEquipment(pkBeta, { head: 'cap' });
+      engine.handleEvent(actionEv(pkBeta, 20778, 'equip', BASE_MS, [['head', 'crown']]), BASE_MS);
+      expect(engine.avatars.get(pkBeta).equipment.head).toBe('cap');
+      engine.handleEvent(actionEv(pkBeta, 20777, 'equip', BASE_MS, [['head', 'crown']]), BASE_MS);
+      expect(engine.avatars.get(pkBeta).equipment.head).toBe('crown');
+    });
+
+    it('cross high-five renders the actor only: no pairing, no stay extension', () => {
+      const engine = makeCrossEngine();
+      engine.handleEvent(actionEv(pkProd, 20777, 'wave'), BASE_MS);
+      const target = engine.avatars.get(pkProd);
+      const targetActiveAt = target.lastActiveAt;
+      // 近くに置いても組まない
+      engine.handleEvent(actionEv(pkBeta, 20778, 'wave'), BASE_MS);
+      const actor = engine.avatars.get(pkBeta);
+      actor.x = target.x + 20;
+      actor.y = target.y;
+      engine.handleEvent(actionEv(pkBeta, 20778, 'highfive', BASE_MS + 1000, [['p', pkProd]]), BASE_MS + 1000);
+      expect(actor.action.type).toBe('highfive');
+      expect(target.action?.type).not.toBe('highfive');
+      expect(target.lastActiveAt).toBe(targetActiveAt);
+      // 遠くても歩いて近寄らない
+      actor.x = target.x + 400;
+      engine.handleEvent(actionEv(pkBeta, 20778, 'highfive', BASE_MS + 2000, [['p', pkProd]]), BASE_MS + 2000);
+      expect(actor.state).not.toBe('approach_highfive');
+      // 自環境のハイタッチは従来どおり近寄って成立する
+      engine.handleEvent(actionEv(pkProd, 20777, 'highfive', BASE_MS + 3000, [['p', pkBeta]]), BASE_MS + 3000);
+      expect(target.state).toBe('approach_highfive');
+    });
+
+    it('cross wave and dance do not join the wave chain or spread', () => {
+      const chainCalls = [];
+      const spreadCalls = [];
+      const engine = makeCrossEngine({
+        onWaveChain: (pks) => chainCalls.push(pks),
+        onDanceSpread: (pk, count) => spreadCalls.push([pk, count])
+      });
+      engine.handleEvent(actionEv(pkProd, 20777, 'wave'), BASE_MS);
+      const avProd = engine.avatars.get(pkProd);
+      const prodWaveAt = avProd.action.startedAt;
+      engine.handleEvent(actionEv(pkBeta, 20778, 'wave', BASE_MS + 1000), BASE_MS + 1000);
+      expect(chainCalls).toEqual([]);
+      expect(avProd.action.startedAt).toBe(prodWaveAt);
+      // 自環境の手振りは連鎖する
+      const pkProd2 = 'a'.repeat(64);
+      engine.handleEvent(actionEv(pkProd2, 20777, 'wave', BASE_MS + 2000), BASE_MS + 2000);
+      expect(chainCalls.length).toBe(1);
+      expect(chainCalls[0]).not.toContain(pkBeta);
+
+      // クロスダンスは近くの人に伝播しない
+      const avBeta = engine.avatars.get(pkBeta);
+      avBeta.x = avProd.x + 40;
+      avBeta.y = avProd.y;
+      avProd.pendingDanceAt = 0;
+      engine.handleEvent(actionEv(pkBeta, 20778, 'dance', BASE_MS + 3000), BASE_MS + 3000);
+      expect(avBeta.action.type).toBe('dance');
+      expect(avProd.pendingDanceAt).toBe(0);
+      expect(spreadCalls).toEqual([]);
+      engine.handleEvent(actionEv(pkBeta, 20777, 'dance', BASE_MS + 4000), BASE_MS + 4000);
+      expect(avProd.pendingDanceAt).toBeGreaterThan(BASE_MS + 4000);
+    });
+
+    it('cross anchor dash and practice-best bubble render like local ones', () => {
+      const engine = makeCrossEngine();
+      engine.handleEvent(actionEv(pkBeta, 20778, 'anchor', BASE_MS, [['target', '0.8,0.6']]), BASE_MS);
+      const av = engine.avatars.get(pkBeta);
+      expect(av.state).toBe('coin_dash');
+      expect(av.action.cross).toBe(true);
+
+      engine.handleEvent(actionEv(pkBeta, 20778, 'practice-best', BASE_MS + 1000, [['tally', '7']]), BASE_MS + 1000);
+      expect(av.speech?.reason).toBe('practice-best');
+      expect(av.speech?.practiceBestTally).toBe(7);
+    });
+
+    it('cross snowball flies when snowing', () => {
+      const engine = makeCrossEngine();
+      engine.setDropContext({ season: 'snow', falling: true });
+      engine.handleEvent(actionEv(pkProd, 20777, 'wave'), BASE_MS);
+      engine.handleEvent(actionEv(pkBeta, 20778, 'snowball', BASE_MS, [['dir', '1,0'], ['dist', '200'], ['p', pkProd]]), BASE_MS);
+      expect(engine.snowballs.length).toBe(1);
+      expect(engine.snowballs[0].fromPubkey).toBe(pkBeta);
+      expect(engine.snowballs[0].targetPubkey).toBe(pkProd);
+    });
+
+    it('cross omikuji shows the deterministic result bubble in season', () => {
+      // 2026-12-27 12:00 JST（正月期間）
+      const NY_MS = Date.UTC(2026, 11, 27, 3, 0, 0);
+      const engine = new UrouroEngine({ width: 900, height: 600, now: NY_MS, random: makeDeterministicRandom() });
+      expect(engine.handleEvent(actionEv(pkBeta, 20778, 'omikuji', NY_MS), NY_MS)).toBe(true);
+      const av = engine.avatars.get(pkBeta);
+      expect(av.speech?.reason).toBe('omikuji');
+      expect(av.speech?.omikujiResult).toBeTruthy();
+    });
+
+    it('cross summon respects the stage cap', () => {
+      const engine = makeCrossEngine({ maxAvatars: 2 });
+      engine.handleEvent(actionEv('1'.repeat(64), 20777, 'wave'), BASE_MS);
+      engine.handleEvent(actionEv('2'.repeat(64), 20777, 'wave'), BASE_MS);
+      expect(engine.avatars.size).toBe(2);
+      engine.handleEvent(actionEv(pkBeta, 20778, 'wave', BASE_MS + 1000), BASE_MS + 1000);
+      const avBeta = engine.avatars.get(pkBeta);
+      expect(avBeta).toBeTruthy();
+      expect(avBeta.state).not.toBe('leaving');
+      const active = [...engine.avatars.values()].filter(av => av.state !== 'leaving');
+      expect(active.length).toBeLessThanOrEqual(2);
+    });
+
+    it('beta mark survives a leave-and-return within its TTL, but not past it', () => {
+      const engine = makeCrossEngine();
+      engine.handleEvent(actionEv(pkBeta, 20778, 'wave'), BASE_MS);
+      // 本番合図で薄い状態にしてから退場する
+      engine.handleEvent(actionEv(pkBeta, 20777, 'jump', BASE_MS + 5_000), BASE_MS + 5_000);
+      const av = engine.avatars.get(pkBeta);
+      expect(betaMarkDimmed(av, BASE_MS + 5_000)).toBe(true);
+      engine._rememberDeparted(av, BASE_MS + 10_000);
+      engine.avatars.delete(pkBeta);
+      // 期限内に投稿で戻るとマークも薄い状態も引き継がれる
+      engine.handleEvent({ id: 'cross-return-post', pubkey: pkBeta, kind: 1, created_at: BASE_SEC + 20, content: 'ただいま', tags: [] }, BASE_MS + 20_000);
+      const returned = engine.avatars.get(pkBeta);
+      expect(returned).toBeTruthy();
+      expect(betaMarkActive(returned, BASE_MS + 20_000)).toBe(true);
+      expect(betaMarkDimmed(returned, BASE_MS + 20_000)).toBe(true);
+      // 投稿で戻ったのでクロス召喚扱いではなくなる
+      expect(returned.crossSummoned).toBe(false);
+      // ベータ合図が来れば濃さが戻る
+      engine.handleEvent(actionEv(pkBeta, 20778, 'wave', BASE_MS + 25_000), BASE_MS + 25_000);
+      expect(betaMarkDimmed(returned, BASE_MS + 25_000)).toBe(false);
+
+      // 期限を過ぎてから戻るとマークは付かない
+      engine._rememberDeparted(returned, BASE_MS + 30_000);
+      engine.avatars.delete(pkBeta);
+      engine.handleEvent({ id: 'cross-return-post-2', pubkey: pkBeta, kind: 1, created_at: BASE_SEC + 200, content: 'ただいま', tags: [] }, BASE_MS + 200_000);
+      expect(betaMarkActive(engine.avatars.get(pkBeta), BASE_MS + 200_000)).toBe(false);
+    });
+
+    it('cross-only presence does not spawn drops until same-env presence arrives', () => {
+      const engine = makeCrossEngine();
+      engine.handleEvent(actionEv(pkBeta, 20778, 'wave'), BASE_MS);
+      engine.step(16, BASE_MS + 31_000);
+      expect(engine.drops.length).toBe(0);
+      // 投稿（両環境共通の在場）が来たらドロップ勘定に入る
+      engine.handleEvent({ id: 'cross-drop-post', pubkey: pkBeta, kind: 1, created_at: BASE_SEC + 32, content: 'やあ', tags: [] }, BASE_MS + 32_000);
+      expect(engine.avatars.get(pkBeta).crossSummoned).toBe(false);
+      engine._nextDropAt = BASE_MS + 33_000;
+      engine.step(16, BASE_MS + 33_000);
+      expect(engine.drops.length).toBe(1);
+    });
+
+    it('cross-summoned avatars do not count as bumps against self', () => {
+      const bumps = [];
+      const engine = makeCrossEngine({ onBump: (pk) => bumps.push(pk) });
+      const pkSelf = 'a'.repeat(64);
+      engine.setSelfPubkey(pkSelf);
+      engine.handleAction(pkSelf, 'wave', BASE_MS);
+      engine.handleEvent(actionEv(pkBeta, 20778, 'wave'), BASE_MS);
+      const self = engine.avatars.get(pkSelf);
+      const avBeta = engine.avatars.get(pkBeta);
+      avBeta.x = self.x + 10;
+      avBeta.y = self.y;
+      engine.step(16, BASE_MS + 1000);
+      expect(bumps).toEqual([]);
+      avBeta.crossSummoned = false;
+      engine.step(16, BASE_MS + 2000);
+      expect(bumps).toEqual([pkBeta]);
+    });
   });
 });

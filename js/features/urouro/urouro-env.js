@@ -23,10 +23,31 @@ export const UROURO_PROFILE_D_TAG = UROURO_BETA
   ? 'nokakoi/urouro/profile-beta'
   : 'nokakoi/urouro/profile';
 
-// 広場の合図（エフェメラル）。kind 自体を分けることで、名前空間を
-// 知らない本番クライアントにもベータの合図が見えない。
-export const UROURO_ACTION_KIND = UROURO_BETA ? 20778 : 20777;
+// 広場の合図（エフェメラル）。送信は環境ごとの kind のまま分ける。
+// 受信は両 kind を受け付け、kind から「どちらの広場で起きた合図か」
+// （起源）を判定する。相手環境の合図は見た目だけ広場に映し、
+// ジュークボックスや実績などの環境内効果は持ち込まない。
+export const UROURO_PRODUCTION_ACTION_KIND = 20777;
+export const UROURO_BETA_ACTION_KIND = 20778;
+export const UROURO_ACTION_KIND = UROURO_BETA
+  ? UROURO_BETA_ACTION_KIND
+  : UROURO_PRODUCTION_ACTION_KIND;
+export const UROURO_ACTION_KINDS = [
+  UROURO_PRODUCTION_ACTION_KIND,
+  UROURO_BETA_ACTION_KIND
+];
 export const UROURO_T_TAG = UROURO_BETA ? 'nokakoi-urouro-beta' : 'nokakoi-urouro';
+export const UROURO_T_TAGS = ['nokakoi-urouro', 'nokakoi-urouro-beta'];
+
+/** アクション kind から起源（どちらの広場の合図か）を返す */
+export function urouroOriginForKind(kind) {
+  if (kind === UROURO_BETA_ACTION_KIND) return 'beta';
+  if (kind === UROURO_PRODUCTION_ACTION_KIND) return 'production';
+  return null;
+}
+
+/** この環境自身の起源 */
+export const UROURO_LOCAL_ORIGIN = UROURO_BETA ? 'beta' : 'production';
 
 // 端末ローカル保存の接尾辞（ベータは新規スタートにする）
 export const UROURO_STORAGE_SUFFIX = UROURO_BETA ? '-beta' : '';

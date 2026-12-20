@@ -202,6 +202,77 @@ describe('UrouroRenderer write skipping', () => {
     expect(writesAfterOneFrame).toBeLessThanOrEqual(1);
   });
 
+  it('shows the beta chip only while the beta mark is active, fading at the end', () => {
+    const renderer = makeRenderer();
+    const now = Date.now();
+    const av = makeAvatar('e'.repeat(64), { betaMarkUntil: now + 60_000 });
+    const engine = makeEngine([av]);
+    renderer.sync(engine);
+    const entry = renderer.avatarEntries.get(av.pubkey);
+    expect(entry.betaChipEl.hidden).toBe(false);
+    expect(entry.betaChipEl.style.opacity).toBe('1');
+    // 名前の textContent はチップで汚れない（グリフは CSS 側）
+    expect(entry.nameEl.textContent).toBe('tester');
+    // チップは名前テキストの後ろに付く（名前の左端を動かさない配置）
+    expect(entry.nameEl.children[0]).toBe(entry.nameTextEl);
+    expect(entry.nameEl.children[1]).toBe(entry.betaChipEl);
+    // 期限直前は薄くなる
+    av.betaMarkUntil = Date.now() + 1_000;
+    renderer.sync(engine);
+    expect(entry.betaChipEl.hidden).toBe(false);
+    expect(Number(entry.betaChipEl.style.opacity)).toBeLessThan(1);
+    expect(Number(entry.betaChipEl.style.opacity)).toBeGreaterThan(0);
+    // 期限切れで消える
+    av.betaMarkUntil = Date.now() - 1;
+    renderer.sync(engine);
+    expect(entry.betaChipEl.hidden).toBe(true);
+    // マークなしのアバターには出ない
+    const plain = makeAvatar('f'.repeat(64));
+    renderer.sync(makeEngine([plain]));
+    expect(renderer.avatarEntries.get(plain.pubkey).betaChipEl.hidden).toBe(true);
+  });
+
+  it('dims the beta chip while the latest action is production-origin', () => {
+    vi.useFakeTimers();
+    const base = new Date('2026-12-20T17:40:00+09:00').getTime();
+    vi.setSystemTime(new Date(base));
+    const renderer = makeRenderer();
+    const av = makeAvatar('9'.repeat(64), {
+      betaMarkUntil: base + 60_000,
+      lastActionOrigin: 'production'
+    });
+    const engine = makeEngine([av]);
+    // 本番合図が直近なら、消えずに薄く出る
+    renderer.sync(engine);
+    const entry = renderer.avatarEntries.get(av.pubkey);
+    expect(entry.betaChipEl.hidden).toBe(false);
+    expect(Number(entry.betaChipEl.style.opacity)).toBeCloseTo(0.4, 2);
+    // ベータ合図が直近に戻ると、なめらかに濃さが戻る
+    av.lastActionOrigin = 'beta';
+    for (let i = 1; i <= 10; i++) {
+      vi.setSystemTime(new Date(base + i * 100));
+      renderer.sync(engine);
+    }
+    expect(Number(entry.betaChipEl.style.opacity)).toBeGreaterThan(0.99);
+    // また本番合図が直近になると薄くなる
+    av.lastActionOrigin = 'production';
+    for (let i = 1; i <= 10; i++) {
+      vi.setSystemTime(new Date(base + 1_000 + i * 100));
+      renderer.sync(engine);
+    }
+    expect(Number(entry.betaChipEl.style.opacity)).toBeCloseTo(0.4, 2);
+    expect(entry.betaChipEl.hidden).toBe(false);
+    // 薄い状態でも期限直前はさらに薄くなって消える
+    av.betaMarkUntil = Date.now() + 1_000;
+    renderer.sync(engine);
+    expect(Number(entry.betaChipEl.style.opacity)).toBeLessThan(0.4);
+    expect(Number(entry.betaChipEl.style.opacity)).toBeGreaterThan(0);
+    av.betaMarkUntil = Date.now() - 1;
+    renderer.sync(engine);
+    expect(entry.betaChipEl.hidden).toBe(true);
+    vi.useRealTimers();
+  });
+
   it('shows the practice-best bubble with the tally', () => {
     const renderer = makeRenderer();
     const now = Date.now();

@@ -5,6 +5,7 @@
 import { truncateByGraphemeVisible, truncateName, getGraphemeClusterEnd, createIconEl } from '../../utils/utils.js';
 import { sanitizeUrlCandidate } from '../../utils/sanitize-url.js';
 import { getUrouroItem, isBadgeHandRef, BADGE_MEDAL_HAND, URO_COIN_DROP_ID, URO_COIN_IMAGE_SRC, URO_COIN_RED_IMAGE_SRC, OMIKUJI_RESULTS } from './urouro-equipment.js';
+import { betaMarkDimmed, BETA_MARK_DIM_OPACITY } from './urouro-engine.js';
 import { t } from '../../utils/i18n.js';
 
 const MEDIA_URL_RE = /https?:\/\/[^\s<>"'`]+\.(?:png|jpe?g|gif|webp|avif|svg|mp4|webm|mov)(?:\?[^\s<>"'`]*)?/gi;
@@ -850,9 +851,9 @@ export class UrouroRenderer {
         badge.className = 'icon petname-badge urouro-petname-badge';
         badge.setAttribute('role', 'img');
         badge.setAttribute('aria-label', '📛');
-        entry.nameEl.replaceChildren(badge, document.createTextNode(display.slice(badgeMatch[0].length)));
+        entry.nameTextEl.replaceChildren(badge, document.createTextNode(display.slice(badgeMatch[0].length)));
       } else {
-        entry.nameEl.textContent = display;
+        entry.nameTextEl.textContent = display;
       }
       entry.charBtn.setAttribute('aria-label', display);
       entry.fallbackEl.textContent = getFallbackGlyph(display, pubkey);
@@ -1003,6 +1004,19 @@ export class UrouroRenderer {
 
     const nameEl = document.createElement('span');
     nameEl.className = 'urouro-name';
+    // βマーク: ベータ広場から来てる人の印。名前の後ろに小さく出す。
+    // ピルの外側に絶対配置するので、チップの出入りで名前テキストの
+    // 左端もピルの幅も動かない（チカチカ感を出さない）。
+    // 吹き出し（上）・周回リアクション（頭まわり）とは場所が分かれる。
+    // グリフは CSS の ::before で描き、名前の textContent を汚さない
+    const betaChipEl = document.createElement('span');
+    betaChipEl.className = 'urouro-beta-chip';
+    betaChipEl.setAttribute('aria-hidden', 'true');
+    betaChipEl.hidden = true;
+    const nameTextEl = document.createElement('span');
+    nameTextEl.className = 'urouro-name-text';
+    nameEl.appendChild(nameTextEl);
+    nameEl.appendChild(betaChipEl);
 
     charBtn.appendChild(shadow);
     charBtn.appendChild(bodyWrap);
@@ -1019,6 +1033,8 @@ export class UrouroRenderer {
       faceImg,
       fallbackEl,
       nameEl,
+      nameTextEl,
+      betaChipEl,
       shadow,
       bodyParts,
       lastSpeechEventId: null,
@@ -1578,6 +1594,32 @@ export class UrouroRenderer {
         const remain = (av.touchedUntil || 0) - nowMs;
         const strength = remain > 0 ? Math.min(1, remain / 10_000) : 0;
         writeStyleCached(entry.nameEl, '--urouro-touch', strength.toFixed(3));
+      }
+      // βマーク: ベータ起源の合図が期限内なら出す。本番合図が直近なら
+      // 消えずに薄くなり（ベータ在席はほんのり残る）、期限の最後2秒で
+      // さらに薄くなって消える。濃さの切り替えはなめらかに寄せる
+      if (entry.betaChipEl) {
+        const betaRemain = (av.betaMarkUntil || 0) - nowMs;
+        if (betaRemain > 0) {
+          // 濃さ（濃い／薄い）だけなめらかに寄せ、期限フェードは遅れなく掛ける
+          const base = betaMarkDimmed(av, nowMs) ? BETA_MARK_DIM_OPACITY : 1;
+          if (entry.betaChipEl.hidden) {
+            entry.betaChipEl.hidden = false;
+            entry._betaChipBase = base;
+          } else {
+            const dt = Math.max(0, nowMs - (entry._betaChipAt ?? nowMs));
+            const k = 1 - Math.exp(-dt / 120);
+            entry._betaChipBase = (entry._betaChipBase ?? base) + (base - (entry._betaChipBase ?? base)) * k;
+            if (Math.abs(base - entry._betaChipBase) < 0.001) entry._betaChipBase = base;
+          }
+          entry._betaChipAt = nowMs;
+          const opacity = entry._betaChipBase * Math.min(1, betaRemain / 2_000);
+          writeStyleCached(entry.betaChipEl, 'opacity', opacity.toFixed(3));
+        } else if (!entry.betaChipEl.hidden) {
+          entry.betaChipEl.hidden = true;
+          entry._betaChipBase = null;
+          entry._betaChipAt = null;
+        }
       }
       this._syncEquipment(entry, av);
       this._syncCompanion(entry, av, nowMs);

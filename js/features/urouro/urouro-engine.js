@@ -7,7 +7,13 @@ import { getGraphemeClusterEnd, resolveReactionCustomEmoji } from '../../utils/u
 import { sanitizeUrlCandidate } from '../../utils/sanitize-url.js';
 import { extractMatchWords, findSharedWordTarget } from './urouro-words.js';
 import { pickDropItem, sanitizeEquipped, URO_COIN_DROP_ID, jstDateKey, activeSeasonalEventsJst, omikujiResultFor } from './urouro-equipment.js';
-import { UROURO_ACTION_KIND as UROURO_ACTION_KIND_ENV } from './urouro-env.js';
+import {
+  UROURO_ACTION_KIND as UROURO_ACTION_KIND_ENV,
+  UROURO_ACTION_KINDS,
+  UROURO_T_TAGS,
+  UROURO_LOCAL_ORIGIN,
+  urouroOriginForKind
+} from './urouro-env.js';
 import {
   coinEventAt,
   coinCountForArea,
@@ -126,8 +132,23 @@ const MAX_SEEN_EVENT_IDS = 2000;
 const MAX_RECENT_AUTHORS = 1000;
 
 /** 広場アクションのエフェメラル kind（yabu.me は約5分保持するので古いものは無視する）。
- * ベータ環境は別の kind を使い、本番の広場と合図を混ぜない。 */
+ * 送信は環境ごとの kind、受信は両 kind を受け付けて起源で振り分ける。 */
 export const UROURO_ACTION_KIND = UROURO_ACTION_KIND_ENV;
+export { UROURO_ACTION_KINDS, UROURO_LOCAL_ORIGIN };
+/** βマーク（ベータ起源アクションの印）が最後のベータ合図から残る時間 */
+export const BETA_MARK_TTL_MS = 30_000;
+/** 本番合図が直近のときにβチップを薄くする濃さ（ベータ在席はほんのり残る） */
+export const BETA_MARK_DIM_OPACITY = 0.4;
+
+/** そのアバターに今βマークが出るか */
+export function betaMarkActive(av, now = Date.now()) {
+  return !!av && (av.betaMarkUntil || 0) > now;
+}
+
+/** βマークが薄い状態か（直近の合図が本番起源で、ベータ在席だけ残っている） */
+export function betaMarkDimmed(av, now = Date.now()) {
+  return betaMarkActive(av, now) && av.lastActionOrigin === 'production';
+}
 export const UROURO_ACTIONS = {
   jump: { durationMs: 700, cooldownMs: 1_000 },
   wave: { durationMs: 1_600, cooldownMs: 3_000 },
@@ -1064,10 +1085,18 @@ export class UrouroEngine {
   _createAvatar(pubkey, x, y, now, stayDurationMs = DEFAULT_STAY_MS) {
     const palette = pubkeyToPastelColor(pubkey);
     let postCount = 0;
+    let betaMarkUntil = 0;
+    let lastActionOrigin = null;
     const departed = this.departedStats.get(pubkey);
     if (departed) {
       this.departedStats.delete(pubkey);
       if (now - departed.leftAt <= RETURN_GRACE_MS) postCount = departed.postCount;
+      // βマークは退場しても期限内なら引き継ぐ（「あっちにいる」気配を切らない）。
+      // 薄い／濃いの状態もそのまま引き継ぐ
+      if ((departed.betaMarkUntil || 0) > now) {
+        betaMarkUntil = departed.betaMarkUntil;
+        lastActionOrigin = departed.lastActionOrigin || null;
+      }
     }
     const av = {
       pubkey,
@@ -1105,6 +1134,13 @@ export class UrouroEngine {
       equipment: this.equipmentByPubkey.get(pubkey) || {},
       action: null,
       pendingDanceAt: 0,
+      // クロス環境の合図: 直近アクションの起源とβマークの期限。
+      // crossSummoned は「相手環境の合図だけで現れた人」（ドロップの
+      // 人数勘定など環境内効果の対象から外す）
+      lastActionOrigin,
+      lastBetaActionAt: 0,
+      betaMarkUntil,
+      crossSummoned: false,
       // 走り回る衝突で弾かれたときのバネ運動（ぼよーん）。アンカーは
       // 「弾かれなければ居たはずの位置」で、本来の移動に追従する
       knockVx: 0,
@@ -1140,8 +1176,11 @@ export class UrouroEngine {
     if (!pk) return false;
 
     if (this.seenEventIds.has(ev.id)) return false;
-    // アクションは「いま」のものだけ。リレーが保持していた過去分を再生しない
-    if (ev.kind === UROURO_ACTION_KIND
+    // アクションは「いま」のものだけ。リレーが保持していた過去分を再生しない。
+    // 相手環境の合図も同じ鮮度で切る（復帰時の滞留で古い動きや
+    // 期限切れのβマークが蘇らないように）
+    const isActionKind = UROURO_ACTION_KINDS.includes(ev.kind);
+    if (isActionKind
       && typeof ev.created_at === 'number'
       && ev.created_at < Math.floor(now / 1000) - 10) {
       return false;
@@ -1169,13 +1208,22 @@ export class UrouroEngine {
       this._handleReaction(ev, pk, now);
       return true;
     }
-    if (ev.kind === UROURO_ACTION_KIND) {
+    if (isActionKind) {
       const actionTag = Array.isArray(ev.tags)
         ? ev.tags.find(t => Array.isArray(t) && t[0] === 'action')
         : null;
       const action = actionTag ? String(actionTag[1] || '') : '';
       if (!UROURO_ACTIONS[action]) return false;
-      const options = {};
+      // t タグがある場合はうろうろのもの（両環境分）だけ受け付ける。
+      // t タグなしは従来どおり受け付ける（古い送信・テスト互換）
+      const tTags = Array.isArray(ev.tags)
+        ? ev.tags.filter(t => Array.isArray(t) && t[0] === 't')
+        : [];
+      if (tTags.length > 0 && !tTags.some(t => UROURO_T_TAGS.includes(String(t[1] || '')))) {
+        return false;
+      }
+      const origin = urouroOriginForKind(ev.kind);
+      const options = { origin, cross: origin !== UROURO_LOCAL_ORIGIN };
       if (action === 'equip' && Array.isArray(ev.tags)) {
         const equipped = {};
         for (const slot of ['head', 'hand', 'companion']) {
@@ -1268,28 +1316,50 @@ export class UrouroEngine {
     const pk = normalizePubkey(pubkey);
     const def = UROURO_ACTIONS[action];
     if (!pk || !def) return false;
+    // 起源: イベント経由は kind から決まる。直接実行（自分の操作）は自環境。
+    // 相手環境の合図（cross）は見た目だけ映し、環境内効果は持ち込まない
+    const origin = (options.origin === 'beta' || options.origin === 'production')
+      ? options.origin
+      : UROURO_LOCAL_ORIGIN;
+    const cross = origin !== UROURO_LOCAL_ORIGIN;
     // バックグラウンド中に新しい人を出現させない（復帰時に溜まって一斉表示になるため）
     if (this._backgroundMode && !this.avatars.has(pk)) return false;
     let av = this.avatars.get(pk);
     if (!av) {
       const pt = this._pickSpawnPoint(pk);
       av = this._createAvatar(pk, pt.x, pt.y, now, DEFAULT_STAY_MS);
+      av.crossSummoned = cross;
+    } else if (!cross) {
+      av.crossSummoned = false;
     }
     if (av.state === 'leaving') {
       av.state = 'wander';
       av.opacity = 1;
       this._pickWanderTarget(av, now);
     }
-    // 20777 を送った本人だけ記録する（伝播・連鎖で巻き込まれた人は数えない）。
-    // 「うろうろ中」の人数表示に使う
+    // 合図を送った本人だけ記録する（伝播・連鎖で巻き込まれた人は数えない）。
+    // 「うろうろ中」の人数表示に使う。相手環境で合図した人も「今アクション
+    // してる人」として数える（1人1回だけ。アバターは pubkey で一意）
     av.lastSentActionAt = now;
-    if (action === 'equip' && options.equipment) {
+    av.lastActionOrigin = origin;
+    if (origin === 'beta') {
+      // βマークはベータ合図で更新され、本番合図では消えずに薄くなる
+      // （2窓で遊んでる人が「ベータにもいる」とほんのり読めるように。
+      // 薄い状態の判定は betaMarkDimmed が lastActionOrigin で行う）
+      av.lastBetaActionAt = now;
+      av.betaMarkUntil = now + BETA_MARK_TTL_MS;
+    }
+    // 装備の付け替えは環境ごとの姿で見せる。相手環境の装備合図では
+    // こちらの装備表示を上書きしない
+    if (action === 'equip' && options.equipment && !cross) {
       this.setAvatarEquipment(pk, options.equipment);
     }
-    if (action === 'achievement' && options.achievementId && this.onRemoteAchievement) {
+    // 実績の知らせとジュークボックスは環境内だけ。相手環境の分は
+    // こちらの広場に持ち込まない（動き自体は下で描かれる）
+    if (action === 'achievement' && options.achievementId && this.onRemoteAchievement && !cross) {
       try { this.onRemoteAchievement(pk, options.achievementId); } catch (_e) { }
     }
-    if (action === 'jukebox' && options.jukeboxNaddr && this.onRemoteJukebox) {
+    if (action === 'jukebox' && options.jukeboxNaddr && this.onRemoteJukebox && !cross) {
       try { this.onRemoteJukebox(pk, options.jukeboxNaddr); } catch (_e) { }
     }
     if (action === 'omikuji') {
@@ -1344,7 +1414,9 @@ export class UrouroEngine {
       // 受動側の音は鳴らさない（本人の結果表示側の音で足りる）
     }
     let highfiveEstablished = false;
-    if (action === 'highfive') {
+    // 相手環境のハイタッチは本人の動きだけ。こちら側の相手と組ませたり
+    // 相手の滞在を延ばしたりしない
+    if (action === 'highfive' && !cross) {
       const target = options.targetPubkey && options.targetPubkey !== pk
         ? this.avatars.get(options.targetPubkey) : null;
       if (target && target.state !== 'leaving'
@@ -1393,7 +1465,7 @@ export class UrouroEngine {
     av.stayDurationMs = DEFAULT_STAY_MS;
     // 「今触ってるかも」の気配。30秒だけ名前の背景色が変わる
     av.touchedUntil = now + 30_000;
-    av.action = { type: action, startedAt: now, until: now + def.durationMs };
+    av.action = { type: action, startedAt: now, until: now + def.durationMs, origin, cross };
     av.pendingDanceAt = 0;
     // アクション音。能動側だけ鳴らす（ダンス伝播・あいさつ連鎖の受動側は
     // ここを通らない）。ハイタッチは成立した瞬間に1回だけ
@@ -1413,7 +1485,9 @@ export class UrouroEngine {
     if (SLIM_AMOUNT[action]) {
       av.postCount = Math.max(-6, (av.postCount || 0) - SLIM_AMOUNT[action]);
     }
-    if (action === 'wave') {
+    // あいさつ連鎖とダンス伝播は環境内の社交効果。相手環境の合図は
+    // 本人の動きだけ映し、こちら側の連鎖・伝播・実績には数えない
+    if (action === 'wave' && !cross) {
       // あいさつの連鎖: 5秒以内に別の人が振ったら成立し、連鎖した全員が振り直す
       if (!this._waveChain || now > this._waveChain.until) {
         this._waveChain = { pks: new Set([pk]), until: now + 5_000 };
@@ -1452,7 +1526,7 @@ export class UrouroEngine {
         }
       }
     }
-    if (action === 'dance' && options.spread !== false) {
+    if (action === 'dance' && options.spread !== false && !cross) {
       let spreadCount = 0;
       for (const other of this.avatars.values()) {
         if (other.pubkey === pk || other.state === 'leaving') continue;
@@ -1584,6 +1658,8 @@ export class UrouroEngine {
         }
         return;
       } else {
+        // 投稿は両環境共通の在場。クロス合図だけで来た人ではなくなる
+        av.crossSummoned = false;
         av.postCount = (av.postCount || 0) + 1;
         if (evMs >= av.lastActiveAt) {
           if (av.state === 'leaving') {
@@ -1628,6 +1704,7 @@ export class UrouroEngine {
 
     av.lastSpokenAt = now;
     av.lastActiveAt = now;
+    av.crossSummoned = false;
     av.postCount = (av.postCount || 0) + 1;
     av.hopTimer = Math.max(av.hopTimer, 320);
     av.recentTokens = tokens;
@@ -1743,6 +1820,7 @@ export class UrouroEngine {
         reactor.state = 'wander';
         reactor.opacity = 1;
       }
+      reactor.crossSummoned = false;
       reactor.lastActiveAt = now;
       reactor.stayDurationMs = reactor.lastSpokenAt > 0
         ? Math.max(reactor.stayDurationMs, DEFAULT_STAY_MS)
@@ -1792,8 +1870,10 @@ export class UrouroEngine {
   }
 
   _rememberDeparted(av, now) {
-    if (!av.postCount) return;
-    setBoundedMap(this.departedStats, av.pubkey, { postCount: av.postCount, leftAt: now }, MAX_DEPARTED_STATS);
+    // 体型（投稿数）が無くても、期限内のβマークだけは引き継ぐ。
+    // 薄い／濃いの状態も切れないよう直近の起源も一緒に残す
+    if (!av.postCount && !(av.betaMarkUntil > now)) return;
+    setBoundedMap(this.departedStats, av.pubkey, { postCount: av.postCount, leftAt: now, betaMarkUntil: av.betaMarkUntil || 0, lastActionOrigin: av.lastActionOrigin || null }, MAX_DEPARTED_STATS);
   }
 
   _addOrbiter(av, visual) {
@@ -1847,8 +1927,14 @@ export class UrouroEngine {
 
     const avatarList = Array.from(this.avatars.values());
     let activeCount = 0;
+    // ドロップの人数勘定は環境内だけ（相手環境の合図だけで現れた人は除く）。
+    // 数える時点は activeCount と同じステップ開始時にそろえる
+    let dropCrowdCount = 0;
     for (const av of avatarList) {
-      if (av.state !== 'leaving') activeCount += 1;
+      if (av.state !== 'leaving') {
+        activeCount += 1;
+        if (!av.crossSummoned) dropCrowdCount += 1;
+      }
     }
     const stayMultiplier = getCrowdStayMultiplier(activeCount, this.maxAvatars);
 
@@ -2261,8 +2347,8 @@ export class UrouroEngine {
       }
     }
 
-    // 6. 装備ドロップの出現・寿命・拾い判定
-    this._stepDrops(now, activeCount);
+    // 6. 装備ドロップの出現・寿命・拾い判定（人数は環境内だけ）
+    this._stepDrops(now, dropCrowdCount);
 
     // 6.2 突発コインイベントの開始・終了・拾い判定
     this._stepCoinEvent(now);
@@ -2273,6 +2359,8 @@ export class UrouroEngine {
       if (self && self.state !== 'leaving') {
         for (const av of this.avatars.values()) {
           if (av.pubkey === this.selfPubkey || av.state === 'leaving') continue;
+          // 相手環境の合図だけで現れた人との接近は実績に数えない
+          if (av.crossSummoned) continue;
           const d = Math.hypot(av.x - self.x, av.y - self.y);
           if (d < 42 && !this._nearSelf.has(av.pubkey)) {
             this._nearSelf.add(av.pubkey);
@@ -2304,7 +2392,8 @@ export class UrouroEngine {
     }
     let dancing = false;
     for (const av of this.avatars.values()) {
-      if (av.action && av.action.type === 'dance' && av.action.until > now) {
+      // ドロップ抽選の「踊ってる」条件も環境内だけ（相手環境のダンスは数えない）
+      if (av.action && av.action.type === 'dance' && av.action.until > now && !av.action.cross) {
         dancing = true;
         break;
       }

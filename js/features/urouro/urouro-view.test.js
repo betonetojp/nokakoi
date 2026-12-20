@@ -239,7 +239,7 @@ describe('urouro-view', () => {
     const [subState, subKey, filters, onEvent] = mocks.subOnce.mock.calls[0];
     expect(subState).toBe(state);
     expect(subKey).toBe('urouro_live');
-    expect(filters[0].kinds).toEqual([1, 7, 20777]);
+    expect(filters[0].kinds).toEqual([1, 7, 20777, 20778]);
     expect(typeof filters[0].since).toBe('number');
 
     const nowSec = Math.floor(Date.now() / 1000);
@@ -445,6 +445,54 @@ describe('urouro-view', () => {
     expect(container.querySelector('.urouro-status-text')?.textContent).toBe('1人');
     expect(badge.title).toContain('うろうろ中 1人');
 
+    // ベータ広場（kind:20778）でアクションした人も「今アクションしてる人」
+    // として数える。βマーク付きで広場に現れる
+    onEvent({
+      id: 'ev-act-beta',
+      pubkey: 'e'.repeat(64),
+      kind: 20778,
+      created_at: nowSec,
+      content: '',
+      tags: [['t', 'nokakoi-urouro-beta'], ['action', 'wave']]
+    });
+    expect(container.querySelector('.urouro-status-text')?.textContent).toBe('2人');
+    const betaAvatar = container.querySelector(`.urouro-avatar[data-pubkey="${'e'.repeat(64)}"]`);
+    expect(betaAvatar).toBeTruthy();
+    expect(betaAvatar.querySelector('.urouro-beta-chip')?.hidden).toBe(false);
+    const prodAvatar = container.querySelector(`.urouro-avatar[data-pubkey="${'d'.repeat(64)}"]`);
+    expect(prodAvatar.querySelector('.urouro-beta-chip')?.hidden).toBe(true);
+
+    // 同じ人が投稿しても二重には数えない
+    onEvent({
+      id: 'ev-post-beta',
+      pubkey: 'e'.repeat(64),
+      kind: 1,
+      created_at: nowSec,
+      content: 'ベータから投稿',
+      tags: []
+    });
+    expect(container.querySelector('.urouro-status-text')?.textContent).toBe('2人');
+
+    pauseUrouroView();
+  });
+
+  it('explains the beta mark on the signboard how-to tab', () => {
+    const state = makeState({ pubkey: null });
+    const sm = makeSettingsManager();
+    getAppState.mockReturnValue(state);
+    getSettingsManager.mockReturnValue(sm);
+
+    const container = document.getElementById('feed-urouro');
+    initUrouroView(container, state, sm);
+    resumeUrouroView();
+
+    container.querySelector('.urouro-sign-btn').click();
+    const howtoTab = [...container.querySelectorAll('.urouro-sign-tab')]
+      .find(el => el.textContent.includes('遊び方'));
+    howtoTab.click();
+    const body = container.querySelector('.urouro-sign-body');
+    expect(body.textContent).toContain('βマークはベータ広場から来てるうろびとの印だよ');
+
     pauseUrouroView();
   });
 
@@ -541,8 +589,8 @@ describe('urouro-view', () => {
       state,
       'urouro_live',
       expect.arrayContaining([
-        expect.objectContaining({ kinds: [1, 7, 20777], authors: ['b'.repeat(64), myPk] }),
-        expect.objectContaining({ kinds: [1, 7, 20777], '#p': [myPk] })
+        expect.objectContaining({ kinds: [1, 7, 20777, 20778], authors: ['b'.repeat(64), myPk] }),
+        expect.objectContaining({ kinds: [1, 7, 20777, 20778], '#p': [myPk] })
       ]),
       expect.any(Function),
       ['wss://yabu.me', 'wss://nos.lol']

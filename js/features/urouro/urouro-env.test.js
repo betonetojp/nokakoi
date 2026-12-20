@@ -1,11 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import {
   isUrouroBetaHostname,
+  urouroOriginForKind,
   UROURO_ACTION_KIND,
+  UROURO_ACTION_KINDS,
   UROURO_BETA,
+  UROURO_BETA_ACTION_KIND,
+  UROURO_LOCAL_ORIGIN,
+  UROURO_PRODUCTION_ACTION_KIND,
   UROURO_PROFILE_D_TAG,
   UROURO_STORAGE_SUFFIX,
-  UROURO_T_TAG
+  UROURO_T_TAG,
+  UROURO_T_TAGS
 } from './urouro-env.js';
 
 describe('urouro env separation', () => {
@@ -25,5 +31,18 @@ describe('urouro env separation', () => {
     expect(UROURO_ACTION_KIND).toBe(20777);
     expect(UROURO_T_TAG).toBe('nokakoi-urouro');
     expect(UROURO_STORAGE_SUFFIX).toBe('');
+  });
+
+  it('receives both action kinds and classifies their origin', () => {
+    // 送信は環境ごとの kind のまま、受信は両方受け付ける
+    expect(UROURO_PRODUCTION_ACTION_KIND).toBe(20777);
+    expect(UROURO_BETA_ACTION_KIND).toBe(20778);
+    expect(UROURO_ACTION_KINDS).toEqual([20777, 20778]);
+    expect(UROURO_T_TAGS).toEqual(['nokakoi-urouro', 'nokakoi-urouro-beta']);
+    expect(urouroOriginForKind(20778)).toBe('beta');
+    expect(urouroOriginForKind(20777)).toBe('production');
+    expect(urouroOriginForKind(1)).toBeNull();
+    expect(urouroOriginForKind(undefined)).toBeNull();
+    expect(UROURO_LOCAL_ORIGIN).toBe('production');
   });
 });
