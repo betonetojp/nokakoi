@@ -20,6 +20,8 @@ import {
   duplicateUroValue,
   recordUrouroChannelPost,
   recordUrouroChannelReact,
+  isUrouroChannelMessage,
+  UROURO_CHANNEL_ID,
   jstDateKey,
   consumeActiveDay,
   activeSeasonalEventsJst,
@@ -388,6 +390,15 @@ describe('urouro-equipment', () => {
     const record = JSON.parse(localStorage.getItem(`urouro-achievements:${pk}`));
     expect(record.counters.channelReacts).toBe(2);
     expect(record.counters.channelPosts).toBe(1);
+  });
+
+  it('identifies urouro channel messages for reaction counting', () => {
+    expect(isUrouroChannelMessage({ kind: 42, tags: [['e', UROURO_CHANNEL_ID, '', 'root']] })).toBe(true);
+    expect(isUrouroChannelMessage({ kind: 42, tags: [['e', 'f'.repeat(64)]] })).toBe(false);
+    expect(isUrouroChannelMessage({ kind: 1, tags: [['e', UROURO_CHANNEL_ID]] })).toBe(false);
+    expect(isUrouroChannelMessage({ kind: 42, tags: [] })).toBe(false);
+    expect(isUrouroChannelMessage({ kind: 42 })).toBe(false);
+    expect(isUrouroChannelMessage(null)).toBe(false);
   });
 
   it('counts active days once per JST day and never for past dates', () => {

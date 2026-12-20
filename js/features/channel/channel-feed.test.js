@@ -544,7 +544,7 @@ describe('channel-feed', () => {
     expect(published[0].tags.some(t => t[0] === 'p' && t[1] === carolPubkey)).toBe(true);
   });
 
-  it('counts reactions to urouro channel posts in the channelReacts counter', async () => {
+  it('forwards reactions to reactToEvent (channelReacts counting lives there)', async () => {
     const myPubkey = 'a'.repeat(64);
     localStorage.removeItem(urouroAchievementsStorageKey(myPubkey));
     localStorage.setItem('pubkey', myPubkey);
@@ -573,33 +573,13 @@ describe('channel-feed', () => {
     expect(containerEl.querySelector('.event[data-event-id="urouro-post-1"]')).toBeTruthy();
     expect(typeof reactWiring.reactCb).toBe('function');
 
-    const readChannelReacts = () => {
-      const raw = localStorage.getItem(urouroAchievementsStorageKey(myPubkey));
-      return raw ? (JSON.parse(raw).counters.channelReacts || 0) : 0;
-    };
-
-    // うろうろチャンネルの投稿へのリアクションだけ数える
+    // リアクションは reactToEvent へそのまま渡す（記録はそちら側）
     await reactWiring.reactCb(urouroPost, '+');
-    expect(readChannelReacts()).toBe(1);
+    expect(reactWiring.reactToEvent).toHaveBeenCalledWith(mockState, urouroPost, '+');
 
-    // 他のチャンネルの投稿は数えない
-    await reactWiring.reactCb({
-      id: 'other-post-1', kind: 42, pubkey: 'u2', created_at: 1000,
-      content: '別のチャンネル', tags: [['e', 'other-channel-id', '', 'root']]
-    }, '+');
-    expect(readChannelReacts()).toBe(1);
-
-    // チャンネル投稿以外（kind:1）も数えない
-    await reactWiring.reactCb({
-      id: 'note-1', kind: 1, pubkey: 'u2', created_at: 1000,
-      content: '通常投稿', tags: [['e', UROURO_CHANNEL_ID]]
-    }, '+');
-    expect(readChannelReacts()).toBe(1);
-
-    // リアクション送信に失敗したら数えない
+    // 失敗時も結果をそのまま返す
     reactWiring.reactToEvent.mockResolvedValue(false);
-    await reactWiring.reactCb(urouroPost, '+');
-    expect(readChannelReacts()).toBe(1);
+    await expect(reactWiring.reactCb(urouroPost, '+')).resolves.toBe(false);
   });
 });
 

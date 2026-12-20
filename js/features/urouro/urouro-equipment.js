@@ -1044,6 +1044,12 @@ export function recordActivityCount(pubkey, kind) {
 // うろうろチャンネル（kind:40）。チャンネル投稿の実績判定に使う
 export const UROURO_CHANNEL_ID = '41178cc45e20836972495b154252e7f48b9570af1668806fade09a60b8611fe0';
 
+/** うろうろチャンネルの投稿（kind:42 でチャンネルへの e タグを持つ）か */
+export function isUrouroChannelMessage(ev) {
+  return !!(ev && ev.kind === 42 && Array.isArray(ev.tags)
+    && ev.tags.some(tag => tag[0] === 'e' && tag[1] === UROURO_CHANNEL_ID));
+}
+
 /**
  * うろうろチャンネルへの投稿・リアクションを実績カウンタへ記録する。
  * うろうろビューがまだ初期化されていない（広場を一度も開いていない）

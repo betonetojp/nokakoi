@@ -14,7 +14,7 @@ import { cacheEvent } from '../../core/state.js';
 import { isValidHex64, parseNostrYoEvent, canReplyNostrYo } from '../../utils/helpers/nostr-yo.js';
 import { getNip07PublicKey, signNip07Event } from '../../core/nip07.js';
 import { playFamicomSfx } from '../../utils/famicom-sfx.js';
-import { recordActivityCount, recordUrouroChannelPost, UROURO_CHANNEL_ID } from '../urouro/urouro-equipment.js';
+import { recordActivityCount, recordUrouroChannelPost, recordUrouroChannelReact, isUrouroChannelMessage, UROURO_CHANNEL_ID } from '../urouro/urouro-equipment.js';
 
 function reportActionFailure(message, statusEl) {
   if (statusEl) statusEl.textContent = message || '';
@@ -683,6 +683,15 @@ export async function reactToEvent(state, targetEv, sym = '+') {
     await awaitAny(pubs);
     playFamicomSfx('react');
     notifyPublishedEvent(ev);
+    // うろうろチャンネルの投稿へのリアクション回数だけを数える
+    // （どの投稿か・誰の投稿かは含めない）。リアクションの入口は
+    // 複数ある（フィード委譲・絵文字モーダル・広場詳細）ため、
+    // 全経路が通るここで記録する
+    try {
+      if (isUrouroChannelMessage(targetEv)) {
+        recordUrouroChannelReact(localStorage.getItem('pubkey') || '');
+      }
+    } catch (_e) { }
     return true;
   } catch (e) {
     console.warn('[Actions] リアクション送信失敗', e);
