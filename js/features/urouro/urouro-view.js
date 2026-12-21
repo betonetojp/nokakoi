@@ -1262,6 +1262,12 @@ class UrouroController {
       tabs.appendChild(btn);
     }
     this.signPanelEl.appendChild(tabs);
+    // タブは固定し、本文だけスクロールさせる（他のパネルと同じ作り。
+    // パネル全体がスクロールするとスクロールバーが角丸を覆ってしまう）
+    const scroll = document.createElement('div');
+    scroll.className = 'urouro-sign-scroll';
+    this._signScrollEl = scroll;
+    this.signPanelEl.appendChild(scroll);
     const body = document.createElement('div');
     body.className = 'urouro-sign-body';
     if (tab === 'news' && !UROURO_BETA) {
@@ -1292,8 +1298,8 @@ class UrouroController {
           }
         }).catch(() => { });
       });
-      this.signPanelEl.appendChild(body);
-      this.signPanelEl.appendChild(channelBtn);
+      scroll.appendChild(body);
+      scroll.appendChild(channelBtn);
       this._renderSignLottery();
     } else {
       // 日替わりコイン練習の入口はタブ直下（狭い画面でもスクロールなしで届く）
@@ -1313,14 +1319,14 @@ class UrouroController {
           this._renderSignPanel();
         }
       });
-      this.signPanelEl.appendChild(practiceBtn);
+      scroll.appendChild(practiceBtn);
       if (practiceBlockKey) {
         const note = document.createElement('div');
         note.className = 'urouro-sign-practice-note';
         note.textContent = tr(practiceBlockKey);
-        this.signPanelEl.appendChild(note);
+        scroll.appendChild(note);
       }
-      this.signPanelEl.appendChild(body);
+      scroll.appendChild(body);
       // 遊び方の末尾に統計ページへのリンク（ベータはベータ用統計へ）
       const statsBtn = document.createElement('button');
       statsBtn.type = 'button';
@@ -1333,7 +1339,7 @@ class UrouroController {
           : 'https://nokakoi.com/docs/urouro/stats/';
         try { window.open(url, '_blank', 'noopener'); } catch (_e) { }
       });
-      this.signPanelEl.appendChild(statsBtn);
+      scroll.appendChild(statsBtn);
     }
     const from = document.createElement('button');
     from.type = 'button';
@@ -1343,7 +1349,7 @@ class UrouroController {
       e.stopPropagation();
       this._openProfile(UROURO_SIGN_AUTHOR_PUBKEY);
     });
-    this.signPanelEl.appendChild(from);
+    scroll.appendChild(from);
   }
 
   /**
@@ -1372,7 +1378,7 @@ class UrouroController {
       const winners = this._lotteryWinnersFor(announcedConfig);
       if (!winners) {
         box.textContent = tr('urouro.lottery.signChecking');
-        this.signPanelEl.appendChild(box);
+        (this._signScrollEl || this.signPanelEl).appendChild(box);
         this._fetchLotteryWinners(announcedConfig).then(fetched => {
           if (fetched && this.signPanelEl && !this.signPanelEl.hidden) this._renderSignPanel();
         }).catch(() => { });
@@ -1390,14 +1396,14 @@ class UrouroController {
           if (claimed) lines.push(this._lotteryResultText(announcedConfig, claimed.tier));
         }
         box.textContent = lines.join('\n');
-        this.signPanelEl.appendChild(box);
+        (this._signScrollEl || this.signPanelEl).appendChild(box);
       }
     }
     if (inWindow) {
       const guide = document.createElement('div');
       guide.className = 'urouro-sign-lottery';
       guide.textContent = tr(current.jumbo ? 'urouro.lottery.signGuideJumbo' : 'urouro.lottery.signGuide');
-      this.signPanelEl.appendChild(guide);
+      (this._signScrollEl || this.signPanelEl).appendChild(guide);
     }
   }
 

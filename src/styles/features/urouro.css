@@ -2769,7 +2769,9 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   width: min(300px, calc(100% - 20px));
   /* 他のパネルと共通: 下部のボタン帯（74px）＋余白10pxには被らない高さまで */
   max-height: min(calc(100% - 54px - 84px), 560px);
-  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
   padding: 10px 12px;
   border-radius: 10px;
   background: rgba(255, 255, 255, 0.97);
@@ -2779,10 +2781,25 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   font-size: 0.85rem;
   z-index: 4;
 }
+/* タブは固定、本文だけスクロール（スクロールバーが角丸を覆わない） */
+.urouro-sign-scroll {
+  overflow-y: auto;
+  min-height: 0;
+  flex: 1;
+  scrollbar-color: color-mix(in srgb, var(--accent) 45%, #fff) transparent;
+  scrollbar-width: thin;
+}
+.urouro-sign-scroll::-webkit-scrollbar { width: 6px; }
+.urouro-sign-scroll::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--accent) 45%, #fff);
+  border-radius: 999px;
+}
+.urouro-sign-scroll::-webkit-scrollbar-track { background: transparent; }
 .urouro-sign-tabs {
   display: flex;
   gap: 6px;
   margin-bottom: 8px;
+  flex-shrink: 0;
 }
 .urouro-sign-tab {
   border: 1px solid #cbd5e1;
