@@ -140,6 +140,19 @@ describe('placeInvestmentOrder', () => {
     expect(placeInvestmentOrder({}, { earned: 100, spent: 0 }, { dir: 'sideways', stake: 10 }, NOW).reason).toBe('invalid');
     expect(placeInvestmentOrder({}, { earned: 100, spent: 0 }, { dir: 'up', stake: 0 }, NOW).reason).toBe('invalid');
   });
+
+  it('switching a staked order to watch refunds the escrow', () => {
+    const first = placeInvestmentOrder({}, { earned: 212, spent: 0 }, { dir: 'up', stake: 100 }, NOW);
+    expect(uroBalance(first.uro)).toBe(112);
+    const switched = placeInvestmentOrder(first.investment, first.uro, { dir: 'up', watch: true }, NOW + 60_000);
+    expect(switched.ok).toBe(true);
+    expect(uroBalance(switched.uro)).toBe(212);
+    expect(investmentEntry(switched.investment, TODAY)).toMatchObject({ watch: true, stake: 0, escrow: 0 });
+    // 返金後に再注文しても預け金は二重にならない
+    const reordered = placeInvestmentOrder(switched.investment, switched.uro, { dir: 'up', stake: 10 }, NOW + 120_000);
+    expect(uroBalance(reordered.uro)).toBe(202);
+    expect(investmentEntry(reordered.investment, TODAY)).toMatchObject({ stake: 10, escrow: 10 });
+  });
 });
 
 describe('settleInvestments', () => {
@@ -187,6 +200,15 @@ describe('settleInvestments', () => {
     const market = investmentMarketFor(YESTERDAY);
     const expectedDelta = investmentSettleDelta(30, 'up', market.returnPct);
     expect(uroBalance(result.uro)).toBe(120 + expectedDelta);
+  });
+
+  it('refunds escrow left on a legacy watch record at settlement', () => {
+    const legacy = {
+      [YESTERDAY]: { dir: 'up', stake: 0, escrow: 100, watch: true, orderedAt: NOW - 24 * 60 * 60 * 1000, settled: false, delta: null, settledAt: null }
+    };
+    const result = settleInvestments(legacy, { earned: 212, spent: 100 }, NOW);
+    expect(uroBalance(result.uro)).toBe(212);
+    expect(result.settledList[0].delta).toBe(0);
   });
 });
 

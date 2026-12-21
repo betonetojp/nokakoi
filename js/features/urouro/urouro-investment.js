@@ -122,9 +122,10 @@ function sanitizeInvestmentEntry(raw) {
     : 0);
   if (!watch && stake <= 0) return null;
   const escrowNum = Number(raw.escrow);
-  const escrow = watch ? 0 : (Number.isFinite(escrowNum)
-    ? clamp(Math.floor(escrowNum), stake, INVEST_MAX_STAKE)
-    : stake);
+  // 見学でも預け金は保持する（0にすると預け金が消えてしまう。v2.5.5で修正）
+  const escrow = Number.isFinite(escrowNum)
+    ? clamp(Math.floor(escrowNum), watch ? 0 : stake, INVEST_MAX_STAKE)
+    : (watch ? 0 : stake);
   const orderedAt = Number.isFinite(Number(raw.orderedAt)) ? Math.max(0, Math.floor(Number(raw.orderedAt))) : 0;
   const settled = raw.settled === true;
   let delta = null;
@@ -217,6 +218,29 @@ export function placeInvestmentOrder(investment, uro, order, nowMs = Date.now())
     if (stake <= 0) return fail('invalid');
   }
   const prevEscrow = prev ? prev.escrow : 0;
+  // 見学への切り替えは預け金を返金する（earned へ戻す。max統合でも二重返金にならない）
+  if (watch && prevEscrow > 0) {
+    const refundedUro = sanitizeUro({
+      earned: Math.min(URO_COUNTER_MAX, cleanUro.earned + prevEscrow),
+      spent: cleanUro.spent
+    });
+    const entry = {
+      dir,
+      stake: 0,
+      escrow: 0,
+      watch: true,
+      orderedAt: Math.max(0, Math.floor(Number(nowMs) || 0)),
+      settled: false,
+      delta: null,
+      settledAt: null
+    };
+    return {
+      ok: true,
+      reason: null,
+      investment: sanitizeInvestment({ ...cleanInvestment, [today]: entry }),
+      uro: refundedUro
+    };
+  }
   const escrow = Math.max(prevEscrow, stake);
   const escrowDiff = escrow - prevEscrow;
   if (escrowDiff > uroBalance(cleanUro)) return fail('insufficient');
@@ -262,7 +286,8 @@ export function settleInvestments(investment, uro, nowMs = Date.now()) {
     const market = investmentMarketFor(dateKey);
     if (!market) continue;
     const delta = entry.watch ? 0 : investmentSettleDelta(entry.stake, entry.dir, market.returnPct);
-    const payout = entry.watch ? 0 : entry.escrow + delta;
+    // 見学記録に預け金が残っていたら精算時に返金する（旧データの救済）
+    const payout = entry.watch ? entry.escrow : entry.escrow + delta;
     if (payout > 0) earned = Math.min(URO_COUNTER_MAX, earned + payout);
     next[dateKey] = {
       ...entry,
