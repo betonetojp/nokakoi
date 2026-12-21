@@ -10,6 +10,7 @@
 
 import { UROURO_BETA, UROURO_PROFILE_D_TAG, UROURO_STORAGE_SUFFIX } from './urouro-env.js';
 import { mergeInvestment, sanitizeInvestment } from './urouro-investment.js';
+import { mergeLottery, sanitizeLottery } from './urouro-lottery.js';
 
 export const UROURO_EQUIPMENT_KIND = 30078;
 // kind:30078 は他アプリと共用なので、d タグはアプリ名で名前空間を切る。
@@ -93,7 +94,12 @@ export const UROURO_ITEMS = [
   { id: 'hagoita', slot: 'hand', emoji: '🏸', rarity: 'common', event: 'newyear', render: { dx: 0, dy: -4, size: 28, rotate: -10 } },
   { id: 'fukubukuro', slot: 'hand', emoji: '🛍️', rarity: 'common', event: 'newyear', render: { dx: 0, dy: 0, size: 28, rotate: 0 } },
   { id: 'hamaya', slot: 'hand', emoji: '🏹', rarity: 'rare', event: 'newyear', render: { dx: 0, dy: 0, size: 28, rotate: 0 } },
-  { id: 'sheep', slot: 'companion', emoji: '🐑', rarity: 'epic', event: 'newyear', render: { size: 27, face: 'left' } }
+  { id: 'sheep', slot: 'companion', emoji: '🐑', rarity: 'epic', event: 'newyear', render: { size: 27, face: 'left' } },
+  // --- 年末宝くじの景品（ドロップには出ない。描画は券の形＋色分け） ---
+  { id: 'lottery-gold', slot: 'hand', emoji: '🎫', rarity: 'legendary', lottery: true, draw: 'ticket-gold', render: { dx: 0, dy: 0, size: 30, rotate: -8 } },
+  { id: 'lottery-silver', slot: 'hand', emoji: '🎫', rarity: 'epic', lottery: true, draw: 'ticket-silver', render: { dx: 0, dy: 0, size: 30, rotate: -8 } },
+  { id: 'lottery-bronze', slot: 'hand', emoji: '🎫', rarity: 'super', lottery: true, draw: 'ticket-bronze', render: { dx: 0, dy: 0, size: 30, rotate: -8 } },
+  { id: 'lottery-hazure', slot: 'hand', emoji: '🎫', rarity: 'common', lottery: true, draw: 'ticket-hazure', render: { dx: 0, dy: 0, size: 30, rotate: -8 } }
 ];
 
 const ITEM_BY_ID = new Map(UROURO_ITEMS.map(item => [item.id, item]));
@@ -822,7 +828,7 @@ export function parseEquipmentState(content) {
     for (const id of Object.values(equipped)) {
       if (!owned.includes(id)) owned.push(id);
     }
-    return { equipped, owned, uro: sanitizeUro(parsed.uro), achievements: sanitizeAchievements(parsed.achievements), counters: sanitizeCounters(parsed.counters), coinEvents: sanitizeCoinEvents(parsed.coinEvents), coinPractice: sanitizeCoinPractice(parsed.coinPractice), plazaPostReward: sanitizePlazaPostReward(parsed.plazaPostReward), investment: sanitizeInvestment(parsed.investment) };
+    return { equipped, owned, uro: sanitizeUro(parsed.uro), achievements: sanitizeAchievements(parsed.achievements), counters: sanitizeCounters(parsed.counters), coinEvents: sanitizeCoinEvents(parsed.coinEvents), coinPractice: sanitizeCoinPractice(parsed.coinPractice), plazaPostReward: sanitizePlazaPostReward(parsed.plazaPostReward), investment: sanitizeInvestment(parsed.investment), lottery: sanitizeLottery(parsed.lottery) };
   } catch (_e) {
     return null;
   }
@@ -834,15 +840,16 @@ export function parseEquipmentContent(content) {
   return state ? state.equipped : null;
 }
 
-export function buildEquipmentContent(equipped, owned = [], uro = null, achievements = [], counters = null, coinEvents = null, coinPractice = null, plazaPostReward = null, investment = null) {
+export function buildEquipmentContent(equipped, owned = [], uro = null, achievements = [], counters = null, coinEvents = null, coinPractice = null, plazaPostReward = null, investment = null, lottery = null) {
   const cleanEquipped = sanitizeEquipped(equipped);
   const cleanOwned = sanitizeOwned(owned);
   for (const id of Object.values(cleanEquipped)) {
     if (!cleanOwned.includes(id)) cleanOwned.push(id);
   }
   return JSON.stringify({
-    // v:8 で投資記録（investment）を追加。旧版は未知フィールドを無視して読む
-    v: 8,
+    // v:8 で投資記録（investment）、v:9 で年末宝くじ（lottery）を追加。
+    // 旧版は未知フィールドを無視して読む
+    v: 9,
     equipped: cleanEquipped,
     owned: cleanOwned,
     uro: sanitizeUro(uro),
@@ -851,7 +858,8 @@ export function buildEquipmentContent(equipped, owned = [], uro = null, achievem
     coinEvents: sanitizeCoinEvents(coinEvents),
     coinPractice: sanitizeCoinPractice(coinPractice),
     plazaPostReward: sanitizePlazaPostReward(plazaPostReward),
-    investment: sanitizeInvestment(investment)
+    investment: sanitizeInvestment(investment),
+    lottery: sanitizeLottery(lottery)
   });
 }
 
@@ -901,6 +909,9 @@ export function mergeEquipmentState(local, remote, localAt = 0, remoteAt = 0) {
   const investment = mergeInvestment(local && local.investment, remote && remote.investment);
   const remoteInvestment = sanitizeInvestment(remote && remote.investment);
   const investmentDiffer = JSON.stringify(investment) !== JSON.stringify(remoteInvestment);
+  const lottery = mergeLottery(local && local.lottery, remote && remote.lottery);
+  const remoteLottery = sanitizeLottery(remote && remote.lottery);
+  const lotteryDiffer = JSON.stringify(lottery) !== JSON.stringify(remoteLottery);
   const differsFromRemote = owned.length !== remoteOwned.length
     || owned.some(id => !remoteOwned.includes(id))
     || JSON.stringify(equipped) !== JSON.stringify(remoteEquipped)
@@ -912,7 +923,8 @@ export function mergeEquipmentState(local, remote, localAt = 0, remoteAt = 0) {
     || coinEventsDiffer
     || coinPracticeDiffer
     || plazaPostRewardDiffer
-    || investmentDiffer;
+    || investmentDiffer
+    || lotteryDiffer;
   return {
     equipped,
     owned,
@@ -923,6 +935,7 @@ export function mergeEquipmentState(local, remote, localAt = 0, remoteAt = 0) {
     coinPractice,
     plazaPostReward,
     investment,
+    lottery,
     updatedAt: Math.max(localAt || 0, remoteAt || 0),
     differsFromRemote
   };
@@ -935,6 +948,8 @@ const RARITY_WEIGHT = { common: 10, rare: 4, super: 4, epic: 1, legendary: 0.22 
  * context: { sky, season, falling, crowd, dancing, ownedIds, equippedIds }
  */
 export function dropWeight(item, context = {}) {
+  // 年末宝くじの景品アイテムはドロップには出ない（景品専用）
+  if (item.lottery) return 0;
   // 季節イベント限定は期間外に落ちない。期間中は短い窓でも揃えられるよう出やすくする
   if (item.event) {
     const events = context.events instanceof Set

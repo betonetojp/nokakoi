@@ -5,6 +5,7 @@
 import { truncateByGraphemeVisible, truncateName, getGraphemeClusterEnd, createIconEl } from '../../utils/utils.js';
 import { sanitizeUrlCandidate } from '../../utils/sanitize-url.js';
 import { getUrouroItem, isBadgeHandRef, BADGE_MEDAL_HAND, URO_COIN_DROP_ID, URO_COIN_IMAGE_SRC, URO_COIN_RED_IMAGE_SRC, OMIKUJI_RESULTS } from './urouro-equipment.js';
+import { LOTTERY_DROP_ID, lotteryTicketSvg } from './urouro-lottery.js';
 import { betaMarkDimmed, BETA_MARK_DIM_OPACITY } from './urouro-engine.js';
 import { t } from '../../utils/i18n.js';
 
@@ -1182,7 +1183,12 @@ export class UrouroRenderer {
       }
       const r = item.render || {};
       el.hidden = false;
-      el.textContent = item.emoji;
+      if (item.draw) {
+        // 年末宝くじの券は描画で色分けする（絵文字では金銀銅が出せない）
+        el.innerHTML = lotteryTicketSvg(item.draw);
+      } else {
+        el.textContent = item.emoji;
+      }
       el.className = `urouro-equip is-${slot} is-${item.id}`;
       el.style.fontSize = `${r.size || 28}px`;
       if (slot === 'head') {
@@ -1848,19 +1854,22 @@ export class UrouroRenderer {
     }
     for (const drop of drops) {
       const isCoin = drop.itemId === URO_COIN_DROP_ID;
-      const item = isCoin ? null : getUrouroItem(drop.itemId);
-      if (!isCoin && !item) continue;
+      const isLottery = drop.itemId === LOTTERY_DROP_ID;
+      const item = isCoin || isLottery ? null : getUrouroItem(drop.itemId);
+      if (!isCoin && !isLottery && !item) continue;
       let el = this.dropEls.get(drop.id);
       if (!el) {
         el = document.createElement('div');
-        el.className = isCoin ? 'urouro-drop is-coin' : `urouro-drop is-${item.rarity}`;
+        el.className = isCoin ? 'urouro-drop is-coin' : isLottery ? 'urouro-drop is-lottery' : `urouro-drop is-${item.rarity}`;
         const ring = document.createElement('span');
         ring.className = 'urouro-drop-ring';
         const icon = document.createElement(isCoin ? 'img' : 'span');
-        icon.className = isCoin ? 'urouro-drop-coin' : 'urouro-drop-emoji';
+        icon.className = isCoin ? 'urouro-drop-coin' : isLottery ? 'urouro-drop-ticket' : 'urouro-drop-emoji';
         if (isCoin) {
           icon.src = URO_COIN_IMAGE_SRC;
           icon.alt = '';
+        } else if (isLottery) {
+          icon.innerHTML = lotteryTicketSvg('ticket-hazure');
         } else {
           icon.textContent = item.emoji;
         }

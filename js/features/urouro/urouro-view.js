@@ -41,6 +41,24 @@ import {
   settleInvestments
 } from './urouro-investment.js';
 import {
+  LOTTERY_DROP_ID,
+  LOTTERY_DROP_CHANCE,
+  drawLotteryWinners,
+  isLotteryWindowDate,
+  lotteryAnnounced,
+  lotteryConfigAt,
+  lotteryConfigForMonthKey,
+  lotteryHasDropOn,
+  lotteryMonthState,
+  lotteryMyTickets,
+  lotteryResultFor,
+  lotteryShiftMonth,
+  lotteryTicketSvg,
+  lotteryTicketsForStake,
+  recordLotteryDrop,
+  sanitizeLottery
+} from './urouro-lottery.js';
+import {
   UROURO_ITEMS,
   UROURO_EQUIPMENT_KIND,
   UROURO_EQUIPMENT_D_TAG,
@@ -202,6 +220,10 @@ const FALLBACK_TEXT = {
   'urouro.item.fukubukuro': '福袋',
   'urouro.item.hamaya': '破魔矢',
   'urouro.item.sheep': 'ひつじ',
+  'urouro.item.lottery-gold': '金のうろくじ',
+  'urouro.item.lottery-silver': '銀のうろくじ',
+  'urouro.item.lottery-bronze': '銅のうろくじ',
+  'urouro.item.lottery-hazure': 'はずれうろくじ',
   'urouro.uroUnit': 'ウーロ',
   'urouro.level': 'わかり手 Lv.{level}',
   'urouro.levelShort': 'Lv.{level}',
@@ -378,6 +400,38 @@ const FALLBACK_TEXT = {
   'urouro.invest.history': 'これまでの記録',
   'urouro.invest.net': '増減の合計 {net}ウーロ',
   'urouro.invest.streak': '{count}連勝中！',
+  'urouro.lottery.title': 'うろくじ抽選',
+  'urouro.lottery.titleJumbo': '年末ジャンボうろくじ',
+  'urouro.lottery.howto': '毎月の投資でうろくじが付くよ（賭け金10=1枚、30=2枚、100=3枚）。広場でもまれに落ちてるよ（1日1枚まで）。当選発表は月末の夜21時だよ',
+  'urouro.lottery.howtoJumbo': '12月の投資で年末ジャンボうろくじが付くよ（賭け金10=1枚、30=2枚、100=3枚）。広場でもまれに落ちてるよ（1日1枚まで）。当選発表は大みそかの夜21時だよ',
+  'urouro.lottery.count': 'うろくじ {count}枚',
+  'urouro.lottery.none': 'まだうろくじがないよ。投資すると付くよ',
+  'urouro.lottery.announceWait': '発表は月末の夜だよ。お楽しみに',
+  'urouro.lottery.announceWaitJumbo': '発表は大みそかの夜だよ。お楽しみに',
+  'urouro.lottery.got': 'うろくじを{count}枚もらったよ🎫',
+  'urouro.lottery.gotDrop': 'うろくじを拾ったよ🎫 {number}',
+  'urouro.lottery.srcInvest': '投資',
+  'urouro.lottery.srcDrop': '拾いもの',
+  'urouro.lottery.win1': '1等が当たったよ！ 300ウーロ🎉',
+  'urouro.lottery.win2': '2等が当たったよ！ 100ウーロ🎉',
+  'urouro.lottery.win3': '3等が当たったよ！ 30ウーロ🎉',
+  'urouro.lottery.winJumbo1': '1等が当たったよ！ 1000ウーロと金のうろくじ🎉',
+  'urouro.lottery.winJumbo2': '2等が当たったよ！ 300ウーロと銀のうろくじ🎉',
+  'urouro.lottery.winJumbo3': '3等が当たったよ！ 100ウーロと銅のうろくじ🎉',
+  'urouro.lottery.hazure': 'うろくじははずれだったよ',
+  'urouro.lottery.hazureJumbo': 'うろくじははずれだったよ。参加賞のはずれうろくじをもらったよ',
+  'urouro.lottery.resultLine': 'うろくじの結果: {result}',
+  'urouro.lottery.checking': '当選番号を確認してるよ…',
+  'urouro.lottery.historyHead': '過去のうろくじ',
+  'urouro.lottery.historyWin': '{tier}等 +{uro}ウーロ🎉',
+  'urouro.lottery.historyHazure': 'はずれ',
+  'urouro.lottery.monthLabel': '{year}年{month}月',
+  'urouro.lottery.signGuide': '🎫 うろくじ抽選\n毎月の投資でうろくじが付くよ（賭け金10=1枚、30=2枚、100=3枚）。広場でもまれに落ちてるよ（1日1枚まで）。\n当選発表は月末21時。1等300ウーロ、2等100、3等30',
+  'urouro.lottery.signGuideJumbo': '🎫 年末ジャンボうろくじ\n12月の投資でうろくじが付くよ（賭け金10=1枚、30=2枚、100=3枚）。広場でもまれに落ちてるよ（1日1枚まで）。\n当選発表は大みそか21時。1等1000ウーロ＋金のうろくじ、2等300＋銀、3等100＋銅。参加賞もあるよ',
+  'urouro.lottery.signResult': '🎫 うろくじ抽選 当選番号\n1等: {first}\n2等: {second}\n3等: {third}',
+  'urouro.lottery.signResultJumbo': '🎫 年末ジャンボうろくじ 当選番号\n1等: {first}\n2等: {second}\n3等: {third}',
+  'urouro.lottery.signChecking': '🎫 うろくじ\n当選番号を確認してるよ…',
+  'urouro.lottery.signMine': 'あなたのうろくじ: {count}枚',
   'urouro.jukebox.title': 'ジュークボックス',
   'urouro.jukebox.pastePlaceholder': '曲の naddr を貼り付け',
   'urouro.jukebox.play': '流す',
@@ -714,7 +768,7 @@ class UrouroController {
     this._lastPersonSoundAt = new Map();
     this._lastBackfillAt = 0;
     // 装備ドロップ: 自分の所持・装備（ローカル保存）と、他人の装備キャッシュ
-    this._equipment = { equipped: {}, owned: [], uro: { earned: 0, spent: 0 }, achievements: [], counters: {}, coinEvents: { results: {} }, coinPractice: {}, plazaPostReward: {}, investment: {}, updatedAt: 0 };
+    this._equipment = { equipped: {}, owned: [], uro: { earned: 0, spent: 0 }, achievements: [], counters: {}, coinEvents: { results: {} }, coinPractice: {}, plazaPostReward: {}, investment: {}, lottery: { drops: {}, claimed: null }, updatedAt: 0 };
     // おかえりブースト: 入場時に一度だけ判定し、セッション内フラグに固定する
     this._returnBoostUntil = 0;
     this._returnBoostJudgedFor = '';
@@ -904,6 +958,7 @@ class UrouroController {
           coinPractice: merged.coinPractice,
           plazaPostReward: merged.plazaPostReward,
           investment: merged.investment,
+          lottery: merged.lottery,
           updatedAt: merged.updatedAt
         };
         if (JSON.stringify(next) === JSON.stringify(this._equipment)) return;
@@ -1095,7 +1150,9 @@ class UrouroController {
         activityBoost: hasLocalActivity(this._equipmentPubkey),
         returnBoost: this._returnBoostActive() ? RETURN_BOOST_MULTIPLIER : 1,
         coinBoost,
-        coinChance: coinBoost ? 0.9 : 0.18
+        coinChance: coinBoost ? 0.9 : 0.18,
+        // 年末宝くじ: 対象期間中で今日まだ拾っていないときだけ落ちる
+        lotteryChance: this._lotteryDropChance()
       });
     }
     this._syncReturnBoostUi();
@@ -1221,6 +1278,7 @@ class UrouroController {
       });
       this.signPanelEl.appendChild(body);
       this.signPanelEl.appendChild(channelBtn);
+      this._renderSignLottery();
     } else {
       // 日替わりコイン練習の入口はタブ直下（狭い画面でもスクロールなしで届く）
       const practiceBtn = document.createElement('button');
@@ -1270,6 +1328,61 @@ class UrouroController {
       this._openProfile(UROURO_SIGN_AUTHOR_PUBKEY);
     });
     this.signPanelEl.appendChild(from);
+  }
+
+  /**
+   * 看板のお知らせに出すうろくじ欄。今月の対象期間中は案内、直近の発表後
+   * 7日間は当選番号（発表後に開いた瞬間に判明が走る。主経路）。
+   */
+  _renderSignLottery() {
+    if (!this.signPanelEl) return;
+    const now = Date.now();
+    const current = this._lotteryConfig();
+    const todayKey = jstDateKey(now);
+    const inWindow = isLotteryWindowDate(todayKey, current);
+    // 直近の発表済みの月（今月発表済みなら今月、そうでなければ先月）
+    let announcedConfig = null;
+    if (lotteryAnnounced(current, now)) announcedConfig = current;
+    else {
+      const prev = lotteryConfigForMonthKey(lotteryShiftMonth(current.monthKey, -1));
+      if (prev && now < prev.announceAtMs + 7 * 24 * 3600 * 1000) announcedConfig = prev;
+    }
+    if (!inWindow && !announcedConfig) return;
+    if (announcedConfig) {
+      const box = document.createElement('div');
+      box.className = 'urouro-sign-lottery';
+      // 発表後: 開いた瞬間に判明させる。当選番号は母集団の取得後に描き直す
+      this._maybeRevealLottery();
+      const winners = this._lotteryWinnersFor(announcedConfig);
+      if (!winners) {
+        box.textContent = tr('urouro.lottery.signChecking');
+        this.signPanelEl.appendChild(box);
+        this._fetchLotteryWinners(announcedConfig).then(fetched => {
+          if (fetched && this.signPanelEl && !this.signPanelEl.hidden) this._renderSignPanel();
+        }).catch(() => { });
+      } else {
+        const lines = [tr(announcedConfig.jumbo ? 'urouro.lottery.signResultJumbo' : 'urouro.lottery.signResult', {
+          first: (winners[1] || []).join('・') || '-',
+          second: (winners[2] || []).join('・') || '-',
+          third: (winners[3] || []).join('・') || '-'
+        })];
+        const myTickets = this._myLotteryTickets(announcedConfig);
+        const claimed = lotteryMonthState(this._equipment.lottery, announcedConfig.monthKey).claimed;
+        const myCount = claimed ? claimed.tickets.length : myTickets.length;
+        if (myCount) {
+          lines.push(tr('urouro.lottery.signMine', { count: myCount }));
+          if (claimed) lines.push(this._lotteryResultText(announcedConfig, claimed.tier));
+        }
+        box.textContent = lines.join('\n');
+        this.signPanelEl.appendChild(box);
+      }
+    }
+    if (inWindow) {
+      const guide = document.createElement('div');
+      guide.className = 'urouro-sign-lottery';
+      guide.textContent = tr(current.jumbo ? 'urouro.lottery.signGuideJumbo' : 'urouro.lottery.signGuide');
+      this.signPanelEl.appendChild(guide);
+    }
   }
 
   _updateSeasonalDecoration() {
@@ -2387,7 +2500,7 @@ class UrouroController {
         clearTimeout(this._returnBoostTimer);
         this._returnBoostTimer = null;
       }
-      this._equipment = { equipped: {}, owned: [], uro: { earned: 0, spent: 0 }, achievements: [], counters: {}, coinEvents: { results: {} }, coinPractice: {}, plazaPostReward: {}, investment: {}, updatedAt: 0 };
+      this._equipment = { equipped: {}, owned: [], uro: { earned: 0, spent: 0 }, achievements: [], counters: {}, coinEvents: { results: {} }, coinPractice: {}, plazaPostReward: {}, investment: {}, lottery: { drops: {}, claimed: null }, updatedAt: 0 };
       if (pk) {
         try {
           const raw = localStorage.getItem(urouroEquipmentStorageKey(pk));
@@ -2403,6 +2516,7 @@ class UrouroController {
               coinPractice: sanitizeCoinPractice(parsed && parsed.coinPractice),
               plazaPostReward: sanitizePlazaPostReward(parsed && parsed.plazaPostReward),
               investment: sanitizeInvestment(parsed && parsed.investment),
+              lottery: sanitizeLottery(parsed && parsed.lottery),
               updatedAt: Number(parsed && parsed.updatedAt) || 0
             };
           }
@@ -2573,6 +2687,29 @@ class UrouroController {
   _onPickup(itemId, drop = null) {
     if (!this._equipmentPubkey) return;
     const self = this.engine ? this.engine.avatars.get(this._equipmentPubkey) : null;
+
+    // 年末宝くじ: 拾ったらその日の1枚として記録する（1日1枚まで）
+    if (itemId === LOTTERY_DROP_ID) {
+      if (this._isReadOnly()) return;
+      const config = lotteryConfigAt(Date.now());
+      const result = recordLotteryDrop(this._equipment.lottery, this._equipmentPubkey, Date.now(), config);
+      if (!result.ticket) return;
+      this._equipment.lottery = result.lottery;
+      this._equipment.updatedAt = Date.now();
+      this._saveOwnEquipment();
+      this._scheduleEquipmentPublish();
+      try {
+        if (this.active && !(typeof document !== 'undefined' && document.hidden)) {
+          playFamicomSfx('urouroLotteryGet', { volumeScale: 0.6 });
+        }
+      } catch (_e) { }
+      if (self && this.renderer) {
+        this.renderer.showPickup(self.x, self.y, '🎫', tr('urouro.lottery.gotDrop', { number: result.ticket.n }));
+      }
+      this._updateSky();
+      this._syncUiAfterStep();
+      return;
+    }
 
     // ウーロコイン: 残高に加算するだけ
     if (itemId === URO_COIN_DROP_ID) {
@@ -2752,6 +2889,209 @@ class UrouroController {
   // 翌日以降、他端末分の取り込み（同期）が済んだ入場時に行う。
   // 記録の精算済みフラグで冪等なので、複数端末・再入場でも二重払いにならない。
 
+  // ---- うろくじ（毎月抽選＋年末ジャンボ） ----
+  // 投資分の券は投資記録から導出する（注文変更で枚数が連動する）。
+  // ドロップ分と月ごとの受け取りフラグだけを lottery に保存する。
+
+  _lotteryConfig() {
+    return lotteryConfigAt(Date.now());
+  }
+
+  _lotteryTitle(config) {
+    return tr(config && config.jumbo ? 'urouro.lottery.titleJumbo' : 'urouro.lottery.title');
+  }
+
+  _lotteryResultText(config, tier) {
+    if (tier > 0) return tr(config && config.jumbo ? `urouro.lottery.winJumbo${tier}` : `urouro.lottery.win${tier}`);
+    return tr(config && config.jumbo ? 'urouro.lottery.hazureJumbo' : 'urouro.lottery.hazure');
+  }
+
+  _lotteryDropChance() {
+    if (!this._equipmentPubkey || this._isReadOnly()) return 0;
+    const config = this._lotteryConfig();
+    const today = jstDateKey(Date.now());
+    if (!isLotteryWindowDate(today, config)) return 0;
+    if (lotteryHasDropOn(this._equipment.lottery, today)) return 0;
+    return LOTTERY_DROP_CHANCE;
+  }
+
+  _myLotteryTickets(config = this._lotteryConfig()) {
+    if (!this._equipmentPubkey || !config) return [];
+    return lotteryMyTickets(
+      this._equipmentPubkey, this._equipment.investment, this._equipment.lottery, config
+    );
+  }
+
+  /** 判明待ちの月（発表済み・未受け取り・券あり）を古い順に返す */
+  _lotteryPendingMonths() {
+    const now = Date.now();
+    const current = this._lotteryConfig();
+    const pending = [];
+    for (let back = 5; back >= 0; back--) {
+      const config = lotteryConfigForMonthKey(lotteryShiftMonth(current.monthKey, -back));
+      if (!config || !lotteryAnnounced(config, now)) continue;
+      if (lotteryMonthState(this._equipment.lottery, config.monthKey).claimed) continue;
+      if (!this._myLotteryTickets(config).length) continue;
+      pending.push(config);
+    }
+    return pending;
+  }
+
+  /**
+   * 発表後の判明。看板のお知らせを開いたときと投資タブを開いたときに呼ぶ。
+   * 発行済み番号の母集団をリレーから集めて当選番号を引き、自分の結果を
+   * その場で確定する（月ごとの受け取りフラグで一度だけ。景品はその場で入る）。
+   */
+  async _maybeRevealLottery() {
+    if (!this._equipmentPubkey || this._isReadOnly()) return;
+    if (this._lotteryRevealInFlight) return;
+    const pending = this._lotteryPendingMonths();
+    if (!pending.length) return;
+    this._lotteryRevealInFlight = true;
+    try {
+      for (const config of pending) {
+        const winners = await this._fetchLotteryWinners(config);
+        if (!winners) continue;
+        // 取得の間に他端末で受け取り済みになっていたら二重にしない
+        const month = lotteryMonthState(this._equipment.lottery, config.monthKey);
+        if (month.claimed) continue;
+        const myTickets = this._myLotteryTickets(config);
+        const result = lotteryResultFor(myTickets, winners, config);
+        if (!result) continue;
+        const clean = sanitizeLottery(this._equipment.lottery);
+        this._equipment.lottery = sanitizeLottery({
+          months: {
+            ...clean.months,
+            [config.monthKey]: {
+              drops: month.drops,
+              claimed: {
+                tier: result.tier,
+                uro: result.uro,
+                at: Date.now(),
+                winners,
+                tickets: myTickets.map(t => t.n)
+              }
+            }
+          }
+        });
+        if (result.uro > 0) this._equipment.uro = gainUro(this._equipment.uro, result.uro);
+        if (result.itemId && !this._equipment.owned.includes(result.itemId)) {
+          this._equipment.owned = [...this._equipment.owned, result.itemId];
+        }
+        this._equipment.updatedAt = Date.now();
+        this._saveOwnEquipment();
+        this._applyOwnEquipment();
+        this._updateUroBalanceUi(uroBalance(this._equipment.uro));
+        this._checkAchievements();
+        this._scheduleEquipmentPublish();
+        const winText = this._lotteryResultText(config, result.tier);
+        this._showRewardToast(winText, tr('urouro.lottery.resultLine', {
+          result: result.matched.length ? result.matched.join('・') : tr('urouro.lottery.count', { count: myTickets.length })
+        }));
+        try {
+          if (this.active && !(typeof document !== 'undefined' && document.hidden)) {
+            playFamicomSfx(result.tier > 0 ? 'urouroLotteryWin' : 'urouroInvestLose', { volumeScale: 0.6 });
+          }
+        } catch (_e) { }
+        const self = this.engine ? this.engine.avatars.get(this._equipmentPubkey) : null;
+        if (self && this.renderer && result.tier > 0) {
+          this.renderer.showPickup(self.x, self.y, '🎉', winText);
+        }
+      }
+      if (this.signPanelEl && !this.signPanelEl.hidden) this._renderSignPanel();
+      if (this.itemBoxEl && !this.itemBoxEl.hidden) this._renderItemBox();
+    } finally {
+      this._lotteryRevealInFlight = false;
+    }
+  }
+
+  /** その月の当選番号（受け取り時のスナップショットがあればそれを優先） */
+  _lotteryWinnersFor(config) {
+    if (!config) return null;
+    const claimed = lotteryMonthState(this._equipment.lottery, config.monthKey).claimed;
+    if (claimed && claimed.winners && (claimed.winners[1] || []).length) return claimed.winners;
+    return (this._lotteryWinnersByMonth || {})[config.monthKey] || null;
+  }
+
+  /**
+   * その月の発行済みうろくじ番号の母集団をリレーから集めて当選番号を引く。
+   * 自分の分はローカル状態（最新）を使う。取得に失敗したら null
+   * （判明は次に開いたときに回す。結果を固定しない）。
+   */
+  async _fetchLotteryWinners(config) {
+    if (!config) return null;
+    const cached = this._lotteryWinnersFor(config);
+    if (cached) return cached;
+    const state = this.state;
+    if (!state || !state.pool) return null;
+    const readRelays = getReadRelays(state);
+    if (!readRelays.length) return null;
+    const latestByPubkey = new Map();
+    let responded = false;
+    let settled = 0;
+    const subs = [];
+    const done = new Promise(resolve => {
+      const finish = () => {
+        for (const sub of subs) {
+          try { sub.close(); } catch (_e) { }
+        }
+        resolve(responded);
+      };
+      const timer = setTimeout(finish, 6000);
+      const filter = {
+        kinds: [UROURO_EQUIPMENT_KIND],
+        '#d': [UROURO_EQUIPMENT_D_TAG, UROURO_EQUIPMENT_LEGACY_D_TAG],
+        limit: 500
+      };
+      for (const relay of readRelays) {
+        try {
+          const sub = state.pool.subscribeMany([relay], [filter], {
+            onevent: (ev) => {
+              responded = true;
+              if (!ev || !ev.pubkey) return;
+              const pk = String(ev.pubkey).toLowerCase();
+              const prev = latestByPubkey.get(pk);
+              if (!prev || (ev.created_at || 0) > (prev.created_at || 0)) {
+                latestByPubkey.set(pk, ev);
+              }
+            },
+            oneose: () => {
+              responded = true;
+              settled += 1;
+              if (settled >= readRelays.length) {
+                clearTimeout(timer);
+                finish();
+              }
+            }
+          });
+          subs.push(sub);
+        } catch (_e) {
+          settled += 1;
+        }
+      }
+      if (settled >= readRelays.length) {
+        clearTimeout(timer);
+        finish();
+      }
+    });
+    const ok = await done;
+    if (!ok) return null;
+    const numbers = [];
+    for (const [pk, ev] of latestByPubkey.entries()) {
+      if (pk === this._equipmentPubkey) continue;
+      const parsed = parseEquipmentState(ev.content);
+      if (!parsed) continue;
+      for (const t of lotteryMyTickets(pk, parsed.investment, parsed.lottery, config)) {
+        numbers.push(t.n);
+      }
+    }
+    for (const t of this._myLotteryTickets(config)) numbers.push(t.n);
+    if (!numbers.length) return null;
+    const winners = drawLotteryWinners(numbers, config);
+    this._lotteryWinnersByMonth = { ...(this._lotteryWinnersByMonth || {}), [config.monthKey]: winners };
+    return winners;
+  }
+
   _settleInvestments() {
     if (!this._equipmentPubkey || this._isReadOnly()) return;
     const result = settleInvestments(this._equipment.investment, this._equipment.uro, Date.now());
@@ -2830,7 +3170,25 @@ class UrouroController {
         playFamicomSfx('urouroCoinPickup', { volumeScale: 0.45 });
       }
     } catch (_e) { }
-    this._showRewardToast(tr('urouro.invest.ordered'));
+    // うろくじ対象期間なら、注文で付いた枚数を添えて知らせる
+    const lotteryConfig = this._lotteryConfig();
+    const todayKey = jstDateKey(Date.now());
+    const ticketCount = !order.watch && isLotteryWindowDate(todayKey, lotteryConfig)
+      ? lotteryTicketsForStake(order.stake)
+      : 0;
+    if (ticketCount > 0) {
+      this._showRewardToast(
+        tr('urouro.invest.ordered'),
+        tr('urouro.lottery.got', { count: ticketCount })
+      );
+      try {
+        if (!(typeof document !== 'undefined' && document.hidden)) {
+          playFamicomSfx('urouroLotteryGet', { volumeScale: 0.5 });
+        }
+      } catch (_e) { }
+    } else {
+      this._showRewardToast(tr('urouro.invest.ordered'));
+    }
     return true;
   }
 
@@ -3694,7 +4052,12 @@ class UrouroController {
       btn.setAttribute('aria-pressed', isEquipped ? 'true' : 'false');
       const emoji = document.createElement('span');
       emoji.className = 'urouro-item-box-emoji';
-      emoji.textContent = item.emoji;
+      if (item.draw) {
+        // うろくじの券は描画で色分けする
+        emoji.innerHTML = lotteryTicketSvg(item.draw);
+      } else {
+        emoji.textContent = item.emoji;
+      }
       const name = document.createElement('span');
       name.className = 'urouro-item-box-name';
       name.textContent = isOwned ? tr(`urouro.item.${item.id}`) : tr('urouro.zukanUnknown');
@@ -4018,6 +4381,9 @@ class UrouroController {
 
     grid.appendChild(el('div', 'urouro-invest-note', tr('urouro.invest.howto')));
 
+    // うろくじ（対象期間と発表後の受け取り期間だけ出す）
+    this._renderLotterySection(grid, el);
+
     // 履歴と集計
     const stats = investmentStats(this._equipment.investment);
     if (history.length) {
@@ -4038,6 +4404,88 @@ class UrouroController {
           `urouro-invest-history-right${h.delta > 0 ? ' is-pos' : (h.delta < 0 ? ' is-neg' : '')}`,
           rightText));
         grid.appendChild(row);
+      }
+    }
+  }
+
+  /**
+   * うろくじの表示（投資タブ内）。今月の券と、過去月の結果の見返し。
+   * 発表後は開いたときに判明が走る（取りこぼし防止の経路）。
+   */
+  _renderLotterySection(grid, el) {
+    const now = Date.now();
+    const config = this._lotteryConfig();
+    const todayKey = jstDateKey(now);
+    const inWindow = isLotteryWindowDate(todayKey, config);
+    const announced = lotteryAnnounced(config, now);
+    // 過去月の履歴（判明済み、または券を持っている月）
+    const history = [];
+    for (let back = 1; back <= 5; back++) {
+      const past = lotteryConfigForMonthKey(lotteryShiftMonth(config.monthKey, -back));
+      if (!past) continue;
+      const claimed = lotteryMonthState(this._equipment.lottery, past.monthKey).claimed;
+      const tickets = this._myLotteryTickets(past);
+      if (claimed || tickets.length) history.push({ config: past, claimed, tickets });
+    }
+    if (!inWindow && !announced && !history.length) return;
+    if (this._lotteryPendingMonths().length) {
+      // 投資タブを開いたときも判明させる（看板が主経路、こちらは保険）
+      this._maybeRevealLottery();
+    }
+    const box = el('div', 'urouro-lottery-box');
+    box.appendChild(el('div', 'urouro-lottery-head', this._lotteryTitle(config)));
+    const tickets = this._myLotteryTickets(config);
+    const claimed = lotteryMonthState(this._equipment.lottery, config.monthKey).claimed;
+    if (tickets.length) {
+      box.appendChild(el('div', '', tr('urouro.lottery.count', { count: tickets.length })));
+      const list = el('div', 'urouro-lottery-tickets');
+      const winners = this._lotteryWinnersFor(config);
+      const winSet = new Set(winners
+        ? [...(winners[1] || []), ...(winners[2] || []), ...(winners[3] || [])]
+        : []);
+      for (const t of tickets) {
+        const chip = el('span', `urouro-lottery-ticket${winSet.has(t.n) ? ' is-win' : ''}`);
+        chip.appendChild(el('span', '', t.n));
+        chip.appendChild(el('span', 'urouro-lottery-ticket-src',
+          `${t.date.slice(5)} ${t.src === 'drop' ? tr('urouro.lottery.srcDrop') : tr('urouro.lottery.srcInvest')}`));
+        list.appendChild(chip);
+      }
+      box.appendChild(list);
+    } else {
+      box.appendChild(el('div', 'urouro-invest-note', tr('urouro.lottery.none')));
+    }
+    if (claimed) {
+      box.appendChild(el('div', 'urouro-lottery-result', this._lotteryResultText(config, claimed.tier)));
+    } else if (announced) {
+      box.appendChild(el('div', 'urouro-invest-note', tr('urouro.lottery.checking')));
+    } else {
+      box.appendChild(el('div', 'urouro-invest-note',
+        tr(config.jumbo ? 'urouro.lottery.announceWaitJumbo' : 'urouro.lottery.announceWait')));
+    }
+    box.appendChild(el('div', 'urouro-invest-note',
+      tr(config.jumbo ? 'urouro.lottery.howtoJumbo' : 'urouro.lottery.howto')));
+    grid.appendChild(box);
+    if (history.length) {
+      grid.appendChild(el('div', 'urouro-ach-head', tr('urouro.lottery.historyHead')));
+      for (const h of history) {
+        const row = el('div', 'urouro-lottery-history-row');
+        const label = `${tr('urouro.lottery.monthLabel', { year: h.config.year, month: h.config.month })}`
+          + (h.config.jumbo ? ` ${tr('urouro.lottery.titleJumbo')}` : '');
+        const count = h.claimed ? h.claimed.tickets.length : h.tickets.length;
+        row.appendChild(el('span', 'urouro-lottery-history-label',
+          `${label}・${tr('urouro.lottery.count', { count })}`));
+        const right = h.claimed
+          ? (h.claimed.tier > 0
+            ? tr('urouro.lottery.historyWin', { tier: h.claimed.tier, uro: h.claimed.uro })
+            : tr('urouro.lottery.historyHazure'))
+          : tr('urouro.lottery.checking');
+        row.appendChild(el('span', 'urouro-lottery-history-result', right));
+        grid.appendChild(row);
+        if (h.claimed && h.claimed.winners) {
+          const w = h.claimed.winners;
+          grid.appendChild(el('div', 'urouro-invest-note',
+            `1等: ${(w[1] || []).join('・') || '-'}／2等: ${(w[2] || []).join('・') || '-'}／3等: ${(w[3] || []).join('・') || '-'}`));
+        }
       }
     }
   }
@@ -5556,7 +6004,7 @@ class UrouroController {
         kind: UROURO_EQUIPMENT_KIND,
         created_at: Math.floor(Date.now() / 1000),
         tags: [['d', UROURO_EQUIPMENT_D_TAG], ['t', UROURO_T_TAG]],
-        content: buildEquipmentContent(this._equipment.equipped, this._equipment.owned, this._equipment.uro, this._equipment.achievements, this._equipment.counters, this._equipment.coinEvents, this._equipment.coinPractice, this._equipment.plazaPostReward, this._equipment.investment),
+        content: buildEquipmentContent(this._equipment.equipped, this._equipment.owned, this._equipment.uro, this._equipment.achievements, this._equipment.counters, this._equipment.coinEvents, this._equipment.coinPractice, this._equipment.plazaPostReward, this._equipment.investment, this._equipment.lottery),
         pubkey: pk
       });
     } catch (_e) {
@@ -5640,6 +6088,7 @@ class UrouroController {
               coinPractice: merged.coinPractice,
               plazaPostReward: merged.plazaPostReward,
               investment: merged.investment,
+              lottery: merged.lottery,
               updatedAt: merged.updatedAt
             };
             this._absorbSyncedAchievements();

@@ -2106,6 +2106,101 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   font-weight: 700;
 }
 
+/* 年末宝くじ: 券の描画（金・銀・銅・参加賞）と一覧 */
+.urouro-equip svg {
+  width: 1.5em;
+  height: auto;
+  display: block;
+  filter: drop-shadow(0 2px 3px rgba(71, 85, 105, 0.35));
+}
+.urouro-drop-ticket {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform: translate(-50%, -88%);
+  animation: urouro-drop-bob 1.8s ease-in-out infinite;
+}
+.urouro-drop-ticket svg {
+  width: 38px;
+  height: auto;
+  display: block;
+  filter:
+    drop-shadow(0 0 3px rgba(255, 255, 255, 0.95))
+    drop-shadow(0 3px 4px rgba(71, 85, 105, 0.35));
+}
+.urouro-item-box-emoji svg {
+  width: 40px;
+  height: auto;
+  display: block;
+  margin: 2px auto;
+}
+.urouro-lottery-box {
+  margin-top: 6px;
+  padding: 8px;
+  border-radius: 10px;
+  background: rgba(251, 191, 36, 0.12);
+  border: 1px solid rgba(217, 119, 6, 0.35);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.urouro-lottery-head {
+  font-weight: 800;
+  color: #92400e;
+}
+.urouro-lottery-tickets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.urouro-lottery-ticket {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: #fffdf5;
+  border: 1px solid rgba(217, 119, 6, 0.45);
+  font-size: 0.8rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.urouro-lottery-ticket.is-win {
+  background: rgba(251, 191, 36, 0.35);
+  border-color: rgba(217, 119, 6, 0.95);
+  color: #92400e;
+}
+.urouro-lottery-ticket-src {
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: #64748b;
+}
+.urouro-lottery-result {
+  font-weight: 800;
+  color: #92400e;
+}
+.urouro-lottery-history-row {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  padding: 3px 2px;
+  font-size: 0.82rem;
+}
+.urouro-lottery-history-result {
+  font-weight: 700;
+  color: #92400e;
+  text-align: right;
+}
+.urouro-sign-lottery {
+  margin-top: 8px;
+  padding: 8px;
+  border-radius: 10px;
+  background: rgba(251, 191, 36, 0.12);
+  border: 1px solid rgba(217, 119, 6, 0.35);
+  white-space: pre-line;
+}
+
 .urouro-wakari-type-title {
   font-weight: 800;
   color: #92400e;

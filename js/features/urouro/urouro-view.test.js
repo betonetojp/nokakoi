@@ -168,6 +168,10 @@ import {
   RETURN_BOOST_DURATION_MS
 } from './urouro-equipment.js';
 import {
+  lotteryMonthState,
+  lotteryNumberFor
+} from './urouro-lottery.js';
+import {
   investmentEntry,
   investmentMarketFor,
   investmentSettleDelta
@@ -628,6 +632,171 @@ describe('urouro-view', () => {
     expect(container.querySelectorAll('.urouro-invest-history-row')).toHaveLength(1);
 
     pauseUrouroView();
+  });
+
+  it('shows uro-kuji tickets in the invest tab during the December jumbo window', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(Date.UTC(2026, 11, 21, 3, 0, 0)); // 2026-12-21 12:00 JST
+    const myPk = 'a'.repeat(64);
+    localStorage.setItem('pubkey', myPk);
+    const state = makeState({ pubkey: myPk });
+    const sm = makeSettingsManager();
+    getAppState.mockReturnValue(state);
+    getSettingsManager.mockReturnValue(sm);
+
+    const container = document.getElementById('feed-urouro');
+    initUrouroView(container, state, sm);
+    resumeUrouroView();
+    const view = _getUrouroControllerForTest();
+    view._equipment.uro = { earned: 120, spent: 0 };
+    // さがる30の注文でうろくじ2枚
+    expect(view._placeInvestmentOrder({ dir: 'down', stake: 30, watch: false })).toBe(true);
+
+    container.querySelector('.urouro-bag-btn').click();
+    container.querySelector('.urouro-item-box-tab[data-mode="invest"]').click();
+    expect(container.querySelector('.urouro-lottery-head')?.textContent).toContain('年末ジャンボうろくじ');
+    const chips = [...container.querySelectorAll('.urouro-lottery-ticket')];
+    expect(chips).toHaveLength(2);
+    expect(chips[0].textContent).toContain(lotteryNumberFor(myPk, '2026-12', 0, 'invest'));
+    expect(container.textContent).toContain('発表は大みそかの夜だよ');
+
+    pauseUrouroView();
+    vi.useRealTimers();
+  });
+
+  it('records a dropped uro-kuji ticket once per day', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(Date.UTC(2026, 11, 22, 3, 0, 0)); // 2026-12-22 12:00 JST
+    const myPk = 'a'.repeat(64);
+    localStorage.setItem('pubkey', myPk);
+    const state = makeState({ pubkey: myPk });
+    const sm = makeSettingsManager();
+    getAppState.mockReturnValue(state);
+    getSettingsManager.mockReturnValue(sm);
+
+    const container = document.getElementById('feed-urouro');
+    initUrouroView(container, state, sm);
+    resumeUrouroView();
+    const view = _getUrouroControllerForTest();
+
+    view._onPickup('lottery-ticket');
+    const month = lotteryMonthState(view._equipment.lottery, '2026-12');
+    expect(month.drops).toEqual({ '2026-12-22': lotteryNumberFor(myPk, '2026-12', 0, 'drop') });
+    // 同じ日に2回目は記録されない
+    view._onPickup('lottery-ticket');
+    expect(Object.keys(lotteryMonthState(view._equipment.lottery, '2026-12').drops)).toHaveLength(1);
+    // 翌日はもう1枚
+    vi.setSystemTime(Date.UTC(2026, 11, 23, 3, 0, 0));
+    view._onPickup('lottery-ticket');
+    expect(Object.keys(lotteryMonthState(view._equipment.lottery, '2026-12').drops)).toHaveLength(2);
+
+    pauseUrouroView();
+    vi.useRealTimers();
+  });
+
+  it('reveals the December jumbo result after the announcement and pays out once', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(Date.UTC(2026, 11, 31, 12, 30, 0)); // 2026-12-31 21:30 JST
+    const myPk = 'a'.repeat(64);
+    localStorage.setItem('pubkey', myPk);
+    const state = makeState({ pubkey: myPk });
+    const sm = makeSettingsManager();
+    getAppState.mockReturnValue(state);
+    getSettingsManager.mockReturnValue(sm);
+
+    const container = document.getElementById('feed-urouro');
+    initUrouroView(container, state, sm);
+    resumeUrouroView();
+    const view = _getUrouroControllerForTest();
+    view._equipment.uro = { earned: 100, spent: 0 };
+    view._equipment.investment = {
+      '2026-12-21': {
+        dir: 'down', stake: 100, escrow: 100, watch: false,
+        orderedAt: Date.UTC(2026, 11, 21, 3, 0, 0), settled: true, delta: 0, settledAt: Date.UTC(2026, 11, 22, 3, 0, 0)
+      }
+    };
+    const myFirst = lotteryNumberFor(myPk, '2026-12', 0, 'invest');
+    view._lotteryWinnersByMonth = {
+      '2026-12': { 1: [myFirst], 2: ['0001', '0002', '0003'], 3: ['0004'] }
+    };
+
+    await view._maybeRevealLottery();
+    const claimed = lotteryMonthState(view._equipment.lottery, '2026-12').claimed;
+    expect(claimed).toMatchObject({ tier: 1, uro: 1000 });
+    expect(claimed.tickets).toHaveLength(3);
+    expect(view._equipment.uro.earned).toBe(1100);
+    expect(view._equipment.owned).toContain('lottery-gold');
+    // 二度判明しても二重払いにならない
+    await view._maybeRevealLottery();
+    expect(view._equipment.uro.earned).toBe(1100);
+
+    // 看板のお知らせに当選番号が出る
+    view._renderSignLottery();
+    const signText = [...container.querySelectorAll('.urouro-sign-lottery')].map(el => el.textContent).join('\n');
+    expect(signText).toContain('年末ジャンボうろくじ');
+    expect(signText).toContain(myFirst);
+
+    pauseUrouroView();
+    vi.useRealTimers();
+  });
+
+  it('reveals a normal-month result with uro only and keeps December history visible', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(Date.UTC(2027, 0, 31, 12, 30, 0)); // 2027-01-31 21:30 JST
+    const myPk = 'a'.repeat(64);
+    localStorage.setItem('pubkey', myPk);
+    const state = makeState({ pubkey: myPk });
+    const sm = makeSettingsManager();
+    getAppState.mockReturnValue(state);
+    getSettingsManager.mockReturnValue(sm);
+
+    const container = document.getElementById('feed-urouro');
+    initUrouroView(container, state, sm);
+    resumeUrouroView();
+    const view = _getUrouroControllerForTest();
+    view._equipment.uro = { earned: 50, spent: 0 };
+    view._equipment.investment = {
+      '2027-01-10': {
+        dir: 'up', stake: 30, escrow: 30, watch: false,
+        orderedAt: Date.UTC(2027, 0, 10, 3, 0, 0), settled: true, delta: 0, settledAt: Date.UTC(2027, 0, 11, 3, 0, 0)
+      }
+    };
+    // 12月分は受け取り済み（履歴表示の材料）
+    view._equipment.lottery = {
+      months: {
+        '2026-12': {
+          drops: {},
+          claimed: {
+            tier: 3, uro: 100, at: Date.UTC(2027, 0, 1, 0, 0, 0),
+            winners: { 1: ['0001'], 2: ['0002'], 3: ['0003'] },
+            tickets: ['0003']
+          }
+        }
+      }
+    };
+    const myFirst = lotteryNumberFor(myPk, '2027-01', 0, 'invest');
+    view._lotteryWinnersByMonth = {
+      '2027-01': { 1: ['9999'], 2: [myFirst, '0002', '0003'], 3: ['0004'] }
+    };
+
+    await view._maybeRevealLottery();
+    expect(lotteryMonthState(view._equipment.lottery, '2027-01').claimed)
+      .toMatchObject({ tier: 2, uro: 100 });
+    expect(view._equipment.uro.earned).toBe(150);
+    // 通常月はアイテムなし
+    expect(view._equipment.owned).not.toContain('lottery-silver');
+
+    // 投資タブで12月の結果を見返せる
+    container.querySelector('.urouro-bag-btn').click();
+    container.querySelector('.urouro-item-box-tab[data-mode="invest"]').click();
+    expect(container.querySelector('.urouro-lottery-head')?.textContent).toContain('うろくじ抽選');
+    const historyRows = [...container.querySelectorAll('.urouro-lottery-history-row')];
+    expect(historyRows).toHaveLength(1);
+    expect(historyRows[0].textContent).toContain('2026年12月');
+    expect(historyRows[0].textContent).toContain('3等');
+
+    pauseUrouroView();
+    vi.useRealTimers();
   });
 
   it('uses the first petname character as the fallback face, not the 📛 badge', () => {

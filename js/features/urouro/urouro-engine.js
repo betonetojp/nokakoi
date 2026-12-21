@@ -7,6 +7,7 @@ import { getGraphemeClusterEnd, resolveReactionCustomEmoji } from '../../utils/u
 import { sanitizeUrlCandidate } from '../../utils/sanitize-url.js';
 import { extractMatchWords, findSharedWordTarget } from './urouro-words.js';
 import { pickDropItem, sanitizeEquipped, URO_COIN_DROP_ID, jstDateKey, activeSeasonalEventsJst, omikujiResultFor } from './urouro-equipment.js';
+import { LOTTERY_DROP_ID } from './urouro-lottery.js';
 import {
   UROURO_ACTION_KIND as UROURO_ACTION_KIND_ENV,
   UROURO_ACTION_KINDS,
@@ -2399,9 +2400,22 @@ export class UrouroEngine {
         break;
       }
     }
+    // 年末宝くじ: 対象期間だけ、かなり希少に落ちる（1日1枚までの判定は
+    // ビュー側が lotteryChance を 0 にして行う。秘密条件とは独立）
+    const lotteryChance = Number(this._dropContext.lotteryChance) || 0;
+    if (lotteryChance > 0 && this.random() < lotteryChance) {
+      this.drops.push({
+        id: `drop_${this._nextEntityId++}`,
+        itemId: LOTTERY_DROP_ID,
+        x,
+        y,
+        spawnedAt: now,
+        expiresAt: now + DROP_LIFETIME_MS
+      });
+      return;
+    }
     const coinChance = Number(this._dropContext.coinChance) || 0;
-    if (coinChance > 0 && this.random() < coinChance) {
-      const boost = !!this._dropContext.coinBoost;
+    if (coinChance > 0 && this.random() < coinChance) {      const boost = !!this._dropContext.coinBoost;
       const amount = boost
         ? 3 + Math.floor(this.random() * 3)
         : 1 + Math.floor(this.random() * 2);

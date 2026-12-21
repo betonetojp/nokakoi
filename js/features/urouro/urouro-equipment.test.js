@@ -107,14 +107,14 @@ describe('urouro-equipment', () => {
       .toEqual({
         equipped: { head: 'cap' }, owned: ['cap', 'flag'],
         uro: { earned: 0, spent: 0 }, achievements: ['plaza-post'], counters: {},
-        coinEvents: { results: {} }, coinPractice: {}, plazaPostReward: {}, investment: {}
+        coinEvents: { results: {} }, coinPractice: {}, plazaPostReward: {}, investment: {}, lottery: { months: {} }
       });
     // v:1（ownedなし）は装備中を所持として読む
     expect(parseEquipmentState('{"v":1,"equipped":{"hand":"umbrella"}}'))
       .toEqual({
         equipped: { hand: 'umbrella' }, owned: ['umbrella'],
         uro: { earned: 0, spent: 0 }, achievements: [], counters: {},
-        coinEvents: { results: {} }, coinPractice: {}, plazaPostReward: {}, investment: {}
+        coinEvents: { results: {} }, coinPractice: {}, plazaPostReward: {}, investment: {}, lottery: { months: {} }
       });
     // 実績フラグは和集合で統合される
     const merged = mergeEquipmentState(
@@ -793,7 +793,7 @@ describe('urouro-equipment', () => {
     const content = buildEquipmentContent(
       {}, [], null, [], null, { results: {} }, { '2026-12-21': { best: 14, total: 25 } }
     );
-    expect(JSON.parse(content).v).toBe(8);
+    expect(JSON.parse(content).v).toBe(9);
     expect(JSON.parse(content).coinPractice).toEqual({ '2026-12-21': { best: 14, total: 25 } });
     expect(parseEquipmentState(content).coinPractice)
       .toEqual({ '2026-12-21': { best: 14, total: 25 } });
@@ -883,7 +883,7 @@ describe('urouro-equipment', () => {
     const content = buildEquipmentContent(
       {}, [], null, [], null, null, null, { '2026-12-21': 5 }
     );
-    expect(JSON.parse(content).v).toBe(8);
+    expect(JSON.parse(content).v).toBe(9);
     expect(parseEquipmentState(content).plazaPostReward).toEqual({ '2026-12-21': 5 });
     // 記録の無い旧contentも読める
     const legacy = JSON.stringify({ v: 6, equipped: {}, owned: [] });
@@ -910,7 +910,7 @@ describe('urouro-equipment', () => {
     const content = buildEquipmentContent(
       {}, [], null, [], null, null, null, null, { '2026-12-21': record }
     );
-    expect(JSON.parse(content).v).toBe(8);
+    expect(JSON.parse(content).v).toBe(9);
     expect(parseEquipmentState(content).investment).toEqual({ '2026-12-21': record });
     // 投資記録の無い旧content（v:7）も読める
     const legacy = JSON.stringify({ v: 7, equipped: {}, owned: [] });
@@ -928,6 +928,41 @@ describe('urouro-equipment', () => {
       { investment: { '2026-12-21': record } }, {}, 1000, 2000
     );
     expect(localOnly.differsFromRemote).toBe(true);
+  });
+
+  it('round-trips lottery state through equipment content and merge', () => {
+    const lottery = {
+      months: {
+        '2026-12': {
+          drops: { '2026-12-21': '0123' },
+          claimed: {
+            tier: 2, uro: 300, at: 1234,
+            winners: { 1: ['0001'], 2: ['0123', '0002', '0003'], 3: [] },
+            tickets: ['0123']
+          }
+        }
+      }
+    };
+    const content = buildEquipmentContent(
+      {}, [], null, [], null, null, null, null, null, lottery
+    );
+    expect(JSON.parse(content).v).toBe(9);
+    expect(parseEquipmentState(content).lottery).toEqual(lottery);
+    // 宝くじの無い旧content（v:8）も読める
+    const legacy = JSON.stringify({ v: 8, equipped: {}, owned: [] });
+    expect(parseEquipmentState(legacy).lottery).toEqual({ months: {} });
+    // 統合は月ごとのドロップ和集合＋受け取り済み優先
+    const merged = mergeEquipmentState(
+      { lottery: { months: { '2026-12': { drops: { '2026-12-22': '4567' }, claimed: null } } } },
+      { lottery },
+      1000, 2000
+    );
+    expect(merged.lottery.months['2026-12'].drops).toEqual({ '2026-12-21': '0123', '2026-12-22': '4567' });
+    expect(merged.lottery.months['2026-12'].claimed).toEqual(lottery.months['2026-12'].claimed);
+    expect(merged.differsFromRemote).toBe(true);
+    // 宝くじ景品アイテムはドロップ抽選に出ない
+    expect(dropWeight(getUrouroItem('lottery-gold'), {})).toBe(0);
+    expect(dropWeight(getUrouroItem('lottery-hazure'), {})).toBe(0);
   });
 
   it('multiplies drop weight by the return boost for every item, stacking with the companion boost', () => {
