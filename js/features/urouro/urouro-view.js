@@ -372,6 +372,8 @@ const FALLBACK_TEXT = {
 };
 
 // 実績帳。hidden は達成するまで存在が見えない
+// revealAfter は前段の実績を達成するまで一覧に出ない段階公開
+// （自分がその実績自体を達成済みなら必ず出る）
 // 並び順: チュートリアル的なもの（広場の機能を一通り触る）から難しいものへ。
 // 条件秘密は後ろ、hidden は最後。local は進捗が端末ローカル寄りのもので
 // 色味を変える（並びとは独立に、行の色で区別する）
@@ -410,8 +412,8 @@ const UROURO_ACHIEVEMENTS = [
   { id: 'practice-streak-3' },
   { id: 'anchor-50' },
   { id: 'spent-100' },
-  { id: 'spent-500' },
-  { id: 'spent-1000' },
+  { id: 'spent-500', revealAfter: 'spent-100' },
+  { id: 'spent-1000', revealAfter: 'spent-500' },
   // 条件秘密
   { id: 'rain-shelter', local: true },
   { id: 'dance-circle', local: true },
@@ -3222,6 +3224,16 @@ class UrouroController {
     this._checkAchievements();
   }
 
+  // 実績が一覧に出るか。達成済みは常に表示。hidden は達成まで出ない。
+  // revealAfter（段階公開）は前段の実績が達成済みになるまで出ない
+  _achievementVisible(def, ach) {
+    const unlocked = (ach && ach.unlocked) || {};
+    if (unlocked[def.id]) return true;
+    if (def.hidden) return false;
+    if (def.revealAfter && !unlocked[def.revealAfter]) return false;
+    return true;
+  }
+
   _achievementMet(id) {
     const ach = this._achievements;
     const owned = this._equipment.owned || [];
@@ -3413,7 +3425,7 @@ class UrouroController {
     if (this.itemBoxTitle) {
       if (achMode) {
         const ach = this._ensureAchievements();
-        const visible = UROURO_ACHIEVEMENTS.filter(d => !d.hidden || (ach && ach.unlocked[d.id]));
+        const visible = UROURO_ACHIEVEMENTS.filter(d => this._achievementVisible(d, ach));
         const done = visible.filter(d => ach && ach.unlocked[d.id]).length;
         this.itemBoxTitle.textContent = `${tr('urouro.achievements')} ${done} / ${visible.length}`;
       } else if (badgeMode) {
@@ -3746,10 +3758,10 @@ class UrouroController {
       row.appendChild(times);
       grid.appendChild(row);
     });
-    // 実績一覧（隠しは達成するまで出ない）
+    // 実績一覧（隠し・段階公開の未公開分は出ない）
     for (const def of UROURO_ACHIEVEMENTS) {
       const done = !!ach.unlocked[def.id];
-      if (def.hidden && !done) continue;
+      if (!this._achievementVisible(def, ach)) continue;
       const row = document.createElement('div');
       row.className = `urouro-ach-row${done ? ' is-done' : ' is-locked'}${def.local ? ' is-local' : ''}`;
       const check = document.createElement('span');

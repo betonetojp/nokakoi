@@ -2600,15 +2600,18 @@ it('resizes history overlay by dragging its top handle within min/max', () => {
       '雨宿り', 'ダンスの輪', 'お供ドロップ率アップを体験した'
     ]);
     expect(titles).not.toContain('ウーロ長者');
-    // 初詣（正月のおみくじ）を足して表示実績は35件（隠し4件は未達成で出ない）
+    // 初詣（正月のおみくじ）を足して表示実績は35件（隠し4件は未達成で出ない）。
+    // 消費系は段階公開: 常連（100）未達成なので太っ腹・大盤振る舞いは出ず、分母は33
     expect(titles).toContain('初詣');
     expect(titles).toContain('はじめてのシャワー');
     expect(titles).toContain('シャワーコレクター');
-    expect(titles).toContain('大盤振る舞い');
+    expect(titles).toContain('お店の常連');
+    expect(titles).not.toContain('太っ腹');
+    expect(titles).not.toContain('大盤振る舞い');
     expect(titles).not.toContain('ウーロ大長者');
     expect(titles).not.toContain('ウーロ王');
     expect(container.querySelector('.urouro-item-box-title').textContent)
-      .toContain('5 / 35');
+      .toContain('5 / 33');
 
     pauseUrouroView();
   });
@@ -2661,6 +2664,74 @@ it('resizes history overlay by dragging its top handle within min/max', () => {
     expect(titles).toContain('ウーロ大長者');
     expect(titles).not.toContain('ウーロ王');
     expect(titles).toContain('シャワーコレクター');
+    // 消費1000で一気に達成した分は段階公開でも全部見える
+    expect(titles).toContain('お店の常連');
+    expect(titles).toContain('太っ腹');
+    expect(titles).toContain('大盤振る舞い');
+
+    pauseUrouroView();
+  });
+
+  it('reveals spending achievements in stages as the previous tier unlocks', () => {
+    const myPk = 'a'.repeat(64);
+    const state = makeState({ pubkey: myPk });
+    const sm = makeSettingsManager();
+    getAppState.mockReturnValue(state);
+    getSettingsManager.mockReturnValue(sm);
+    const container = document.getElementById('feed-urouro');
+    initUrouroView(container, state, sm);
+    resumeUrouroView();
+    const view = _getUrouroControllerForTest();
+    view._ensureOwnEquipment();
+    view._performAction = vi.fn();
+    const ach = view._ensureAchievements();
+
+    container.querySelector('.urouro-bag-btn').click();
+    container.querySelector('.urouro-item-box-tab[data-mode="achievements"]').click();
+    const titles = () => [...container.querySelectorAll('.urouro-ach-title')]
+      .map(el => el.textContent);
+    const titleText = () =>
+      container.querySelector('.urouro-item-box-title').textContent;
+
+    // 消費50: 常連だけ見えて、太っ腹・大盤振る舞いは出ない（分母33）
+    view._equipment.uro = { earned: 50, spent: 50 };
+    view._checkAchievements({ silent: true });
+    view._renderItemBox();
+    expect(ach.unlocked['spent-100']).toBeFalsy();
+    expect(titles()).toContain('お店の常連');
+    expect(titles()).not.toContain('太っ腹');
+    expect(titles()).not.toContain('大盤振る舞い');
+    expect(titleText()).toContain('/ 33');
+
+    // 消費150: 常連が解除され、太っ腹が出る（大盤振る舞いはまだ。分母34）
+    view._equipment.uro = { earned: 150, spent: 150 };
+    view._checkAchievements({ silent: true });
+    view._renderItemBox();
+    expect(ach.unlocked['spent-100']).toBeTruthy();
+    expect(ach.unlocked['spent-500']).toBeFalsy();
+    expect(titles()).toContain('太っ腹');
+    expect(titles()).not.toContain('大盤振る舞い');
+    expect(titleText()).toContain('/ 34');
+
+    // 消費600: 太っ腹が解除され、大盤振る舞いが出る（分母35）
+    view._equipment.uro = { earned: 600, spent: 600 };
+    view._checkAchievements({ silent: true });
+    view._renderItemBox();
+    expect(ach.unlocked['spent-500']).toBeTruthy();
+    expect(ach.unlocked['spent-1000']).toBeFalsy();
+    expect(titles()).toContain('大盤振る舞い');
+    expect(titleText()).toContain('/ 35');
+
+    // 消費1200: 3件とも解除済みで全部見える
+    view._equipment.uro = { earned: 1200, spent: 1200 };
+    view._checkAchievements({ silent: true });
+    view._renderItemBox();
+    for (const id of ['spent-100', 'spent-500', 'spent-1000']) {
+      expect(ach.unlocked[id], id).toBeTruthy();
+    }
+    expect(titles()).toContain('お店の常連');
+    expect(titles()).toContain('太っ腹');
+    expect(titles()).toContain('大盤振る舞い');
 
     pauseUrouroView();
   });
