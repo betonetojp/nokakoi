@@ -84,7 +84,6 @@ import {
   hasPendingActivityCoin,
   markActivityCoinClaimed,
   UROURO_SEASONAL_EVENTS,
-  activeSeasonalEvents,
   activeSeasonalEventsJst,
   UROURO_COUNTER_MAX,
   consumeActiveDay,
@@ -149,6 +148,10 @@ const FALLBACK_TEXT = {
   'urouro.sign.channel': 'うろうろチャンネルを見る',
   'urouro.sign.stats': 'みんなの統計を見る',
   'urouro.sign.practice': '今日のコイン練習',
+  'urouro.sign.practiceNeedLogin': 'ログインすると練習できるよ',
+  'urouro.sign.practiceSmallStage': '広場が小さい間は練習できないよ',
+  'urouro.sign.practiceShowerNow': 'いまシャワーが降ってるよ。終わったら練習できるよ',
+  'urouro.sign.practiceUnavailable': 'いまは練習できないよ',
   'urouro.betaGround': 'ここはベータテスト用広場です🧸',
   'urouro.sign.howtoBody': '・落ちてるものに近づくと拾えるよ。うろびとをタップすると投稿が見えるよ\n・アクションメニューでジャンプ・ダンス・ハイタッチ\n・アイテムボックスで付け替え、図鑑でコレクション確認\n・クラッカーと花火と焚き火はウーロで買えるよ\n・ときどき赤いコインのシャワーが降るよ。アンカーをタップするとダッシュできるよ\n・練習は上のボタンから毎日できるよ。練習はみんな40まい、シャワーは画面の大きさで数が変わるよ\n・べたみゅにZapのコメントで「シャワー」と聞くと、次のシャワーのヒントが返ってくるよ\n・βマークはベータ広場から来てるうろびとの印だよ',
   'urouro.sign.from': 'べたみゅより🧸',
@@ -897,10 +900,14 @@ class UrouroController {
     this._onEventPublished = (e) => {
       const ev = e && e.detail ? e.detail.event : null;
       if (!ev) return;
-      // うろうろチャンネルへの投稿は広場を開いていない間も数える
-      // （解除のお知らせは次に広場へ来たときに出る）
-      if (ev.kind === 42 && Array.isArray(ev.tags)
-        && ev.tags.some(tag => tag[0] === 'e' && tag[1] === UROURO_CHANNEL_ID)) {
+      // うろうろチャンネルへの投稿・リアクションは広場を開いていない間も数える
+      // （解除のお知らせは次に広場へ来たときに出る）。
+      // リアクション（kind 7）は対象がチャンネル投稿かどうかをここでは
+      // 判定できないが、カウンタの取り込み自体は max 統合で無害なので
+      // 種別を問わず取り込む（記録は発行フック側で済んでいる）
+      const isUrouroChannelPost = ev.kind === 42 && Array.isArray(ev.tags)
+        && ev.tags.some(tag => tag[0] === 'e' && tag[1] === UROURO_CHANNEL_ID);
+      if (isUrouroChannelPost || ev.kind === 7) {
         // 加算は発行フック側で済んでいる。実績帳が読み込み済みのときだけ
         // 保存済みカウンタを取り込む（未読み込みなら次に広場へ来たとき読まれる。
         // ここで読み込むと、離れている間に解除まで進んでしまう）
@@ -1135,8 +1142,8 @@ class UrouroController {
     const body = document.createElement('div');
     body.className = 'urouro-sign-body';
     if (tab === 'news' && !UROURO_BETA) {
-      // 季節行は開催中のイベントで切り替える（ドロップ・装飾と同じ地元日付判定）
-      const active = activeSeasonalEvents(new Date());
+      // 季節行は開催中のイベントで切り替える（ドロップ・装飾・おみくじと同じJST判定）
+      const active = activeSeasonalEventsJst(Date.now());
       const seasonLine = active.has('christmas')
         ? tr('urouro.sign.newsSeasonChristmas')
         : active.has('newyear')
@@ -1170,13 +1177,25 @@ class UrouroController {
       practiceBtn.type = 'button';
       practiceBtn.className = 'urouro-sign-channel-btn urouro-sign-practice-btn';
       practiceBtn.textContent = tr('urouro.sign.practice');
+      // 始められない状態では非活性にして理由を添える（押して無反応に見せない）
+      const practiceBlockKey = this._coinPracticeBlockKey();
+      if (practiceBlockKey) practiceBtn.disabled = true;
       practiceBtn.addEventListener('click', (e) => {
         e.stopPropagation();
         if (this._startCoinPractice() && this.signPanelEl) {
           this.signPanelEl.hidden = true;
+        } else {
+          // 状態が変わっていたら理由表示を更新する
+          this._renderSignPanel();
         }
       });
       this.signPanelEl.appendChild(practiceBtn);
+      if (practiceBlockKey) {
+        const note = document.createElement('div');
+        note.className = 'urouro-sign-practice-note';
+        note.textContent = tr(practiceBlockKey);
+        this.signPanelEl.appendChild(note);
+      }
       this.signPanelEl.appendChild(body);
       // 遊び方の末尾に統計ページへのリンク（ベータはベータ用統計へ）
       const statsBtn = document.createElement('button');
@@ -1205,7 +1224,7 @@ class UrouroController {
 
   _updateSeasonalDecoration() {
     if (!this.seasonalDecorEl) return;
-    const active = activeSeasonalEvents(new Date());
+    const active = activeSeasonalEventsJst(Date.now());
     const ev = UROURO_SEASONAL_EVENTS.find(e => active.has(e.id));
     if (!ev) {
       this.seasonalDecorEl.hidden = true;
@@ -2238,7 +2257,7 @@ class UrouroController {
     const actionCounterKey = ACTION_COUNTER_KEYS[action];
     if (actionCounterKey) this._bumpCounter(actionCounterKey);
     if (PHASE_COUNTED_ACTIONS.has(action)) this._countPlayActivity();
-    if (action === 'omikuji') this._checkAchievements();
+    if (action === 'omikuji' || action === 'anchor') this._checkAchievements();
     const btn = this.actionButtons ? this.actionButtons.get(action) : null;
     if (btn) {
       btn.disabled = true;
@@ -2824,6 +2843,9 @@ class UrouroController {
       this._equipment.updatedAt = Date.now();
       this._saveOwnEquipment();
       if (uroReward > 0) this._updateUroBalanceUi(uroBalance(this._equipment.uro));
+      // 練習系実績（満点・習慣）と報酬で届いたウーロ系をその場で解除する。
+      // 実績フラグを即時公開に乗せるため、公開予約より先に判定する
+      this._checkAchievements();
       // イベント系の結果は即時公開（順位の鮮度）
       this._scheduleEquipmentPublish();
       // 自己ベスト更新だけ、広場のみんなへエフェメラル合図で即時に知らせる
@@ -2854,6 +2876,10 @@ class UrouroController {
         ach.counters.coinEventCoins = Math.min(UROURO_COUNTER_MAX, (ach.counters.coinEventCoins || 0) + tally);
         this._saveAchievements();
       }
+      // シャワー系実績（はじめて・コレクター）と報酬で届いたウーロ系を
+      // その場で解除する。フラグを即時公開に乗せるため公開を予約し直す
+      this._checkAchievements();
+      this._scheduleEquipmentPublish();
       periodTotal = coinEventPeriodTotal(
         this._equipment.coinEvents, jstDateKey(Date.now()).slice(0, 7)
       );
@@ -2950,6 +2976,16 @@ class UrouroController {
    * 日替わり練習を始める（看板ボタンと URL の両方から）。
    * 同じ JST 日付なら全員同じ配置・アンカー順序で競う。始めたら true。
    */
+  // 練習を始められない理由の i18n キー（始められるなら null）
+  _coinPracticeBlockKey() {
+    if (!this._equipmentPubkey || this._isReadOnly()) return 'urouro.sign.practiceNeedLogin';
+    if (!this.active || !this.engine) return 'urouro.sign.practiceUnavailable';
+    if (this.engine.isDropPaused()) return 'urouro.sign.practiceSmallStage';
+    const ev = this.engine.coinEvent;
+    if (ev && !ev.test && !ev.practice) return 'urouro.sign.practiceShowerNow';
+    return null;
+  }
+
   _startCoinPractice() {
     if (!this.active || !this.engine) return false;
     if (!this._equipmentPubkey || this._isReadOnly()) return false;
@@ -2969,6 +3005,8 @@ class UrouroController {
     // ログイン直後の再購読でエンジンがリセットされても、イベントが
     // 最後まで終わるまでは開始を試み直す（終わったら再開しない）
     if (this.engine.coinEvent) return;
+    // クエリが無い通常利用では URLSearchParams を作らずに即終了する
+    if (typeof location !== 'undefined' && !location.search) return;
     let params = null;
     try {
       params = new URLSearchParams(
@@ -3003,6 +3041,8 @@ class UrouroController {
     if (!this.active || !this.engine || this._crossTestStarted) return;
     // ログイン後の広場で始める（コインテストと同じく入場順序に依らない）
     if (!this._equipmentPubkey || this._isReadOnly()) return;
+    // クエリが無い通常利用では URLSearchParams を作らずに即終了する
+    if (typeof location !== 'undefined' && !location.search) return;
     let params = null;
     try {
       params = new URLSearchParams(
@@ -3127,6 +3167,20 @@ class UrouroController {
 
   _saveAchievements() {
     if (!this._achievements || !this._achievementsPubkey) return;
+    // 他経路（チャンネルリアクション記録など）が localStorage へ直接
+    // 加算した分を、古いメモリ値で上書きしないよう書き込み前に取り込む
+    try {
+      const raw = localStorage.getItem(urouroAchievementsStorageKey(this._achievementsPubkey));
+      const stored = raw ? JSON.parse(raw) : null;
+      if (stored && stored.counters) {
+        this._achievements.counters = mergeCounters(this._achievements.counters, stored.counters);
+      }
+      if (stored && stored.unlocked) {
+        for (const [id, at] of Object.entries(stored.unlocked)) {
+          if (!(id in this._achievements.unlocked)) this._achievements.unlocked[id] = at;
+        }
+      }
+    } catch (_e) { }
     try {
       localStorage.setItem(
         urouroAchievementsStorageKey(this._achievementsPubkey),

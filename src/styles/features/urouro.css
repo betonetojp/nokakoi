@@ -2576,6 +2576,18 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   background: #fef2f2;
   border-color: #fca5a5;
 }
+.urouro-sign-practice-btn:disabled {
+  border-color: #e2e8f0;
+  background: #f8fafc;
+  color: #94a3b8;
+  cursor: default;
+}
+.urouro-sign-practice-note {
+  margin: -4px auto 10px;
+  text-align: center;
+  font-size: 0.78rem;
+  color: #64748b;
+}
 
 .urouro-sign-from {
   display: block;

@@ -682,16 +682,17 @@ export async function reactToEvent(state, targetEv, sym = '+') {
     const pubs = await effectiveState.pool.publish(writeRelays, ev);
     await awaitAny(pubs);
     playFamicomSfx('react');
-    notifyPublishedEvent(ev);
     // うろうろチャンネルの投稿へのリアクション回数だけを数える
     // （どの投稿か・誰の投稿かは含めない）。リアクションの入口は
     // 複数ある（フィード委譲・絵文字モーダル・広場詳細）ため、
-    // 全経路が通るここで記録する
+    // 全経路が通るここで記録する。発行通知より先に書く
+    // （通知側の取り込みが古いカウンタで上書きしないように）
     try {
       if (isUrouroChannelMessage(targetEv)) {
         recordUrouroChannelReact(localStorage.getItem('pubkey') || '');
       }
     } catch (_e) { }
+    notifyPublishedEvent(ev);
     return true;
   } catch (e) {
     console.warn('[Actions] リアクション送信失敗', e);

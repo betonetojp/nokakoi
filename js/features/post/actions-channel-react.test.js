@@ -57,6 +57,23 @@ describe('reactToEvent channelReacts wiring', () => {
     expect(readChannelReacts()).toBe(0);
   });
 
+  it('records the count before notifying, so same-tab listeners see it (v2.3.2)', async () => {
+    // 広場ビューは eventPublished の時点で保存済みカウンタを取り込むため、
+    // 記録は通知より先でなければならない（後だと取り込みが古い値を読み、
+    // 次の保存で上書きされて消える）
+    let atNotify = null;
+    const listener = () => { atNotify = readChannelReacts(); };
+    window.addEventListener('nokakoi:eventPublished', listener);
+    try {
+      const ok = await reactToEvent(makeState(), urouroPost, '+');
+      expect(ok).toBe(true);
+    } finally {
+      window.removeEventListener('nokakoi:eventPublished', listener);
+    }
+    expect(atNotify).toBe(1);
+    expect(readChannelReacts()).toBe(1);
+  });
+
   it('does not count when publishing fails', async () => {
     const state = makeState(() => [Promise.reject(new Error('relay down'))]);
     const ok = await reactToEvent(state, urouroPost, '+');

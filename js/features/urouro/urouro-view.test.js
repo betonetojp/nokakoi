@@ -158,6 +158,9 @@ import {
 } from './urouro-avatar-dom.js';
 import {
   recordUrouroChannelPost,
+  recordUrouroChannelReact,
+  urouroAchievementsStorageKey,
+  recordUrouroChannelReact,
   UROURO_CHANNEL_ID,
   jstDateKey,
   recordPlazaEntry,
@@ -1136,6 +1139,92 @@ describe('urouro-view', () => {
     expect(view._equipment.uro.earned).toBe(7);
   });
 
+  it('coin event end unlocks coin achievements immediately', () => {
+    const myPk = 'a'.repeat(64);
+    const state = makeState({ pubkey: myPk });
+    const sm = makeSettingsManager();
+    getAppState.mockReturnValue(state);
+    getSettingsManager.mockReturnValue(sm);
+    const container = document.getElementById('feed-urouro');
+    initUrouroView(container, state, sm);
+    resumeUrouroView();
+    const view = _getUrouroControllerForTest();
+    view._ensureOwnEquipment();
+    const ach = view._ensureAchievements();
+    expect(ach.unlocked['coin-first']).toBeUndefined();
+
+    // シャワー終了のその場ではじめてのシャワーが解除される
+    view._onCoinEventEnd({
+      eventId: 'coin-9', tally: 3, totalCoins: 27,
+      startedAt: Date.now() - 30_000, endsAt: Date.now(), test: false
+    });
+    expect(ach.unlocked['coin-first']).toBeTruthy();
+    // 解除フラグは装備データへ同期され、即時公開が予約される
+    expect(view._equipment.achievements).toContain('coin-first');
+    expect(view._equipmentPublishTimer).toBeTruthy();
+
+    // 練習満点も練習終了のその場で解除される
+    view._performAction = vi.fn();
+    view._onCoinEventEnd({
+      eventId: 'practice-20261221', tally: 40, totalCoins: 40,
+      startedAt: Date.now() - 30_000, endsAt: Date.now(),
+      test: false, practice: true, practiceDate: '2026-12-21'
+    });
+    expect(ach.unlocked['practice-perfect']).toBeTruthy();
+  });
+
+  it('anchor action unlocks the anchor achievement at 50 dashes', async () => {
+    const myPk = 'a'.repeat(64);
+    const state = makeState({ pubkey: myPk });
+    const sm = makeSettingsManager();
+    getAppState.mockReturnValue(state);
+    getSettingsManager.mockReturnValue(sm);
+    const container = document.getElementById('feed-urouro');
+    initUrouroView(container, state, sm);
+    resumeUrouroView();
+    const view = _getUrouroControllerForTest();
+    view._ensureOwnEquipment();
+    const ach = view._ensureAchievements();
+    ach.counters.anchorDashes = 49;
+    view._saveAchievements();
+    expect(ach.unlocked['anchor-50']).toBeUndefined();
+
+    await view._performAction('anchor', [['target', '0.5,0.5']]);
+    expect(ach.counters.anchorDashes).toBe(50);
+    expect(ach.unlocked['anchor-50']).toBeTruthy();
+  });
+
+  it('channel reaction counters recorded outside the plaza survive plaza saves', () => {
+    const myPk = 'a'.repeat(64);
+    const state = makeState({ pubkey: myPk });
+    const sm = makeSettingsManager();
+    getAppState.mockReturnValue(state);
+    getSettingsManager.mockReturnValue(sm);
+    const container = document.getElementById('feed-urouro');
+    initUrouroView(container, state, sm);
+    resumeUrouroView();
+    const view = _getUrouroControllerForTest();
+    view._ensureOwnEquipment();
+    const ach = view._ensureAchievements();
+    expect(ach.counters.channelReacts || 0).toBe(0);
+
+    // チャンネル側の記録経路（localStorage 直接加算）を再現する
+    recordUrouroChannelReact(myPk);
+    recordUrouroChannelReact(myPk);
+    // 広場へ戻ったときの保存（古いメモリ値）で加算が消えない
+    view._bumpCounter('plazaVisits');
+    const stored = JSON.parse(localStorage.getItem(`urouro-achievements:${myPk}`));
+    expect(stored.counters.channelReacts).toBe(2);
+    expect(ach.counters.channelReacts).toBe(2);
+
+    // kind 7 の発行通知でも保存済みカウンタが取り込まれる
+    recordUrouroChannelReact(myPk);
+    view._onEventPublished({
+      detail: { event: { kind: 7, id: 'r1', pubkey: myPk, tags: [], content: '❤️', created_at: 1 } }
+    });
+    expect(ach.counters.channelReacts).toBe(3);
+  });
+
   it('daily practice end records only the best, publishes immediately, and shows the best', () => {
     const myPk = 'a'.repeat(64);
     const state = makeState({ pubkey: myPk });
@@ -1282,6 +1371,248 @@ describe('urouro-view', () => {
     view._maybeStartCoinEventTest();
     expect(view.engine.coinEvent).toBeNull();
     window.history.replaceState({}, '', '/');
+  });
+
+  // ---- v2.3.2: Gemini レビュー指摘の回帰テスト ----
+
+  function initResumedView(myPk) {
+    localStorage.setItem('pubkey', myPk);
+    const state = makeState({ pubkey: myPk });
+    const sm = makeSettingsManager();
+    getAppState.mockReturnValue(state);
+    getSettingsManager.mockReturnValue(sm);
+    const container = document.getElementById('feed-urouro');
+    initUrouroView(container, state, sm);
+    resumeUrouroView();
+    const view = _getUrouroControllerForTest();
+    view._ensureOwnEquipment();
+    return { view, container };
+  }
+
+  it('keeps channelReacts recorded directly in storage when the plaza saves on return (v2.3.2)', () => {
+    const myPk = 'a'.repeat(64);
+    const { view } = initResumedView(myPk);
+    const ach = view._ensureAchievements();
+    const visitsBefore = ach.counters.plazaVisits || 0;
+    expect(ach.counters.channelReacts || 0).toBe(0);
+
+    // チャンネルへのリアクション記録は localStorage へ直接書かれる
+    // （メモリ側のカウンタは古いまま。同タブでは storage イベントも来ない）
+    recordUrouroChannelReact(myPk);
+    expect(JSON.parse(localStorage.getItem(urouroAchievementsStorageKey(myPk)))
+      .counters.channelReacts).toBe(1);
+    expect(ach.counters.channelReacts || 0).toBe(0);
+
+    // 広場へ戻る保存（来訪カウンタの加算→保存）で巻き戻らない
+    view._bumpCounter('plazaVisits');
+    const stored = JSON.parse(localStorage.getItem(urouroAchievementsStorageKey(myPk)));
+    expect(stored.counters.channelReacts).toBe(1);
+    expect(stored.counters.plazaVisits).toBe(visitsBefore + 1);
+    expect(ach.counters.channelReacts).toBe(1);
+  });
+
+  it('unlocks reacts-50 right away when a channel reaction is published in the same tab (v2.3.2)', () => {
+    const myPk = 'a'.repeat(64);
+    const { view } = initResumedView(myPk);
+    const ach = view._ensureAchievements();
+    ach.counters.plazaReacts = 49;
+    view._saveAchievements();
+    expect(ach.unlocked['reacts-50']).toBeFalsy();
+
+    // reactToEvent は記録→通知の順。通知時点で保存済み分が取り込まれて解除される
+    recordUrouroChannelReact(myPk);
+    window.dispatchEvent(new CustomEvent('nokakoi:eventPublished', {
+      detail: {
+        event: {
+          id: 'r'.repeat(64), pubkey: myPk, kind: 7,
+          created_at: Math.floor(Date.now() / 1000), content: '+',
+          tags: [['e', 'b'.repeat(64)], ['k', '42']]
+        }
+      }
+    }));
+    expect(ach.counters.channelReacts).toBe(1);
+    expect(ach.unlocked['reacts-50']).toBeTruthy();
+  });
+
+  it('imports channelReacts written by another window via the storage event', () => {
+    const myPk = 'a'.repeat(64);
+    const { view } = initResumedView(myPk);
+    view._ensureAchievements();
+    expect(view._achievements.counters.channelReacts || 0).toBe(0);
+    window.dispatchEvent(new StorageEvent('storage', {
+      key: urouroAchievementsStorageKey(myPk),
+      newValue: JSON.stringify({ unlocked: {}, bumps: {}, counters: { channelReacts: 3 } })
+    }));
+    expect(view._achievements.counters.channelReacts).toBe(3);
+  });
+
+  it('unlocks coin-first at shower end and carries the flag into the immediate publish (v2.3.2)', () => {
+    const myPk = 'a'.repeat(64);
+    const { view } = initResumedView(myPk);
+    view._onCoinEventEnd({
+      eventId: 'coin-5', tally: 3, totalCoins: 27,
+      startedAt: Date.now() - 30_000, endsAt: Date.now(), test: false
+    });
+    const ach = view._ensureAchievements();
+    expect(ach.unlocked['coin-first']).toBeTruthy();
+    // 解除フラグは即時公開の内容に入っている（60秒のまとめ公開を待たない）
+    expect(view._equipment.achievements).toContain('coin-first');
+    expect(view._equipmentPublishTimer).not.toBeNull();
+    expect(view._equipmentBatchTimer).toBeNull();
+  });
+
+  it('unlocks uro-500 at shower end when the reward crosses the balance (v2.3.2)', () => {
+    const myPk = 'a'.repeat(64);
+    const { view } = initResumedView(myPk);
+    view._equipment.uro = { earned: 499, spent: 0 };
+    view._onCoinEventEnd({
+      eventId: 'coin-6', tally: 1, totalCoins: 27,
+      startedAt: Date.now() - 30_000, endsAt: Date.now(), test: false
+    });
+    const ach = view._ensureAchievements();
+    expect(ach.unlocked['uro-500']).toBeTruthy();
+  });
+
+  it('unlocks coin-month-100 at shower end when the month total crosses 100 (v2.3.2)', () => {
+    const myPk = 'a'.repeat(64);
+    const { view } = initResumedView(myPk);
+    const [y, m] = jstDateKey(Date.now()).slice(0, 7).split('-').map(Number);
+    const bucket = Math.floor(Date.UTC(y, m - 1, 15, 3, 0) / (30 * 60 * 1000));
+    view._equipment.coinEvents = { results: { [`coin-${bucket}`]: 99 } };
+    view._onCoinEventEnd({
+      eventId: `coin-${bucket + 1}`, tally: 2, totalCoins: 27,
+      startedAt: Date.now() - 30_000, endsAt: Date.now(), test: false
+    });
+    const ach = view._ensureAchievements();
+    expect(ach.unlocked['coin-month-100']).toBeTruthy();
+  });
+
+  it('unlocks practice-perfect at practice end (v2.3.2)', () => {
+    const myPk = 'a'.repeat(64);
+    const { view } = initResumedView(myPk);
+    view._onCoinEventEnd({
+      eventId: 'practice-20261221', tally: 40, totalCoins: 40,
+      startedAt: Date.now() - 30_000, endsAt: Date.now(),
+      test: false, practice: true, practiceDate: '2026-12-21'
+    });
+    const ach = view._ensureAchievements();
+    expect(ach.unlocked['practice-perfect']).toBeTruthy();
+    expect(view._equipment.achievements).toContain('practice-perfect');
+  });
+
+  it('unlocks practice-streak-3 at practice end on the third day (v2.3.2)', () => {
+    const myPk = 'a'.repeat(64);
+    const { view } = initResumedView(myPk);
+    view._equipment.coinPractice = {
+      '2026-12-19': { best: 5, total: 40 },
+      '2026-12-20': { best: 5, total: 40 }
+    };
+    view._onCoinEventEnd({
+      eventId: 'practice-20261221', tally: 5, totalCoins: 40,
+      startedAt: Date.now() - 30_000, endsAt: Date.now(),
+      test: false, practice: true, practiceDate: '2026-12-21'
+    });
+    const ach = view._ensureAchievements();
+    expect(ach.unlocked['practice-streak-3']).toBeTruthy();
+  });
+
+  it('unlocks anchor-50 on the 50th anchor dash (v2.3.2)', async () => {
+    const myPk = 'a'.repeat(64);
+    const { view } = initResumedView(myPk);
+    const ach = view._ensureAchievements();
+    ach.counters.anchorDashes = 49;
+    view._saveAchievements();
+    expect(ach.unlocked['anchor-50']).toBeFalsy();
+    await view._performAction('anchor');
+    expect(ach.counters.anchorDashes).toBe(50);
+    expect(ach.unlocked['anchor-50']).toBeTruthy();
+  });
+
+  it('does not build URLSearchParams on test-trigger ticks without a query string (v2.3.2)', () => {
+    const myPk = 'a'.repeat(64);
+    const { view } = initResumedView(myPk);
+    const Original = window.URLSearchParams;
+    let built = 0;
+    class CountingParams extends Original {
+      constructor(...args) { super(...args); built += 1; }
+    }
+    vi.stubGlobal('URLSearchParams', CountingParams);
+    try {
+      window.history.replaceState({}, '', '/');
+      view._maybeStartCoinEventTest();
+      view._maybeStartCrossEnvTest();
+      expect(built).toBe(0);
+      // クエリがあるときは従来どおり動く
+      window.history.replaceState({}, '', '/?coin-event=now&coin-event-seconds=5');
+      view._coinEventTestDone = false;
+      view._maybeStartCoinEventTest();
+      expect(built).toBeGreaterThan(0);
+      expect(view.engine.coinEvent).not.toBeNull();
+      view.engine._endCoinEvent(Date.now());
+    } finally {
+      vi.unstubAllGlobals();
+      window.history.replaceState({}, '', '/');
+    }
+  });
+
+  it('signboard practice button explains itself when logged out (v2.3.2)', () => {
+    const state = makeState({ pubkey: null });
+    const sm = makeSettingsManager();
+    getAppState.mockReturnValue(state);
+    getSettingsManager.mockReturnValue(sm);
+    const container = document.getElementById('feed-urouro');
+    initUrouroView(container, state, sm);
+    resumeUrouroView();
+    const view = _getUrouroControllerForTest();
+    view._signTab = 'howto';
+    view._renderSignPanel();
+    const btn = container.querySelector('.urouro-sign-practice-btn');
+    expect(btn).not.toBeNull();
+    expect(btn.disabled).toBe(true);
+    const note = container.querySelector('.urouro-sign-practice-note');
+    expect(note).not.toBeNull();
+    expect(note.textContent).toContain('ログイン');
+  });
+
+  it('signboard practice button explains itself during a shower, also after a failed press (v2.3.2)', () => {
+    const myPk = 'a'.repeat(64);
+    const { view, container } = initResumedView(myPk);
+    view._signTab = 'howto';
+
+    // 本番シャワー開催中は押せない＋理由が出る
+    view.engine.coinEvent = { test: false, practice: false };
+    view._renderSignPanel();
+    let btn = container.querySelector('.urouro-sign-practice-btn');
+    expect(btn.disabled).toBe(true);
+    expect(container.querySelector('.urouro-sign-practice-note').textContent)
+      .toContain('シャワー');
+
+    // 描画後にシャワーが始まって押せなかった場合も、押下で理由が出て看板は閉じない
+    view.engine.coinEvent = null;
+    view._renderSignPanel();
+    btn = container.querySelector('.urouro-sign-practice-btn');
+    expect(btn.disabled).toBe(false);
+    view.signPanelEl.hidden = false;
+    view.engine.coinEvent = { test: false, practice: false };
+    btn.click();
+    expect(view.signPanelEl.hidden).toBe(false);
+    btn = container.querySelector('.urouro-sign-practice-btn');
+    expect(btn.disabled).toBe(true);
+    expect(container.querySelector('.urouro-sign-practice-note').textContent)
+      .toContain('シャワー');
+    view.engine.coinEvent = null;
+  });
+
+  it('seasonal decoration follows JST at the Christmas/New Year boundary (v2.3.2)', () => {
+    vi.useFakeTimers();
+    // 2026-12-25 16:30 UTC = 12-26 01:30 JST（正月）。UTC 圏の端末ではまだクリスマス
+    vi.setSystemTime(Date.UTC(2026, 11, 25, 16, 30));
+    const myPk = 'a'.repeat(64);
+    const { view } = initResumedView(myPk);
+    view._updateSeasonalDecoration();
+    expect(view.seasonalDecorEl.textContent).toBe('🎍');
+    expect(view.seasonalGuideEl.textContent).toContain('正月');
+    vi.useRealTimers();
   });
 
   it('counts plaza replies only when the publish signal carries detail.reply', () => {

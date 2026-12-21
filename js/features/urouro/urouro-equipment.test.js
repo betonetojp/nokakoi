@@ -229,6 +229,18 @@ describe('urouro-equipment', () => {
     expect(duplicateUroValue(getUrouroItem('cat'))).toBe(3);
   });
 
+  it('judges seasonal drops on the JST date boundary', () => {
+    const tree = getUrouroItem('christmas-tree');
+    // 2026-12-25 16:00 UTC = 12/26 01:00 JST（正月期間入り・クリスマス終了）
+    const boundary = Date.UTC(2026, 11, 25, 16, 0);
+    expect(activeSeasonalEventsJst(boundary).has('newyear')).toBe(true);
+    expect(activeSeasonalEventsJst(boundary).has('christmas')).toBe(false);
+    // ドロップ重みも JST 判定にそろう（UTC 日付ではまだ 12/25 でも落ちない）
+    expect(dropWeight(tree, { date: boundary })).toBe(0);
+    // 2026-12-25 14:00 UTC = 12/25 23:00 JST（クリスマス期間中）
+    expect(dropWeight(tree, { date: Date.UTC(2026, 11, 25, 14, 0) })).toBeGreaterThan(0);
+  });
+
   it('weights drops by conditions', () => {
     const lantern = getUrouroItem('lantern');
     expect(dropWeight(lantern, { sky: 'night' }))
@@ -290,6 +302,27 @@ describe('urouro-equipment', () => {
     expect(sanitizeEquipped({ hand: 'christmas-tree', companion: 'snowman' }))
       .toEqual({ hand: 'christmas-tree', companion: 'snowman' });
     expect(sanitizeOwned(['present'])).toEqual(['present']);
+  });
+
+  it('dropWeight follows JST for seasonal windows at a boundary instant (v2.3.2)', () => {
+    // 2026-12-25 16:30 UTC = 12-26 01:30 JST（正月開始）/ NY では 12-25 11:30（クリスマス中）。
+    // 端末のタイムゾーンによらず JST の季節で落ちること
+    const prevTz = process.env.TZ;
+    process.env.TZ = 'America/New_York';
+    try {
+      const tree = getUrouroItem('christmas-tree');
+      const mochi = getUrouroItem('kagami-mochi');
+      const boundary = new Date(Date.UTC(2026, 11, 25, 16, 30));
+      expect(dropWeight(mochi, { date: boundary })).toBeGreaterThan(0);
+      expect(dropWeight(tree, { date: boundary })).toBe(0);
+      // JST でまだクリスマスの時刻（12-25 23:30 JST = 14:30 UTC）は逆になる
+      const beforeBoundary = new Date(Date.UTC(2026, 11, 25, 14, 30));
+      expect(dropWeight(tree, { date: beforeBoundary })).toBeGreaterThan(0);
+      expect(dropWeight(mochi, { date: beforeBoundary })).toBe(0);
+    } finally {
+      if (prevTz === undefined) delete process.env.TZ;
+      else process.env.TZ = prevTz;
+    }
   });
 
   it('drops New Year items only during the year-crossing window', () => {

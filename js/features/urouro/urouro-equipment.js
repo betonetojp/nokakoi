@@ -931,7 +931,7 @@ export function dropWeight(item, context = {}) {
   if (item.event) {
     const events = context.events instanceof Set
       ? context.events
-      : activeSeasonalEvents(context.date ? new Date(context.date) : new Date());
+      : activeSeasonalEventsJst(context.date ? new Date(context.date).getTime() : Date.now());
     if (!events.has(item.event)) return 0;
   }
   let weight = RARITY_WEIGHT[item.rarity] || 1;
