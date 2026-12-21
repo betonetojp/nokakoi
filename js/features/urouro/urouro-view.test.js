@@ -2651,8 +2651,9 @@ describe('urouro-view', () => {
     expect(declaration('.urouro-history-panel', 'bottom')).toBe('74px');
     expect(declaration('.urouro-history-handle', 'cursor')).toBe('ns-resize');
     expect(declaration('.urouro-history-handle', 'touch-action')).toBe('none');
-    // 通知パネルは残高行の下から
-    expect(declaration('.urouro-notif-panel', 'top')).toBe('86px');
+    // 通知パネルも他のパネルと共通で、ボタン列のすぐ下54pxから
+    // （開いている間はレベル・残高表示に被るが、一時的なパネルなので許容）
+    expect(declaration('.urouro-notif-panel', 'top')).toBe('54px');
     // 通知パネル内はライト固定。引用・リアクション対象などのカード配色と
     // アクセントが漏れるとダークテーマで黒地に暗い文字になる
     for (const property of [
