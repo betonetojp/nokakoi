@@ -12,6 +12,9 @@ body:has(#feed-urouro.active) .footer {
 }
 
 .urouro-shell {
+  /* パネル共通のスクロールバー色。通知パネルは --accent をライト値に
+     固定しているため、ここで広場のアクセントから先に確定させる */
+  --urouro-scrollbar-thumb: color-mix(in srgb, var(--accent) 45%, #fff);
   position: relative;
   display: flex;
   flex-direction: column;
@@ -2786,12 +2789,12 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   overflow-y: auto;
   min-height: 0;
   flex: 1;
-  scrollbar-color: color-mix(in srgb, var(--accent) 45%, #fff) transparent;
+  scrollbar-color: var(--urouro-scrollbar-thumb) transparent;
   scrollbar-width: thin;
 }
 .urouro-sign-scroll::-webkit-scrollbar { width: 6px; }
 .urouro-sign-scroll::-webkit-scrollbar-thumb {
-  background: color-mix(in srgb, var(--accent) 45%, #fff);
+  background: var(--urouro-scrollbar-thumb);
   border-radius: 999px;
 }
 .urouro-sign-scroll::-webkit-scrollbar-track { background: transparent; }
@@ -3281,14 +3284,14 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
 .urouro-jukebox-panel[hidden] { display: none; }
 /* Android Chrome 等でダークテーマのスクロールバーにならないよう明示 */
 .urouro-jukebox-lists, .urouro-item-box-grid {
-  scrollbar-color: color-mix(in srgb, var(--accent) 45%, #fff) transparent;
+  scrollbar-color: var(--urouro-scrollbar-thumb) transparent;
   scrollbar-width: thin;
 }
 .urouro-jukebox-lists::-webkit-scrollbar,
 .urouro-item-box-grid::-webkit-scrollbar { width: 6px; }
 .urouro-jukebox-lists::-webkit-scrollbar-thumb,
 .urouro-item-box-grid::-webkit-scrollbar-thumb {
-  background: color-mix(in srgb, var(--accent) 45%, #fff);
+  background: var(--urouro-scrollbar-thumb);
   border-radius: 999px;
 }
 .urouro-jukebox-lists::-webkit-scrollbar-track,
@@ -3445,12 +3448,12 @@ body.color-theme-okramodoki:not(.theme-light) .urouro-notif-panel .reply-to-cont
   overflow-y: auto;
   min-height: 0;
   flex: 1;
-  scrollbar-color: color-mix(in srgb, var(--accent) 45%, #fff) transparent;
+  scrollbar-color: var(--urouro-scrollbar-thumb) transparent;
   scrollbar-width: thin;
 }
 .urouro-notif-list::-webkit-scrollbar { width: 6px; }
 .urouro-notif-list::-webkit-scrollbar-thumb {
-  background: color-mix(in srgb, var(--accent) 45%, #fff);
+  background: var(--urouro-scrollbar-thumb);
   border-radius: 999px;
 }
 .urouro-notif-list::-webkit-scrollbar-track { background: transparent; }
