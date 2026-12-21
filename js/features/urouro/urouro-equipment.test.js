@@ -63,7 +63,16 @@ import {
   judgeReturnBoost,
   RETURN_BOOST_GAP_MS,
   readLastPlazaEntry,
-  recordPlazaEntry
+  recordPlazaEntry,
+  sanitizeVisitDays,
+  mergeVisitDays,
+  recordVisitDay,
+  sanitizeWeekdayMedal,
+  mergeWeekdayMedal,
+  weekdayMedalWeekdays,
+  normalizeWeekdayMedal,
+  recordVisitAndMedal,
+  VISIT_DAYS_KEEP
 } from './urouro-equipment.js';
 
 describe('urouro-equipment', () => {
@@ -107,14 +116,16 @@ describe('urouro-equipment', () => {
       .toEqual({
         equipped: { head: 'cap' }, owned: ['cap', 'flag'],
         uro: { earned: 0, spent: 0 }, achievements: ['plaza-post'], counters: {},
-        coinEvents: { results: {} }, coinPractice: {}, plazaPostReward: {}, investment: {}, lottery: { months: {} }
+        coinEvents: { results: {} }, coinPractice: {}, plazaPostReward: {}, investment: {}, lottery: { months: {} },
+        visitDays: [], weekdayMedal: { cycles: 0, since: '2027-01-04' }, investmentMonthly: {}, lotteryCumulative: { months: {} }
       });
     // v:1（ownedなし）は装備中を所持として読む
     expect(parseEquipmentState('{"v":1,"equipped":{"hand":"umbrella"}}'))
       .toEqual({
         equipped: { hand: 'umbrella' }, owned: ['umbrella'],
         uro: { earned: 0, spent: 0 }, achievements: [], counters: {},
-        coinEvents: { results: {} }, coinPractice: {}, plazaPostReward: {}, investment: {}, lottery: { months: {} }
+        coinEvents: { results: {} }, coinPractice: {}, plazaPostReward: {}, investment: {}, lottery: { months: {} },
+        visitDays: [], weekdayMedal: { cycles: 0, since: '2027-01-04' }, investmentMonthly: {}, lotteryCumulative: { months: {} }
       });
     // 実績フラグは和集合で統合される
     const merged = mergeEquipmentState(
@@ -793,7 +804,7 @@ describe('urouro-equipment', () => {
     const content = buildEquipmentContent(
       {}, [], null, [], null, { results: {} }, { '2026-12-21': { best: 14, total: 25 } }
     );
-    expect(JSON.parse(content).v).toBe(9);
+    expect(JSON.parse(content).v).toBe(10);
     expect(JSON.parse(content).coinPractice).toEqual({ '2026-12-21': { best: 14, total: 25 } });
     expect(parseEquipmentState(content).coinPractice)
       .toEqual({ '2026-12-21': { best: 14, total: 25 } });
@@ -883,7 +894,7 @@ describe('urouro-equipment', () => {
     const content = buildEquipmentContent(
       {}, [], null, [], null, null, null, { '2026-12-21': 5 }
     );
-    expect(JSON.parse(content).v).toBe(9);
+    expect(JSON.parse(content).v).toBe(10);
     expect(parseEquipmentState(content).plazaPostReward).toEqual({ '2026-12-21': 5 });
     // 記録の無い旧contentも読める
     const legacy = JSON.stringify({ v: 6, equipped: {}, owned: [] });
@@ -910,7 +921,7 @@ describe('urouro-equipment', () => {
     const content = buildEquipmentContent(
       {}, [], null, [], null, null, null, null, { '2026-12-21': record }
     );
-    expect(JSON.parse(content).v).toBe(9);
+    expect(JSON.parse(content).v).toBe(10);
     expect(parseEquipmentState(content).investment).toEqual({ '2026-12-21': record });
     // 投資記録の無い旧content（v:7）も読める
     const legacy = JSON.stringify({ v: 7, equipped: {}, owned: [] });
@@ -946,7 +957,7 @@ describe('urouro-equipment', () => {
     const content = buildEquipmentContent(
       {}, [], null, [], null, null, null, null, null, lottery
     );
-    expect(JSON.parse(content).v).toBe(9);
+    expect(JSON.parse(content).v).toBe(10);
     expect(parseEquipmentState(content).lottery).toEqual(lottery);
     // 宝くじの無い旧content（v:8）も読める
     const legacy = JSON.stringify({ v: 8, equipped: {}, owned: [] });
@@ -995,5 +1006,122 @@ describe('urouro-equipment', () => {
     expect(readLastPlazaEntry(pk)).toBe(0);
     recordPlazaEntry(pk, entry);
     expect(readLastPlazaEntry(pk)).toBe(entry);
+  });
+
+  it('records visit days from 2027-01-01 with union merge and a 400-day cap', () => {
+    // 記録開始前は数えない
+    expect(recordVisitDay([], '2026-12-31')).toEqual([]);
+    expect(recordVisitDay([], '2027-01-01')).toEqual(['2027-01-01']);
+    // 不正な日付・重複は落とす
+    expect(sanitizeVisitDays(['2027-02-30', '2027-01-02', '2027-01-02', 'x']))
+      .toEqual(['2027-01-02']);
+    // 和集合同期
+    expect(mergeVisitDays(['2027-01-01', '2027-01-03'], ['2027-01-02', '2027-01-03']))
+      .toEqual(['2027-01-01', '2027-01-02', '2027-01-03']);
+    // 400日上限（古い方から落ちる）
+    const many = [];
+    const start = Date.UTC(2027, 0, 1);
+    for (let i = 0; i < VISIT_DAYS_KEEP + 10; i++) {
+      many.push(new Date(start + i * 86400000).toISOString().slice(0, 10));
+    }
+    const capped = sanitizeVisitDays(many);
+    expect(capped).toHaveLength(VISIT_DAYS_KEEP);
+    expect(capped[0]).toBe(many[10]);
+  });
+
+  it('runs the weekday medal from Monday 2027-01-04 with carryover', () => {
+    // 初期値は 2027-01-04（月）。1/1〜1/3 は来訪日数には入るがメダルには入らない
+    expect(sanitizeWeekdayMedal(null)).toEqual({ cycles: 0, since: '2027-01-04' });
+    expect(sanitizeWeekdayMedal({ cycles: 2, since: '2026-12-01' }))
+      .toEqual({ cycles: 2, since: '2027-01-04' });
+    const early = ['2027-01-01', '2027-01-02', '2027-01-03'];
+    expect(weekdayMedalWeekdays(early, null).size).toBe(0);
+    // 1/4（月）〜1/10（日）で1周目がそろう
+    let state = { visitDays: early, weekdayMedal: sanitizeWeekdayMedal(null) };
+    for (const d of ['2027-01-04', '2027-01-05', '2027-01-06', '2027-01-07', '2027-01-08', '2027-01-09']) {
+      const r = recordVisitAndMedal(state.visitDays, state.weekdayMedal, d);
+      expect(r.completed).toBe(false);
+      state = r;
+    }
+    const done = recordVisitAndMedal(state.visitDays, state.weekdayMedal, '2027-01-10');
+    expect(done.completed).toBe(true);
+    expect(done.weekdayMedal).toEqual({ cycles: 1, since: '2027-01-10' });
+    // そろった日の曜日（日曜）は新周回の1枚目に持ち越す
+    expect(weekdayMedalWeekdays(done.visitDays, done.weekdayMedal)).toEqual(new Set([0]));
+    // 2周目は 1/16（土）でそろう
+    let state2 = done;
+    for (const d of ['2027-01-11', '2027-01-12', '2027-01-13', '2027-01-14', '2027-01-15']) {
+      state2 = recordVisitAndMedal(state2.visitDays, state2.weekdayMedal, d);
+      expect(state2.completed).toBe(false);
+    }
+    const done2 = recordVisitAndMedal(state2.visitDays, state2.weekdayMedal, '2027-01-16');
+    expect(done2.weekdayMedal).toEqual({ cycles: 2, since: '2027-01-16' });
+    // 統合は周回数の多い方・開始日の遅い方
+    expect(mergeWeekdayMedal({ cycles: 1, since: '2027-01-10' }, { cycles: 0, since: '2027-01-04' }))
+      .toEqual({ cycles: 1, since: '2027-01-10' });
+    // 和集合でそろった場合も繰り上がる（端末A: 月〜木、端末B: 金〜日）
+    const merged = mergeEquipmentState(
+      { visitDays: ['2027-01-04', '2027-01-05', '2027-01-06', '2027-01-07'] },
+      { visitDays: ['2027-01-08', '2027-01-09', '2027-01-10'] },
+      1000, 2000
+    );
+    expect(merged.weekdayMedal).toEqual({ cycles: 1, since: '2027-01-10' });
+    expect(merged.visitDays).toHaveLength(7);
+    expect(merged.differsFromRemote).toBe(true);
+    // 繰り上げ済みの状態は正規化で変わらない
+    expect(normalizeWeekdayMedal(done.visitDays, done.weekdayMedal)).toEqual(done.weekdayMedal);
+  });
+
+  it('round-trips the record pack through equipment content and merge', () => {
+    const records = {
+      visitDays: ['2027-01-01', '2027-01-04'],
+      weekdayMedal: { cycles: 0, since: '2027-01-04' },
+      investmentMonthly: {
+        '2026-12': { orders: 1, wins: 1, losses: 0, draws: 0, net: 4, watchOrders: 0, watchHits: 0 }
+      },
+      lotteryCumulative: {
+        months: {
+          '2026-12': { tickets: 2, tier: 0, uro: 0, participation: true, participationPrize: true, at: 99 }
+        }
+      }
+    };
+    const content = buildEquipmentContent(
+      {}, [], null, [], null, null, null, null, null, null, records
+    );
+    expect(JSON.parse(content).v).toBe(10);
+    const parsed = parseEquipmentState(content);
+    expect(parsed.visitDays).toEqual(records.visitDays);
+    expect(parsed.weekdayMedal).toEqual(records.weekdayMedal);
+    expect(parsed.investmentMonthly).toEqual(records.investmentMonthly);
+    expect(parsed.lotteryCumulative).toEqual(records.lotteryCumulative);
+    // 記録パックの無い旧content（v:9）も読める
+    const legacy = JSON.stringify({ v: 9, equipped: {}, owned: [] });
+    const legacyParsed = parseEquipmentState(legacy);
+    expect(legacyParsed.visitDays).toEqual([]);
+    expect(legacyParsed.weekdayMedal).toEqual({ cycles: 0, since: '2027-01-04' });
+    expect(legacyParsed.investmentMonthly).toEqual({});
+    expect(legacyParsed.lotteryCumulative).toEqual({ months: {} });
+    // 旧contentに投資記録があれば月集計が拾い上がる（12月分の遡及）
+    const legacyInvest = JSON.stringify({
+      v: 9, equipped: {}, owned: [],
+      investment: {
+        '2026-12-21': {
+          dir: 'down', stake: 10, escrow: 30, watch: false,
+          orderedAt: 1000, settled: true, delta: 3, settledAt: 2000
+        }
+      }
+    });
+    expect(parseEquipmentState(legacyInvest).investmentMonthly['2026-12'])
+      .toMatchObject({ orders: 1, wins: 1, net: 3 });
+    // 統合で記録が消えない
+    const merged = mergeEquipmentState(
+      { visitDays: ['2027-01-01'], investmentMonthly: records.investmentMonthly },
+      { visitDays: ['2027-01-02'], lotteryCumulative: records.lotteryCumulative },
+      1000, 2000
+    );
+    expect(merged.visitDays).toEqual(['2027-01-01', '2027-01-02']);
+    expect(merged.investmentMonthly['2026-12'].orders).toBe(1);
+    expect(merged.lotteryCumulative.months['2026-12'].participationPrize).toBe(true);
+    expect(merged.differsFromRemote).toBe(true);
   });
 });

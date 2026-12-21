@@ -391,6 +391,165 @@ export function lotteryAnnounced(config, nowMs = Date.now()) {
   return !!config && nowMs >= config.announceAtMs;
 }
 
+// ---- 累計の要約（記録パック） ----
+// lottery.months は直近数ヶ月しか残らないため、月ごとの要約を別に保存して
+// 積み上げる。古い月が消えても累計は減らない。要約は判明（claimed）時に
+// 確定し、発表後で判明前の月は券枚数のスナップショットだけ先に残す
+// （対象期間が終わっていれば券は確定しているため）。
+
+/** 累計要約を保持する月数（50年分） */
+export const LOTTERY_CUMULATIVE_KEEP_MONTHS = 600;
+
+function sanitizeLotteryMonthSummary(raw, config) {
+  if (!raw || typeof raw !== 'object') return null;
+  const ticketsNum = Number(raw.tickets);
+  const tickets = Number.isFinite(ticketsNum)
+    ? Math.max(0, Math.min(1000, Math.floor(ticketsNum)))
+    : 0;
+  if (tickets <= 0) return null;
+  let tier = null;
+  if (raw.tier !== null && raw.tier !== undefined) {
+    const t = Math.floor(Number(raw.tier));
+    if (t >= 0 && t <= 3) tier = t;
+  }
+  const uroNum = Number(raw.uro);
+  const uro = tier === null
+    ? 0
+    : (Number.isFinite(uroNum) ? Math.max(0, Math.min(1000, Math.floor(uroNum))) : 0);
+  const atNum = Number(raw.at);
+  const at = tier === null
+    ? 0
+    : (Number.isFinite(atNum) ? Math.max(0, Math.floor(atNum)) : 0);
+  return {
+    tickets,
+    tier,
+    uro,
+    participation: true,
+    participationPrize: tier === 0 && !!(config && config.jumbo),
+    at
+  };
+}
+
+export function sanitizeLotteryCumulative(input) {
+  const out = { months: {} };
+  if (!input || typeof input !== 'object') return out;
+  const months = input.months && typeof input.months === 'object' ? input.months : null;
+  if (!months) return out;
+  const keys = Object.keys(months)
+    .filter(k => LOTTERY_MONTH_PATTERN.test(k))
+    .sort()
+    .reverse()
+    .slice(0, LOTTERY_CUMULATIVE_KEEP_MONTHS);
+  for (const monthKey of keys) {
+    const summary = sanitizeLotteryMonthSummary(
+      months[monthKey], lotteryConfigForMonthKey(monthKey)
+    );
+    if (summary) out.months[monthKey] = summary;
+  }
+  return out;
+}
+
+function betterLotteryMonthSummary(a, b) {
+  if (!a) return b;
+  if (!b) return a;
+  const aClaimed = a.tier !== null;
+  const bClaimed = b.tier !== null;
+  if (aClaimed !== bClaimed) return aClaimed ? a : b;
+  if (aClaimed) {
+    // 判明済み同士は最初に判明した結果を残す（lottery 本体の統合と同じ）
+    if (a.at !== b.at) return a.at < b.at ? a : b;
+    if (a.tier !== b.tier) return a.tier < b.tier ? a : b;
+    if (a.uro !== b.uro) return a.uro > b.uro ? a : b;
+    return a.tickets >= b.tickets ? a : b;
+  }
+  // 判明前スナップショット同士は枚数の多い方（記録が痩せた側で減らさない）
+  return a.tickets >= b.tickets ? a : b;
+}
+
+/** 累計要約同士を月ごとに統合する */
+export function mergeLotteryCumulative(a, b) {
+  const ca = sanitizeLotteryCumulative(a);
+  const cb = sanitizeLotteryCumulative(b);
+  const months = {};
+  const keys = new Set([...Object.keys(ca.months), ...Object.keys(cb.months)]);
+  for (const monthKey of keys) {
+    months[monthKey] = betterLotteryMonthSummary(ca.months[monthKey], cb.months[monthKey]);
+  }
+  return sanitizeLotteryCumulative({ months });
+}
+
+/**
+ * 累計要約を現在のうろくじ状態で更新する。
+ * ticketCounts は月キー→自分の券枚数（発表済み・判明前の月の
+ * スナップショット用。呼び出し側が投資記録から導いて渡す）。
+ */
+export function refreshLotteryCumulative(cumulative, lottery, ticketCounts = {}, nowMs = Date.now()) {
+  let merged = sanitizeLotteryCumulative(cumulative);
+  const clean = sanitizeLottery(lottery);
+  const counts = ticketCounts && typeof ticketCounts === 'object' ? ticketCounts : {};
+  const keys = new Set([...Object.keys(clean.months), ...Object.keys(counts)]);
+  for (const monthKey of keys) {
+    if (!LOTTERY_MONTH_PATTERN.test(monthKey)) continue;
+    const config = lotteryConfigForMonthKey(monthKey);
+    if (!config) continue;
+    const month = clean.months[monthKey] || { drops: {}, claimed: null };
+    let summary = null;
+    if (month.claimed) {
+      summary = {
+        tickets: month.claimed.tickets.length,
+        tier: month.claimed.tier,
+        uro: month.claimed.uro,
+        participation: true,
+        participationPrize: config.jumbo && month.claimed.tier === 0,
+        at: month.claimed.at
+      };
+    } else if (lotteryAnnounced(config, nowMs)) {
+      const count = Math.floor(Number(counts[monthKey]) || 0);
+      if (count > 0) {
+        summary = {
+          tickets: count,
+          tier: null,
+          uro: 0,
+          participation: true,
+          participationPrize: false,
+          at: 0
+        };
+      }
+    }
+    if (summary) {
+      merged = mergeLotteryCumulative(merged, { months: { [monthKey]: summary } });
+    }
+  }
+  return merged;
+}
+
+/** 累計要約から導く合計（実績判定と表示用） */
+export function lotteryCumulativeTotals(cumulative) {
+  const clean = sanitizeLotteryCumulative(cumulative);
+  const wins = { 1: 0, 2: 0, 3: 0 };
+  let months = 0;
+  let claimedMonths = 0;
+  let participationPrize = false;
+  let totalUro = 0;
+  for (const summary of Object.values(clean.months)) {
+    if (summary.participation) months += 1;
+    if (summary.tier !== null) {
+      claimedMonths += 1;
+      if (summary.tier >= 1 && summary.tier <= 3) wins[summary.tier] += 1;
+      totalUro += summary.uro;
+    }
+    if (summary.participationPrize) participationPrize = true;
+  }
+  return {
+    months,
+    claimedMonths,
+    wins,
+    firstPrize: wins[1] > 0,
+    participationPrize,
+    totalUro
+  };
+}
+
 // ---- 券の描画（絵文字ではなく描画で色分けする。赤コインの前例に倣う） ----
 
 const TICKET_GRADIENTS = {

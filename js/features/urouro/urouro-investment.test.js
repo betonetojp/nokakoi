@@ -4,11 +4,16 @@ import {
   investmentEntry,
   investmentHistory,
   investmentMarketFor,
+  investmentMonthlyFromRecords,
+  investmentMonthlyTotals,
   investmentSettleDelta,
   investmentStats,
   mergeInvestment,
+  mergeInvestmentMonthly,
   placeInvestmentOrder,
+  refreshInvestmentMonthly,
   sanitizeInvestment,
+  sanitizeInvestmentMonthly,
   settleInvestments
 } from './urouro-investment.js';
 import { jstDateKey, uroBalance } from './urouro-equipment.js';
@@ -249,5 +254,74 @@ describe('investmentStats / investmentHistory', () => {
 
   it('today key helper agrees with jstDateKey', () => {
     expect(jstDateKey(NOW)).toBe(TODAY);
+  });
+});
+
+describe('investment monthly aggregates (record pack)', () => {
+  const settled = (delta, extra = {}) => ({
+    dir: 'up', stake: 30, escrow: 30, watch: false,
+    orderedAt: 1, settled: true, delta, settledAt: 2, ...extra
+  });
+
+  it('derives December 2026 from records, including watch guesses', () => {
+    const market21 = investmentMarketFor('2026-12-21');
+    const hitDir = market21.returnPct >= 0 ? 'up' : 'down';
+    const inv = {
+      '2026-12-21': settled(5),
+      '2026-12-22': settled(-3),
+      '2026-12-23': settled(0),
+      '2026-12-24': settled(0, { watch: true, stake: 0, escrow: 0, dir: hitDir }),
+      '2026-12-25': { dir: 'up', stake: 10, escrow: 10, watch: false, orderedAt: 3, settled: false, delta: null, settledAt: null }
+    };
+    const { monthly, fullMonths } = investmentMonthlyFromRecords(inv);
+    expect(fullMonths).toContain('2026-12');
+    expect(monthly['2026-12']).toEqual({
+      orders: 3, wins: 1, losses: 1, draws: 1, net: 2, watchOrders: 1, watchHits: 1
+    });
+    // 未精算の注文だけの月も集計の器はできる（12月分の拾い上げ）
+    const pendingOnly = refreshInvestmentMonthly({}, {
+      '2026-12-21': { dir: 'down', stake: 10, escrow: 30, watch: false, orderedAt: 1, settled: false, delta: null, settledAt: null }
+    });
+    expect(pendingOnly['2026-12']).toMatchObject({ orders: 0, net: 0 });
+  });
+
+  it('refresh is idempotent and totals add up across months', () => {
+    const inv = {
+      '2026-12-21': settled(5),
+      '2027-01-05': settled(-2),
+      '2027-01-06': settled(7)
+    };
+    const once = refreshInvestmentMonthly({}, inv);
+    const twice = refreshInvestmentMonthly(once, inv);
+    expect(twice).toEqual(once);
+    expect(investmentMonthlyTotals(once)).toEqual({
+      orders: 3, wins: 2, losses: 1, draws: 0, net: 10, watchOrders: 0, watchHits: 0
+    });
+    // 保存済み集計の異常値は整える（的中数が注文数を超えない）
+    expect(sanitizeInvestmentMonthly({
+      '2026-12': { orders: 1, wins: 5, losses: 0, draws: 0, net: 3, watchOrders: 1, watchHits: 9 },
+      'bad': { orders: 9 }
+    })).toEqual({
+      '2026-12': { orders: 5, wins: 5, losses: 0, draws: 0, net: 3, watchOrders: 1, watchHits: 1 }
+    });
+  });
+
+  it('keeps a saved full month when records have been pruned to a partial month', () => {
+    const savedDec = { orders: 3, wins: 2, losses: 1, draws: 0, net: 10, watchOrders: 0, watchHits: 0 };
+    // 記録は直近30件: 12/31 の1件＋1月の29件（12月は一部しか残っていない）
+    const inv = { '2026-12-31': settled(-4) };
+    for (let d = 1; d <= 29; d++) {
+      inv[`2027-01-${String(d).padStart(2, '0')}`] = settled(1);
+    }
+    const { fullMonths } = investmentMonthlyFromRecords(inv);
+    expect(fullMonths).not.toContain('2026-12');
+    expect(fullMonths).toContain('2027-01');
+    const merged = mergeInvestmentMonthly({ '2026-12': savedDec }, {}, inv);
+    // 12月は保存済み（完全な方）が残り、1月は再計算が正になる
+    expect(merged['2026-12']).toEqual(savedDec);
+    expect(merged['2027-01']).toMatchObject({ orders: 29, wins: 29, net: 29 });
+    // 記録が完全に消えた月も保存済み集計で残る
+    const gone = mergeInvestmentMonthly({ '2026-12': savedDec }, {}, {});
+    expect(gone['2026-12']).toEqual(savedDec);
   });
 });

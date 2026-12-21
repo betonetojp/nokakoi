@@ -799,6 +799,85 @@ describe('urouro-view', () => {
     vi.useRealTimers();
   });
 
+  it('records visit days from 2027-01-01 and completes the weekday medal on 2027-01-10', async () => {
+    vi.useFakeTimers();
+    // 2026年中は記録しない
+    vi.setSystemTime(Date.UTC(2026, 11, 21, 3, 0, 0)); // 2026-12-21 12:00 JST
+    const myPk = 'a'.repeat(64);
+    localStorage.setItem('pubkey', myPk);
+    const state = makeState({ pubkey: myPk });
+    const sm = makeSettingsManager();
+    getAppState.mockReturnValue(state);
+    getSettingsManager.mockReturnValue(sm);
+
+    const container = document.getElementById('feed-urouro');
+    initUrouroView(container, state, sm);
+    resumeUrouroView();
+    const view = _getUrouroControllerForTest();
+    await view._performAction('wave');
+    expect(view._equipment.visitDays).toEqual([]);
+
+    // 1/1〜1/3 は来訪日数に入るが、メダルの1周目は1/4（月）から
+    vi.setSystemTime(Date.UTC(2027, 0, 1, 3, 0, 0)); // 2027-01-01 12:00 JST
+    await view._performAction('wave');
+    expect(view._equipment.visitDays).toEqual(['2027-01-01']);
+    expect(view._equipment.weekdayMedal).toEqual({ cycles: 0, since: '2027-01-04' });
+
+    // 1/4〜1/9 を済ませて、1/10（日）のアクションで1周目がそろう
+    view._equipment.visitDays = [
+      '2027-01-01', '2027-01-04', '2027-01-05', '2027-01-06',
+      '2027-01-07', '2027-01-08', '2027-01-09'
+    ];
+    vi.setSystemTime(Date.UTC(2027, 0, 10, 3, 0, 0)); // 2027-01-10 12:00 JST
+    await view._performAction('wave');
+    expect(view._equipment.visitDays).toContain('2027-01-10');
+    expect(view._equipment.weekdayMedal).toEqual({ cycles: 1, since: '2027-01-10' });
+    expect(container.textContent).toContain('曜日メダルがそろったよ');
+
+    pauseUrouroView();
+    vi.useRealTimers();
+  });
+
+  it('shows cumulative investment totals and picks up December 2026 into the monthly aggregate', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(Date.UTC(2026, 11, 21, 3, 0, 0)); // 2026-12-21 12:00 JST
+    const myPk = 'a'.repeat(64);
+    localStorage.setItem('pubkey', myPk);
+    const state = makeState({ pubkey: myPk });
+    const sm = makeSettingsManager();
+    getAppState.mockReturnValue(state);
+    getSettingsManager.mockReturnValue(sm);
+
+    const container = document.getElementById('feed-urouro');
+    initUrouroView(container, state, sm);
+    resumeUrouroView();
+    const view = _getUrouroControllerForTest();
+    view._equipment.uro = { earned: 200, spent: 30 };
+    // 12/21 の注文（預け金30・賭け金10）を置く。精算前でも12月の器ができる
+    expect(view._placeInvestmentOrder({ dir: 'down', stake: 10, watch: false })).toBe(true);
+    expect(view._equipment.investmentMonthly['2026-12']).toMatchObject({ orders: 0, net: 0 });
+
+    // 翌日の精算で12月の集計に積み上がる
+    vi.setSystemTime(Date.UTC(2026, 11, 22, 3, 0, 0)); // 2026-12-22 12:00 JST
+    view._settleInvestments();
+    const market = investmentMarketFor('2026-12-21');
+    const expectedDelta = investmentSettleDelta(10, 'down', market.returnPct);
+    expect(view._equipment.investmentMonthly['2026-12']).toMatchObject({
+      orders: 1,
+      wins: expectedDelta > 0 ? 1 : 0,
+      losses: expectedDelta < 0 ? 1 : 0,
+      draws: expectedDelta === 0 ? 1 : 0,
+      net: expectedDelta
+    });
+
+    container.querySelector('.urouro-bag-btn').click();
+    container.querySelector('.urouro-item-box-tab[data-mode="invest"]').click();
+    expect(container.textContent).toContain('累計: 注文1回');
+
+    pauseUrouroView();
+    vi.useRealTimers();
+  });
+
   it('uses the first petname character as the fallback face, not the 📛 badge', () => {
     const pk = 'c'.repeat(64);
     const state = makeState({

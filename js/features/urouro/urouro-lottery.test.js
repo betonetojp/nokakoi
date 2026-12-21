@@ -13,9 +13,13 @@ import {
   lotteryResultFor,
   lotteryShiftMonth,
   lotteryTicketsForStake,
+  lotteryCumulativeTotals,
   mergeLottery,
+  mergeLotteryCumulative,
   recordLotteryDrop,
-  sanitizeLottery
+  refreshLotteryCumulative,
+  sanitizeLottery,
+  sanitizeLotteryCumulative
 } from './urouro-lottery.js';
 import { placeInvestmentOrder } from './urouro-investment.js';
 
@@ -303,5 +307,71 @@ describe('lotteryMyTickets', () => {
 
   it('ドロップID定数が装備アイテムと衝突しない', () => {
     expect(LOTTERY_DROP_ID).toBe('lottery-ticket');
+  });
+});
+
+describe('lottery cumulative summaries (record pack)', () => {
+  const claimedLottery = (tier, uro = 0, tickets = ['0123']) => ({
+    months: {
+      '2026-12': {
+        drops: {},
+        claimed: { tier, uro, at: 5000, winners: { 1: ['0123'], 2: [], 3: [] }, tickets }
+      }
+    }
+  });
+  // 2027-01-01 12:00 JST（12月の発表後）
+  const JAN1 = Date.UTC(2027, 0, 1, 3, 0, 0);
+
+  it('積み上がる: 1等当選と参加賞を累計に残す', () => {
+    const first = refreshLotteryCumulative({}, claimedLottery(1, 1000), {}, JAN1);
+    expect(lotteryCumulativeTotals(first)).toMatchObject({
+      months: 1, claimedMonths: 1, wins: { 1: 1, 2: 0, 3: 0 },
+      firstPrize: true, participationPrize: false, totalUro: 1000
+    });
+    const hazure = refreshLotteryCumulative({}, claimedLottery(0), {}, JAN1);
+    expect(lotteryCumulativeTotals(hazure)).toMatchObject({
+      months: 1, claimedMonths: 1, firstPrize: false, participationPrize: true, totalUro: 0
+    });
+    // 通常月の3等は参加賞にならない
+    const jan = refreshLotteryCumulative({}, {
+      months: {
+        '2027-01': {
+          drops: {},
+          claimed: { tier: 3, uro: 30, at: 6000, winners: { 1: [], 2: [], 3: ['0123'] }, tickets: ['0123'] }
+        }
+      }
+    }, {}, Date.UTC(2027, 1, 1, 3, 0, 0));
+    expect(lotteryCumulativeTotals(jan)).toMatchObject({
+      wins: { 1: 0, 2: 0, 3: 1 }, participationPrize: false, totalUro: 30
+    });
+  });
+
+  it('古い月が消えても累計は減らない', () => {
+    const withDec = refreshLotteryCumulative({}, claimedLottery(2, 300), {}, JAN1);
+    // lottery 本体から12月が消えた状態で更新しても要約は残る
+    const afterGone = refreshLotteryCumulative(withDec, { months: {} }, {}, Date.UTC(2027, 6, 1, 3, 0, 0));
+    expect(lotteryCumulativeTotals(afterGone)).toMatchObject({
+      months: 1, wins: { 1: 0, 2: 1, 3: 0 }, totalUro: 300
+    });
+    // 統合でも要約は消えない
+    const merged = mergeLotteryCumulative(withDec, { months: {} });
+    expect(merged.months['2026-12'].tier).toBe(2);
+  });
+
+  it('発表済み・判明前の月は券枚数を先に残し、判明で確定する', () => {
+    const unclaimed = { months: { '2026-12': { drops: { '2026-12-22': '4567' }, claimed: null } } };
+    const snapshot = refreshLotteryCumulative({}, unclaimed, { '2026-12': 5 }, JAN1);
+    expect(snapshot.months['2026-12']).toMatchObject({ tickets: 5, tier: null, participation: true });
+    expect(lotteryCumulativeTotals(snapshot)).toMatchObject({ months: 1, claimedMonths: 0 });
+    // 発表前はスナップショットしない
+    const before = refreshLotteryCumulative({}, unclaimed, { '2026-12': 5 }, DEC21);
+    expect(before.months['2026-12']).toBeUndefined();
+    // 判明後は判明済みが勝つ
+    const claimed = refreshLotteryCumulative(snapshot, claimedLottery(3, 100, ['0123', '4567']), {}, JAN1);
+    expect(claimed.months['2026-12']).toMatchObject({ tickets: 2, tier: 3, uro: 100 });
+    // 異常値は整える
+    expect(sanitizeLotteryCumulative({
+      months: { '2026-12': { tickets: 0, tier: 1 }, 'bad': { tickets: 3 } }
+    })).toEqual({ months: {} });
   });
 });

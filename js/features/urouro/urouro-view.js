@@ -35,8 +35,10 @@ import {
   investmentEntry,
   investmentHistory,
   investmentMarketFor,
+  investmentMonthlyTotals,
   investmentStats,
   placeInvestmentOrder,
+  refreshInvestmentMonthly,
   sanitizeInvestment,
   settleInvestments
 } from './urouro-investment.js';
@@ -56,6 +58,7 @@ import {
   lotteryTicketSvg,
   lotteryTicketsForStake,
   recordLotteryDrop,
+  refreshLotteryCumulative,
   sanitizeLottery
 } from './urouro-lottery.js';
 import {
@@ -90,6 +93,10 @@ import {
   sanitizePlazaPostReward,
   plazaPostUroReward,
   recordPlazaPostReward,
+  sanitizeVisitDays,
+  sanitizeWeekdayMedal,
+  normalizeWeekdayMedal,
+  recordVisitAndMedal,
   RETURN_BOOST_DURATION_MS,
   RETURN_BOOST_MULTIPLIER,
   judgeReturnBoost,
@@ -400,6 +407,8 @@ const FALLBACK_TEXT = {
   'urouro.invest.history': 'これまでの記録',
   'urouro.invest.net': '増減の合計 {net}ウーロ',
   'urouro.invest.streak': '{count}連勝中！',
+  'urouro.invest.cumulative': '累計: 注文{orders}回・的中{wins}回・増減{net}ウーロ',
+  'urouro.weekdayMedal.complete': '曜日メダルがそろったよ🎖️',
   'urouro.lottery.title': 'うろくじ抽選',
   'urouro.lottery.titleJumbo': '年末ジャンボうろくじ',
   'urouro.lottery.howto': '毎月の投資でうろくじが付くよ（賭け金10=1枚、30=2枚、100=3枚）。広場でもまれに落ちてるよ（1日1枚まで）。当選発表は月末の夜21時だよ',
@@ -768,7 +777,7 @@ class UrouroController {
     this._lastPersonSoundAt = new Map();
     this._lastBackfillAt = 0;
     // 装備ドロップ: 自分の所持・装備（ローカル保存）と、他人の装備キャッシュ
-    this._equipment = { equipped: {}, owned: [], uro: { earned: 0, spent: 0 }, achievements: [], counters: {}, coinEvents: { results: {} }, coinPractice: {}, plazaPostReward: {}, investment: {}, lottery: { drops: {}, claimed: null }, updatedAt: 0 };
+    this._equipment = { equipped: {}, owned: [], uro: { earned: 0, spent: 0 }, achievements: [], counters: {}, coinEvents: { results: {} }, coinPractice: {}, plazaPostReward: {}, investment: {}, lottery: { drops: {}, claimed: null }, visitDays: [], weekdayMedal: { cycles: 0, since: '2027-01-04' }, investmentMonthly: {}, lotteryCumulative: { months: {} }, updatedAt: 0 };
     // おかえりブースト: 入場時に一度だけ判定し、セッション内フラグに固定する
     this._returnBoostUntil = 0;
     this._returnBoostJudgedFor = '';
@@ -944,6 +953,7 @@ class UrouroController {
         let incoming = null;
         try { incoming = JSON.parse(e.newValue); } catch (_err) { }
         if (!incoming || typeof incoming !== 'object') return;
+        const medalCyclesBefore = sanitizeWeekdayMedal(this._equipment.weekdayMedal).cycles;
         const merged = mergeEquipmentState(
           this._equipment, incoming,
           this._equipment.updatedAt || 0, Number(incoming.updatedAt) || 0
@@ -959,11 +969,16 @@ class UrouroController {
           plazaPostReward: merged.plazaPostReward,
           investment: merged.investment,
           lottery: merged.lottery,
+          visitDays: merged.visitDays,
+          weekdayMedal: merged.weekdayMedal,
+          investmentMonthly: merged.investmentMonthly,
+          lotteryCumulative: merged.lotteryCumulative,
           updatedAt: merged.updatedAt
         };
         if (JSON.stringify(next) === JSON.stringify(this._equipment)) return;
         this._equipment = next;
         this._applyOwnEquipment();
+        if (merged.weekdayMedal.cycles > medalCyclesBefore) this._showWeekdayMedalToast();
         // 統合結果が相手の保存分より進んでいる時だけ書き戻して公開する（無限往復を防ぐ）
         if (merged.differsFromRemote) {
           this._saveOwnEquipment();
@@ -1061,6 +1076,7 @@ class UrouroController {
       }
       // 返信かどうかだけを数える（誰への返信かは含めない）
       if (e && e.detail && e.detail.reply) this._bumpCounter('plazaReplies');
+      this._recordVisitToday();
       this._countScopeActivity();
       this._countPlayActivity();
       this._grantPlazaPostReward();
@@ -2419,6 +2435,7 @@ class UrouroController {
     // 受動側はここを通らない）。署名の成否によらず自分の画面では実行される
     const actionCounterKey = ACTION_COUNTER_KEYS[action];
     if (actionCounterKey) this._bumpCounter(actionCounterKey);
+    this._recordVisitToday();
     if (PHASE_COUNTED_ACTIONS.has(action)) this._countPlayActivity();
     if (action === 'omikuji' || action === 'anchor') this._checkAchievements();
     const btn = this.actionButtons ? this.actionButtons.get(action) : null;
@@ -2500,12 +2517,13 @@ class UrouroController {
         clearTimeout(this._returnBoostTimer);
         this._returnBoostTimer = null;
       }
-      this._equipment = { equipped: {}, owned: [], uro: { earned: 0, spent: 0 }, achievements: [], counters: {}, coinEvents: { results: {} }, coinPractice: {}, plazaPostReward: {}, investment: {}, lottery: { drops: {}, claimed: null }, updatedAt: 0 };
+      this._equipment = { equipped: {}, owned: [], uro: { earned: 0, spent: 0 }, achievements: [], counters: {}, coinEvents: { results: {} }, coinPractice: {}, plazaPostReward: {}, investment: {}, lottery: { drops: {}, claimed: null }, visitDays: [], weekdayMedal: { cycles: 0, since: '2027-01-04' }, investmentMonthly: {}, lotteryCumulative: { months: {} }, updatedAt: 0 };
       if (pk) {
         try {
           const raw = localStorage.getItem(urouroEquipmentStorageKey(pk));
           if (raw) {
             const parsed = JSON.parse(raw);
+            const localVisitDays = sanitizeVisitDays(parsed && parsed.visitDays);
             this._equipment = {
               equipped: sanitizeEquipped(parsed && parsed.equipped),
               owned: sanitizeOwned(parsed && parsed.owned),
@@ -2517,12 +2535,24 @@ class UrouroController {
               plazaPostReward: sanitizePlazaPostReward(parsed && parsed.plazaPostReward),
               investment: sanitizeInvestment(parsed && parsed.investment),
               lottery: sanitizeLottery(parsed && parsed.lottery),
+              visitDays: localVisitDays,
+              weekdayMedal: normalizeWeekdayMedal(localVisitDays, parsed && parsed.weekdayMedal),
+              investmentMonthly: refreshInvestmentMonthly(
+                parsed && parsed.investmentMonthly,
+                parsed && parsed.investment
+              ),
+              lotteryCumulative: refreshLotteryCumulative(
+                parsed && parsed.lotteryCumulative,
+                parsed && parsed.lottery
+              ),
               updatedAt: Number(parsed && parsed.updatedAt) || 0
             };
           }
         } catch (_e) { }
       }
       this._applyOwnEquipment();
+      // 記録パックの月集計・累計を現在の記録で更新する（12月分の拾い上げ）
+      this._refreshRecords();
       if (pk) this._syncOwnEquipment();
     }
     if (this.engine) {
@@ -2978,6 +3008,13 @@ class UrouroController {
         if (result.itemId && !this._equipment.owned.includes(result.itemId)) {
           this._equipment.owned = [...this._equipment.owned, result.itemId];
         }
+        // 判明した月の要約を累計へ積み上げる
+        this._equipment.lotteryCumulative = refreshLotteryCumulative(
+          this._equipment.lotteryCumulative,
+          this._equipment.lottery,
+          {},
+          Date.now()
+        );
         this._equipment.updatedAt = Date.now();
         this._saveOwnEquipment();
         this._applyOwnEquipment();
@@ -3094,10 +3131,16 @@ class UrouroController {
 
   _settleInvestments() {
     if (!this._equipmentPubkey || this._isReadOnly()) return;
+    // 精算前にも月集計を更新する（未精算の月も拾い上げ対象に残す）
+    this._refreshRecords();
     const result = settleInvestments(this._equipment.investment, this._equipment.uro, Date.now());
     if (!result.settledList.length) return;
     this._equipment.investment = result.investment;
     this._equipment.uro = result.uro;
+    this._equipment.investmentMonthly = refreshInvestmentMonthly(
+      this._equipment.investmentMonthly,
+      this._equipment.investment
+    );
     this._equipment.updatedAt = Date.now();
     this._saveOwnEquipment();
     this._updateUroBalanceUi(uroBalance(this._equipment.uro));
@@ -3160,6 +3203,10 @@ class UrouroController {
     if (!result.ok) return false;
     this._equipment.investment = result.investment;
     this._equipment.uro = result.uro;
+    this._equipment.investmentMonthly = refreshInvestmentMonthly(
+      this._equipment.investmentMonthly,
+      this._equipment.investment
+    );
     this._equipment.updatedAt = Date.now();
     this._saveOwnEquipment();
     this._updateUroBalanceUi(uroBalance(this._equipment.uro));
@@ -3727,6 +3774,67 @@ class UrouroController {
     ach.counters.waveChain = 1;
     this._saveAchievements();
     this._checkAchievements();
+  }
+
+  // 来訪日数の記録（2027-01-01 から。広場で投稿かアクションした日に1回）。
+  // 曜日メダルの周回は 2027-01-04（月）からで、そろったら控えめに知らせる
+  _recordVisitToday() {
+    if (!this._equipmentPubkey || this._isReadOnly()) return;
+    const result = recordVisitAndMedal(
+      this._equipment.visitDays,
+      this._equipment.weekdayMedal,
+      jstDateKey(Date.now())
+    );
+    if (!result.changed) return;
+    this._equipment.visitDays = result.visitDays;
+    this._equipment.weekdayMedal = result.weekdayMedal;
+    this._equipment.updatedAt = Date.now();
+    this._saveOwnEquipment();
+    this._scheduleEquipmentPublish({ batch: true });
+    if (result.completed) this._showWeekdayMedalToast();
+  }
+
+  _showWeekdayMedalToast() {
+    this._showRewardToast(tr('urouro.weekdayMedal.complete'));
+    try {
+      if (this.active && !(typeof document !== 'undefined' && document.hidden)) {
+        playFamicomSfx('urouroLotteryWin', { volumeScale: 0.5 });
+      }
+    } catch (_e) { }
+    const self = this.engine ? this.engine.avatars.get(this._equipmentPubkey) : null;
+    if (self && this.renderer && this.active) {
+      this.renderer.showPickup(self.x, self.y, '🎖️', tr('urouro.weekdayMedal.complete'));
+    }
+  }
+
+  // 記録パックの月集計・累計を現在の記録で更新する。
+  // 投資は直近30件の記録から、うろくじは判明済み要約と
+  // 発表済み・判明前の月の券枚数スナップショットから積み上げる
+  _refreshRecords() {
+    if (!this._equipmentPubkey || this._isReadOnly()) return false;
+    const ticketCounts = {};
+    for (const config of this._lotteryPendingMonths()) {
+      ticketCounts[config.monthKey] = this._myLotteryTickets(config).length;
+    }
+    const investmentMonthly = refreshInvestmentMonthly(
+      this._equipment.investmentMonthly,
+      this._equipment.investment
+    );
+    const lotteryCumulative = refreshLotteryCumulative(
+      this._equipment.lotteryCumulative,
+      this._equipment.lottery,
+      ticketCounts,
+      Date.now()
+    );
+    const changed = JSON.stringify(investmentMonthly) !== JSON.stringify(this._equipment.investmentMonthly || {})
+      || JSON.stringify(lotteryCumulative) !== JSON.stringify(this._equipment.lotteryCumulative || { months: {} });
+    if (!changed) return false;
+    this._equipment.investmentMonthly = investmentMonthly;
+    this._equipment.lotteryCumulative = lotteryCumulative;
+    this._equipment.updatedAt = Date.now();
+    this._saveOwnEquipment();
+    this._scheduleEquipmentPublish({ batch: true });
+    return true;
   }
 
   // 遊び方カウンタ: 回数だけを数える。誰に・何を・どの投稿に、は含めない。
@@ -4385,12 +4493,23 @@ class UrouroController {
     this._renderLotterySection(grid, el);
 
     // 履歴と集計
+    this._refreshRecords();
     const stats = investmentStats(this._equipment.investment);
-    if (history.length) {
+    const totals = investmentMonthlyTotals(this._equipment.investmentMonthly);
+    if (history.length || totals.orders > 0 || totals.watchOrders > 0) {
       grid.appendChild(el('div', 'urouro-ach-head', tr('urouro.invest.history')));
-      const summaryParts = [tr('urouro.invest.net', { net: signedUro(stats.net) })];
-      if (stats.streak >= 2) summaryParts.push(tr('urouro.invest.streak', { count: stats.streak }));
-      grid.appendChild(el('div', 'urouro-invest-summary', summaryParts.join('・')));
+      if (totals.orders > 0 || totals.watchOrders > 0) {
+        grid.appendChild(el('div', 'urouro-invest-summary', tr('urouro.invest.cumulative', {
+          orders: totals.orders,
+          wins: totals.wins,
+          net: signedUro(totals.net)
+        })));
+      }
+      if (history.length) {
+        const summaryParts = [tr('urouro.invest.net', { net: signedUro(stats.net) })];
+        if (stats.streak >= 2) summaryParts.push(tr('urouro.invest.streak', { count: stats.streak }));
+        grid.appendChild(el('div', 'urouro-invest-summary', summaryParts.join('・')));
+      }
       for (const h of history) {
         const row = el('div', 'urouro-invest-history-row');
         const left = h.watch
@@ -6004,7 +6123,12 @@ class UrouroController {
         kind: UROURO_EQUIPMENT_KIND,
         created_at: Math.floor(Date.now() / 1000),
         tags: [['d', UROURO_EQUIPMENT_D_TAG], ['t', UROURO_T_TAG]],
-        content: buildEquipmentContent(this._equipment.equipped, this._equipment.owned, this._equipment.uro, this._equipment.achievements, this._equipment.counters, this._equipment.coinEvents, this._equipment.coinPractice, this._equipment.plazaPostReward, this._equipment.investment, this._equipment.lottery),
+        content: buildEquipmentContent(this._equipment.equipped, this._equipment.owned, this._equipment.uro, this._equipment.achievements, this._equipment.counters, this._equipment.coinEvents, this._equipment.coinPractice, this._equipment.plazaPostReward, this._equipment.investment, this._equipment.lottery, {
+          visitDays: this._equipment.visitDays,
+          weekdayMedal: this._equipment.weekdayMedal,
+          investmentMonthly: this._equipment.investmentMonthly,
+          lotteryCumulative: this._equipment.lotteryCumulative
+        }),
         pubkey: pk
       });
     } catch (_e) {
@@ -6072,6 +6196,7 @@ class UrouroController {
         if (pk === this._equipmentPubkey) {
           if (remote) {
             // 他端末分と統合: 所持は和集合、装備は新しい方
+            const medalCyclesBefore = sanitizeWeekdayMedal(this._equipment.weekdayMedal).cycles;
             const merged = mergeEquipmentState(
               this._equipment,
               remote,
@@ -6089,8 +6214,13 @@ class UrouroController {
               plazaPostReward: merged.plazaPostReward,
               investment: merged.investment,
               lottery: merged.lottery,
+              visitDays: merged.visitDays,
+              weekdayMedal: merged.weekdayMedal,
+              investmentMonthly: merged.investmentMonthly,
+              lotteryCumulative: merged.lotteryCumulative,
               updatedAt: merged.updatedAt
             };
+            if (merged.weekdayMedal.cycles > medalCyclesBefore) this._showWeekdayMedalToast();
             this._absorbSyncedAchievements();
             this._saveOwnEquipment();
             this._applyOwnEquipment();

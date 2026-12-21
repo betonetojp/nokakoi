@@ -9,8 +9,18 @@
 // ============================================================================
 
 import { UROURO_BETA, UROURO_PROFILE_D_TAG, UROURO_STORAGE_SUFFIX } from './urouro-env.js';
-import { mergeInvestment, sanitizeInvestment } from './urouro-investment.js';
-import { mergeLottery, sanitizeLottery } from './urouro-lottery.js';
+import {
+  mergeInvestment,
+  mergeInvestmentMonthly,
+  refreshInvestmentMonthly,
+  sanitizeInvestment
+} from './urouro-investment.js';
+import {
+  mergeLottery,
+  mergeLotteryCumulative,
+  refreshLotteryCumulative,
+  sanitizeLottery
+} from './urouro-lottery.js';
 
 export const UROURO_EQUIPMENT_KIND = 30078;
 // kind:30078 は他アプリと共用なので、d タグはアプリ名で名前空間を切る。
@@ -806,6 +816,143 @@ export function recordPlazaPostReward(rewardMap, dateKey, amount = PLAZA_POST_RE
   return mergePlazaPostReward(rewardMap, { [dateKey]: amount });
 }
 
+// ---- 来訪日数と曜日メダル（記録パック） ----
+// 来訪日数は JST 日付の集合で持ち、統合は和集合。記録は 2027-01-01 から
+// （来年1年分を丸ごと取るため。それ以前は数えない）。
+// 曜日メダルは月曜始まりの周回で、1周目は 2027-01-04（月）から。
+// 1/1〜1/3 の来訪は来訪日数には数えるが、メダルの1周目には数えない。
+// 7曜日そろったら周回達成とし、そろった日の曜日は新周回に持ち越す。
+
+/** 来訪日数の記録開始日（JST） */
+export const VISIT_RECORD_START = '2027-01-01';
+/** 曜日メダルの1周目の開始日（2027-01-04 月曜） */
+export const WEEKDAY_MEDAL_START = '2027-01-04';
+/** 来訪日数を保持する日数（直近分だけ残す） */
+export const VISIT_DAYS_KEEP = 400;
+
+function isValidDateKey(dateKey) {
+  const key = String(dateKey || '');
+  if (!COIN_PRACTICE_DATE_PATTERN.test(key)) return false;
+  const y = Number(key.slice(0, 4));
+  const m = Number(key.slice(5, 7));
+  const d = Number(key.slice(8, 10));
+  const date = new Date(Date.UTC(y, m - 1, d));
+  return date.getUTCFullYear() === y && date.getUTCMonth() === m - 1 && date.getUTCDate() === d;
+}
+
+/** 日付キーの曜日（0=日曜〜6=土曜）。不正なら -1 */
+export function weekdayOfDateKey(dateKey) {
+  if (!isValidDateKey(dateKey)) return -1;
+  const y = Number(dateKey.slice(0, 4));
+  const m = Number(dateKey.slice(5, 7));
+  const d = Number(dateKey.slice(8, 10));
+  return new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+}
+
+export function sanitizeVisitDays(input) {
+  if (!Array.isArray(input)) return [];
+  const days = new Set();
+  for (const raw of input) {
+    const key = String(raw || '');
+    if (!isValidDateKey(key)) continue;
+    if (key < VISIT_RECORD_START) continue;
+    days.add(key);
+  }
+  return [...days].sort().slice(-VISIT_DAYS_KEEP);
+}
+
+/** 来訪日数同士を和集合で統合する */
+export function mergeVisitDays(a, b) {
+  return sanitizeVisitDays([...sanitizeVisitDays(a), ...sanitizeVisitDays(b)]);
+}
+
+/** その日を来訪として記録する（記録開始前は記録しない） */
+export function recordVisitDay(visitDays, dateKey) {
+  const clean = sanitizeVisitDays(visitDays);
+  if (!isValidDateKey(dateKey) || dateKey < VISIT_RECORD_START) return clean;
+  if (clean.includes(dateKey)) return clean;
+  return sanitizeVisitDays([...clean, dateKey]);
+}
+
+export function sanitizeWeekdayMedal(input) {
+  const raw = input && typeof input === 'object' ? input : {};
+  const cyclesNum = Number(raw.cycles);
+  const cycles = Number.isFinite(cyclesNum)
+    ? Math.max(0, Math.min(1_000_000, Math.floor(cyclesNum)))
+    : 0;
+  const since = isValidDateKey(raw.since) && raw.since >= WEEKDAY_MEDAL_START
+    ? String(raw.since)
+    : WEEKDAY_MEDAL_START;
+  return { cycles, since };
+}
+
+/** 曜日メダル同士を統合する（周回数は多い方、開始日は遅い方） */
+export function mergeWeekdayMedal(a, b) {
+  const ca = sanitizeWeekdayMedal(a);
+  const cb = sanitizeWeekdayMedal(b);
+  return {
+    cycles: Math.max(ca.cycles, cb.cycles),
+    since: ca.since >= cb.since ? ca.since : cb.since
+  };
+}
+
+/** 今の周回で集まっている曜日の集合（0=日曜〜6=土曜） */
+export function weekdayMedalWeekdays(visitDays, medal) {
+  const cleanMedal = sanitizeWeekdayMedal(medal);
+  const set = new Set();
+  for (const dateKey of sanitizeVisitDays(visitDays)) {
+    if (dateKey < cleanMedal.since) continue;
+    const wd = weekdayOfDateKey(dateKey);
+    if (wd >= 0) set.add(wd);
+  }
+  return set;
+}
+
+/**
+ * 7曜日そろった分を周回達成として繰り上げる。達成日は「その周回の
+ * 7曜日目がそろった日」で、その日の曜日は新周回の1枚目に持ち越す。
+ * 和集合同期でそろった場合も同じ計算で決定的に繰り上がる。
+ */
+export function normalizeWeekdayMedal(visitDays, medal) {
+  const days = sanitizeVisitDays(visitDays);
+  let current = sanitizeWeekdayMedal(medal);
+  for (;;) {
+    const set = new Set();
+    let completion = null;
+    for (const dateKey of days) {
+      if (dateKey < current.since) continue;
+      const wd = weekdayOfDateKey(dateKey);
+      if (wd < 0) continue;
+      set.add(wd);
+      if (set.size >= 7) {
+        completion = dateKey;
+        break;
+      }
+    }
+    if (!completion) return current;
+    current = { cycles: current.cycles + 1, since: completion };
+  }
+}
+
+/**
+ * その日の来訪を記録し、曜日メダルの繰り上げまで行う。
+ * 返り値: { visitDays, weekdayMedal, completed, changed }
+ */
+export function recordVisitAndMedal(visitDays, medal, dateKey) {
+  const beforeDays = sanitizeVisitDays(visitDays);
+  const beforeMedal = sanitizeWeekdayMedal(medal);
+  const nextDays = recordVisitDay(beforeDays, dateKey);
+  const nextMedal = normalizeWeekdayMedal(nextDays, beforeMedal);
+  return {
+    visitDays: nextDays,
+    weekdayMedal: nextMedal,
+    completed: nextMedal.cycles > beforeMedal.cycles,
+    changed: nextDays.length !== beforeDays.length
+      || nextMedal.cycles !== beforeMedal.cycles
+      || nextMedal.since !== beforeMedal.since
+  };
+}
+
 export function sanitizeOwned(input) {
   if (!Array.isArray(input)) return [];
   const owned = [];
@@ -828,7 +975,25 @@ export function parseEquipmentState(content) {
     for (const id of Object.values(equipped)) {
       if (!owned.includes(id)) owned.push(id);
     }
-    return { equipped, owned, uro: sanitizeUro(parsed.uro), achievements: sanitizeAchievements(parsed.achievements), counters: sanitizeCounters(parsed.counters), coinEvents: sanitizeCoinEvents(parsed.coinEvents), coinPractice: sanitizeCoinPractice(parsed.coinPractice), plazaPostReward: sanitizePlazaPostReward(parsed.plazaPostReward), investment: sanitizeInvestment(parsed.investment), lottery: sanitizeLottery(parsed.lottery) };
+    const investment = sanitizeInvestment(parsed.investment);
+    const lottery = sanitizeLottery(parsed.lottery);
+    const visitDays = sanitizeVisitDays(parsed.visitDays);
+    return {
+      equipped,
+      owned,
+      uro: sanitizeUro(parsed.uro),
+      achievements: sanitizeAchievements(parsed.achievements),
+      counters: sanitizeCounters(parsed.counters),
+      coinEvents: sanitizeCoinEvents(parsed.coinEvents),
+      coinPractice: sanitizeCoinPractice(parsed.coinPractice),
+      plazaPostReward: sanitizePlazaPostReward(parsed.plazaPostReward),
+      investment,
+      lottery,
+      visitDays,
+      weekdayMedal: normalizeWeekdayMedal(visitDays, parsed.weekdayMedal),
+      investmentMonthly: refreshInvestmentMonthly(parsed.investmentMonthly, investment),
+      lotteryCumulative: refreshLotteryCumulative(parsed.lotteryCumulative, lottery)
+    };
   } catch (_e) {
     return null;
   }
@@ -840,16 +1005,20 @@ export function parseEquipmentContent(content) {
   return state ? state.equipped : null;
 }
 
-export function buildEquipmentContent(equipped, owned = [], uro = null, achievements = [], counters = null, coinEvents = null, coinPractice = null, plazaPostReward = null, investment = null, lottery = null) {
+export function buildEquipmentContent(equipped, owned = [], uro = null, achievements = [], counters = null, coinEvents = null, coinPractice = null, plazaPostReward = null, investment = null, lottery = null, records = null) {
   const cleanEquipped = sanitizeEquipped(equipped);
   const cleanOwned = sanitizeOwned(owned);
   for (const id of Object.values(cleanEquipped)) {
     if (!cleanOwned.includes(id)) cleanOwned.push(id);
   }
+  const cleanInvestment = sanitizeInvestment(investment);
+  const cleanLottery = sanitizeLottery(lottery);
+  const cleanVisitDays = sanitizeVisitDays(records && records.visitDays);
   return JSON.stringify({
-    // v:8 で投資記録（investment）、v:9 で年末宝くじ（lottery）を追加。
-    // 旧版は未知フィールドを無視して読む
-    v: 9,
+    // v:8 で投資記録（investment）、v:9 で年末宝くじ（lottery）、
+    // v:10 で記録パック（visitDays / weekdayMedal / investmentMonthly /
+    // lotteryCumulative）を追加。旧版は未知フィールドを無視して読む
+    v: 10,
     equipped: cleanEquipped,
     owned: cleanOwned,
     uro: sanitizeUro(uro),
@@ -858,8 +1027,12 @@ export function buildEquipmentContent(equipped, owned = [], uro = null, achievem
     coinEvents: sanitizeCoinEvents(coinEvents),
     coinPractice: sanitizeCoinPractice(coinPractice),
     plazaPostReward: sanitizePlazaPostReward(plazaPostReward),
-    investment: sanitizeInvestment(investment),
-    lottery: sanitizeLottery(lottery)
+    investment: cleanInvestment,
+    lottery: cleanLottery,
+    visitDays: cleanVisitDays,
+    weekdayMedal: normalizeWeekdayMedal(cleanVisitDays, records && records.weekdayMedal),
+    investmentMonthly: refreshInvestmentMonthly(records && records.investmentMonthly, cleanInvestment),
+    lotteryCumulative: refreshLotteryCumulative(records && records.lotteryCumulative, cleanLottery)
   });
 }
 
@@ -912,6 +1085,36 @@ export function mergeEquipmentState(local, remote, localAt = 0, remoteAt = 0) {
   const lottery = mergeLottery(local && local.lottery, remote && remote.lottery);
   const remoteLottery = sanitizeLottery(remote && remote.lottery);
   const lotteryDiffer = JSON.stringify(lottery) !== JSON.stringify(remoteLottery);
+  const visitDays = mergeVisitDays(local && local.visitDays, remote && remote.visitDays);
+  const remoteVisitDays = sanitizeVisitDays(remote && remote.visitDays);
+  const visitDaysDiffer = JSON.stringify(visitDays) !== JSON.stringify(remoteVisitDays);
+  const weekdayMedal = normalizeWeekdayMedal(
+    visitDays,
+    mergeWeekdayMedal(local && local.weekdayMedal, remote && remote.weekdayMedal)
+  );
+  const remoteWeekdayMedal = normalizeWeekdayMedal(remoteVisitDays, remote && remote.weekdayMedal);
+  const weekdayMedalDiffer = JSON.stringify(weekdayMedal) !== JSON.stringify(remoteWeekdayMedal);
+  const investmentMonthly = mergeInvestmentMonthly(
+    local && local.investmentMonthly,
+    remote && remote.investmentMonthly,
+    investment
+  );
+  const remoteInvestmentMonthly = refreshInvestmentMonthly(
+    remote && remote.investmentMonthly,
+    remoteInvestment
+  );
+  const investmentMonthlyDiffer = JSON.stringify(investmentMonthly)
+    !== JSON.stringify(remoteInvestmentMonthly);
+  const lotteryCumulative = refreshLotteryCumulative(
+    mergeLotteryCumulative(local && local.lotteryCumulative, remote && remote.lotteryCumulative),
+    lottery
+  );
+  const remoteLotteryCumulative = refreshLotteryCumulative(
+    remote && remote.lotteryCumulative,
+    remoteLottery
+  );
+  const lotteryCumulativeDiffer = JSON.stringify(lotteryCumulative)
+    !== JSON.stringify(remoteLotteryCumulative);
   const differsFromRemote = owned.length !== remoteOwned.length
     || owned.some(id => !remoteOwned.includes(id))
     || JSON.stringify(equipped) !== JSON.stringify(remoteEquipped)
@@ -924,7 +1127,11 @@ export function mergeEquipmentState(local, remote, localAt = 0, remoteAt = 0) {
     || coinPracticeDiffer
     || plazaPostRewardDiffer
     || investmentDiffer
-    || lotteryDiffer;
+    || lotteryDiffer
+    || visitDaysDiffer
+    || weekdayMedalDiffer
+    || investmentMonthlyDiffer
+    || lotteryCumulativeDiffer;
   return {
     equipped,
     owned,
@@ -936,6 +1143,10 @@ export function mergeEquipmentState(local, remote, localAt = 0, remoteAt = 0) {
     plazaPostReward,
     investment,
     lottery,
+    visitDays,
+    weekdayMedal,
+    investmentMonthly,
+    lotteryCumulative,
     updatedAt: Math.max(localAt || 0, remoteAt || 0),
     differsFromRemote
   };

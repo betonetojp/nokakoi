@@ -1178,6 +1178,8 @@
   "urouro.invest.history": "これまでの記録",
   "urouro.invest.net": "増減の合計 {net}ウーロ",
   "urouro.invest.streak": "{count}連勝中！",
+  "urouro.invest.cumulative": "累計: 注文{orders}回・的中{wins}回・増減{net}ウーロ",
+  "urouro.weekdayMedal.complete": "曜日メダルがそろったよ🎖️",
   "urouro.jukebox.title": "ジュークボックス",
   "urouro.jukebox.pastePlaceholder": "曲の naddr を貼り付け",
   "urouro.jukebox.play": "流す",

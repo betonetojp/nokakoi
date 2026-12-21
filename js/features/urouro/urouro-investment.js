@@ -349,3 +349,161 @@ export function investmentHistory(investment, limit = 7) {
       };
     });
 }
+
+// ---- 月ごとの集計（記録パック） ----
+// 投資記録は直近30件しか残らないため、精算済みの集計を月ごとに保存して
+// 積み上げる。orders は精算済みの賭け注文数（wins+losses+draws と一致）、
+// net は精算済みの増減合計。見学予想は watchOrders / watchHits に分ける。
+// 記録から再計算できる月は再計算を正とし、記録が間引かれた月は保存済み
+// 集計を正とする（二重計上しない）。
+
+/** 月集計を保持する月数（50年分） */
+export const INVEST_MONTHLY_KEEP_MONTHS = 600;
+const INVEST_MONTH_PATTERN = /^\d{4}-\d{2}$/;
+
+function emptyInvestmentMonth() {
+  return { orders: 0, wins: 0, losses: 0, draws: 0, net: 0, watchOrders: 0, watchHits: 0 };
+}
+
+function sanitizeInvestmentMonth(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const count = (v) => {
+    const n = Number(v);
+    return Number.isFinite(n) ? clamp(Math.floor(n), 0, URO_COUNTER_MAX) : 0;
+  };
+  const wins = count(raw.wins);
+  const losses = count(raw.losses);
+  const draws = count(raw.draws);
+  const settledSum = wins + losses + draws;
+  const orders = Math.max(count(raw.orders), settledSum);
+  const netNum = Number(raw.net);
+  const net = Number.isFinite(netNum)
+    ? clamp(Math.floor(netNum), -URO_COUNTER_MAX, URO_COUNTER_MAX)
+    : 0;
+  const watchOrders = count(raw.watchOrders);
+  const watchHits = Math.min(count(raw.watchHits), watchOrders);
+  return { orders, wins, losses, draws, net, watchOrders, watchHits };
+}
+
+export function sanitizeInvestmentMonthly(input) {
+  const out = {};
+  if (!input || typeof input !== 'object') return out;
+  const keys = Object.keys(input)
+    .filter(k => INVEST_MONTH_PATTERN.test(k))
+    .sort()
+    .reverse()
+    .slice(0, INVEST_MONTHLY_KEEP_MONTHS);
+  for (const monthKey of keys) {
+    const month = sanitizeInvestmentMonth(input[monthKey]);
+    if (month) out[monthKey] = month;
+  }
+  return out;
+}
+
+/**
+ * 投資記録から月集計を導く。fullMonths は「記録が間引かれておらず
+ * その月を完全に再計算できる」月の集合。保持件数未満なら全月が完全で、
+ * そうでなければ最古の記録日がその月の1日以前の月だけが完全。
+ */
+export function investmentMonthlyFromRecords(investment) {
+  const clean = sanitizeInvestment(investment);
+  const dates = Object.keys(clean).sort();
+  const monthly = {};
+  for (const dateKey of dates) {
+    const monthKey = dateKey.slice(0, 7);
+    if (!monthly[monthKey]) monthly[monthKey] = emptyInvestmentMonth();
+    const entry = clean[dateKey];
+    if (!entry.settled) continue;
+    const agg = monthly[monthKey];
+    if (entry.watch) {
+      agg.watchOrders += 1;
+      const market = investmentMarketFor(dateKey);
+      if (market && investmentHit(entry.dir, market.returnPct) === true) agg.watchHits += 1;
+      continue;
+    }
+    agg.orders += 1;
+    const delta = entry.delta || 0;
+    agg.net += delta;
+    if (delta > 0) agg.wins += 1;
+    else if (delta < 0) agg.losses += 1;
+    else agg.draws += 1;
+  }
+  const noPrune = dates.length < INVEST_KEEP_DAYS;
+  const oldest = dates[0] || null;
+  const fullMonths = Object.keys(monthly).filter(monthKey => (
+    noPrune || (oldest && oldest <= `${monthKey}-01`)
+  ));
+  return { monthly: sanitizeInvestmentMonthly(monthly), fullMonths };
+}
+
+function investmentMonthScore(month) {
+  if (!month) return [-1, -1, -1, -1, 0];
+  return [
+    month.orders,
+    month.wins + month.losses + month.draws,
+    month.watchOrders,
+    month.watchHits,
+    month.net
+  ];
+}
+
+function betterInvestmentMonth(a, b) {
+  if (!a) return b;
+  if (!b) return a;
+  const sa = investmentMonthScore(a);
+  const sb = investmentMonthScore(b);
+  for (let i = 0; i < sa.length; i++) {
+    if (sa[i] !== sb[i]) return sa[i] > sb[i] ? a : b;
+  }
+  return a;
+}
+
+/**
+ * 月集計同士を統合する。記録から完全に再計算できる月は再計算を正とし、
+ * それ以外は保存済み集計のうち注文数の多い方（＝より完全な方）を残す。
+ */
+export function mergeInvestmentMonthly(a, b, investment = null) {
+  const savedA = sanitizeInvestmentMonthly(a);
+  const savedB = sanitizeInvestmentMonthly(b);
+  const derived = investment
+    ? investmentMonthlyFromRecords(investment)
+    : { monthly: {}, fullMonths: [] };
+  const full = new Set(derived.fullMonths);
+  const out = {};
+  const keys = new Set([
+    ...Object.keys(savedA),
+    ...Object.keys(savedB),
+    ...Object.keys(derived.monthly)
+  ]);
+  for (const monthKey of keys) {
+    if (full.has(monthKey) && derived.monthly[monthKey]) {
+      out[monthKey] = derived.monthly[monthKey];
+      continue;
+    }
+    let chosen = betterInvestmentMonth(savedA[monthKey], savedB[monthKey]);
+    chosen = betterInvestmentMonth(chosen, derived.monthly[monthKey]);
+    if (chosen) out[monthKey] = chosen;
+  }
+  return sanitizeInvestmentMonthly(out);
+}
+
+/** 保存済み月集計を現在の投資記録で更新する（12月分の拾い上げもここ） */
+export function refreshInvestmentMonthly(monthly, investment) {
+  return mergeInvestmentMonthly(monthly, {}, investment);
+}
+
+/** 月集計の累計（実績判定と表示用） */
+export function investmentMonthlyTotals(monthly) {
+  const clean = sanitizeInvestmentMonthly(monthly);
+  const totals = emptyInvestmentMonth();
+  for (const month of Object.values(clean)) {
+    totals.orders += month.orders;
+    totals.wins += month.wins;
+    totals.losses += month.losses;
+    totals.draws += month.draws;
+    totals.net += month.net;
+    totals.watchOrders += month.watchOrders;
+    totals.watchHits += month.watchHits;
+  }
+  return totals;
+}

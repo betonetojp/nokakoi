@@ -1178,6 +1178,8 @@
   "urouro.invest.history": "History",
   "urouro.invest.net": "Net {net} uro",
   "urouro.invest.streak": "{count}-win streak!",
+  "urouro.invest.cumulative": "All time: {orders} orders · {wins} wins · net {net} uro",
+  "urouro.weekdayMedal.complete": "Weekday medals complete 🎖️",
   "urouro.jukebox.title": "Jukebox",
   "urouro.jukebox.pastePlaceholder": "Paste a song naddr",
   "urouro.jukebox.play": "Play",
