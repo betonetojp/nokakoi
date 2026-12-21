@@ -55,6 +55,17 @@ import {
   recordCoinPracticeBest,
   coinPracticeBest,
   coinPracticeUroReward,
+  coinEventMaxMonthTotal,
+  coinPracticeMaxBest,
+  coinPracticeMaxStreak,
+  sanitizePlazaPostReward,
+  plazaPostUroReward,
+  recordPlazaPostReward,
+  RETURN_BOOST_DURATION_MS,
+  RETURN_BOOST_MULTIPLIER,
+  judgeReturnBoost,
+  readLastPlazaEntry,
+  recordPlazaEntry,
   gainUro,
   coinEventPeriodTotal,
   jstDateKey,
@@ -286,6 +297,35 @@ const FALLBACK_TEXT = {
   'urouro.ach.crown': '王冠を手に入れた',
   'urouro.ach.shooting-star': '流れ星を見た',
   'urouro.ach.shooting-star.desc': '夜の広場で流れ星を見る',
+  'urouro.ach.coin-first': 'はじめてのシャワー',
+  'urouro.ach.coin-first.desc': 'コインシャワーに参加する',
+  'urouro.ach.coin-month-100': 'シャワーコレクター',
+  'urouro.ach.coin-month-100.desc': '1か月で赤コインを100まい集める',
+  'urouro.ach.practice-perfect': '練習満点',
+  'urouro.ach.practice-perfect.desc': 'コイン練習で40まい全部拾う',
+  'urouro.ach.practice-streak-3': '練習の習慣',
+  'urouro.ach.practice-streak-3.desc': 'コイン練習を3日続ける',
+  'urouro.ach.anchor-50': 'アンカー名人',
+  'urouro.ach.anchor-50.desc': 'アンカーダッシュを50回する',
+  'urouro.ach.spent-100': 'お店の常連',
+  'urouro.ach.spent-100.desc': 'ウーロを累計100使う',
+  'urouro.ach.spent-500': '太っ腹',
+  'urouro.ach.spent-500.desc': 'ウーロを累計500使う',
+  'urouro.ach.spent-1000': '大盤振る舞い',
+  'urouro.ach.spent-1000.desc': 'ウーロを累計1000使う',
+  'urouro.ach.uro-500': 'ウーロ大長者',
+  'urouro.ach.uro-1000': 'ウーロ王',
+  'urouro.ach.pickups-50': '収集家',
+  'urouro.ach.pickups-50.desc': '落とし物を50個拾う',
+  'urouro.ach.reacts-50': '拍手喝采',
+  'urouro.ach.reacts-50.desc': 'リアクションを50回する',
+  'urouro.ach.stars-10': '流れ星ハンター',
+  'urouro.ach.stars-10.desc': '流れ星を10回見る',
+  'urouro.ach.festive-10': '花火職人',
+  'urouro.ach.festive-10.desc': '花火・クラッカー・焚き火を合計10回使う',
+  'urouro.returnBoost.start': 'おかえり！しばらく落とし物が出やすいよ',
+  'urouro.returnBoost.active': 'おかえりブースト中',
+  'urouro.plazaPost.reward': '広場投稿ボーナス',
   'urouro.jukebox.title': 'ジュークボックス',
   'urouro.jukebox.pastePlaceholder': '曲の naddr を貼り付け',
   'urouro.jukebox.play': '流す',
@@ -353,6 +393,7 @@ const UROURO_ACHIEVEMENTS = [
   { id: 'firework', local: true },
   { id: 'bonfire', local: true },
   { id: 'wave-chain', local: true },
+  { id: 'coin-first' },
   // 季節もの: 正月におみくじを引く（毎年戻る）
   { id: 'hatsumode' },
   // 続けると届く
@@ -360,12 +401,25 @@ const UROURO_ACHIEVEMENTS = [
   { id: 'bump-10', local: true },
   { id: 'shooting-star', local: true },
   { id: 'zukan-10' },
+  { id: 'pickups-50' },
+  { id: 'reacts-50', local: true },
+  { id: 'stars-10', local: true },
+  { id: 'festive-10', local: true },
+  { id: 'coin-month-100' },
+  { id: 'practice-perfect' },
+  { id: 'practice-streak-3' },
+  { id: 'anchor-50' },
+  { id: 'spent-100' },
+  { id: 'spent-500' },
+  { id: 'spent-1000' },
   // 条件秘密
   { id: 'rain-shelter', local: true },
   { id: 'dance-circle', local: true },
   { id: 'drop-boost', local: true },
   // 隠し
   { id: 'uro-100', hidden: true },
+  { id: 'uro-500', hidden: true },
+  { id: 'uro-1000', hidden: true },
   { id: 'crown', hidden: true }
 ];
 
@@ -606,7 +660,16 @@ class UrouroController {
     this._lastPersonSoundAt = new Map();
     this._lastBackfillAt = 0;
     // 装備ドロップ: 自分の所持・装備（ローカル保存）と、他人の装備キャッシュ
-    this._equipment = { equipped: {}, owned: [], uro: { earned: 0, spent: 0 }, achievements: [], counters: {}, coinEvents: { results: {} }, coinPractice: {}, updatedAt: 0 };
+    this._equipment = { equipped: {}, owned: [], uro: { earned: 0, spent: 0 }, achievements: [], counters: {}, coinEvents: { results: {} }, coinPractice: {}, plazaPostReward: {}, updatedAt: 0 };
+    // おかえりブースト: 入場時に一度だけ判定し、セッション内フラグに固定する
+    this._returnBoostUntil = 0;
+    this._returnBoostJudgedFor = '';
+    this._returnBoostEntryAt = 0;
+    this._returnBoostTimer = null;
+    this.returnBoostEl = null;
+    // 広場投稿ボーナスなどの小さな報酬表示
+    this.rewardToastEl = null;
+    this._rewardToastTimer = null;
     this._equipmentPubkey = '';
     this._dropLeader = null;
     this._equipmentCache = new Map();
@@ -614,6 +677,7 @@ class UrouroController {
     this._urouroBadgesInFlight = false;
     this._equipmentFetchInFlight = new Set();
     this._lastEquipmentFetchAt = 0;
+    this._disposed = false;
     this._equipmentPublishTimer = null;
     this._equipmentBatchTimer = null;
     this._equipmentPublishDirty = false;
@@ -765,6 +829,7 @@ class UrouroController {
     this._onStorageSync = (e) => {
       // 同じブラウザの別窓で装備・実績が変わったら即時に取り込む。
       // storage イベントは書き込んだ窓自身には届かないので、自分の保存では発火しない
+      if (this._disposed) return;
       const pk = this._equipmentPubkey;
       if (!pk || !e || !e.key || !e.newValue) return;
       if (e.key === urouroEquipmentStorageKey(pk)) {
@@ -783,6 +848,7 @@ class UrouroController {
           counters: merged.counters,
           coinEvents: merged.coinEvents,
           coinPractice: merged.coinPractice,
+          plazaPostReward: merged.plazaPostReward,
           updatedAt: merged.updatedAt
         };
         if (JSON.stringify(next) === JSON.stringify(this._equipment)) return;
@@ -883,6 +949,7 @@ class UrouroController {
       if (e && e.detail && e.detail.reply) this._bumpCounter('plazaReplies');
       this._countScopeActivity();
       this._countPlayActivity();
+      this._grantPlazaPostReward();
       this._performAction('post');
       this._checkAchievements();
     };
@@ -967,10 +1034,12 @@ class UrouroController {
         ...sky,
         date: Date.now(),
         activityBoost: hasLocalActivity(this._equipmentPubkey),
+        returnBoost: this._returnBoostActive() ? RETURN_BOOST_MULTIPLIER : 1,
         coinBoost,
         coinChance: coinBoost ? 0.9 : 0.18
       });
     }
+    this._syncReturnBoostUi();
     if (this.plazaBalanceEl) {
       this.plazaBalanceEl.classList.toggle(
         'is-boosted',
@@ -1316,6 +1385,14 @@ class UrouroController {
     plazaBalanceEl.hidden = true;
     stage.appendChild(plazaBalanceEl);
 
+    // おかえりブースト中の小さな表示（残高の下。コインHUDの下に隠れる位置）
+    const returnBoostEl = document.createElement('div');
+    returnBoostEl.className = 'urouro-return-boost';
+    returnBoostEl.hidden = true;
+    returnBoostEl.setAttribute('role', 'status');
+    stage.appendChild(returnBoostEl);
+    this.returnBoostEl = returnBoostEl;
+
     // ステージが低い間だけ出す小さな案内（ドロップだけ止まり、社交は通常どおり）
     const smallStageNote = document.createElement('div');
     smallStageNote.className = 'urouro-small-stage-note';
@@ -1366,6 +1443,14 @@ class UrouroController {
     coinResult.setAttribute('role', 'status');
     stage.appendChild(coinResult);
     this.coinResultEl = coinResult;
+
+    // 広場投稿ボーナスなどの小さな報酬表示（下部中央に数秒だけ）
+    const rewardToast = document.createElement('div');
+    rewardToast.className = 'urouro-reward-toast';
+    rewardToast.hidden = true;
+    rewardToast.setAttribute('role', 'status');
+    stage.appendChild(rewardToast);
+    this.rewardToastEl = rewardToast;
 
     // もちものパネル（左上のバッグボタンのすぐ下に浮く）
     const itemBox = document.createElement('div');
@@ -2138,6 +2223,7 @@ class UrouroController {
   }
 
   async _performAction(action, extraTags = [], actionOptions = null) {
+    if (this._disposed) return;
     const state = this.state || getAppState();
     const myPubkey = getCurrentPubkey(state);
     if (!state || !myPubkey || !UROURO_ACTIONS[action]) return;
@@ -2223,7 +2309,14 @@ class UrouroController {
       }
       this._equipmentPublishDirty = false;
       this._equipmentPubkey = pk;
-      this._equipment = { equipped: {}, owned: [], uro: { earned: 0, spent: 0 }, achievements: [], counters: {}, coinEvents: { results: {} }, coinPractice: {}, updatedAt: 0 };
+      // アカウント切替も「入場」として扱い、おかえりブーストの判定をやり直す
+      this._returnBoostEntryAt = Date.now();
+      this._returnBoostUntil = 0;
+      if (this._returnBoostTimer) {
+        clearTimeout(this._returnBoostTimer);
+        this._returnBoostTimer = null;
+      }
+      this._equipment = { equipped: {}, owned: [], uro: { earned: 0, spent: 0 }, achievements: [], counters: {}, coinEvents: { results: {} }, coinPractice: {}, plazaPostReward: {}, updatedAt: 0 };
       if (pk) {
         try {
           const raw = localStorage.getItem(urouroEquipmentStorageKey(pk));
@@ -2237,6 +2330,7 @@ class UrouroController {
               counters: sanitizeCounters(parsed && parsed.counters),
               coinEvents: sanitizeCoinEvents(parsed && parsed.coinEvents),
               coinPractice: sanitizeCoinPractice(parsed && parsed.coinPractice),
+              plazaPostReward: sanitizePlazaPostReward(parsed && parsed.plazaPostReward),
               updatedAt: Number(parsed && parsed.updatedAt) || 0
             };
           }
@@ -2491,18 +2585,191 @@ class UrouroController {
     } catch (_e) { }
   }
 
+  // ---- おかえりブースト ----
+  // 久しぶりの入場直後はドロップが出やすくなる。判定は入場後の
+  // 最初の同期で一度だけ行い、セッション内フラグに固定する。
+
+  _returnBoostActive() {
+    return !!this._equipmentPubkey && Date.now() < this._returnBoostUntil;
+  }
+
+  _syncReturnBoostUi() {
+    const show = this._returnBoostActive();
+    // 終了時刻に表示とドロップ倍率を戻すタイマーはここで一本化する
+    // （pause で止めても resume 時の _updateSky で張り直る）
+    if (show && this.active && !this._returnBoostTimer) {
+      this._returnBoostTimer = setTimeout(() => {
+        this._returnBoostTimer = null;
+        this._updateSky();
+      }, Math.max(0, this._returnBoostUntil - Date.now()));
+    } else if (!show && this._returnBoostTimer) {
+      clearTimeout(this._returnBoostTimer);
+      this._returnBoostTimer = null;
+    }
+    if (!this.returnBoostEl) return;
+    this.returnBoostEl.hidden = !show;
+    if (show) this.returnBoostEl.textContent = tr('urouro.returnBoost.active');
+  }
+
+  // 最終プレイはリモートプロフィールの発行時刻で見る（多端末でも正しい）。
+  // リモートが無ければ端末ローカルの最終入場で見る。
+  // 自分の発行で上書きされる前に判定できるよう、同期の完了時点で呼ぶ。
+  _judgeReturnBoost(ev) {
+    const pk = this._equipmentPubkey;
+    if (!pk || this._returnBoostJudgedFor === pk) return;
+    this._returnBoostJudgedFor = pk;
+    const entryAt = this._returnBoostEntryAt || Date.now();
+    const remoteAt = ev && ev.created_at ? ev.created_at * 1000 : 0;
+    const lastPlayAt = remoteAt > 0 ? remoteAt : readLastPlazaEntry(pk);
+    recordPlazaEntry(pk, entryAt);
+    if (!judgeReturnBoost(lastPlayAt, entryAt)) return;
+    this._returnBoostUntil = entryAt + RETURN_BOOST_DURATION_MS;
+    this._updateSky();
+    this._showReturnBoostBubble(pk, 0);
+  }
+
+  // 自分のアバターがまだ出ていない入場直後は、出現を待ってから吹き出す
+  _showReturnBoostBubble(pk, attempt) {
+    if (!this.active || !this._returnBoostActive()) return;
+    const self = this.engine ? this.engine.avatars.get(pk) : null;
+    if (!self || !this.renderer) {
+      if (attempt < 180) {
+        setTimeout(() => this._showReturnBoostBubble(pk, attempt + 1), 1000);
+      }
+      return;
+    }
+    this.renderer.showPickup(self.x, self.y, '🎁', tr('urouro.returnBoost.start'));
+    try {
+      if (!(typeof document !== 'undefined' && document.hidden)) {
+        playFamicomSfx('urouroArrive', { volumeScale: 0.5 });
+      }
+    } catch (_e) { }
+  }
+
+  // ---- 広場投稿ボーナス ----
+  // その日（JST）の広場初投稿で1回だけ払う。記録済みとの差分だけ
+  // 払うので、複数端末・再投稿でも二重払いにならない。
+
+  _grantPlazaPostReward() {
+    if (!this._equipmentPubkey || this._isReadOnly()) return;
+    const dateKey = jstDateKey(Date.now());
+    const reward = plazaPostUroReward(this._equipment.plazaPostReward, dateKey);
+    if (reward <= 0) return;
+    this._equipment.plazaPostReward = recordPlazaPostReward(
+      this._equipment.plazaPostReward, dateKey
+    );
+    this._equipment.uro = gainUro(this._equipment.uro, reward);
+    this._equipment.updatedAt = Date.now();
+    this._saveOwnEquipment();
+    this._updateUroBalanceUi(uroBalance(this._equipment.uro));
+    // 報酬系は即時公開（他端末での二重払い防止を早める）
+    this._scheduleEquipmentPublish();
+    this._showRewardToast(
+      tr('urouro.coinEvent.uroReward', { count: reward }),
+      tr('urouro.plazaPost.reward')
+    );
+    try {
+      if (!(typeof document !== 'undefined' && document.hidden)) {
+        playFamicomSfx('urouroPickup', { volumeScale: 0.55 });
+      }
+    } catch (_e) { }
+  }
+
+  _showRewardToast(mainText, subText = '') {
+    if (!this.rewardToastEl) return;
+    this.rewardToastEl.replaceChildren();
+    const main = document.createElement('span');
+    main.textContent = mainText;
+    this.rewardToastEl.appendChild(main);
+    if (subText) {
+      const sub = document.createElement('span');
+      sub.className = 'urouro-reward-toast-sub';
+      sub.textContent = subText;
+      this.rewardToastEl.appendChild(sub);
+    }
+    this.rewardToastEl.hidden = false;
+    if (this._rewardToastTimer) clearTimeout(this._rewardToastTimer);
+    this._rewardToastTimer = setTimeout(() => {
+      this._rewardToastTimer = null;
+      if (this.rewardToastEl) this.rewardToastEl.hidden = true;
+    }, 3_500);
+  }
+
   // ---- 突発コインイベント ----
   // 記録はイベント集計（kind:30078 の coinEvents）。ウーロ報酬は
   // シャワーが拾った枚数分、練習がベスト更新の差分だけ払う。
   // テスト用イベント（?coin-event=now）の結果は記録も報酬もしない。
 
+  _isCoinEventActive() {
+    return !!(this.engine && this.engine.coinEvent);
+  }
+
+  // コインイベント開始時に、広場を覆うパネル類を全部閉じる。
+  // 閉じる経路は各パネルの既存のもの（toggle 関数・閉じるボタン）を使う。
+  // イベント中のボタンからの再オープンは妨げない（本人の意図した操作。
+  // アクションメニューも同じ扱い）。投稿コンポーザも閉じる（×ボタンで
+  // 閉じても下書きは残るため。closeComposerForUrouro は入力欄の値を
+  // 消さない）。コイン HUD と結果表示はイベント自身の UI なので残す。
+  _closePlazaPanelsForCoinEvent() {
+    this._closeActionMenu();
+    this._setHighfiveTargeting(false);
+    this._toggleItemBox(false);
+    this._toggleNotifPanel(false);
+    this._toggleHistoryPanel(false);
+    if (this.signPanelEl) this.signPanelEl.hidden = true;
+    if (this.jukeboxPanelEl) this.jukeboxPanelEl.hidden = true;
+    if (this.seasonalGuideEl) this.seasonalGuideEl.hidden = true;
+    this._closeEventDetailModal();
+    this._closeProfileModal();
+    if (isUrouroComposerOpen()) {
+      closeComposerForUrouro();
+      // 入力中だったらフォーカスを外す（Escで閉じる経路と同じ扱い。
+      // 隠れた入力欄にフォーカスが残るとモバイルのキーボードが残る）
+      const ni = document.getElementById('noteInput');
+      if (ni && document.activeElement === ni) ni.blur();
+    }
+  }
+
+  // イベント詳細モーダルは閉じるボタン経由で閉じる
+  // （モーダル内の曲再生停止と購読解除を伴う正式な閉じ方）
+  _closeEventDetailModal() {
+    if (typeof document === 'undefined') return;
+    const modal = document.getElementById('eventModal');
+    if (!modal || modal.hidden) return;
+    const closeBtn = modal.querySelector('#eventModalClose');
+    if (closeBtn) closeBtn.click();
+    else modal.hidden = true;
+  }
+
+  // プロフィールモーダルも閉じるボタンの処理経由で閉じる
+  // （セッション無効化と購読解除を伴う正式な閉じ方）
+  _closeProfileModal() {
+    if (typeof document === 'undefined') return;
+    const modal = document.getElementById('profileModal');
+    if (!modal || modal.hidden) return;
+    const closeBtn = document.getElementById('profileClose');
+    if (closeBtn && typeof closeBtn.onclick === 'function') {
+      try { closeBtn.onclick(); } catch (_e) { modal.hidden = true; }
+    } else {
+      modal.hidden = true;
+    }
+  }
+
   _onCoinEventStart(_state) {
     if (!this.active) return;
+    // 広場を覆うパネル類は開始時に閉じる（収集タップが他人のアバターに
+    // 当たってプロフィール画面が開き、収集が止まる事故の再発防止）
+    this._closePlazaPanelsForCoinEvent();
     if (this._coinResultTimer) {
       clearTimeout(this._coinResultTimer);
       this._coinResultTimer = null;
     }
     if (this.coinResultEl) this.coinResultEl.hidden = true;
+    if (this._rewardToastTimer) {
+      clearTimeout(this._rewardToastTimer);
+      this._rewardToastTimer = null;
+    }
+    if (this.rewardToastEl) this.rewardToastEl.hidden = true;
     try {
       if (!(typeof document !== 'undefined' && document.hidden)) {
         playFamicomSfx('urouroCoinEventStart', { volumeScale: 0.65 });
@@ -2994,6 +3261,23 @@ class UrouroController {
         || isBadgeHandRef(this._equipment.equipped.hand);
       case 'omochat-hug': return getActivityCounts(this._equipmentPubkey).omochatHug > 0;
       case 'omochat-fish': return getActivityCounts(this._equipmentPubkey).omochatFish > 0;
+      case 'coin-first': return (ach.counters.coinEventPlays || 0) > 0
+        || Object.keys(this._equipment.coinEvents.results).length > 0;
+      case 'coin-month-100': return coinEventMaxMonthTotal(this._equipment.coinEvents) >= 100;
+      case 'practice-perfect': return coinPracticeMaxBest(this._equipment.coinPractice) >= 40;
+      case 'practice-streak-3': return coinPracticeMaxStreak(this._equipment.coinPractice) >= 3;
+      case 'anchor-50': return (ach.counters.anchorDashes || 0) >= 50;
+      case 'spent-100': return sanitizeUro(this._equipment.uro).spent >= 100;
+      case 'spent-500': return sanitizeUro(this._equipment.uro).spent >= 500;
+      case 'spent-1000': return sanitizeUro(this._equipment.uro).spent >= 1000;
+      case 'uro-500': return uroBalance(this._equipment.uro) >= 500;
+      case 'uro-1000': return uroBalance(this._equipment.uro) >= 1000;
+      case 'pickups-50': return (ach.counters.pickups || 0) >= 50;
+      case 'reacts-50': return (ach.counters.plazaReacts || 0)
+        + (ach.counters.channelReacts || 0) >= 50;
+      case 'stars-10': return (ach.counters.shootingStars || 0) >= 10;
+      case 'festive-10': return (ach.counters.fireworks || 0)
+        + (ach.counters.bonfires || 0) + (ach.counters.crackers || 0) >= 10;
       default: return false;
     }
   }
@@ -4025,6 +4309,10 @@ class UrouroController {
 
   // ハイタッチ対象選択中だけアバタータップを横取りする
   _onAvatarTap(pk) {
+    // コインイベント中はアバタータップを消費して無視する。
+    // 収集タップが他人のアバターに当たってプロフィール／イベント詳細が
+    // 開き、広場が覆われて収集が止まるのを防ぐ（移動は地面タップで）
+    if (this._isCoinEventActive()) return true;
     if (!this._highfiveTargeting) return false;
     // 選べるのは自分の近くの人だけ（移動手段として使われすぎないように）
     const self = this.engine && this._equipmentPubkey
@@ -4754,7 +5042,7 @@ class UrouroController {
    * タブ離脱・画面非表示・60秒経過のどれかで公開する（署名の頻発を防ぐ）。
    */
   _scheduleEquipmentPublish(options = {}) {
-    if (!this._equipmentPubkey || this._isReadOnly()) return;
+    if (this._disposed || !this._equipmentPubkey || this._isReadOnly()) return;
     this._equipmentPublishDirty = true;
     const pk = this._equipmentPubkey;
     if (options.batch) {
@@ -4786,7 +5074,7 @@ class UrouroController {
       clearTimeout(this._equipmentBatchTimer);
       this._equipmentBatchTimer = null;
     }
-    if (!this._equipmentPublishDirty || !pk) return;
+    if (this._disposed || !this._equipmentPublishDirty || !pk) return;
     this._publishEquipment(pk);
   }
 
@@ -4820,7 +5108,7 @@ class UrouroController {
    * 公開成功か dirty 解消（アカウント切替など）で止まる。
    */
   _scheduleEquipmentPublishRetry(pk) {
-    if (!pk || !this._equipmentPublishDirty) return;
+    if (this._disposed || !pk || !this._equipmentPublishDirty) return;
     if (this._equipmentPublishTimer || this._equipmentBatchTimer) return;
     this._equipmentBatchTimer = setTimeout(() => {
       this._equipmentBatchTimer = null;
@@ -4845,13 +5133,14 @@ class UrouroController {
       return;
     }
     if (getCurrentPubkey(state) !== pk) return;
+    if (this._disposed) return;
     this._equipmentPublishDirty = false;
     try {
       await publishReplaceableEvent(state, {
         kind: UROURO_EQUIPMENT_KIND,
         created_at: Math.floor(Date.now() / 1000),
         tags: [['d', UROURO_EQUIPMENT_D_TAG], ['t', UROURO_T_TAG]],
-        content: buildEquipmentContent(this._equipment.equipped, this._equipment.owned, this._equipment.uro, this._equipment.achievements, this._equipment.counters, this._equipment.coinEvents, this._equipment.coinPractice),
+        content: buildEquipmentContent(this._equipment.equipped, this._equipment.owned, this._equipment.uro, this._equipment.achievements, this._equipment.counters, this._equipment.coinEvents, this._equipment.coinPractice, this._equipment.plazaPostReward),
         pubkey: pk
       });
     } catch (_e) {
@@ -4933,6 +5222,7 @@ class UrouroController {
               counters: merged.counters,
               coinEvents: merged.coinEvents,
               coinPractice: merged.coinPractice,
+              plazaPostReward: merged.plazaPostReward,
               updatedAt: merged.updatedAt
             };
             this._absorbSyncedAchievements();
@@ -4943,6 +5233,9 @@ class UrouroController {
               this._scheduleEquipmentPublish({ batch: true });
             }
           }
+          // おかえりブーストの判定は、リレーが応答した最初の同期で一度だけ。
+          // 無反応の回では判定せず、次の同期に回す
+          if (responded) this._judgeReturnBoost(ev);
         } else if (this.engine) {
           this.engine.setAvatarEquipment(pk, equipped);
         }
@@ -5086,6 +5379,7 @@ class UrouroController {
   }
 
   _refreshTranslations() {
+    this._syncReturnBoostUi();
     if (this.homeBtn) this.homeBtn.textContent = tr('urouro.source.home');
     this._updateGlobalButtonLabel();
     const settingsLabel = tr('urouro.globalRelaySettings');
@@ -5863,6 +6157,9 @@ class UrouroController {
 
   _openEvent(ev) {
     if (!ev) return;
+    // コインイベント中はイベント詳細を開かない（吹き出しタップ等の
+    // アバタータップ以外の経路も含め、広場を覆わせない）
+    if (this._isCoinEventActive()) return;
     const state = this.state || getAppState();
     const sm = this.settingsManager || getSettingsManager();
     const nip19 = getNip19();
@@ -5882,6 +6179,8 @@ class UrouroController {
 
   _openProfile(pubkey) {
     if (!pubkey) return;
+    // コインイベント中はプロフィール画面を開かない（同上）
+    if (this._isCoinEventActive()) return;
     try {
       if (typeof window !== 'undefined' && typeof window.showProfileModalProxy === 'function') {
         window.showProfileModalProxy(pubkey);
@@ -6393,6 +6692,11 @@ class UrouroController {
       this._resetNotifEntryBaseline();
       // 来訪カウンタ: 入場1回と、そのときの画面幅での端末振り分け
       this._ensureOwnEquipment();
+      // おかえりブースト: 未判定なら入場時刻を控えて同期を走らせ、判定に回す
+      if (this._equipmentPubkey && this._returnBoostJudgedFor !== this._equipmentPubkey) {
+        this._returnBoostEntryAt = Date.now();
+        this._syncOwnEquipment();
+      }
       this._bumpCounter('plazaVisits');
       const stageWidth = this.stageEl ? this.stageEl.clientWidth : 0;
       const visitWidth = stageWidth > 0 ? stageWidth
@@ -6459,9 +6763,18 @@ class UrouroController {
       this._coinResultTimer = null;
     }
     if (this.coinResultEl) this.coinResultEl.hidden = true;
+    if (this._rewardToastTimer) {
+      clearTimeout(this._rewardToastTimer);
+      this._rewardToastTimer = null;
+    }
+    if (this.rewardToastEl) this.rewardToastEl.hidden = true;
     if (this._skyTimer) {
       clearInterval(this._skyTimer);
       this._skyTimer = null;
+    }
+    if (this._returnBoostTimer) {
+      clearTimeout(this._returnBoostTimer);
+      this._returnBoostTimer = null;
     }
     this._clearShootingStarTimer();
     if (this.isFullscreen) {
@@ -6494,6 +6807,23 @@ export function _getUrouroControllerForTest() {
 
 export function _resetUrouroControllerForTest() {
   try { controller.pause(); } catch (_e) { }
+  // 旧コントローラのタイマーや進行中の非同期処理が後続テスト中に
+  // 共有モックへ公開を混ぜないよう、破棄済みにして全タイマーを止める
+  controller._disposed = true;
+  const timerFields = [
+    '_equipmentPublishTimer', '_equipmentBatchTimer', '_returnBoostTimer',
+    '_rewardToastTimer', '_coinResultTimer', '_jukeboxAdvanceTimer',
+    '_jukeboxFadeTimer', '_notifHistTimer', '_shootingStarTimer'
+  ];
+  for (const field of timerFields) {
+    if (controller[field]) clearTimeout(controller[field]);
+    controller[field] = null;
+  }
+  if (controller._skyTimer) {
+    clearInterval(controller._skyTimer);
+    controller._skyTimer = null;
+  }
+  controller._equipmentPublishDirty = false;
   if (controller._resizeObserver) {
     try { controller._resizeObserver.disconnect(); } catch (_e) { }
   }
@@ -6503,6 +6833,7 @@ export function _resetUrouroControllerForTest() {
       window.visualViewport.removeEventListener('resize', controller._onResize);
     }
     window.removeEventListener('keydown', controller._onKeyDown, true);
+    window.removeEventListener('storage', controller._onStorageSync);
     window.removeEventListener('nokakoi:followsUpdated', controller._onFollowsUpdated);
     window.removeEventListener('nokakoi:feedsRestarted', controller._onFeedsRestarted);
     window.removeEventListener('nokakoi:eventPublished', controller._onEventPublished);

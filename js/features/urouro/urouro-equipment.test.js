@@ -51,7 +51,19 @@ import {
   recordCoinPracticeBest,
   coinPracticeBest,
   coinPracticeEntry,
-  COIN_PRACTICE_KEEP_DAYS
+  COIN_PRACTICE_KEEP_DAYS,
+  coinEventMaxMonthTotal,
+  coinPracticeMaxBest,
+  coinPracticeMaxStreak,
+  sanitizePlazaPostReward,
+  mergePlazaPostReward,
+  plazaPostUroReward,
+  recordPlazaPostReward,
+  PLAZA_POST_REWARD_AMOUNT,
+  judgeReturnBoost,
+  RETURN_BOOST_GAP_MS,
+  readLastPlazaEntry,
+  recordPlazaEntry
 } from './urouro-equipment.js';
 
 describe('urouro-equipment', () => {
@@ -95,14 +107,14 @@ describe('urouro-equipment', () => {
       .toEqual({
         equipped: { head: 'cap' }, owned: ['cap', 'flag'],
         uro: { earned: 0, spent: 0 }, achievements: ['plaza-post'], counters: {},
-        coinEvents: { results: {} }, coinPractice: {}
+        coinEvents: { results: {} }, coinPractice: {}, plazaPostReward: {}
       });
     // v:1（ownedなし）は装備中を所持として読む
     expect(parseEquipmentState('{"v":1,"equipped":{"hand":"umbrella"}}'))
       .toEqual({
         equipped: { hand: 'umbrella' }, owned: ['umbrella'],
         uro: { earned: 0, spent: 0 }, achievements: [], counters: {},
-        coinEvents: { results: {} }, coinPractice: {}
+        coinEvents: { results: {} }, coinPractice: {}, plazaPostReward: {}
       });
     // 実績フラグは和集合で統合される
     const merged = mergeEquipmentState(
@@ -748,7 +760,7 @@ describe('urouro-equipment', () => {
     const content = buildEquipmentContent(
       {}, [], null, [], null, { results: {} }, { '2026-12-21': { best: 14, total: 25 } }
     );
-    expect(JSON.parse(content).v).toBe(6);
+    expect(JSON.parse(content).v).toBe(7);
     expect(JSON.parse(content).coinPractice).toEqual({ '2026-12-21': { best: 14, total: 25 } });
     expect(parseEquipmentState(content).coinPractice)
       .toEqual({ '2026-12-21': { best: 14, total: 25 } });
@@ -782,5 +794,110 @@ describe('urouro-equipment', () => {
       { coinPractice: { '2026-12-21': { best: 14, total: 25 } } },
       1000, 2000
     ).differsFromRemote).toBe(true);
+  });
+
+  it('takes the max monthly coin total across months for achievements', () => {
+    // バケット番号は30分単位。JSTの月境界で振り分ける
+    const bucketOf = (iso) => Math.floor(Date.parse(iso) / (30 * 60 * 1000));
+    const dec = bucketOf('2026-12-20T00:00:00+09:00');
+    const jan = bucketOf('2027-01-05T00:00:00+09:00');
+    const events = { results: {
+      [`coin-${dec}`]: 60,
+      [`coin-${dec + 1}`]: 50,
+      [`coin-${jan}`]: 30
+    } };
+    expect(coinEventMaxMonthTotal(events)).toBe(110);
+    expect(coinEventMaxMonthTotal({ results: {} })).toBe(0);
+    expect(coinEventMaxMonthTotal(null)).toBe(0);
+    // 過去月だけでも最大として残る（月替わりで未到達に戻らない）
+    expect(coinEventMaxMonthTotal({ results: { [`coin-${dec}`]: 100 } })).toBe(100);
+  });
+
+  it('computes practice max best and longest streak across month boundaries', () => {
+    const practice = {
+      '2026-12-30': { best: 10, total: 40 },
+      '2026-12-31': { best: 0, total: 40 },
+      '2027-01-01': { best: 40, total: 40 },
+      '2027-01-03': { best: 5, total: 40 }
+    };
+    expect(coinPracticeMaxBest(practice)).toBe(40);
+    // 12/30→12/31→1/1 の3日連続（0枚の日も挑戦日として数える）
+    expect(coinPracticeMaxStreak(practice)).toBe(3);
+    expect(coinPracticeMaxBest({})).toBe(0);
+    expect(coinPracticeMaxStreak({})).toBe(0);
+    expect(coinPracticeMaxStreak({ '2026-12-21': { best: 1, total: 40 } })).toBe(1);
+  });
+
+  it('pays the plaza post bonus once per JST day, by the unpaid difference only', () => {
+    const empty = {};
+    expect(plazaPostUroReward(empty, '2026-12-21')).toBe(PLAZA_POST_REWARD_AMOUNT);
+    const paid = recordPlazaPostReward(empty, '2026-12-21');
+    expect(paid).toEqual({ '2026-12-21': PLAZA_POST_REWARD_AMOUNT });
+    // 同日の再投稿では払わない
+    expect(plazaPostUroReward(paid, '2026-12-21')).toBe(0);
+    // 翌日はまた払える
+    expect(plazaPostUroReward(paid, '2026-12-22')).toBe(PLAZA_POST_REWARD_AMOUNT);
+    // 他端末で払い済みの記録が統合されれば二重払いにならない
+    const merged = mergePlazaPostReward({}, paid);
+    expect(plazaPostUroReward(merged, '2026-12-21')).toBe(0);
+    // 不正な日付・額は落とす
+    expect(sanitizePlazaPostReward({ '2026-13-01': 5, '2026-12-21': -3, 'x': 5 }))
+      .toEqual({ '2026-13-01': 5 });
+    expect(plazaPostUroReward(paid, 'not-a-date')).toBe(0);
+  });
+
+  it('round-trips the plaza post bonus through equipment content and merge', () => {
+    const content = buildEquipmentContent(
+      {}, [], null, [], null, null, null, { '2026-12-21': 5 }
+    );
+    expect(JSON.parse(content).v).toBe(7);
+    expect(parseEquipmentState(content).plazaPostReward).toEqual({ '2026-12-21': 5 });
+    // 記録の無い旧contentも読める
+    const legacy = JSON.stringify({ v: 6, equipped: {}, owned: [] });
+    expect(parseEquipmentState(legacy).plazaPostReward).toEqual({});
+    const merged = mergeEquipmentState(
+      { plazaPostReward: { '2026-12-21': 5 } },
+      { plazaPostReward: { '2026-12-20': 5 } },
+      1000, 2000
+    );
+    expect(merged.plazaPostReward).toEqual({ '2026-12-21': 5, '2026-12-20': 5 });
+    expect(merged.differsFromRemote).toBe(true);
+    expect(mergeEquipmentState(
+      { plazaPostReward: { '2026-12-21': 5 } },
+      { plazaPostReward: { '2026-12-21': 5 } },
+      1000, 2000
+    ).differsFromRemote).toBe(false);
+  });
+
+  it('multiplies drop weight by the return boost for every item, stacking with the companion boost', () => {
+    const cap = getUrouroItem('cap');
+    const cat = getUrouroItem('cat');
+    const base = { sky: 'day', season: 'none', falling: false, crowd: 0, dancing: false };
+    expect(dropWeight(cap, { ...base, returnBoost: 2 }))
+      .toBeCloseTo(dropWeight(cap, base) * 2);
+    // お供の倍率とも乗算で併存する
+    expect(dropWeight(cat, { ...base, activityBoost: true, returnBoost: 2 }))
+      .toBeCloseTo(dropWeight(cat, { ...base, activityBoost: true }) * 2);
+    expect(dropWeight(cat, { ...base, activityBoost: false, returnBoost: 2 }))
+      .toBeCloseTo(dropWeight(cat, { ...base, activityBoost: false }) * 2);
+    // 不正値・1以下は効かない
+    expect(dropWeight(cap, { ...base, returnBoost: 1 })).toBe(dropWeight(cap, base));
+    expect(dropWeight(cap, { ...base, returnBoost: NaN })).toBe(dropWeight(cap, base));
+    expect(dropWeight(cap, { ...base, returnBoost: 'x' })).toBe(dropWeight(cap, base));
+  });
+
+  it('judges the return boost by the gap since the last play', () => {
+    const entry = Date.parse('2026-12-21T08:00:00+09:00');
+    expect(judgeReturnBoost(entry - RETURN_BOOST_GAP_MS, entry)).toBe(true);
+    expect(judgeReturnBoost(entry - RETURN_BOOST_GAP_MS + 1, entry)).toBe(false);
+    expect(judgeReturnBoost(entry - 24 * 60 * 60 * 1000, entry)).toBe(false);
+    // 記録がなければ発動しない（初回プレイ）
+    expect(judgeReturnBoost(0, entry)).toBe(false);
+    expect(judgeReturnBoost(null, entry)).toBe(false);
+    // 端末ローカルの最終入場の往復
+    const pk = 'c'.repeat(64);
+    expect(readLastPlazaEntry(pk)).toBe(0);
+    recordPlazaEntry(pk, entry);
+    expect(readLastPlazaEntry(pk)).toBe(entry);
   });
 });

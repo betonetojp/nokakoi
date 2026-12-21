@@ -604,6 +604,26 @@ export function coinEventPeriodTotal(coinEvents, periodKey) {
   return total;
 }
 
+/**
+ * いずれかの月で到達した月間合計の最大（実績判定用）。
+ * 当月基準だと月替わりで未到達に戻ってしまうため、月別合計の最大で見る。
+ * 保持上限で古い月が切り捨てられると遡及判定は効かないが、解除フラグは
+ * 一度立てば残るので実害は小さい。
+ */
+export function coinEventMaxMonthTotal(coinEvents) {
+  const { results } = sanitizeCoinEvents(coinEvents);
+  const byMonth = new Map();
+  for (const [eventId, count] of Object.entries(results)) {
+    const bucket = coinEventBucketOf(eventId);
+    if (bucket < 0) continue;
+    const month = jstDateKey(bucket * 30 * 60 * 1000).slice(0, 7);
+    byMonth.set(month, (byMonth.get(month) || 0) + count);
+  }
+  let max = 0;
+  for (const total of byMonth.values()) max = Math.max(max, total);
+  return max;
+}
+
 // ---- 日替わりコイン練習の記録 ----
 // JST日付ごとに「その日のベスト枚数」だけを保持する。何回でも挑戦でき、
 // 低い記録では上書きされない。統合は日付ごと max。本番イベントの
@@ -699,6 +719,86 @@ export function coinPracticeBest(practice, dateKey) {
   return entry ? entry.best : null;
 }
 
+/** 練習記録にある最大ベスト（記録がなければ 0） */
+export function coinPracticeMaxBest(practice) {
+  let max = 0;
+  for (const entry of Object.values(sanitizeCoinPractice(practice))) {
+    max = Math.max(max, entry.best);
+  }
+  return max;
+}
+
+/**
+ * 練習記録内の最大連続日数（保持範囲内）。
+ * 0枚の挑戦も日付キーが残るので「挑戦した日」として数える。
+ */
+export function coinPracticeMaxStreak(practice) {
+  const days = Object.keys(sanitizeCoinPractice(practice)).sort();
+  let best = 0;
+  let run = 0;
+  let prevMs = null;
+  for (const key of days) {
+    const ms = Date.parse(`${key}T00:00:00Z`);
+    if (!Number.isFinite(ms)) continue;
+    run = (prevMs !== null && ms - prevMs === 24 * 60 * 60 * 1000) ? run + 1 : 1;
+    prevMs = ms;
+    if (run > best) best = run;
+  }
+  return best;
+}
+
+// ---- 広場投稿ボーナス ----
+// その日（JST）の広場初投稿で1回だけ払う。日付ごとに払った額を記録し、
+// 統合は日付ごと max。記録済みとの差分だけ払うので、複数端末・再投稿でも
+// 二重払いにならない。保持は練習記録と同じ直近14日。
+
+/** 広場投稿ボーナスの額（1日1回） */
+export const PLAZA_POST_REWARD_AMOUNT = 5;
+/** 投稿ボーナス記録を保持する日数 */
+export const PLAZA_POST_REWARD_KEEP_DAYS = 14;
+
+export function sanitizePlazaPostReward(input) {
+  const out = {};
+  if (!input || typeof input !== 'object') return out;
+  const entries = [];
+  for (const [dateKey, amountRaw] of Object.entries(input)) {
+    if (!COIN_PRACTICE_DATE_PATTERN.test(String(dateKey))) continue;
+    const n = Number(amountRaw);
+    if (!Number.isFinite(n) || n <= 0) continue;
+    entries.push([dateKey, Math.min(COIN_EVENT_COUNT_MAX, Math.floor(n))]);
+  }
+  entries.sort((a, b) => (a[0] < b[0] ? 1 : -1));
+  for (const [dateKey, amount] of entries.slice(0, PLAZA_POST_REWARD_KEEP_DAYS)) {
+    out[dateKey] = amount;
+  }
+  return out;
+}
+
+/** 投稿ボーナス記録同士を日付ごとに統合する（多い方に収束する） */
+export function mergePlazaPostReward(a, b) {
+  const merged = { ...sanitizePlazaPostReward(a) };
+  for (const [dateKey, amount] of Object.entries(sanitizePlazaPostReward(b))) {
+    merged[dateKey] = Math.max(merged[dateKey] || 0, amount);
+  }
+  return sanitizePlazaPostReward(merged);
+}
+
+/** その日にまだ払っていない分の報酬額（払い済みなら 0） */
+export function plazaPostUroReward(rewardMap, dateKey, amount = PLAZA_POST_REWARD_AMOUNT) {
+  if (!COIN_PRACTICE_DATE_PATTERN.test(String(dateKey || ''))) return 0;
+  const target = Math.max(0, Math.floor(Number(amount) || 0));
+  const paid = sanitizePlazaPostReward(rewardMap)[dateKey] || 0;
+  return Math.max(0, target - paid);
+}
+
+/** その日の支払いを記録した新しい記録を返す */
+export function recordPlazaPostReward(rewardMap, dateKey, amount = PLAZA_POST_REWARD_AMOUNT) {
+  if (!COIN_PRACTICE_DATE_PATTERN.test(String(dateKey || ''))) {
+    return sanitizePlazaPostReward(rewardMap);
+  }
+  return mergePlazaPostReward(rewardMap, { [dateKey]: amount });
+}
+
 export function sanitizeOwned(input) {
   if (!Array.isArray(input)) return [];
   const owned = [];
@@ -721,7 +821,7 @@ export function parseEquipmentState(content) {
     for (const id of Object.values(equipped)) {
       if (!owned.includes(id)) owned.push(id);
     }
-    return { equipped, owned, uro: sanitizeUro(parsed.uro), achievements: sanitizeAchievements(parsed.achievements), counters: sanitizeCounters(parsed.counters), coinEvents: sanitizeCoinEvents(parsed.coinEvents), coinPractice: sanitizeCoinPractice(parsed.coinPractice) };
+    return { equipped, owned, uro: sanitizeUro(parsed.uro), achievements: sanitizeAchievements(parsed.achievements), counters: sanitizeCounters(parsed.counters), coinEvents: sanitizeCoinEvents(parsed.coinEvents), coinPractice: sanitizeCoinPractice(parsed.coinPractice), plazaPostReward: sanitizePlazaPostReward(parsed.plazaPostReward) };
   } catch (_e) {
     return null;
   }
@@ -733,21 +833,22 @@ export function parseEquipmentContent(content) {
   return state ? state.equipped : null;
 }
 
-export function buildEquipmentContent(equipped, owned = [], uro = null, achievements = [], counters = null, coinEvents = null, coinPractice = null) {
+export function buildEquipmentContent(equipped, owned = [], uro = null, achievements = [], counters = null, coinEvents = null, coinPractice = null, plazaPostReward = null) {
   const cleanEquipped = sanitizeEquipped(equipped);
   const cleanOwned = sanitizeOwned(owned);
   for (const id of Object.values(cleanEquipped)) {
     if (!cleanOwned.includes(id)) cleanOwned.push(id);
   }
   return JSON.stringify({
-    v: 6,
+    v: 7,
     equipped: cleanEquipped,
     owned: cleanOwned,
     uro: sanitizeUro(uro),
     achievements: sanitizeAchievements(achievements),
     counters: sanitizeCounters(counters),
     coinEvents: sanitizeCoinEvents(coinEvents),
-    coinPractice: sanitizeCoinPractice(coinPractice)
+    coinPractice: sanitizeCoinPractice(coinPractice),
+    plazaPostReward: sanitizePlazaPostReward(plazaPostReward)
   });
 }
 
@@ -791,6 +892,9 @@ export function mergeEquipmentState(local, remote, localAt = 0, remoteAt = 0) {
   const coinPractice = mergeCoinPractice(local && local.coinPractice, remote && remote.coinPractice);
   const remoteCoinPractice = sanitizeCoinPractice(remote && remote.coinPractice);
   const coinPracticeDiffer = JSON.stringify(coinPractice) !== JSON.stringify(remoteCoinPractice);
+  const plazaPostReward = mergePlazaPostReward(local && local.plazaPostReward, remote && remote.plazaPostReward);
+  const remotePlazaPostReward = sanitizePlazaPostReward(remote && remote.plazaPostReward);
+  const plazaPostRewardDiffer = JSON.stringify(plazaPostReward) !== JSON.stringify(remotePlazaPostReward);
   const differsFromRemote = owned.length !== remoteOwned.length
     || owned.some(id => !remoteOwned.includes(id))
     || JSON.stringify(equipped) !== JSON.stringify(remoteEquipped)
@@ -800,7 +904,8 @@ export function mergeEquipmentState(local, remote, localAt = 0, remoteAt = 0) {
     || achievements.some(id => !remoteAchievements.includes(id))
     || countersDiffer
     || coinEventsDiffer
-    || coinPracticeDiffer;
+    || coinPracticeDiffer
+    || plazaPostRewardDiffer;
   return {
     equipped,
     owned,
@@ -809,6 +914,7 @@ export function mergeEquipmentState(local, remote, localAt = 0, remoteAt = 0) {
     counters,
     coinEvents,
     coinPractice,
+    plazaPostReward,
     updatedAt: Math.max(localAt || 0, remoteAt || 0),
     differsFromRemote
   };
@@ -876,6 +982,13 @@ export function dropWeight(item, context = {}) {
 
   if (item.slot === 'companion') {
     weight *= context.activityBoost ? 3 : 0.12;
+  }
+
+  // おかえりブースト: 久しぶりの入場直後は全アイテムに独立に掛ける
+  // （お供の倍率とは乗算で併存する）
+  const returnBoost = Number(context.returnBoost);
+  if (Number.isFinite(returnBoost) && returnBoost > 1) {
+    weight *= Math.min(returnBoost, 10);
   }
 
   // 既に持っているもの・装備中のものは少し出にくくして、新しい出会いを優先する
@@ -1189,6 +1302,54 @@ export function consumeActiveDay(pubkey, nowMs = Date.now()) {
   } catch (_e) {
     return false;
   }
+}
+
+// ---- おかえりブースト ----
+// しばらく来ていなかった人が戻ってきたとき、入場直後のドロップを
+// 出やすくする。お供の秘密条件とは独立で、公言できる素直な仕組み。
+// 判定は入場時に一度だけ（最終プレイはリモートプロフィールの発行時刻が
+// あればそれ、無ければ端末ローカルの最終入場で見る）。
+
+/** ブーストが発動する空き期間（前回プレイからこれ以上） */
+export const RETURN_BOOST_GAP_MS = 3 * 24 * 60 * 60 * 1000;
+/** ブーストの持続（入場から） */
+export const RETURN_BOOST_DURATION_MS = 15 * 60 * 1000;
+/** ブースト中のドロップ重み倍率 */
+export const RETURN_BOOST_MULTIPLIER = 2;
+
+/** 前回プレイから十分空いていれば true（記録がなければ false） */
+export function judgeReturnBoost(lastPlayAtMs, entryAtMs) {
+  const last = Number(lastPlayAtMs);
+  const entry = Number(entryAtMs);
+  if (!Number.isFinite(last) || last <= 0 || !Number.isFinite(entry)) return false;
+  return entry - last >= RETURN_BOOST_GAP_MS;
+}
+
+const LAST_ENTRY_KEY_PREFIX = `urouro-last-entry${UROURO_STORAGE_SUFFIX}:`;
+
+/** 端末ローカルの最終入場時刻（ms。記録がなければ 0） */
+export function readLastPlazaEntry(pubkey) {
+  if (!pubkey) return 0;
+  try {
+    const raw = localStorage.getItem(
+      `${LAST_ENTRY_KEY_PREFIX}${String(pubkey).toLowerCase()}`
+    );
+    const n = Number(raw);
+    return Number.isFinite(n) && n > 0 ? n : 0;
+  } catch (_e) {
+    return 0;
+  }
+}
+
+/** 最終入場時刻を端末ローカルに残す（おかえりブースト判定の控え） */
+export function recordPlazaEntry(pubkey, atMs = Date.now()) {
+  if (!pubkey) return;
+  try {
+    localStorage.setItem(
+      `${LAST_ENTRY_KEY_PREFIX}${String(pubkey).toLowerCase()}`,
+      String(Math.floor(Number(atMs) || Date.now()))
+    );
+  } catch (_e) { }
 }
 
 /** うろうろタブが今開いているか（活動カウントを広場経由に絞る判定） */

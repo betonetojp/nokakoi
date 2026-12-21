@@ -996,6 +996,48 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   .urouro-coin-event-result { animation: none; }
 }
 
+/* 広場投稿ボーナスなどの小さな報酬表示（下部中央に数秒だけ） */
+.urouro-reward-toast {
+  position: absolute;
+  left: 50%;
+  bottom: calc(110px + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  z-index: 7;
+  max-width: calc(100% - 48px);
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: rgba(255, 251, 235, 0.96);
+  border: 2px solid rgba(245, 158, 11, 0.8);
+  box-shadow: 0 4px 18px rgba(146, 64, 14, 0.3);
+  color: #92400e;
+  font-size: 0.95rem;
+  font-weight: 800;
+  line-height: 1.35;
+  text-align: center;
+  pointer-events: none;
+  animation: urouro-reward-toast-pop 0.3s ease-out;
+}
+
+.urouro-reward-toast[hidden] {
+  display: none;
+}
+
+.urouro-reward-toast-sub {
+  display: block;
+  font-size: 0.74rem;
+  font-weight: 700;
+  opacity: 0.85;
+}
+
+@keyframes urouro-reward-toast-pop {
+  0% { transform: translateX(-50%) scale(0.85); opacity: 0; }
+  100% { transform: translateX(-50%) scale(1); opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .urouro-reward-toast { animation: none; }
+}
+
 /* 装備オーバーレイ（絵文字）。機種差の輪郭を白い影でそろえる */
 .urouro-equip {
   position: absolute;
@@ -1806,6 +1848,34 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
 
 .urouro-plaza-balance[hidden] {
   display: none;
+}
+
+/* おかえりブースト中の小さな表示（残高の下。コインHUD(z4)の下に隠れる） */
+.urouro-return-boost {
+  position: absolute;
+  top: 84px;
+  right: 14px;
+  z-index: 2;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(255, 251, 235, 0.94);
+  border: 1px solid rgba(245, 158, 11, 0.65);
+  box-shadow: 0 2px 8px rgba(146, 64, 14, 0.18);
+  color: #92400e;
+  font-size: 0.72rem;
+  font-weight: 700;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.urouro-return-boost[hidden] {
+  display: none;
+}
+
+.urouro-stage[data-sky='night'] .urouro-return-boost {
+  background: rgba(30, 41, 59, 0.88);
+  border-color: rgba(251, 191, 36, 0.5);
+  color: #fde68a;
 }
 
 /* ステージが低くドロップだけ止まっている間の小さな案内 */

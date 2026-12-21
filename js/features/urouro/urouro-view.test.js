@@ -156,7 +156,14 @@ import {
   computeCompanionLiftTarget,
   stepCompanionLift
 } from './urouro-avatar-dom.js';
-import { recordUrouroChannelPost, UROURO_CHANNEL_ID } from './urouro-equipment.js';
+import {
+  recordUrouroChannelPost,
+  UROURO_CHANNEL_ID,
+  jstDateKey,
+  recordPlazaEntry,
+  readLastPlazaEntry,
+  RETURN_BOOST_DURATION_MS
+} from './urouro-equipment.js';
 
 function makeState(overrides = {}) {
   return {
@@ -517,6 +524,7 @@ describe('urouro-view', () => {
       uro: { earned: 12, spent: 2 },
       achievements: [],
       counters: {},
+      plazaPostReward: { '2026-12-21': 5 },
       updatedAt: Date.now() + 1000
     };
     window.dispatchEvent(new StorageEvent('storage', {
@@ -524,6 +532,9 @@ describe('urouro-view', () => {
       newValue: JSON.stringify(incoming)
     }));
     expect(balanceText()).toContain('10');
+    // 広場投稿ボーナスの支払い記録も別窓から取り込まれる（二重払い防止）
+    expect(_getUrouroControllerForTest()._equipment.plazaPostReward)
+      .toEqual({ '2026-12-21': 5 });
 
     // 別アカウントのキーは無視する
     window.dispatchEvent(new StorageEvent('storage', {
@@ -1380,6 +1391,110 @@ describe('urouro-view', () => {
     // 期限切れ・不明なアンカーでは何もしない
     view._onCoinAnchorTap('bogus');
     expect(perform).toHaveBeenCalledTimes(1);
+  });
+
+  it('coin event start closes open panels and modals; avatar taps open nothing during the event', () => {
+    const myPk = 'a'.repeat(64);
+    const state = makeState({ pubkey: myPk });
+    const sm = makeSettingsManager();
+    getAppState.mockReturnValue(state);
+    getSettingsManager.mockReturnValue(sm);
+    const container = document.getElementById('feed-urouro');
+    initUrouroView(container, state, sm);
+    resumeUrouroView();
+    const view = _getUrouroControllerForTest();
+    view._ensureOwnEquipment();
+
+    // イベント詳細・プロフィールのモーダルを実物と同じ形で用意する
+    const eventModal = document.createElement('div');
+    eventModal.id = 'eventModal';
+    const eventClose = document.createElement('button');
+    eventClose.id = 'eventModalClose';
+    const eventCloseClick = vi.fn(() => { eventModal.hidden = true; });
+    eventClose.addEventListener('click', eventCloseClick);
+    eventModal.appendChild(eventClose);
+    document.body.appendChild(eventModal);
+    const profileModal = document.createElement('div');
+    profileModal.id = 'profileModal';
+    const profileClose = document.createElement('button');
+    profileClose.id = 'profileClose';
+    const profileCloseOnclick = vi.fn(() => { profileModal.hidden = true; });
+    profileClose.onclick = profileCloseOnclick;
+    profileModal.appendChild(profileClose);
+    document.body.appendChild(profileModal);
+    const showProfile = vi.fn();
+    window.showProfileModalProxy = showProfile;
+
+    try {
+      // パネル類とアクションメニューを開いた状態にする
+      // （通知パネルを開くと他パネルが閉じるので、開く順序に注意）
+      view._toggleNotifPanel(true);
+      view._toggleItemBox(true);
+      view._toggleHistoryPanel(true);
+      view.signPanelEl.hidden = false;
+      view.jukeboxPanelEl.hidden = false;
+      if (view.seasonalGuideEl) view.seasonalGuideEl.hidden = false;
+      view._openActionMenu();
+      eventModal.hidden = false;
+      profileModal.hidden = false;
+      expect(view.itemBoxEl.hidden).toBe(false);
+      expect(view.actionMenu.hidden).toBe(false);
+
+      // 投稿コンポーザも開いて入力中にする（下書きは閉じても残る前提）
+      const noteInput = document.createElement('textarea');
+      noteInput.id = 'noteInput';
+      document.body.appendChild(noteInput);
+      mocks.openComposerForUrouro();
+      expect(mocks.isUrouroComposerOpen()).toBe(true);
+      noteInput.focus();
+      expect(document.activeElement).toBe(noteInput);
+      mocks.closeComposerForUrouro.mockClear();
+
+      // コインイベント開始で全部閉じる
+      expect(view.engine.startCoinEventForTest(Date.now(), 40_000)).toBe(true);
+      // コンポーザは既存の閉じる経路で閉じ、入力欄のフォーカスも外れる
+      expect(mocks.closeComposerForUrouro).toHaveBeenCalledTimes(1);
+      expect(mocks.isUrouroComposerOpen()).toBe(false);
+      expect(document.activeElement).not.toBe(noteInput);
+      noteInput.remove();
+      expect(view.itemBoxEl.hidden).toBe(true);
+      expect(view.notifPanelEl.hidden).toBe(true);
+      expect(view.historyPanelEl.hidden).toBe(true);
+      expect(view.signPanelEl.hidden).toBe(true);
+      expect(view.jukeboxPanelEl.hidden).toBe(true);
+      if (view.seasonalGuideEl) expect(view.seasonalGuideEl.hidden).toBe(true);
+      expect(view.actionMenu.hidden).toBe(true);
+      // モーダルは閉じるボタン経由で閉じる（正式な閉じ方）
+      expect(eventCloseClick).toHaveBeenCalledTimes(1);
+      expect(eventModal.hidden).toBe(true);
+      expect(profileCloseOnclick).toHaveBeenCalledTimes(1);
+      expect(profileModal.hidden).toBe(true);
+
+      // イベント中はアバタータップが消費され、プロフィール／イベント詳細は開かない
+      expect(view._onAvatarTap('b'.repeat(64))).toBe(true);
+      view._openProfile('b'.repeat(64));
+      expect(showProfile).not.toHaveBeenCalled();
+      view._openEvent({ id: 'ev1', pubkey: 'b'.repeat(64), kind: 1, content: 'hi', tags: [], created_at: 1 });
+      expect(mocks.showEventModal).not.toHaveBeenCalled();
+
+      // イベント中でもアクションメニューとパネルはボタンから開ける
+      view._openActionMenu();
+      expect(view.actionMenu.hidden).toBe(false);
+      view._toggleItemBox(true);
+      expect(view.itemBoxEl.hidden).toBe(false);
+
+      // イベント終了後は通常通り開ける
+      view.engine._endCoinEvent(Date.now());
+      expect(view._onAvatarTap('b'.repeat(64))).toBe(false);
+      view._openProfile('b'.repeat(64));
+      expect(showProfile).toHaveBeenCalledTimes(1);
+      view._openEvent({ id: 'ev1', pubkey: 'b'.repeat(64), kind: 1, content: 'hi', tags: [], created_at: 1 });
+      expect(mocks.showEventModal).toHaveBeenCalledTimes(1);
+    } finally {
+      eventModal.remove();
+      profileModal.remove();
+      delete window.showProfileModalProxy;
+    }
   });
 
   it('computeFlyingCompanionShadow: ground Y is fixed and higher means smaller and lighter', () => {
@@ -2485,10 +2600,174 @@ it('resizes history overlay by dragging its top handle within min/max', () => {
       '雨宿り', 'ダンスの輪', 'お供ドロップ率アップを体験した'
     ]);
     expect(titles).not.toContain('ウーロ長者');
-    // 初詣（正月のおみくじ）を足して表示実績は23件
+    // 初詣（正月のおみくじ）を足して表示実績は35件（隠し4件は未達成で出ない）
     expect(titles).toContain('初詣');
+    expect(titles).toContain('はじめてのシャワー');
+    expect(titles).toContain('シャワーコレクター');
+    expect(titles).toContain('大盤振る舞い');
+    expect(titles).not.toContain('ウーロ大長者');
+    expect(titles).not.toContain('ウーロ王');
     expect(container.querySelector('.urouro-item-box-title').textContent)
-      .toContain('5 / 23');
+      .toContain('5 / 35');
+
+    pauseUrouroView();
+  });
+
+  it('unlocks the new coin, spending and counter achievements retroactively', () => {
+    const myPk = 'a'.repeat(64);
+    const state = makeState({ pubkey: myPk });
+    const sm = makeSettingsManager();
+    getAppState.mockReturnValue(state);
+    getSettingsManager.mockReturnValue(sm);
+    const container = document.getElementById('feed-urouro');
+    initUrouroView(container, state, sm);
+    resumeUrouroView();
+    const view = _getUrouroControllerForTest();
+    view._ensureOwnEquipment();
+    view._performAction = vi.fn();
+
+    const ach = view._ensureAchievements();
+    Object.assign(ach.counters, {
+      pickups: 50, plazaReacts: 30, channelReacts: 20, shootingStars: 10,
+      fireworks: 4, bonfires: 3, crackers: 3, anchorDashes: 50, coinEventPlays: 1
+    });
+    // 残高600・累計消費1000
+    view._equipment.uro = { earned: 1600, spent: 1000 };
+    // 過去月だけでも月間100まいに届いていれば解除される（月替わりで戻らない）
+    const bucketOf = (iso) => Math.floor(Date.parse(iso) / (30 * 60 * 1000));
+    const nov = bucketOf('2026-11-15T00:00:00+09:00');
+    view._equipment.coinEvents = { results: { [`coin-${nov}`]: 60, [`coin-${nov + 1}`]: 40 } };
+    view._equipment.coinPractice = {
+      '2026-12-19': { best: 10, total: 40 },
+      '2026-12-20': { best: 40, total: 40 },
+      '2026-12-21': { best: 3, total: 40 }
+    };
+
+    view._checkAchievements();
+    for (const id of [
+      'coin-first', 'coin-month-100', 'practice-perfect', 'practice-streak-3',
+      'anchor-50', 'spent-100', 'spent-500', 'spent-1000', 'uro-500',
+      'pickups-50', 'reacts-50', 'stars-10', 'festive-10'
+    ]) {
+      expect(ach.unlocked[id], id).toBeTruthy();
+    }
+    // 残高600では最上位はまだ開かない
+    expect(ach.unlocked['uro-1000']).toBeFalsy();
+    // 隠し実績は解除されると一覧に出る
+    container.querySelector('.urouro-bag-btn').click();
+    container.querySelector('.urouro-item-box-tab[data-mode="achievements"]').click();
+    const titles = [...container.querySelectorAll('.urouro-ach-title')]
+      .map(el => el.textContent);
+    expect(titles).toContain('ウーロ大長者');
+    expect(titles).not.toContain('ウーロ王');
+    expect(titles).toContain('シャワーコレクター');
+
+    pauseUrouroView();
+  });
+
+  it('pays the plaza post bonus once per day and shows the reward toast', () => {
+    const myPk = 'a'.repeat(64);
+    const state = makeState({ pubkey: myPk });
+    const sm = makeSettingsManager();
+    getAppState.mockReturnValue(state);
+    getSettingsManager.mockReturnValue(sm);
+    const container = document.getElementById('feed-urouro');
+    initUrouroView(container, state, sm);
+    resumeUrouroView();
+    const view = _getUrouroControllerForTest();
+    view._ensureOwnEquipment();
+    view._performAction = vi.fn();
+
+    const today = jstDateKey(Date.now());
+    view._onPlazaPublished({ detail: {} });
+    expect(view._equipment.uro.earned).toBe(5);
+    expect(view._equipment.plazaPostReward[today]).toBe(5);
+    expect(view.rewardToastEl.hidden).toBe(false);
+    expect(view.rewardToastEl.textContent).toContain('+5ウーロ');
+    expect(view.rewardToastEl.textContent).toContain('広場投稿ボーナス');
+    // 報酬系は即時公開に回る
+    expect(view._equipmentPublishDirty).toBe(true);
+    expect(view._equipmentPublishTimer).not.toBeNull();
+
+    // 同日の2回目の投稿では払わない
+    view._onPlazaPublished({ detail: {} });
+    expect(view._equipment.uro.earned).toBe(5);
+
+    // 日付が変わればまた払える（昨日の記録だけの状態を作る）
+    const yesterday = jstDateKey(Date.now() - 24 * 60 * 60 * 1000);
+    view._equipment.plazaPostReward = { [yesterday]: 5 };
+    view._onPlazaPublished({ detail: {} });
+    expect(view._equipment.uro.earned).toBe(10);
+    expect(view._equipment.plazaPostReward[today]).toBe(5);
+
+    pauseUrouroView();
+  });
+
+  it('judges the welcome-back boost once at entry and expires it after 15 minutes', async () => {
+    const myPk = 'a'.repeat(64);
+    const state = makeState({ pubkey: myPk });
+    const sm = makeSettingsManager();
+    getAppState.mockReturnValue(state);
+    getSettingsManager.mockReturnValue(sm);
+    const container = document.getElementById('feed-urouro');
+    initUrouroView(container, state, sm);
+    resumeUrouroView();
+    const view = _getUrouroControllerForTest();
+    view._ensureOwnEquipment();
+
+    const entryAt = Date.now();
+    view._returnBoostEntryAt = entryAt;
+    // リモートプロフィールの最終発行が5日前 → 発動する
+    view._judgeReturnBoost({ created_at: Math.floor((entryAt - 5 * 24 * 60 * 60 * 1000) / 1000) });
+    expect(view._returnBoostActive()).toBe(true);
+    expect(view.returnBoostEl.hidden).toBe(false);
+    expect(view.returnBoostEl.textContent).toContain('おかえりブースト中');
+    expect(view.engine._dropContext.returnBoost).toBe(2);
+    // 最終入場が今に更新される
+    expect(readLastPlazaEntry(myPk)).toBe(entryAt);
+
+    // 判定は一度だけ（期限切れ後に古い情報で再判定しても発動しない）
+    view._returnBoostUntil = 0;
+    view._judgeReturnBoost({ created_at: Math.floor((entryAt - 30 * 24 * 60 * 60 * 1000) / 1000) });
+    expect(view._returnBoostActive()).toBe(false);
+
+    // 期限を過ぎたら表示とドロップ文脈が戻る
+    view._returnBoostUntil = entryAt + RETURN_BOOST_DURATION_MS;
+    view._updateSky();
+    expect(view.engine._dropContext.returnBoost).toBe(2);
+    view._returnBoostUntil = Date.now() - 1;
+    view._updateSky();
+    expect(view._returnBoostActive()).toBe(false);
+    expect(view.returnBoostEl.hidden).toBe(true);
+    expect(view.engine._dropContext.returnBoost).toBe(1);
+
+    pauseUrouroView();
+  });
+
+  it('does not boost when the last play was recent, and falls back to the local entry record', () => {
+    const myPk = 'a'.repeat(64);
+    const state = makeState({ pubkey: myPk });
+    const sm = makeSettingsManager();
+    getAppState.mockReturnValue(state);
+    getSettingsManager.mockReturnValue(sm);
+    const container = document.getElementById('feed-urouro');
+    initUrouroView(container, state, sm);
+    resumeUrouroView();
+    const view = _getUrouroControllerForTest();
+    view._ensureOwnEquipment();
+
+    const entryAt = Date.now();
+    view._returnBoostEntryAt = entryAt;
+    // 昨日プレイしていたら発動しない
+    view._judgeReturnBoost({ created_at: Math.floor((entryAt - 24 * 60 * 60 * 1000) / 1000) });
+    expect(view._returnBoostActive()).toBe(false);
+    expect(view.returnBoostEl.hidden).toBe(true);
+
+    // リモートが無ければ端末ローカルの最終入場で見る
+    view._returnBoostJudgedFor = '';
+    recordPlazaEntry(myPk, entryAt - 4 * 24 * 60 * 60 * 1000);
+    view._judgeReturnBoost(null);
+    expect(view._returnBoostActive()).toBe(true);
 
     pauseUrouroView();
   });

@@ -183,6 +183,35 @@ describe('composer urouro drawer controls', () => {
     expect(noteInput.value).toBe('書きかけの下書き');
   });
 
+  it('closeComposerForUrouro() without options preserves draft and reply target (coin event auto-close path)', () => {
+    const pubkey = 'a'.repeat(64);
+    localStorage.setItem('pubkey', pubkey);
+    const state = { signer: 'nip07', pubkey, profiles: new Map() };
+    setupComposerUI(state, { getOmochatRelays: () => [], consumeShareText: () => '' });
+
+    setReplyTarget(state, { id: 'ev1', pubkey: 'b'.repeat(64), content: '元の投稿' }, null);
+    expect(isUrouroComposerOpen()).toBe(true);
+    expect(getReplyTarget()).toBeTruthy();
+
+    const noteInput = document.getElementById('noteInput');
+    noteInput.value = '書きかけの下書き';
+
+    // コインイベント開始時の自動クローズが使う呼び方（オプションなし）
+    closeComposerForUrouro();
+
+    expect(isUrouroComposerOpen()).toBe(false);
+    expect(document.getElementById('composer').hidden).toBe(true);
+    expect(noteInput.value).toBe('書きかけの下書き');
+    // ×ボタンと違い、自動クローズでは返信先も残す
+    expect(getReplyTarget()).toBeTruthy();
+
+    // 開き直しても下書きが残っている
+    openComposerForUrouro(state);
+    expect(isUrouroComposerOpen()).toBe(true);
+    expect(document.getElementById('composer').hidden).toBe(false);
+    expect(noteInput.value).toBe('書きかけの下書き');
+  });
+
   it('opens on quote and retracts automatically after successful publishNote on urouro', async () => {
     const pubkey = 'a'.repeat(64);
     localStorage.setItem('pubkey', pubkey);
