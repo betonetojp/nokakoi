@@ -1969,7 +1969,9 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
 
 .urouro-wakari-part-label {
   flex: none;
-  min-width: 3.5em;
+  /* 英語ラベル（Collecting 等）でもバーの左端がそろうよう固定幅にする。
+     min-width だと長いラベルの行だけバー開始位置がずれる（2026-12-21 NI57721さん指摘） */
+  width: 6em;
   white-space: nowrap;
   text-align: right;
   opacity: 0.8;
