@@ -75,7 +75,11 @@ const SFX_PATTERNS = {
   urouroCoinEventStart: [[523.25, 0.05], [659.25, 0.05], [783.99, 0.05], [1046.5, 0.08], [1318.51, 0.14]],
   urouroCoinPickup: [[1567.98, 0.03], [2093, 0.05]],
   urouroCoinEventEnd: [[783.99, 0.05], [1046.5, 0.05], [1318.51, 0.16]],
-  urouroAnchorDash: [[392, 0.03], [523.25, 0.03], [659.25, 0.03], [783.99, 0.05]]
+  urouroAnchorDash: [[392, 0.03], [523.25, 0.03], [659.25, 0.03], [783.99, 0.05]],
+  // ウーロ投資の精算: 勝ちはコインの跳ねる上昇音、負けは罰にならない
+  // よう優しく下がって締める（しょんぼり演出用）
+  urouroInvestWin: [[1046.5, 0.05], [1318.51, 0.05], [1567.98, 0.05], [2093, 0.07], [2637.02, 0.14]],
+  urouroInvestLose: [[783.99, 0.07], [659.25, 0.07], [523.25, 0.1], [392, 0.16]]
 };
 
 // 設定 UI で個別に ON/OFF できるグループ（select 系・うろうろ系は1グループ）
@@ -103,7 +107,9 @@ const SFX_KIND_GROUPS = {
   urouroCoinEventStart: 'urouro',
   urouroCoinPickup: 'urouro',
   urouroCoinEventEnd: 'urouro',
-  urouroAnchorDash: 'urouro'
+  urouroAnchorDash: 'urouro',
+  urouroInvestWin: 'urouro',
+  urouroInvestLose: 'urouro'
 };
 
 export function sfxKindGroup(kind) {

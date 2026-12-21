@@ -1948,6 +1948,161 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   background: rgba(251, 191, 36, 0.12);
 }
 
+/* ウーロ投資パネル（もちもの「投資」タブ） */
+.urouro-item-box-grid.is-invest {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.urouro-invest-balance {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  font-weight: 700;
+  font-size: 0.95rem;
+}
+.urouro-invest-escrow {
+  font-weight: 600;
+  font-size: 0.78rem;
+  color: #64748b;
+}
+.urouro-invest-result {
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+}
+.urouro-invest-result-head {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #64748b;
+  margin-bottom: 2px;
+}
+.urouro-invest-result-line {
+  font-size: 0.95rem;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.urouro-invest-result-line.is-pos,
+.urouro-invest-history-right.is-pos {
+  color: #15803d;
+}
+.urouro-invest-result-line.is-neg,
+.urouro-invest-history-right.is-neg {
+  color: #b91c1c;
+}
+.urouro-invest-storm {
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: rgba(185, 28, 28, 0.08);
+  color: #991b1b;
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+.urouro-invest-hints {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 6px;
+}
+.urouro-invest-hint {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 7px 9px;
+  border-radius: 10px;
+  background: rgba(251, 191, 36, 0.12);
+  font-size: 0.88rem;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.urouro-invest-hint-label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #64748b;
+}
+.urouro-invest-current {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: #92400e;
+}
+.urouro-invest-label {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #64748b;
+  margin-top: 4px;
+}
+.urouro-invest-choices {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.urouro-invest-choice {
+  flex: none;
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(203, 213, 225, 0.95);
+  background: #fbfdff;
+  color: #2f3542;
+  font: inherit;
+  font-size: 0.88rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.urouro-invest-choice.is-selected {
+  border-color: rgba(217, 119, 6, 0.95);
+  background: rgba(251, 191, 36, 0.18);
+  color: #92400e;
+}
+.urouro-invest-choice:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.urouro-invest-order {
+  width: 100%;
+  padding: 10px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(217, 119, 6, 0.95);
+  background: rgba(251, 191, 36, 0.2);
+  color: #92400e;
+  font: inherit;
+  font-size: 0.95rem;
+  font-weight: 800;
+  cursor: pointer;
+  margin-top: 4px;
+}
+.urouro-invest-order:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.urouro-invest-note {
+  font-size: 0.78rem;
+  color: #64748b;
+  line-height: 1.5;
+}
+.urouro-invest-summary {
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+.urouro-invest-history-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+  font-size: 0.82rem;
+}
+.urouro-invest-history-left {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.urouro-invest-history-right {
+  flex: none;
+  font-weight: 700;
+}
+
 .urouro-wakari-type-title {
   font-weight: 800;
   color: #92400e;

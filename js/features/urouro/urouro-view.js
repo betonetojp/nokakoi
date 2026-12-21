@@ -30,6 +30,17 @@ import { UROURO_BETA, UROURO_BETA_GROUND_MESSAGE, UROURO_T_TAG } from './urouro-
 import { UrouroRenderer, computeSky, computeNextShootingStar, frameIntervalMsFor } from './urouro-avatar-dom.js';
 import { DropLeader } from './urouro-drop-leader.js';
 import {
+  INVEST_MAX_STAKE,
+  INVEST_STAKE_CHOICES,
+  investmentEntry,
+  investmentHistory,
+  investmentMarketFor,
+  investmentStats,
+  placeInvestmentOrder,
+  sanitizeInvestment,
+  settleInvestments
+} from './urouro-investment.js';
+import {
   UROURO_ITEMS,
   UROURO_EQUIPMENT_KIND,
   UROURO_EQUIPMENT_D_TAG,
@@ -212,11 +223,11 @@ const FALLBACK_TEXT = {
   'urouro.wakariType.night.comment': '夜の広場によくいるみたい',
   'urouro.wakariType.balanced': 'バランス感覚の人',
   'urouro.wakariType.balanced.comment': 'まんべんなく広場を楽しんでるね',
-  'urouro.wakariPart.posts': '発信',
-  'urouro.wakariPart.reacts': '反応',
-  'urouro.wakariPart.collect': '収集',
-  'urouro.wakariPart.festive': '祝祭',
-  'urouro.wakariPart.night': '夜更',
+  'urouro.wakariPart.posts': '投稿する',
+  'urouro.wakariPart.reacts': 'リアクション',
+  'urouro.wakariPart.collect': 'あつめる',
+  'urouro.wakariPart.festive': 'お祝いごと',
+  'urouro.wakariPart.night': '夜ふかし',
   'urouro.ach.drop-boost.hint1': '広場の外でやることらしい',
   'urouro.ach.drop-boost.hint2': '広場から誰かへの気持ちが関係してるらしい',
   'urouro.ach.rain-shelter.hint1': '天気と持ち物が関係してるらしい',
@@ -329,6 +340,44 @@ const FALLBACK_TEXT = {
   'urouro.returnBoost.start': 'おかえり！しばらく落とし物が出やすいよ',
   'urouro.returnBoost.active': 'おかえりブースト中',
   'urouro.plazaPost.reward': '広場投稿ボーナス',
+  'urouro.items.investTab': '投資',
+  'urouro.invest.title': 'ウーロ投資',
+  'urouro.invest.balance': '残高 {balance}ウーロ',
+  'urouro.invest.escrowNote': '（{stake}ウーロ預け中）',
+  'urouro.invest.yesterday': '昨日の結果（{date}）',
+  'urouro.invest.resultLine': '相場 {ret} → {delta}ウーロ',
+  'urouro.invest.watchHit': '見学予想が当たったよ🎉',
+  'urouro.invest.watchMiss': '見学予想ははずれ。相場は{ret}だったよ',
+  'urouro.invest.settleFlat': '相場は{ret}でとんとんだったよ',
+  'urouro.invest.settleDelta': 'ウーロ投資 {delta}ウーロ',
+  'urouro.invest.settleSub': '{date}の相場 {ret}',
+  'urouro.invest.today': '今日の相場（{date}）',
+  'urouro.invest.storm': '今日は大荒れの予報だよ。動きが大きくなるよ（向きは分からない）',
+  'urouro.invest.windLabel': '風向き',
+  'urouro.invest.windUp': '追い風ぎみ🍃',
+  'urouro.invest.windDown': '向かい風ぎみ🌬️',
+  'urouro.invest.windCalm': '穏やか☁️',
+  'urouro.invest.crowdLabel': '広場のにぎわい（昨日）',
+  'urouro.invest.crowdUp': 'にぎわってた🎉',
+  'urouro.invest.crowdDown': '静かだった🌙',
+  'urouro.invest.crowdFlat': 'いつもどおり',
+  'urouro.invest.currentOrder': '今日の注文: {dir} {stake}ウーロ（変更できるよ）',
+  'urouro.invest.currentWatch': '今日の見学予想: {dir}（変更できるよ）',
+  'urouro.invest.dirLabel': '向き',
+  'urouro.invest.dirUp': '▲ あがる',
+  'urouro.invest.dirDown': '▼ さがる',
+  'urouro.invest.watch': '見学予想',
+  'urouro.invest.watchNote': 'ウーロを使わずに予想だけするよ',
+  'urouro.invest.stakeLabel': '賭け金（上限{max}ウーロ）',
+  'urouro.invest.insufficient': '残高が足りないよ。見学予想なら参加できるよ',
+  'urouro.invest.order': '注文する',
+  'urouro.invest.changeOrder': '注文を変更する',
+  'urouro.invest.ordered': '注文したよ。明日をお楽しみに🧸',
+  'urouro.invest.needLogin': 'ログインすると投資できるよ',
+  'urouro.invest.howto': '今日のうちに「あがる／さがる」を決めると、明日の入場時に精算されるよ。増減は賭け金×変動率だよ。相場はみんな同じだよ',
+  'urouro.invest.history': 'これまでの記録',
+  'urouro.invest.net': '増減の合計 {net}ウーロ',
+  'urouro.invest.streak': '{count}連勝中！',
   'urouro.jukebox.title': 'ジュークボックス',
   'urouro.jukebox.pastePlaceholder': '曲の naddr を貼り付け',
   'urouro.jukebox.play': '流す',
@@ -665,7 +714,7 @@ class UrouroController {
     this._lastPersonSoundAt = new Map();
     this._lastBackfillAt = 0;
     // 装備ドロップ: 自分の所持・装備（ローカル保存）と、他人の装備キャッシュ
-    this._equipment = { equipped: {}, owned: [], uro: { earned: 0, spent: 0 }, achievements: [], counters: {}, coinEvents: { results: {} }, coinPractice: {}, plazaPostReward: {}, updatedAt: 0 };
+    this._equipment = { equipped: {}, owned: [], uro: { earned: 0, spent: 0 }, achievements: [], counters: {}, coinEvents: { results: {} }, coinPractice: {}, plazaPostReward: {}, investment: {}, updatedAt: 0 };
     // おかえりブースト: 入場時に一度だけ判定し、セッション内フラグに固定する
     this._returnBoostUntil = 0;
     this._returnBoostJudgedFor = '';
@@ -854,6 +903,7 @@ class UrouroController {
           coinEvents: merged.coinEvents,
           coinPractice: merged.coinPractice,
           plazaPostReward: merged.plazaPostReward,
+          investment: merged.investment,
           updatedAt: merged.updatedAt
         };
         if (JSON.stringify(next) === JSON.stringify(this._equipment)) return;
@@ -2337,7 +2387,7 @@ class UrouroController {
         clearTimeout(this._returnBoostTimer);
         this._returnBoostTimer = null;
       }
-      this._equipment = { equipped: {}, owned: [], uro: { earned: 0, spent: 0 }, achievements: [], counters: {}, coinEvents: { results: {} }, coinPractice: {}, plazaPostReward: {}, updatedAt: 0 };
+      this._equipment = { equipped: {}, owned: [], uro: { earned: 0, spent: 0 }, achievements: [], counters: {}, coinEvents: { results: {} }, coinPractice: {}, plazaPostReward: {}, investment: {}, updatedAt: 0 };
       if (pk) {
         try {
           const raw = localStorage.getItem(urouroEquipmentStorageKey(pk));
@@ -2352,6 +2402,7 @@ class UrouroController {
               coinEvents: sanitizeCoinEvents(parsed && parsed.coinEvents),
               coinPractice: sanitizeCoinPractice(parsed && parsed.coinPractice),
               plazaPostReward: sanitizePlazaPostReward(parsed && parsed.plazaPostReward),
+              investment: sanitizeInvestment(parsed && parsed.investment),
               updatedAt: Number(parsed && parsed.updatedAt) || 0
             };
           }
@@ -2696,8 +2747,94 @@ class UrouroController {
     } catch (_e) { }
   }
 
-  _showRewardToast(mainText, subText = '') {
-    if (!this.rewardToastEl) return;
+  // ---- ウーロ投資 ----
+  // 注文はその日のうちに変更可（賭け金は spent へ預ける）。精算は
+  // 翌日以降、他端末分の取り込み（同期）が済んだ入場時に行う。
+  // 記録の精算済みフラグで冪等なので、複数端末・再入場でも二重払いにならない。
+
+  _settleInvestments() {
+    if (!this._equipmentPubkey || this._isReadOnly()) return;
+    const result = settleInvestments(this._equipment.investment, this._equipment.uro, Date.now());
+    if (!result.settledList.length) return;
+    this._equipment.investment = result.investment;
+    this._equipment.uro = result.uro;
+    this._equipment.updatedAt = Date.now();
+    this._saveOwnEquipment();
+    this._updateUroBalanceUi(uroBalance(this._equipment.uro));
+    // 精算で届いたウーロ系実績をその場で解除する
+    this._checkAchievements();
+    // 精算はイベント系として即時公開（他端末の二重精算防止を早める）
+    this._scheduleEquipmentPublish();
+    if (this.itemBoxEl && !this.itemBoxEl.hidden) this._renderItemBox();
+    this._presentInvestmentSettlement(result.settledList);
+  }
+
+  _presentInvestmentSettlement(settledList) {
+    if (!this.active) return;
+    const stakeSettled = settledList.filter(s => !s.watch);
+    const latest = settledList[settledList.length - 1];
+    const totalDelta = stakeSettled.reduce((sum, s) => sum + s.delta, 0);
+    const retText = `${latest.returnPct > 0 ? '+' : ''}${latest.returnPct.toFixed(1)}%`;
+    let mainText;
+    let sound;
+    let bubbleEmoji = null;
+    let bubbleText = null;
+    if (stakeSettled.length) {
+      mainText = tr('urouro.invest.settleDelta', {
+        delta: `${totalDelta > 0 ? '+' : ''}${totalDelta}`
+      });
+      sound = totalDelta > 0 ? 'urouroInvestWin' : (totalDelta < 0 ? 'urouroInvestLose' : 'urouroCoinEventEnd');
+      bubbleEmoji = totalDelta > 0 ? '📈' : (totalDelta < 0 ? '📉' : '🪙');
+      bubbleText = tr('urouro.invest.settleDelta', {
+        delta: `${totalDelta > 0 ? '+' : ''}${totalDelta}`
+      });
+    } else if (latest.hit === true) {
+      mainText = tr('urouro.invest.watchHit');
+      sound = 'urouroInvestWin';
+      bubbleEmoji = '🎉';
+      bubbleText = tr('urouro.invest.watchHit');
+    } else if (latest.hit === false) {
+      mainText = tr('urouro.invest.watchMiss', { ret: retText });
+      sound = 'urouroInvestLose';
+      bubbleEmoji = '💦';
+      bubbleText = tr('urouro.invest.watchMiss', { ret: retText });
+    } else {
+      mainText = tr('urouro.invest.settleFlat', { ret: retText });
+      sound = 'urouroCoinEventEnd';
+    }
+    this._showRewardToast(mainText, tr('urouro.invest.settleSub', { date: latest.dateKey, ret: retText }));
+    try {
+      if (sound && !(typeof document !== 'undefined' && document.hidden)) {
+        playFamicomSfx(sound, { volumeScale: 0.55 });
+      }
+    } catch (_e) { }
+    const self = this.engine ? this.engine.avatars.get(this._equipmentPubkey) : null;
+    if (self && this.renderer && bubbleEmoji) {
+      this.renderer.showPickup(self.x, self.y, bubbleEmoji, bubbleText);
+    }
+  }
+
+  _placeInvestmentOrder(order) {
+    if (!this._equipmentPubkey || this._isReadOnly()) return false;
+    const result = placeInvestmentOrder(this._equipment.investment, this._equipment.uro, order, Date.now());
+    if (!result.ok) return false;
+    this._equipment.investment = result.investment;
+    this._equipment.uro = result.uro;
+    this._equipment.updatedAt = Date.now();
+    this._saveOwnEquipment();
+    this._updateUroBalanceUi(uroBalance(this._equipment.uro));
+    // 注文はイベント系として即時公開（他端末との注文競合を早めに解く）
+    this._scheduleEquipmentPublish();
+    try {
+      if (!(typeof document !== 'undefined' && document.hidden)) {
+        playFamicomSfx('urouroCoinPickup', { volumeScale: 0.45 });
+      }
+    } catch (_e) { }
+    this._showRewardToast(tr('urouro.invest.ordered'));
+    return true;
+  }
+
+  _showRewardToast(mainText, subText = '') {    if (!this.rewardToastEl) return;
     this.rewardToastEl.replaceChildren();
     const main = document.createElement('span');
     main.textContent = mainText;
@@ -3425,6 +3562,8 @@ class UrouroController {
     }
     if (open) {
       this._ensureOwnEquipment();
+      // 日付が変わっていたら、昨日の投資を精算してから表示する
+      this._settleInvestments();
       // 開いた瞬間に表示されるタブだけを数える（再描画では数えない）
       if (wasHidden) this._countPanelOpen(this._itemBoxMode || 'items');
       this._renderItemBox();
@@ -3444,15 +3583,18 @@ class UrouroController {
         ? 'achievements'
         : this._itemBoxMode === 'badges' && badgeTabUnlocked
           ? 'badges'
-          : 'items';
+          : this._itemBoxMode === 'invest'
+            ? 'invest'
+            : 'items';
     const zukan = activeMode === 'zukan';
     const achMode = activeMode === 'achievements';
     const badgeMode = activeMode === 'badges';
+    const investMode = activeMode === 'invest';
     const items = zukan ? UROURO_ITEMS : UROURO_ITEMS.filter(item => owned.has(item.id));
     if (this.itemBoxTabs) {
       this.itemBoxTabs.replaceChildren();
       this.itemBoxTabs.hidden = false;
-      for (const mode of ['items', 'zukan', 'badges', 'achievements']) {
+      for (const mode of ['items', 'zukan', 'badges', 'achievements', 'invest']) {
         if (mode === 'badges' && !badgeTabUnlocked) continue;
         const tab = document.createElement('button');
         tab.type = 'button';
@@ -3467,7 +3609,9 @@ class UrouroController {
             ? tr('urouro.achievements')
             : mode === 'badges'
               ? tr('urouro.items.badgesTab')
-              : tr('urouro.itemBox');
+              : mode === 'invest'
+                ? tr('urouro.items.investTab')
+                : tr('urouro.itemBox');
         tab.addEventListener('click', () => {
           if (this._itemBoxMode !== mode) this._countPanelOpen(mode);
           this._itemBoxMode = mode;
@@ -3487,6 +3631,8 @@ class UrouroController {
           ? this._handBadges
           : { badges: [] };
         this.itemBoxTitle.textContent = `${tr('urouro.items.badgesTab')}（${hand.badges.length}）`;
+      } else if (investMode) {
+        this.itemBoxTitle.textContent = tr('urouro.invest.title');
       } else {
         this.itemBoxTitle.textContent = zukan
           ? `${tr('urouro.zukan')} ${owned.size} / ${UROURO_ITEMS.length}`
@@ -3498,7 +3644,7 @@ class UrouroController {
         ? this._handBadges
         : { badges: [], unaccepted: [] };
       // バッジタブはメダル風が常に出るため、空表示はグリッド内の案内に任せる
-      this.itemBoxEmpty.hidden = zukan || achMode || badgeMode || items.length > 0;
+      this.itemBoxEmpty.hidden = zukan || achMode || badgeMode || investMode || items.length > 0;
       this.itemBoxEmpty.textContent = tr('urouro.itemBoxEmpty');
     }
     // お店はアイテムタブだけ（図鑑・実績タブの下には出さない）
@@ -3525,12 +3671,17 @@ class UrouroController {
     }
     this.itemBoxGrid.replaceChildren();
     this.itemBoxGrid.classList.toggle('is-achievements', achMode);
+    this.itemBoxGrid.classList.toggle('is-invest', investMode);
     if (achMode) {
       this._renderAchievements();
       return;
     }
     if (badgeMode) {
       this._renderBadgeBox();
+      return;
+    }
+    if (investMode) {
+      this._renderInvestment();
       return;
     }
     for (const item of items) {
@@ -3691,6 +3842,205 @@ class UrouroController {
     }
   }
 
+
+  /**
+   * ウーロ投資パネル。今日の相場ヒント・注文フォーム・昨日の結果・履歴。
+   * 選択状態は this._investSelection に持つ（再描画で消えない）。
+   * 注文済みの日は現在の注文を選択状態の初期値にする。
+   */
+  _renderInvestment() {
+    const grid = this.itemBoxGrid;
+    const now = Date.now();
+    const todayKey = jstDateKey(now);
+    const market = investmentMarketFor(todayKey);
+    const balance = uroBalance(this._equipment.uro);
+    const todayOrder = investmentEntry(this._equipment.investment, todayKey);
+    const readOnly = !this._equipmentPubkey || this._isReadOnly();
+    if (!this._investSelection || this._investSelection.dateKey !== todayKey) {
+      this._investSelection = {
+        dateKey: todayKey,
+        dir: todayOrder ? todayOrder.dir : 'up',
+        stake: todayOrder && !todayOrder.watch ? todayOrder.stake : 30,
+        watch: todayOrder ? todayOrder.watch : false
+      };
+    }
+    const sel = this._investSelection;
+    // 注文変更で使える上限: 残高＋預け済み分（預け金は精算まで戻らない）
+    const available = balance + (todayOrder ? todayOrder.escrow : 0);
+
+    const el = (tag, className, text) => {
+      const node = document.createElement(tag);
+      if (className) node.className = className;
+      if (text !== undefined) node.textContent = text;
+      return node;
+    };
+    const signedPct = (pct) => `${pct > 0 ? '+' : ''}${pct.toFixed(1)}%`;
+    const signedUro = (n) => `${n > 0 ? '+' : ''}${n}`;
+
+    // 残高と預け金
+    const balanceRow = el('div', 'urouro-invest-balance');
+    balanceRow.appendChild(el('span', '', tr('urouro.invest.balance', { balance: balance.toLocaleString() })));
+    if (todayOrder && todayOrder.escrow > 0 && !todayOrder.settled) {
+      balanceRow.appendChild(el('span', 'urouro-invest-escrow',
+        tr('urouro.invest.escrowNote', { stake: todayOrder.escrow })));
+    }
+    grid.appendChild(balanceRow);
+
+    // 昨日の結果（直近の精算済み）
+    const history = investmentHistory(this._equipment.investment, 7);
+    if (history.length) {
+      const latest = history[0];
+      const resultBox = el('div', 'urouro-invest-result');
+      resultBox.appendChild(el('div', 'urouro-invest-result-head',
+        tr('urouro.invest.yesterday', { date: latest.dateKey })));
+      let resultText;
+      if (latest.watch) {
+        resultText = latest.hit === true
+          ? tr('urouro.invest.watchHit')
+          : latest.hit === false
+            ? tr('urouro.invest.watchMiss', { ret: signedPct(latest.returnPct) })
+            : tr('urouro.invest.settleFlat', { ret: signedPct(latest.returnPct) });
+      } else {
+        resultText = tr('urouro.invest.resultLine', {
+          ret: signedPct(latest.returnPct),
+          delta: signedUro(latest.delta)
+        });
+      }
+      const resultLine = el('div',
+        `urouro-invest-result-line${latest.delta > 0 ? ' is-pos' : (latest.delta < 0 ? ' is-neg' : '')}`,
+        resultText);
+      resultBox.appendChild(resultLine);
+      grid.appendChild(resultBox);
+    }
+
+    // 今日の相場ヒント
+    if (market) {
+      grid.appendChild(el('div', 'urouro-ach-head', tr('urouro.invest.today', { date: todayKey })));
+      if (market.storm) {
+        grid.appendChild(el('div', 'urouro-invest-storm', tr('urouro.invest.storm')));
+      }
+      const hints = el('div', 'urouro-invest-hints');
+      const windBox = el('div', 'urouro-invest-hint');
+      windBox.appendChild(el('span', 'urouro-invest-hint-label', tr('urouro.invest.windLabel')));
+      windBox.appendChild(el('span', '', market.windHint > 0
+        ? tr('urouro.invest.windUp')
+        : market.windHint < 0 ? tr('urouro.invest.windDown') : tr('urouro.invest.windCalm')));
+      hints.appendChild(windBox);
+      const crowdBox = el('div', 'urouro-invest-hint');
+      crowdBox.appendChild(el('span', 'urouro-invest-hint-label', tr('urouro.invest.crowdLabel')));
+      crowdBox.appendChild(el('span', '', market.crowdHint > 0
+        ? tr('urouro.invest.crowdUp')
+        : market.crowdHint < 0 ? tr('urouro.invest.crowdDown') : tr('urouro.invest.crowdFlat')));
+      hints.appendChild(crowdBox);
+      grid.appendChild(hints);
+    }
+
+    // 現在の注文
+    const dirText = (dir) => dir === 'down' ? tr('urouro.invest.dirDown') : tr('urouro.invest.dirUp');
+    if (todayOrder && !todayOrder.settled) {
+      grid.appendChild(el('div', 'urouro-invest-current', todayOrder.watch
+        ? tr('urouro.invest.currentWatch', { dir: dirText(todayOrder.dir) })
+        : tr('urouro.invest.currentOrder', { dir: dirText(todayOrder.dir), stake: todayOrder.stake })));
+    }
+
+    if (readOnly) {
+      grid.appendChild(el('div', 'urouro-invest-note', tr('urouro.invest.needLogin')));
+    } else {
+      // 向き
+      grid.appendChild(el('div', 'urouro-invest-label', tr('urouro.invest.dirLabel')));
+      const dirRow = el('div', 'urouro-invest-choices');
+      for (const dir of ['up', 'down']) {
+        const btn = el('button', `urouro-invest-choice${sel.dir === dir ? ' is-selected' : ''}`, dirText(dir));
+        btn.type = 'button';
+        btn.setAttribute('aria-pressed', sel.dir === dir ? 'true' : 'false');
+        btn.addEventListener('click', () => {
+          sel.dir = dir;
+          this._renderItemBox();
+        });
+        dirRow.appendChild(btn);
+      }
+      grid.appendChild(dirRow);
+
+      // 見学予想トグル
+      const watchBtn = el('button',
+        `urouro-invest-choice urouro-invest-watch${sel.watch ? ' is-selected' : ''}`,
+        tr('urouro.invest.watch'));
+      watchBtn.type = 'button';
+      watchBtn.setAttribute('aria-pressed', sel.watch ? 'true' : 'false');
+      watchBtn.addEventListener('click', () => {
+        sel.watch = !sel.watch;
+        this._renderItemBox();
+      });
+      const watchRow = el('div', 'urouro-invest-choices');
+      watchRow.appendChild(watchBtn);
+      watchRow.appendChild(el('span', 'urouro-invest-note', tr('urouro.invest.watchNote')));
+      grid.appendChild(watchRow);
+
+      // 賭け金
+      grid.appendChild(el('div', 'urouro-invest-label',
+        tr('urouro.invest.stakeLabel', { max: INVEST_MAX_STAKE })));
+      const stakeRow = el('div', 'urouro-invest-choices');
+      for (const stake of INVEST_STAKE_CHOICES) {
+        const btn = el('button',
+          `urouro-invest-choice${!sel.watch && sel.stake === stake ? ' is-selected' : ''}`,
+          String(stake));
+        btn.type = 'button';
+        btn.disabled = sel.watch || stake > available;
+        btn.setAttribute('aria-pressed', !sel.watch && sel.stake === stake ? 'true' : 'false');
+        btn.addEventListener('click', () => {
+          sel.stake = stake;
+          sel.watch = false;
+          this._renderItemBox();
+        });
+        stakeRow.appendChild(btn);
+      }
+      grid.appendChild(stakeRow);
+      if (!sel.watch && sel.stake > available) {
+        grid.appendChild(el('div', 'urouro-invest-note', tr('urouro.invest.insufficient')));
+      }
+
+      // 注文ボタン（選択が現在の注文と同じなら押せない）
+      const unchanged = todayOrder && !todayOrder.settled
+        && todayOrder.dir === sel.dir
+        && todayOrder.watch === sel.watch
+        && (sel.watch || todayOrder.stake === sel.stake);
+      const orderBtn = el('button', 'urouro-invest-order',
+        todayOrder ? tr('urouro.invest.changeOrder') : tr('urouro.invest.order'));
+      orderBtn.type = 'button';
+      orderBtn.disabled = unchanged || (!sel.watch && sel.stake > available);
+      orderBtn.addEventListener('click', () => {
+        if (this._placeInvestmentOrder({ dir: sel.dir, stake: sel.stake, watch: sel.watch })) {
+          this._renderItemBox();
+        }
+      });
+      grid.appendChild(orderBtn);
+    }
+
+    grid.appendChild(el('div', 'urouro-invest-note', tr('urouro.invest.howto')));
+
+    // 履歴と集計
+    const stats = investmentStats(this._equipment.investment);
+    if (history.length) {
+      grid.appendChild(el('div', 'urouro-ach-head', tr('urouro.invest.history')));
+      const summaryParts = [tr('urouro.invest.net', { net: signedUro(stats.net) })];
+      if (stats.streak >= 2) summaryParts.push(tr('urouro.invest.streak', { count: stats.streak }));
+      grid.appendChild(el('div', 'urouro-invest-summary', summaryParts.join('・')));
+      for (const h of history) {
+        const row = el('div', 'urouro-invest-history-row');
+        const left = h.watch
+          ? `${h.dateKey} ${tr('urouro.invest.watch')} ${dirText(h.dir)}`
+          : `${h.dateKey} ${dirText(h.dir)} ${h.stake}`;
+        row.appendChild(el('span', 'urouro-invest-history-left', left));
+        const rightText = h.watch
+          ? `${signedPct(h.returnPct)} ${h.hit === true ? '🎉' : (h.hit === false ? '💦' : '')}`
+          : `${signedPct(h.returnPct)} ${signedUro(h.delta)}`;
+        row.appendChild(el('span',
+          `urouro-invest-history-right${h.delta > 0 ? ' is-pos' : (h.delta < 0 ? ' is-neg' : '')}`,
+          rightText));
+        grid.appendChild(row);
+      }
+    }
+  }
 
   _renderAchievements() {
     const ach = this._ensureAchievements() || { unlocked: {}, bumps: {}, counters: {} };
@@ -5206,7 +5556,7 @@ class UrouroController {
         kind: UROURO_EQUIPMENT_KIND,
         created_at: Math.floor(Date.now() / 1000),
         tags: [['d', UROURO_EQUIPMENT_D_TAG], ['t', UROURO_T_TAG]],
-        content: buildEquipmentContent(this._equipment.equipped, this._equipment.owned, this._equipment.uro, this._equipment.achievements, this._equipment.counters, this._equipment.coinEvents, this._equipment.coinPractice, this._equipment.plazaPostReward),
+        content: buildEquipmentContent(this._equipment.equipped, this._equipment.owned, this._equipment.uro, this._equipment.achievements, this._equipment.counters, this._equipment.coinEvents, this._equipment.coinPractice, this._equipment.plazaPostReward, this._equipment.investment),
         pubkey: pk
       });
     } catch (_e) {
@@ -5289,6 +5639,7 @@ class UrouroController {
               coinEvents: merged.coinEvents,
               coinPractice: merged.coinPractice,
               plazaPostReward: merged.plazaPostReward,
+              investment: merged.investment,
               updatedAt: merged.updatedAt
             };
             this._absorbSyncedAchievements();
@@ -5302,6 +5653,8 @@ class UrouroController {
           // おかえりブーストの判定は、リレーが応答した最初の同期で一度だけ。
           // 無反応の回では判定せず、次の同期に回す
           if (responded) this._judgeReturnBoost(ev);
+          // 投資の精算は他端末分を取り込んだ後に行う（二重精算防止）
+          if (responded) this._settleInvestments();
         } else if (this.engine) {
           this.engine.setAvatarEquipment(pk, equipped);
         }

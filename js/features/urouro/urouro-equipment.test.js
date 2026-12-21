@@ -107,14 +107,14 @@ describe('urouro-equipment', () => {
       .toEqual({
         equipped: { head: 'cap' }, owned: ['cap', 'flag'],
         uro: { earned: 0, spent: 0 }, achievements: ['plaza-post'], counters: {},
-        coinEvents: { results: {} }, coinPractice: {}, plazaPostReward: {}
+        coinEvents: { results: {} }, coinPractice: {}, plazaPostReward: {}, investment: {}
       });
     // v:1（ownedなし）は装備中を所持として読む
     expect(parseEquipmentState('{"v":1,"equipped":{"hand":"umbrella"}}'))
       .toEqual({
         equipped: { hand: 'umbrella' }, owned: ['umbrella'],
         uro: { earned: 0, spent: 0 }, achievements: [], counters: {},
-        coinEvents: { results: {} }, coinPractice: {}, plazaPostReward: {}
+        coinEvents: { results: {} }, coinPractice: {}, plazaPostReward: {}, investment: {}
       });
     // 実績フラグは和集合で統合される
     const merged = mergeEquipmentState(
@@ -793,7 +793,7 @@ describe('urouro-equipment', () => {
     const content = buildEquipmentContent(
       {}, [], null, [], null, { results: {} }, { '2026-12-21': { best: 14, total: 25 } }
     );
-    expect(JSON.parse(content).v).toBe(7);
+    expect(JSON.parse(content).v).toBe(8);
     expect(JSON.parse(content).coinPractice).toEqual({ '2026-12-21': { best: 14, total: 25 } });
     expect(parseEquipmentState(content).coinPractice)
       .toEqual({ '2026-12-21': { best: 14, total: 25 } });
@@ -883,7 +883,7 @@ describe('urouro-equipment', () => {
     const content = buildEquipmentContent(
       {}, [], null, [], null, null, null, { '2026-12-21': 5 }
     );
-    expect(JSON.parse(content).v).toBe(7);
+    expect(JSON.parse(content).v).toBe(8);
     expect(parseEquipmentState(content).plazaPostReward).toEqual({ '2026-12-21': 5 });
     // 記録の無い旧contentも読める
     const legacy = JSON.stringify({ v: 6, equipped: {}, owned: [] });
@@ -900,6 +900,34 @@ describe('urouro-equipment', () => {
       { plazaPostReward: { '2026-12-21': 5 } },
       1000, 2000
     ).differsFromRemote).toBe(false);
+  });
+
+  it('round-trips investment records through equipment content and merge', () => {
+    const record = {
+      dir: 'up', stake: 30, escrow: 30, watch: false,
+      orderedAt: 1000, settled: true, delta: 4, settledAt: 2000
+    };
+    const content = buildEquipmentContent(
+      {}, [], null, [], null, null, null, null, { '2026-12-21': record }
+    );
+    expect(JSON.parse(content).v).toBe(8);
+    expect(parseEquipmentState(content).investment).toEqual({ '2026-12-21': record });
+    // 投資記録の無い旧content（v:7）も読める
+    const legacy = JSON.stringify({ v: 7, equipped: {}, owned: [] });
+    expect(parseEquipmentState(legacy).investment).toEqual({});
+    // 統合は日付ごと。精算済みが未精算に勝つ
+    const merged = mergeEquipmentState(
+      { investment: { '2026-12-21': { ...record, settled: false, delta: null, settledAt: null } } },
+      { investment: { '2026-12-21': record, '2026-12-20': { ...record, dir: 'down' } } },
+      1000, 2000
+    );
+    expect(merged.investment['2026-12-21']).toEqual(record);
+    expect(merged.investment['2026-12-20'].dir).toBe('down');
+    expect(merged.differsFromRemote).toBe(false);
+    const localOnly = mergeEquipmentState(
+      { investment: { '2026-12-21': record } }, {}, 1000, 2000
+    );
+    expect(localOnly.differsFromRemote).toBe(true);
   });
 
   it('multiplies drop weight by the return boost for every item, stacking with the companion boost', () => {

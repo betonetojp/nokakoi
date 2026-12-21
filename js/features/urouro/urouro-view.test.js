@@ -167,6 +167,11 @@ import {
   readLastPlazaEntry,
   RETURN_BOOST_DURATION_MS
 } from './urouro-equipment.js';
+import {
+  investmentEntry,
+  investmentMarketFor,
+  investmentSettleDelta
+} from './urouro-investment.js';
 
 function makeState(overrides = {}) {
   return {
@@ -545,6 +550,82 @@ describe('urouro-view', () => {
       newValue: JSON.stringify({ ...incoming, uro: { earned: 99, spent: 0 } })
     }));
     expect(balanceText()).toContain('10');
+
+    pauseUrouroView();
+  });
+
+  it('places an investment order from the invest tab and escrows the stake', () => {
+    const myPk = 'a'.repeat(64);
+    localStorage.setItem('pubkey', myPk);
+    const state = makeState({ pubkey: myPk });
+    const sm = makeSettingsManager();
+    getAppState.mockReturnValue(state);
+    getSettingsManager.mockReturnValue(sm);
+
+    const container = document.getElementById('feed-urouro');
+    initUrouroView(container, state, sm);
+    resumeUrouroView();
+    const view = _getUrouroControllerForTest();
+    view._equipment.uro = { earned: 120, spent: 0 };
+
+    container.querySelector('.urouro-bag-btn').click();
+    container.querySelector('.urouro-item-box-tab[data-mode="invest"]').click();
+    // ヒント2つ（風向き・にぎわい）が出る
+    expect(container.querySelectorAll('.urouro-invest-hint')).toHaveLength(2);
+    // さがる＋100ウーロを選んで注文する
+    const choices = [...container.querySelectorAll('.urouro-invest-choice')];
+    choices.find(el => el.textContent.includes('さがる')).click();
+    [...container.querySelectorAll('.urouro-invest-choice')]
+      .find(el => el.textContent === '100').click();
+    container.querySelector('.urouro-invest-order').click();
+
+    const todayKey = jstDateKey(Date.now());
+    expect(investmentEntry(view._equipment.investment, todayKey))
+      .toMatchObject({ dir: 'down', stake: 100, escrow: 100, watch: false, settled: false });
+    // 賭け金は spent へ預けられ、残高表示も減る
+    expect(view._equipment.uro).toEqual({ earned: 120, spent: 100 });
+    expect(container.querySelector('.urouro-invest-current')?.textContent).toContain('100');
+    // 同じ内容のままでは注文ボタンが押せない
+    expect(container.querySelector('.urouro-invest-order').disabled).toBe(true);
+
+    pauseUrouroView();
+  });
+
+  it('settles yesterday investment on item box open and shows the result', () => {
+    const myPk = 'a'.repeat(64);
+    localStorage.setItem('pubkey', myPk);
+    const state = makeState({ pubkey: myPk });
+    const sm = makeSettingsManager();
+    getAppState.mockReturnValue(state);
+    getSettingsManager.mockReturnValue(sm);
+
+    const container = document.getElementById('feed-urouro');
+    initUrouroView(container, state, sm);
+    resumeUrouroView();
+    const view = _getUrouroControllerForTest();
+    const yesterdayKey = jstDateKey(Date.now() - 24 * 60 * 60 * 1000);
+    view._equipment.uro = { earned: 200, spent: 100 };
+    view._equipment.investment = {
+      [yesterdayKey]: {
+        dir: 'up', stake: 100, escrow: 100, watch: false,
+        orderedAt: Date.now() - 24 * 60 * 60 * 1000, settled: false, delta: null, settledAt: null
+      }
+    };
+
+    container.querySelector('.urouro-bag-btn').click();
+    const market = investmentMarketFor(yesterdayKey);
+    const expectedDelta = investmentSettleDelta(100, 'up', market.returnPct);
+    expect(investmentEntry(view._equipment.investment, yesterdayKey).settled).toBe(true);
+    expect(view._equipment.uro.earned - view._equipment.uro.spent).toBe(200 + expectedDelta);
+    // 二度開いても二重精算しない
+    const earnedAfter = view._equipment.uro.earned;
+    view._settleInvestments();
+    expect(view._equipment.uro.earned).toBe(earnedAfter);
+
+    container.querySelector('.urouro-item-box-tab[data-mode="invest"]').click();
+    expect(container.querySelector('.urouro-invest-result-line')?.textContent)
+      .toContain(`${expectedDelta > 0 ? '+' : ''}${expectedDelta}`);
+    expect(container.querySelectorAll('.urouro-invest-history-row')).toHaveLength(1);
 
     pauseUrouroView();
   });
@@ -3416,13 +3497,13 @@ it('resizes history overlay by dragging its top handle within min/max', () => {
     expect(bagBtn.classList.contains('is-active')).toBe(true);
     expect(bagBtn.getAttribute('aria-pressed')).toBe('true');
     const bagTabs = [...container.querySelectorAll('.urouro-item-box-tab')].map(el => el.dataset.mode);
-    expect(bagTabs).toEqual(['items', 'zukan', 'achievements']);
+    expect(bagTabs).toEqual(['items', 'zukan', 'achievements', 'invest']);
     // アイテムを1つ所持するとバッジタブが解放される
     const view = _getUrouroControllerForTest();
     view._equipment.owned = [...view._equipment.owned, 'balloon'];
     view._renderItemBox();
     const bagTabsAfter = [...container.querySelectorAll('.urouro-item-box-tab')].map(el => el.dataset.mode);
-    expect(bagTabsAfter).toEqual(['items', 'zukan', 'badges', 'achievements']);
+    expect(bagTabsAfter).toEqual(['items', 'zukan', 'badges', 'achievements', 'invest']);
     container.querySelector('.urouro-item-box-tab[data-mode="badges"]').click();
     expect(container.querySelector('.urouro-item-box-tab[data-mode="badges"]').getAttribute('aria-selected')).toBe('true');
     container.querySelector('.urouro-item-box-tab[data-mode="items"]').click();

@@ -9,6 +9,7 @@
 // ============================================================================
 
 import { UROURO_BETA, UROURO_PROFILE_D_TAG, UROURO_STORAGE_SUFFIX } from './urouro-env.js';
+import { mergeInvestment, sanitizeInvestment } from './urouro-investment.js';
 
 export const UROURO_EQUIPMENT_KIND = 30078;
 // kind:30078 は他アプリと共用なので、d タグはアプリ名で名前空間を切る。
@@ -821,7 +822,7 @@ export function parseEquipmentState(content) {
     for (const id of Object.values(equipped)) {
       if (!owned.includes(id)) owned.push(id);
     }
-    return { equipped, owned, uro: sanitizeUro(parsed.uro), achievements: sanitizeAchievements(parsed.achievements), counters: sanitizeCounters(parsed.counters), coinEvents: sanitizeCoinEvents(parsed.coinEvents), coinPractice: sanitizeCoinPractice(parsed.coinPractice), plazaPostReward: sanitizePlazaPostReward(parsed.plazaPostReward) };
+    return { equipped, owned, uro: sanitizeUro(parsed.uro), achievements: sanitizeAchievements(parsed.achievements), counters: sanitizeCounters(parsed.counters), coinEvents: sanitizeCoinEvents(parsed.coinEvents), coinPractice: sanitizeCoinPractice(parsed.coinPractice), plazaPostReward: sanitizePlazaPostReward(parsed.plazaPostReward), investment: sanitizeInvestment(parsed.investment) };
   } catch (_e) {
     return null;
   }
@@ -833,14 +834,15 @@ export function parseEquipmentContent(content) {
   return state ? state.equipped : null;
 }
 
-export function buildEquipmentContent(equipped, owned = [], uro = null, achievements = [], counters = null, coinEvents = null, coinPractice = null, plazaPostReward = null) {
+export function buildEquipmentContent(equipped, owned = [], uro = null, achievements = [], counters = null, coinEvents = null, coinPractice = null, plazaPostReward = null, investment = null) {
   const cleanEquipped = sanitizeEquipped(equipped);
   const cleanOwned = sanitizeOwned(owned);
   for (const id of Object.values(cleanEquipped)) {
     if (!cleanOwned.includes(id)) cleanOwned.push(id);
   }
   return JSON.stringify({
-    v: 7,
+    // v:8 で投資記録（investment）を追加。旧版は未知フィールドを無視して読む
+    v: 8,
     equipped: cleanEquipped,
     owned: cleanOwned,
     uro: sanitizeUro(uro),
@@ -848,7 +850,8 @@ export function buildEquipmentContent(equipped, owned = [], uro = null, achievem
     counters: sanitizeCounters(counters),
     coinEvents: sanitizeCoinEvents(coinEvents),
     coinPractice: sanitizeCoinPractice(coinPractice),
-    plazaPostReward: sanitizePlazaPostReward(plazaPostReward)
+    plazaPostReward: sanitizePlazaPostReward(plazaPostReward),
+    investment: sanitizeInvestment(investment)
   });
 }
 
@@ -895,6 +898,9 @@ export function mergeEquipmentState(local, remote, localAt = 0, remoteAt = 0) {
   const plazaPostReward = mergePlazaPostReward(local && local.plazaPostReward, remote && remote.plazaPostReward);
   const remotePlazaPostReward = sanitizePlazaPostReward(remote && remote.plazaPostReward);
   const plazaPostRewardDiffer = JSON.stringify(plazaPostReward) !== JSON.stringify(remotePlazaPostReward);
+  const investment = mergeInvestment(local && local.investment, remote && remote.investment);
+  const remoteInvestment = sanitizeInvestment(remote && remote.investment);
+  const investmentDiffer = JSON.stringify(investment) !== JSON.stringify(remoteInvestment);
   const differsFromRemote = owned.length !== remoteOwned.length
     || owned.some(id => !remoteOwned.includes(id))
     || JSON.stringify(equipped) !== JSON.stringify(remoteEquipped)
@@ -905,7 +911,8 @@ export function mergeEquipmentState(local, remote, localAt = 0, remoteAt = 0) {
     || countersDiffer
     || coinEventsDiffer
     || coinPracticeDiffer
-    || plazaPostRewardDiffer;
+    || plazaPostRewardDiffer
+    || investmentDiffer;
   return {
     equipped,
     owned,
@@ -915,6 +922,7 @@ export function mergeEquipmentState(local, remote, localAt = 0, remoteAt = 0) {
     coinEvents,
     coinPractice,
     plazaPostReward,
+    investment,
     updatedAt: Math.max(localAt || 0, remoteAt || 0),
     differsFromRemote
   };
