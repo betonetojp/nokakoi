@@ -141,7 +141,9 @@ export function lotteryTicketsForStake(stake) {
   return 0;
 }
 
-// FNV-1a ハッシュ（投資・おみくじと同じ流儀）
+// FNV-1a ハッシュ（投資・おみくじと同じ流儀）。
+// 最後の乗算は Math.imul で正確に行う（float 乗算だと積が 2^53 を超えて
+// 下位ビットが落ち、番号がほぼ16の倍数に寄ってしまう。v2.5.4 で修正）
 function lotteryHash32(key) {
   let hash = 2166136261;
   const src = String(key || '');
@@ -149,7 +151,7 @@ function lotteryHash32(key) {
     hash ^= src.charCodeAt(i);
     hash = Math.imul(hash, 16777619);
   }
-  return (hash >>> 0) * 2654435761 >>> 0;
+  return Math.imul(hash, 2654435761) >>> 0;
 }
 
 /**

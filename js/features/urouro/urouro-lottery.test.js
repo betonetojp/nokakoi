@@ -107,6 +107,17 @@ describe('lotteryNumberFor', () => {
     expect(lotteryNumberFor(PK2, '2026-12', 0, 'invest')).not.toBe(n);
     expect(lotteryNumberFor(PK, '2027-01', 0, 'invest')).not.toBe(n);
   });
+
+  it('番号が16の倍数に寄らない（float乗算の回帰防止）', () => {
+    let multiples = 0;
+    const total = 2000;
+    for (let i = 0; i < total; i++) {
+      const n = Number(lotteryNumberFor(PK, '2026-12', i, i % 2 ? 'drop' : 'invest'));
+      if (n % 16 === 0) multiples += 1;
+    }
+    // 均等なら 1/16 ≒ 6.25%。旧式では 99.7% だった
+    expect(multiples / total).toBeLessThan(0.15);
+  });
 });
 
 describe('lotteryInvestTickets', () => {
