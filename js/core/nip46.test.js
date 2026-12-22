@@ -498,4 +498,148 @@ describe('NIP-46 client', () => {
       warnSpy.mockRestore();
     }
   });
+
+  it('preserves pending requests and resolves replayed response when transport resets during ensureConnected', async () => {
+    const remotePubkey = 'b'.repeat(64);
+    const client = new Nip46Client({ relays: ['wss://relay.nip46.com/'] });
+    client.initLocalKey('01'.repeat(32));
+    client.remotePubkey = remotePubkey;
+    client.connected = true;
+    client._decrypt = vi.fn(async payload => payload);
+    client._isTransportHealthy = vi.fn(() => false);
+    client._subscribe = vi.fn();
+    client._reestablishSession = vi.fn();
+    const wsClose = vi.fn();
+    const subClose = vi.fn();
+    client.pool = {
+      relays: new Map([
+        ['wss://relay.nip46.com/', { ws: { readyState: 1, close: wsClose } }]
+      ])
+    };
+    client.subscription = { close: subClose };
+
+    let resolvedValue;
+    const rejectSpy = vi.fn();
+    const pendingPromise = new Promise((resolve, reject) => {
+      client.pendingRequests.set('req-sign-0', {
+        resolve: value => {
+          resolvedValue = value;
+          resolve(value);
+        },
+        reject: err => {
+          rejectSpy(err);
+          reject(err);
+        },
+        timeout: setTimeout(() => {}, 60000)
+      });
+    });
+
+    const ensureRes = await client.ensureConnected();
+
+    expect(ensureRes).toEqual({
+      remotePubkey,
+      connected: true,
+      verified: true,
+      resubscribed: true
+    });
+    expect(subClose).toHaveBeenCalledTimes(1);
+    expect(wsClose).toHaveBeenCalledTimes(1);
+    expect(client.pool).toBeNull();
+    expect(client._subscribe).toHaveBeenCalledTimes(1);
+    expect(client._reestablishSession).not.toHaveBeenCalled();
+    expect(rejectSpy).not.toHaveBeenCalled();
+    expect(client.pendingRequests.has('req-sign-0')).toBe(true);
+
+    await client._handleEvent({
+      kind: NIP46_KIND,
+      pubkey: remotePubkey,
+      tags: [['p', client.localPubkey]],
+      content: JSON.stringify({
+        id: 'req-sign-0',
+        result: '{"id":"signed-kind0"}'
+      })
+    });
+
+    await expect(pendingPromise).resolves.toBe('{"id":"signed-kind0"}');
+    expect(resolvedValue).toBe('{"id":"signed-kind0"}');
+    expect(client.pendingRequests.has('req-sign-0')).toBe(false);
+  });
+
+  it('resubscribes with preservePending on forced resume check even when transport appears healthy', async () => {
+    const remotePubkey = 'b'.repeat(64);
+    const client = new Nip46Client({ relays: ['wss://relay.nip46.com/'] });
+    client.initLocalKey('01'.repeat(32));
+    client.remotePubkey = remotePubkey;
+    client.connected = true;
+    client._isTransportHealthy = vi.fn(() => true);
+    const resetSpy = vi.spyOn(client, '_resetTransport');
+    client._subscribe = vi.fn();
+    client._reestablishSession = vi.fn();
+    const rejectSpy = vi.fn();
+    const timeout = setTimeout(() => {}, 60000);
+    client.pendingRequests.set('req-pending', {
+      resolve: vi.fn(),
+      reject: rejectSpy,
+      timeout
+    });
+
+    try {
+      const res = await client.ensureConnected({ force: true });
+      expect(res).toMatchObject({ connected: true, resubscribed: true });
+      expect(resetSpy).toHaveBeenCalledWith({ preservePending: true });
+      expect(client._subscribe).toHaveBeenCalledTimes(1);
+      expect(client._reestablishSession).not.toHaveBeenCalled();
+      expect(rejectSpy).not.toHaveBeenCalled();
+      expect(client.pendingRequests.has('req-pending')).toBe(true);
+    } finally {
+      clearTimeout(timeout);
+    }
+  });
+
+  it('triggers ensureConnected on window blur then focus while a request is pending', async () => {
+    vi.useFakeTimers();
+    const windowListeners = new Map();
+    const docListeners = new Map();
+    const prevDocument = globalThis.document;
+    globalThis.document = {
+      hidden: false,
+      addEventListener: vi.fn((type, fn) => docListeners.set(type, fn)),
+      removeEventListener: vi.fn((type, fn) => {
+        if (docListeners.get(type) === fn) docListeners.delete(type);
+      })
+    };
+    globalThis.window = {
+      location: { origin: 'https://example.test' },
+      addEventListener: vi.fn((type, fn) => windowListeners.set(type, fn)),
+      removeEventListener: vi.fn((type, fn) => {
+        if (windowListeners.get(type) === fn) windowListeners.delete(type);
+      })
+    };
+
+    const client = new Nip46Client({ relays: ['wss://relay.nip46.com/'] });
+    client._isTransportHealthy = vi.fn(() => true);
+    const ensureSpy = vi.spyOn(client, 'ensureConnected').mockResolvedValue({ connected: true });
+    const timeout = setTimeout(() => {}, 60000);
+    client.pendingRequests.set('req-approval', {
+      resolve: vi.fn(),
+      reject: vi.fn(),
+      timeout
+    });
+
+    try {
+      client.setupResumeHandler();
+      windowListeners.get('blur')();
+      await vi.advanceTimersByTimeAsync(2000);
+      windowListeners.get('focus')();
+
+      expect(ensureSpy).toHaveBeenCalledWith({ force: true });
+
+      client.removeResumeHandler();
+      expect(windowListeners.has('blur')).toBe(false);
+      expect(windowListeners.has('focus')).toBe(false);
+    } finally {
+      clearTimeout(timeout);
+      globalThis.document = prevDocument;
+    }
+  });
 });

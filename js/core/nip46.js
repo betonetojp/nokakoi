@@ -407,7 +407,7 @@ export class Nip46Client {
   /**
    * セッション情報は残し、プールと購読だけ破棄する
    */
-  _resetTransport() {
+  _resetTransport({ preservePending = false } = {}) {
     if (this.subscription) {
       try {
         if (typeof this.subscription.close === 'function') {
@@ -419,11 +419,13 @@ export class Nip46Client {
       this.subscription = null;
     }
 
-    for (const [, pending] of this.pendingRequests) {
-      try { clearTimeout(pending.timeout); } catch (e) { }
-      try { pending.reject(new Error('Transport reset')); } catch (e) { }
+    if (!preservePending) {
+      for (const [, pending] of this.pendingRequests) {
+        try { clearTimeout(pending.timeout); } catch (e) { }
+        try { pending.reject(new Error('Transport reset')); } catch (e) { }
+      }
+      this.pendingRequests.clear();
     }
-    this.pendingRequests.clear();
 
     if (this.pool) {
       try {
@@ -548,13 +550,23 @@ export class Nip46Client {
       }
 
       let healthy = this._isTransportHealthy();
+      const hasPending = this.pendingRequests.size > 0;
       if (healthy && !force) {
         return { remotePubkey: this.remotePubkey, connected: true, verified: true, skipped: true };
       }
 
-      // 進行中の RPC があり輸送路も生きていれば途中で切らない
-      if (healthy && this.pendingRequests.size > 0) {
-        return { remotePubkey: this.remotePubkey, connected: true, verified: true, skipped: true };
+      // 進行中の RPC がある場合は pendingRequests を殺さず、購読のみ張り直して
+      // バックグラウンド中／半開き中に届いた承認レスポンスのリプレイを回収する。
+      if (hasPending) {
+        this._resetTransport({ preservePending: true });
+        this._subscribe();
+        this.connected = true;
+        return {
+          remotePubkey: this.remotePubkey,
+          connected: true,
+          verified: true,
+          resubscribed: true
+        };
       }
 
       // restore / 初回接続直後は subscribe 済みでも socket がまだ OPEN でないことがある
@@ -610,6 +622,11 @@ export class Nip46Client {
     }
 
     this._hiddenAt = document.hidden ? Date.now() : null;
+    this._blurredAt = null;
+
+    this._blurHandler = () => {
+      this._blurredAt = Date.now();
+    };
 
     this._visibilityHandler = () => {
       try {
@@ -618,15 +635,20 @@ export class Nip46Client {
           return;
         }
 
-        const hiddenFor = this._hiddenAt ? (Date.now() - this._hiddenAt) : 0;
+        const now = Date.now();
+        const hiddenFor = this._hiddenAt ? (now - this._hiddenAt) : 0;
+        const blurredFor = this._blurredAt ? (now - this._blurredAt) : 0;
+        const awayFor = Math.max(hiddenFor, blurredFor);
         this._hiddenAt = null;
+        this._blurredAt = null;
 
         const unhealthy = !this._isTransportHealthy();
-        if (!unhealthy && hiddenFor < RESUME_HIDDEN_MS) {
+        const hasPending = this.pendingRequests.size > 0;
+        if (!unhealthy && awayFor < RESUME_HIDDEN_MS && !(hasPending && awayFor >= 1500)) {
           return;
         }
 
-        debugLog('[NIP-46] Page became visible, ensuring connection', { hiddenFor, unhealthy });
+        debugLog('[NIP-46] Page became visible, ensuring connection', { hiddenFor, blurredFor, awayFor, unhealthy, hasPending });
         this.ensureConnected({ force: true }).catch((e) => {
           console.warn('[NIP-46] 再接続の復旧に失敗しました:', e);
         });
@@ -640,9 +662,11 @@ export class Nip46Client {
       if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
         window.addEventListener('focus', this._visibilityHandler);
         window.addEventListener('pageshow', this._visibilityHandler);
+        window.addEventListener('blur', this._blurHandler);
       }
     } catch (e) {
       this._visibilityHandler = null;
+      this._blurHandler = null;
     }
   }
 
@@ -659,8 +683,13 @@ export class Nip46Client {
         try { window.removeEventListener('pageshow', this._visibilityHandler); } catch (e) { }
       }
     }
+    if (this._blurHandler && typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
+      try { window.removeEventListener('blur', this._blurHandler); } catch (e) { }
+    }
     this._visibilityHandler = null;
+    this._blurHandler = null;
     this._hiddenAt = null;
+    this._blurredAt = null;
   }
 
   /**
