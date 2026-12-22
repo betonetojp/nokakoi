@@ -129,6 +129,9 @@ nokakoi では NIP-46 接続に成功した直後、リロードやアカウン�
   - nokandro の nostrconnect カードにある **Switch relays**（デフォルト: `wss://ephemeral.snowflare.cc/, wss://relay.nip46.com/, wss://nrs.primal.net/`）は、接続完了後にクライアントが `switch_relays` を呼んだときに提案するリレーです。
   - nokakoi は `nostrconnect://` 接続直後に `switch_relays` を自動実行し、提案されたリレーへ切り替えて永続化します。nokandro 側も切り替えを確認すると初期 URI に含まれていた旧リレーを自動切断し、切り替え済みリレーをクライアント単位で永続化するため、後から Switch relays を変更しても既存の切替済みセッションを壊さず新規・未切替セッションのみに適用されます。
   - Bunker リレーとは独立しているため、Bunker 待受にローカルリレー等を使っていても外部 Web クライアントが HTTPS の Mixed Content 制約で詰まる心配がありません。
+- **通信用キーの分離（Separate NIP-46 transport key）**
+  - `nokandro v0.34.0` 以降、デフォルト ON。`kind:24133` の通信宛先にユーザー公開鍵とは別の端末固有鍵（`remote-signer-pubkey`）を使うことで、同じ `nsec` を共有する別サイナー（Amber / Clave 等）と同じ NIP-46 リレー上で干渉するのを防ぎます。
+  - 新規ペアリングに適用され、既存のペア済みクライアントとも後方互換性を維持します（`remotePubkey === userPubkey` を前提とした古いクライアントと繋ぐ場合のみ Signer タブで OFF にできます）。
 - **危険 kind の確認ガード（Confirm sensitive kinds）**
   - Signer タブの **Confirm sensitive kinds** スイッチ（デフォルト ON）が有効な間、アカウントへの影響が大きいイベント（`kind: 0` プロフィール、`kind: 3` フォローリスト、`kind: 10000` ミュートリスト、`kind: 10002` リレーリスト）の署名要求を受けると即座に署名せず、内容要約プレビュー付きのヘッドアップ通知（**Approve** / **Deny** アクション付き）および承認ダイアログで確認を求めます（60 秒タイムアウト）。
   - 確認ダイアログでは **「Always allow kind X for this client」** にチェックを入れることで、信頼できるクライアントの特定 kind のみ次回から自動許可にすることも可能です（後から詳細画面で取り消し可）。
@@ -137,6 +140,8 @@ nokakoi では NIP-46 接続に成功した直後、リロードやアカウン�
   - クライアント行をタップすると **Client details** ダイアログが開き、任意の表示名（例: `自宅PC nokakoi`）への変更、付与された NIP-46 権限一覧、`nostrconnect://` の切替済みリレー確認、危険 kind ごとの常時許可 ON/OFF を行えます。活動順で自動整列されるため、使わなくなった古い接続は **Remove** で簡単に整理できます。
 - **リアルタイム通信ログの確認（NIP-46 / NIP-55）**
   - Bunker / NostrConnect のステータスバッジをタップすると直近最大 100 件の送受信ログを確認・コピーできます。また、NIP-55 Signer カード上部のステータスチップからは、アプリ再起動後も保持される直近 100 件の NIP-55 署名ログ履歴（Copy / Clear 対応）を確認できます。
+- **回線切替時の即時再接続・指数バックオフ & KeepAlive**
+  - `BunkerService`（フォアグラウンドサービス）が 30 秒間隔の KeepAlive と 5 秒〜最大 60 秒の自動再接続に加え、Android のネットワーク切替（Wi-Fi ⇔ モバイル回線など）を検知した際に WebSocket を即座に再接続してセッションを維持します。
 
 ---
 
@@ -228,7 +233,7 @@ NIP-46 の古いチュートリアル、SDK の README、過去の Amber 設定�
 
 ### 2. `remotePubkey` と `userPubkey` を混同しない
 
-- `bunker://` URI のホスト部や `kind:24133` イベントの `event.pubkey` はあくまで**サイナー（Bunker）の通信公開鍵（`remotePubkey`）**です。一部の Bunker サービスや、**新しい Amber（接続ごとに一時的なルーティング鍵を生成する挙動）**では、これがユーザーの公開鍵（`userPubkey`）と一致しません。
+- `bunker://` URI のホスト部や `kind:24133` イベントの `event.pubkey` はあくまで**サイナー（Bunker）の通信公開鍵（`remotePubkey`）**です。一部の Bunker サービスや、**新しい Amber（接続ごとに一時的なルーティング鍵を生成する挙動）や nokandro v0.34.0 以降（`Separate NIP-46 transport key` が既定 ON）**では、これがユーザーの公開鍵（`userPubkey`）と一致しません。
 - `event.pubkey` をそのまま `npub` 扱いすると、誰もフォローしていない一時鍵としてサイレントにログインしてしまうバグになります。接続確立後は必ず `get_public_key` を呼び出して `userPubkey` を確定させてください。
 - `get_public_key` に非対応または拒否するサイナーへのフォールバックとして、未送信のダミーイベント署名結果から `signed.pubkey` を取得する実装を用意しておくとさらに堅牢です。
 
@@ -289,7 +294,7 @@ nokandro・Amber・nsecBunker 等との相互運用性を前提に、以下の�
    - `nostrconnect://` 接続直後に `switch_relays` を呼び出し、有効な `wss://` 配列が返ったら購読・送信先を切り替えてセッション情報へ永続化しているか。
    - 未対応（`Unknown method`）や `"null"` 返却時にエラー扱いせず既存リレーを維持しているか。
 3. `remotePubkey` と `userPubkey` の分離
-   - `bunker://` のホスト鍵や `kind:24133` の `event.pubkey` をそのままユーザー公開鍵（`npub`）にしていないか（新しい Amber 等は接続ごとのルーティング鍵を使うため）。
+   - `bunker://` のホスト鍵や `kind:24133` の `event.pubkey` をそのままユーザー公開鍵（`npub`）にしていないか（新しい Amber や nokandro v0.34.0 以降などはユーザー鍵とは別の通信用鍵を使うため）。
    - 接続後に必ず `get_public_key` で `userPubkey` を確定しているか。
 4. `nostrconnect://` URI と `secret` 検証
    - 必須の `relay`（1 つ以上）と `secret` を URI に含めているか。
@@ -355,6 +360,10 @@ nokandro・Amber・nsecBunker 等の主要サイナーと安定して相互運�
 ### Q. `Secret mismatch` や `invalid secret` と表示されて接続できない
 - **原因**: nokandro の `bunker://` URI は、別の新規クライアントが接続成功した直後や Remove 後に `secret` が自動変更されます。
 - **対処**: nokandro の Signer タブに表示されている最新の URI を **Copy URI**（または **Show QR**）で共有し直してください。すべての接続をやり直したい場合は **Reset Secret** を実行し、Bunker 再起動後に新しい URI を配布します。
+
+### Q. 承認前や署名時に `Client not paired` などのエラーが返る
+- **原因**: 別の端末や別サイナー（Clave / Amber 等）に同じ `nsec` が登録され、同じ NIP-46 リレーで待受していると、未ペアリングの別サイナーが横からエラー応答を返すことがあります。
+- **対処**: `nokandro v0.34.0` 以降では **Separate NIP-46 transport key**（既定 ON）を有効にした状態で再ペアリングすると、端末固有の通信用公開鍵宛てに通信されるため他サイナーとの干渉を防げます（旧バージョンでペア済みの接続は一度切断・Remove して再接続してください）。あわせて、使っていない別サイナーを停止するのも有効です。
 
 ### Q. プロフィール更新・フォロー変更・ミュート／リレー更新がタイムアウトまたは `user rejected` になる
 - **原因**: nokandro ではデフォルトで **Confirm sensitive kinds** が ON になっており、`kind: 0 / 3 / 10000 / 10002` の署名時にスマホ側での確認（60 秒タイムアウト）を待ちます。
