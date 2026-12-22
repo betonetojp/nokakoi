@@ -501,6 +501,132 @@ export function computeCompanionLiftTarget(armDistancePx) {
 }
 
 /**
+ * アンカーダッシュ等で置いていかれたお供が「ピョーン」と引っ張られ始める
+ * リード距離。通常の追従距離（約42px）の4倍超で、最小ステージ幅でも
+ * 全幅ダッシュなら届く絶対値にする。
+ */
+export const COMPANION_YANK_ENTER_PX = 180;
+/** 引っ張られ状態を抜ける距離。入る距離より短くして状態のちらつきを防ぐ */
+export const COMPANION_YANK_EXIT_PX = 90;
+
+/** 引っ張られ状態の遷移（ヒステリシス付き） */
+export function nextCompanionYankState(yanked, armDistancePx) {
+  const distance = Number.isFinite(armDistancePx) ? armDistancePx : 0;
+  return yanked
+    ? distance > COMPANION_YANK_EXIT_PX
+    : distance >= COMPANION_YANK_ENTER_PX;
+}
+
+/**
+ * 引っ張られ飛行中の持ち上がり目標の高さ。遠いほど高く弧を描き、
+ * 近づくにつれて下りてきて、着地は stepCompanionLift のバウンドに任せる。
+ */
+export function computeCompanionYankLiftTarget(armDistancePx) {
+  const distance = Number.isFinite(armDistancePx) ? armDistancePx : 0;
+  return Math.min(64, Math.max(0, (distance - COMPANION_YANK_EXIT_PX) * 0.35));
+}
+
+/** 引っ張られ飛行でリードが緩み始める距離。これより遠い間は張り切って直線 */
+export const COMPANION_LEASH_BULGE_START_PX = 230;
+
+/**
+ * リード二次ベジェ制御点の上下オフセット目標（正=下へ撓む、負=上へ膨らむ）。
+ * 通常は近いほど下へ撓む。引っ張られ飛行では、長く張り切っている間は直線で、
+ * 距離が縮んで緩むにつれて上へ膨らむ弧に転じる。実際の曲線中央の膨らみは
+ * 制御点オフセットの約半分になる。
+ */
+export function computeCompanionLeashSagTarget({
+  distancePx,
+  yanked = false,
+  liftHeightPx = 0,
+  reducedMotion = false
+} = {}) {
+  const distance = Number.isFinite(distancePx) ? Math.max(0, distancePx) : 0;
+  const normalSag = Math.max(0, 26 - distance * 0.32);
+  if (!yanked || reducedMotion) return normalSag;
+
+  const slack = Math.min(1, Math.max(0,
+    (COMPANION_LEASH_BULGE_START_PX - distance)
+      / (COMPANION_LEASH_BULGE_START_PX - COMPANION_YANK_EXIT_PX)));
+  // 端で急に膨らみ始めないよう、緩み具合を滑らかに効かせる
+  const easedSlack = slack * slack * (3 - 2 * slack);
+  const lift = Number.isFinite(liftHeightPx)
+    ? Math.min(64, Math.max(0, liftHeightPx)) : 0;
+  if (slack === 0) return 0;
+  return -Math.min(50, 46 * easedSlack + lift * 0.1 * slack);
+}
+
+/**
+ * リード制御点のバネ＋慣性を1フレーム（30fps想定）進める。
+ * 目標が上膨らみから通常の下撓みへ戻るとき、一度だけ行き過ぎて
+ * ゴムがグニャッと揺れてから収まる。
+ */
+export function stepCompanionLeashSag(state, target) {
+  const safeTarget = Number.isFinite(target) ? target : 0;
+  if (!Number.isFinite(state.offset)) state.offset = safeTarget;
+  if (!Number.isFinite(state.velocity)) state.velocity = 0;
+  state.velocity = (state.velocity + (safeTarget - state.offset) * 0.08) * 0.78;
+  state.velocity = Math.min(12, Math.max(-12, state.velocity));
+  state.offset = Math.min(40, Math.max(-64, state.offset + state.velocity));
+  return state;
+}
+
+/**
+ * アンカーダッシュで伸ばす腕の左右。目標が真上・真下なら向きの側を使う
+ * （通常腕をどちらか1本だけ置き換えるため）。ダッシュ中でなければ0。
+ */
+export function dashArmDirection(av) {
+  if (!av || av.state !== 'coin_dash') return 0;
+  const dx = Number(av.dashX) - Number(av.x);
+  if (Number.isFinite(dx) && dx !== 0) return dx > 0 ? 1 : -1;
+  return Number(av.facing) < 0 ? -1 : 1;
+}
+
+/**
+ * 通常腕の表示判定を一元化する。地上お供のリード腕が出ている側と、
+ * アンカーダッシュで伸ばした腕の側は、通常腕を隠して手の本数を揃える。
+ * 両方が反対側なら通常腕は両方隠れ、伸びた腕2本だけになる。
+ */
+export function computeNormalArmVisibility({ facing = 1, companionKind = 'none', dashDirection = 0 } = {}) {
+  let leftHidden = false;
+  let rightHidden = false;
+  if (companionKind === 'ground') {
+    if (Number(facing) > 0) leftHidden = true;
+    else rightHidden = true;
+  }
+  if (dashDirection > 0) rightHidden = true;
+  else if (dashDirection < 0) leftHidden = true;
+  return { leftHidden, rightHidden };
+}
+
+/**
+ * ダッシュ腕の付け根を、隠す通常腕の肩位置（SVGの腕パス開始点）に合わせる。
+ * 体中心から出すより、伸ばした腕が通常腕の代わりだと読み取りやすい。
+ * bodyWrap の上下動・傾きと、入場時の拡大率も反映する。
+ */
+export function computeDashArmRoot(av, entry = null) {
+  const direction = dashArmDirection(av) || (Number(av && av.facing) < 0 ? -1 : 1);
+  const rawWidth = Number(entry && entry.bodyParts && entry.bodyParts.width)
+    || Number(av && av.bodyWidth) || 24;
+  const bodyWidth = Math.max(6, Math.min(46, rawWidth));
+  const shoulderX = direction * (bodyWidth / 2 + 2);
+  const shoulderY = -17;
+  const tilt = Number(entry && entry.bodyTilt) || 0;
+  const tiltRad = tilt * Math.PI / 180;
+  const rotatedX = shoulderX * Math.cos(tiltRad) - shoulderY * Math.sin(tiltRad);
+  const rotatedY = shoulderX * Math.sin(tiltRad) + shoulderY * Math.cos(tiltRad);
+  const enterProgress = Number.isFinite(Number(av && av.enterProgress))
+    ? Math.max(0, Math.min(1, Number(av.enterProgress))) : 1;
+  const scale = 0.72 + 0.28 * enterProgress;
+  const bodyOffsetY = Number(entry && entry.bodyOffsetY) || 0;
+  return {
+    x: Number(av && av.x || 0) + rotatedX * scale,
+    y: Number(av && av.y || 0) + (bodyOffsetY + rotatedY) * scale,
+    direction
+  };
+}
+
+/**
  * ゴムバンドの浮き上がりを1フレーム進める。
  * 張りが抜けたら重力っぽく落ち、地面で小さく跳ね返って止まる。
  * @param {{ height: number, velocity: number }} state
@@ -1216,6 +1342,18 @@ export class UrouroRenderer {
     }
   }
 
+  /** 通常腕の表示はここだけで書く（リード腕とダッシュ腕の競合を防ぐ） */
+  _syncNormalArmVisibility(entry, av, companionKind) {
+    if (!entry.bodyParts) return;
+    const visibility = computeNormalArmVisibility({
+      facing: av.facing,
+      companionKind,
+      dashDirection: dashArmDirection(av)
+    });
+    writeStyleCached(entry.bodyParts.armL, 'display', visibility.leftHidden ? 'none' : '');
+    writeStyleCached(entry.bodyParts.armR, 'display', visibility.rightHidden ? 'none' : '');
+  }
+
   /** お供の追従（進行方向の逆側に、少し遅れて付いてくる） */
   _syncCompanion(entry, av, nowMs = Date.now()) {
     const equipped = av.equipment || {};
@@ -1225,13 +1363,12 @@ export class UrouroRenderer {
       el.hidden = true;
       if (entry.companionShadowEl) entry.companionShadowEl.hidden = true;
       if (entry.armSvg) { entry.armSvg.hidden = true; writeStyleCached(entry.armSvg, 'display', 'none'); }
-      if (entry.bodyParts) {
-        writeStyleCached(entry.bodyParts.armL, 'display', '');
-        writeStyleCached(entry.bodyParts.armR, 'display', '');
-      }
+      this._syncNormalArmVisibility(entry, av, 'none');
       entry.lastCompanionId = '';
       entry.companionWorld = null;
       entry.companionLift = { height: 0, velocity: 0 };
+      entry.companionYanked = false;
+      entry.companionLeashSag = null;
       return;
     }
     if (entry.lastCompanionId !== item.id) {
@@ -1241,14 +1378,13 @@ export class UrouroRenderer {
       entry.companionOffset = { x: -av.facing * 36, y: 0 };
       entry.companionWorld = null;
       entry.companionLift = { height: 0, velocity: 0 };
+      entry.companionYanked = false;
+      entry.companionLeashSag = null;
     }
     if (el.hidden) el.hidden = false;
-    if (entry.bodyParts) {
-      // 紐が出てる側の腕は消す（手が3本に見えないように）
-      writeStyleCached(entry.bodyParts.armL, 'display', av.facing > 0 ? 'none' : '');
-      writeStyleCached(entry.bodyParts.armR, 'display', av.facing > 0 ? '' : 'none');
-    }
     const flying = item.id === 'bird' || item.id === 'owl';
+    // 紐／ダッシュで伸びた腕が出てる側の通常腕は消す（手が3本に見えないように）
+    this._syncNormalArmVisibility(entry, av, flying ? 'flying' : 'ground');
     // お供自身もうろうろする: 数秒ごとに目標位置を少しずらす
     let wander = entry.companionWander;
     if (!wander) wander = entry.companionWander = { x: 0, y: 0, nextAt: 0 };
@@ -1291,10 +1427,21 @@ export class UrouroRenderer {
     }
     const tx = av.x + targetX;
     const ty = av.y + targetY;
-    const spring = mood.kind === 'pause' ? 0.004 : mood.kind === 'dash' ? 0.05 : 0.016;
+    // 腕の付け根（リード距離と引っ張られ判定に使う）
+    const tiltRad = ((entry.bodyTilt || 0) * Math.PI) / 180;
+    const bodyHalf = ((entry.bodyParts && entry.bodyParts.width) || 24) / 2;
+    const armStartX = -av.facing * Math.max(4, bodyHalf + 3) + Math.sin(tiltRad) * 17;
+    const armStartY = -15 + (entry.bodyOffsetY || 0);
+    // 置いていかれてリードが張り切ったら「ピョーン」と引っ張られて飛んでくる。
+    // 判定は移動前の距離で、抜ける距離を短くしてちらつきを防ぐ
+    const preArmDistance = Math.hypot(off.x - armStartX, (off.y - 14) - armStartY);
+    entry.companionYanked = nextCompanionYankState(entry.companionYanked, preArmDistance);
+    const yanked = entry.companionYanked;
+    const spring = yanked ? 0.08
+      : mood.kind === 'pause' ? 0.004 : mood.kind === 'dash' ? 0.05 : 0.016;
     world.vx = (world.vx + (tx - world.x) * spring) * 0.86;
     world.vy = (world.vy + (ty - world.y) * spring) * 0.86;
-    const maxSpeed = mood.kind === 'dash' ? 150 : 64;
+    const maxSpeed = yanked ? 560 : mood.kind === 'dash' ? 150 : 64;
     const wsp = Math.hypot(world.vx, world.vy);
     const frameCap = maxSpeed / 30;
     if (wsp > frameCap) {
@@ -1313,18 +1460,18 @@ export class UrouroRenderer {
       ? 0
       : computeCompanionJumpHeight(av.action, now, flying);
     // 腕の付け根と、浮き上がる前のお供の位置からゴムバンドの張り具合を見る。
-    // 張りが強いと地上お供が少し持ち上がり、抜けると落ちてくる
-    const tiltRad = ((entry.bodyTilt || 0) * Math.PI) / 180;
-    const bodyHalf = ((entry.bodyParts && entry.bodyParts.width) || 24) / 2;
-    const armStartX = -av.facing * Math.max(4, bodyHalf + 3) + Math.sin(tiltRad) * 17;
-    const armStartY = -15 + (entry.bodyOffsetY || 0);
+    // 張りが強いと地上お供が少し持ち上がり、抜けると落ちてくる。
+    // 引っ張られ飛行中は距離に応じた高い弧を目標にし、近づくと下りてくる
     const armDistance = Math.hypot(off.x - armStartX, (off.y + bob - 14) - armStartY);
     if (!entry.companionLift) entry.companionLift = { height: 0, velocity: 0 };
     if (flying || this.reducedMotion) {
       entry.companionLift.height = 0;
       entry.companionLift.velocity = 0;
     } else {
-      stepCompanionLift(entry.companionLift, computeCompanionLiftTarget(armDistance));
+      const liftTarget = yanked
+        ? Math.max(computeCompanionLiftTarget(armDistance), computeCompanionYankLiftTarget(armDistance))
+        : computeCompanionLiftTarget(armDistance);
+      stepCompanionLift(entry.companionLift, liftTarget);
     }
     const vertical = bob - jumpHeight - entry.companionLift.height;
     // 絵文字の既定向き（render.face）に合わせて、進行方向（飼い主のほう）を向くよう反転する。
@@ -1333,6 +1480,11 @@ export class UrouroRenderer {
     const nativeFace = (IS_APPLE && render.faceApple) || render.face || 'left';
     let flip = nativeFace === 'right' ? av.facing : -av.facing;
     if (mood.kind === 'look') flip = -flip;
+    if (yanked && Math.abs(tx - world.x) > 4) {
+      // 飛んでいく先（飼い主のほう）を向く
+      const dir = tx > world.x ? 1 : -1;
+      flip = nativeFace === 'right' ? dir : -dir;
+    }
     writeStyleCached(el, 'transform', `translate3d(${off.x.toFixed(1)}px, ${(off.y + vertical).toFixed(1)}px, 0) translate(-50%, -100%) scaleX(${flip})`);
     // 地上・浮遊どちらのお供にも地面影を出す。X はお供に合わせ、
     // Y は浮遊系ならアバターの足元、地上系ならお供の足元の地面に残す。
@@ -1348,23 +1500,36 @@ export class UrouroRenderer {
       writeStyleCached(shadowEl, 'opacity', shadow.opacity.toFixed(3));
       writeStyleCached(shadowEl, 'transform', `translate3d(${off.x.toFixed(1)}px, ${groundY.toFixed(1)}px, 0) translate(-50%, -50%) scale(${shadow.scale.toFixed(3)})`);
     }
-    // 腕: 体の横からお供へ。距離が近いほどたるむ。浮遊系は引っ張らない
+    // 腕: 体の横からお供へ。通常は近いほど下へ撓み、引っ張られ飛行で
+    // 緩んでくると上へ膨らむ。浮遊系は引っ張らない
     if (entry.armSvg && flying) {
       if (!entry.armSvg.hidden) entry.armSvg.hidden = true;
       writeStyleCached(entry.armSvg, 'display', 'none');
-      if (entry.bodyParts) {
-        writeStyleCached(entry.bodyParts.armL, 'display', '');
-        writeStyleCached(entry.bodyParts.armR, 'display', '');
-      }
+      entry.companionLeashSag = null;
     } else if (entry.armSvg) {
       const sx = armStartX;
       const sy = armStartY;
       const ex = off.x;
       const ey = off.y + vertical - 14;
       const dist = Math.hypot(ex - sx, ey - sy);
-      const sag = Math.max(0, 26 - dist * 0.32);
+      // 引っ張られ判定と同じ「持ち上がる前の距離」で緩み具合を見る。
+      // 持ち上がり自体で距離が伸びて膨らみが消えるのを防ぐため
+      const sagTarget = computeCompanionLeashSagTarget({
+        distancePx: yanked ? armDistance : dist,
+        yanked,
+        liftHeightPx: entry.companionLift.height,
+        reducedMotion: this.reducedMotion
+      });
+      if (!entry.companionLeashSag) {
+        entry.companionLeashSag = { offset: sagTarget, velocity: 0 };
+      } else if (this.reducedMotion) {
+        entry.companionLeashSag.offset = sagTarget;
+        entry.companionLeashSag.velocity = 0;
+      } else {
+        stepCompanionLeashSag(entry.companionLeashSag, sagTarget);
+      }
       const mx = (sx + ex) / 2;
-      const my = (sy + ey) / 2 + sag;
+      const my = (sy + ey) / 2 + entry.companionLeashSag.offset;
       // 座標を0.5px刻みに丸め、止まっている紐は書き直さない
       const q = (v) => (Math.round(v * 2) / 2).toFixed(1);
       const d = `M ${q(sx)} ${q(sy)} Q ${q(mx)} ${q(my)} ${q(ex)} ${q(ey)}`;
@@ -1897,7 +2062,15 @@ export class UrouroRenderer {
   _syncCoinEvent(engine, nowMs) {
     const state = typeof engine.getCoinEventState === 'function'
       ? engine.getCoinEventState(nowMs) : null;
-    if (!state || !state.active) {
+    const eventActive = !!(state && state.active);
+    // ダッシュ中の腕はコインイベントの有無にかかわらず描く
+    // （自由練習中や相手環境のダッシュでも「引っ張られてる」が伝わるように）。
+    // コインとアンカーボタンは従来どおりイベント中のみ
+    const dashers = [];
+    for (const av of engine.avatars.values()) {
+      if (av.state === 'coin_dash') dashers.push(av);
+    }
+    if (!eventActive && dashers.length === 0) {
       if (this._coinDrawn) {
         this._coinDrawn = false;
         if (this._coinCtx) {
@@ -1928,62 +2101,68 @@ export class UrouroRenderer {
     if (ctx) {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, w, h);
-      const imgReady = this._coinRedImg && this._coinRedImg.complete && this._coinRedImg.naturalWidth > 0;
-      const sparklePhase = Math.floor(nowMs / 220);
-      let coinIndex = 0;
-      for (const coin of state.coins) {
-        // 地面の影
-        ctx.beginPath();
-        ctx.ellipse(coin.x, coin.y + 9, 9, 3.2, 0, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(100, 116, 139, 0.22)';
-        ctx.fill();
-        if (imgReady) {
-          ctx.drawImage(this._coinRedImg, coin.x - 11, coin.y - 11, 22, 22);
-        } else {
-          // 画像が読めるまでの代替: 赤い円＋「の」
+      if (eventActive) {
+        const imgReady = this._coinRedImg && this._coinRedImg.complete && this._coinRedImg.naturalWidth > 0;
+        const sparklePhase = Math.floor(nowMs / 220);
+        let coinIndex = 0;
+        for (const coin of state.coins) {
+          // 地面の影
           ctx.beginPath();
-          ctx.arc(coin.x, coin.y, 10, 0, Math.PI * 2);
-          ctx.fillStyle = '#ef4444';
+          ctx.ellipse(coin.x, coin.y + 9, 9, 3.2, 0, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(100, 116, 139, 0.22)';
           ctx.fill();
-          ctx.lineWidth = 2;
-          ctx.strokeStyle = '#991b1b';
-          ctx.stroke();
-          ctx.fillStyle = '#fff7ed';
-          ctx.font = 'bold 11px sans-serif';
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'middle';
-          ctx.fillText('の', coin.x, coin.y + 0.5);
+          if (imgReady) {
+            ctx.drawImage(this._coinRedImg, coin.x - 11, coin.y - 11, 22, 22);
+          } else {
+            // 画像が読めるまでの代替: 赤い円＋「の」
+            ctx.beginPath();
+            ctx.arc(coin.x, coin.y, 10, 0, Math.PI * 2);
+            ctx.fillStyle = '#ef4444';
+            ctx.fill();
+            ctx.lineWidth = 2;
+            ctx.strokeStyle = '#991b1b';
+            ctx.stroke();
+            ctx.fillStyle = '#fff7ed';
+            ctx.font = 'bold 11px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('の', coin.x, coin.y + 0.5);
+          }
+          // きらめきは間引く（全コインを毎フレーム光らせない）
+          if (!this.reducedMotion && (coinIndex + sparklePhase) % 7 === 0) {
+            ctx.beginPath();
+            ctx.arc(coin.x + 7, coin.y - 7, 1.8, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
+            ctx.fill();
+          }
+          coinIndex += 1;
         }
-        // きらめきは間引く（全コインを毎フレーム光らせない）
-        if (!this.reducedMotion && (coinIndex + sparklePhase) % 7 === 0) {
-          ctx.beginPath();
-          ctx.arc(coin.x + 7, coin.y - 7, 1.8, 0, Math.PI * 2);
-          ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
-          ctx.fill();
-        }
-        coinIndex += 1;
       }
-      // ダッシュ中の腕の伸び（体からアンカー目標まで）
-      for (const av of engine.avatars.values()) {
-        if (av.state !== 'coin_dash') continue;
+      // ダッシュ中の腕の伸び（体からアンカー目標まで、先は round cap で終わる）。
+      // お供のリード腕と同じ2層（輪郭7px＋中身4.5px）で「同じ腕が伸びてる」見た目にする
+      ctx.lineCap = 'round';
+      for (const av of dashers) {
+        const outline = av.palette ? av.palette.bodyStroke : 'rgba(100, 116, 139, 0.8)';
+        const inner = av.palette ? av.palette.bodyBg : 'rgba(226, 232, 240, 0.9)';
+        // 付け根は体中心ではなく、隠した通常腕の肩位置から出す
+        const root = computeDashArmRoot(av, this.avatarEntries.get(av.pubkey));
         ctx.beginPath();
-        ctx.moveTo(av.x, av.y - 24);
+        ctx.moveTo(root.x, root.y);
         ctx.lineTo(av.dashX, av.dashY - 10);
-        ctx.lineWidth = 5;
-        ctx.lineCap = 'round';
-        ctx.strokeStyle = av.palette ? av.palette.bodyStroke : 'rgba(100, 116, 139, 0.8)';
-        ctx.globalAlpha = 0.85;
+        ctx.lineWidth = 7;
+        ctx.strokeStyle = outline;
         ctx.stroke();
-        ctx.globalAlpha = 1;
         ctx.beginPath();
-        ctx.arc(av.dashX, av.dashY - 10, 5, 0, Math.PI * 2);
-        ctx.fillStyle = av.palette ? av.palette.bodyStroke : 'rgba(100, 116, 139, 0.8)';
-        ctx.fill();
+        ctx.moveTo(root.x, root.y);
+        ctx.lineTo(av.dashX, av.dashY - 10);
+        ctx.lineWidth = 4.5;
+        ctx.strokeStyle = inner;
+        ctx.stroke();
       }
     }
 
-    // アンカーボタン（寿命の残りをリングで見せる）
-    const anchor = state.anchor;
+    // アンカーボタン（寿命の残りをリングで見せる）。イベント中のみ
+    const anchor = eventActive ? state.anchor : null;
     if (!anchor) {
       if (this._coinAnchorId !== null) {
         this._coinAnchorId = null;

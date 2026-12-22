@@ -154,7 +154,17 @@ import {
   computeFlyingCompanionShadow,
   computeCompanionJumpHeight,
   computeCompanionLiftTarget,
-  stepCompanionLift
+  stepCompanionLift,
+  nextCompanionYankState,
+  computeCompanionYankLiftTarget,
+  computeCompanionLeashSagTarget,
+  stepCompanionLeashSag,
+  COMPANION_LEASH_BULGE_START_PX,
+  COMPANION_YANK_ENTER_PX,
+  COMPANION_YANK_EXIT_PX,
+  dashArmDirection,
+  computeNormalArmVisibility,
+  computeDashArmRoot
 } from './urouro-avatar-dom.js';
 import {
   recordUrouroChannelPost,
@@ -2218,6 +2228,125 @@ describe('urouro-view', () => {
     }
     expect(sawFall).toBe(true);
     expect(lift.height).toBeLessThan(0.5);
+  });
+
+  it('companion yank state has hysteresis and the arc grows with distance', () => {
+    // 入るのは180px以上、抜けるのは90px以下。その間は状態を維持する
+    expect(nextCompanionYankState(false, COMPANION_YANK_ENTER_PX - 1)).toBe(false);
+    expect(nextCompanionYankState(false, COMPANION_YANK_ENTER_PX)).toBe(true);
+    expect(nextCompanionYankState(true, COMPANION_YANK_EXIT_PX + 1)).toBe(true);
+    expect(nextCompanionYankState(true, COMPANION_YANK_EXIT_PX)).toBe(false);
+    expect(nextCompanionYankState(true, NaN)).toBe(false);
+    expect(nextCompanionYankState(false, NaN)).toBe(false);
+
+    // 弧の高さ: 抜ける距離で0、遠いほど高く、上限64px
+    expect(computeCompanionYankLiftTarget(COMPANION_YANK_EXIT_PX)).toBe(0);
+    expect(computeCompanionYankLiftTarget(180)).toBeCloseTo(31.5, 5);
+    expect(computeCompanionYankLiftTarget(1000)).toBe(64);
+    expect(computeCompanionYankLiftTarget(NaN)).toBe(0);
+
+    // 引っ張られ飛行の弧: 高い目標へ持ち上がり、目標が下がれば着地して跳ねて止まる
+    const lift = { height: 0, velocity: 0 };
+    for (let i = 0; i < 40; i += 1) stepCompanionLift(lift, computeCompanionYankLiftTarget(300));
+    expect(lift.height).toBeGreaterThan(30);
+    let bounced = false;
+    let previousVelocity = lift.velocity;
+    for (let i = 0; i < 240; i += 1) {
+      stepCompanionLift(lift, 0);
+      expect(lift.height).toBeGreaterThanOrEqual(0);
+      if (previousVelocity < 0 && lift.velocity > 0) bounced = true;
+      previousVelocity = lift.velocity;
+    }
+    expect(bounced).toBe(true);
+    expect(lift.height).toBeLessThan(0.5);
+  });
+
+  it('leash sags down nearby, stays taut far away, then bulges up as a yank slackens', () => {
+    // 通常時: 近いほど下へ撓み、遠いと直線
+    expect(computeCompanionLeashSagTarget({ distancePx: 42 })).toBeCloseTo(12.56, 5);
+    expect(computeCompanionLeashSagTarget({ distancePx: 100 })).toBe(0);
+    expect(computeCompanionLeashSagTarget({ distancePx: NaN })).toBe(26);
+
+    // 引っ張られ飛行: 長く張り切っている間は直線、緩むほど上へ膨らむ
+    const taut = computeCompanionLeashSagTarget({
+      distancePx: COMPANION_LEASH_BULGE_START_PX, yanked: true, liftHeightPx: 64
+    });
+    const entering = computeCompanionLeashSagTarget({
+      distancePx: COMPANION_YANK_ENTER_PX, yanked: true, liftHeightPx: 20
+    });
+    const slack = computeCompanionLeashSagTarget({
+      distancePx: 110, yanked: true, liftHeightPx: 12
+    });
+    const exit = computeCompanionLeashSagTarget({
+      distancePx: COMPANION_YANK_EXIT_PX, yanked: true, liftHeightPx: 0
+    });
+    expect(taut).toBe(0);
+    expect(entering).toBeLessThan(0);
+    expect(slack).toBeLessThan(entering);
+    expect(exit).toBeLessThan(slack);
+    expect(exit).toBeGreaterThanOrEqual(-50);
+
+    // reduced-motion では上膨らみを付けず、通常の撓みだけにする
+    expect(computeCompanionLeashSagTarget({
+      distancePx: 110, yanked: true, liftHeightPx: 12, reducedMotion: true
+    })).toBe(0);
+    expect(computeCompanionLeashSagTarget({
+      distancePx: 42, yanked: true, reducedMotion: true
+    })).toBeCloseTo(12.56, 5);
+
+    // 中点のバネ: 上膨らみへ寄り、通常撓みへ戻ると一度行き過ぎてから収まる
+    const sag = { offset: 0, velocity: 0 };
+    for (let i = 0; i < 20; i += 1) stepCompanionLeashSag(sag, -40);
+    expect(sag.offset).toBeLessThan(-35);
+    expect(sag.offset).toBeGreaterThanOrEqual(-64);
+
+    let overshotDown = false;
+    for (let i = 0; i < 90; i += 1) {
+      stepCompanionLeashSag(sag, 10);
+      expect(sag.offset).toBeLessThanOrEqual(40);
+      if (sag.offset > 15) overshotDown = true;
+    }
+    expect(overshotDown).toBe(true);
+    expect(sag.offset).toBeCloseTo(10, 0);
+    expect(Math.abs(sag.velocity)).toBeLessThan(0.1);
+  });
+
+  it('hides only the normal arms replaced by leash or dash arms', () => {
+    const visible = { leftHidden: false, rightHidden: false };
+    // お供なし・ダッシュなしは両腕とも通常表示。ダッシュ側だけ隠れる
+    expect(computeNormalArmVisibility({ facing: 1, companionKind: 'none', dashDirection: 0 })).toEqual(visible);
+    expect(computeNormalArmVisibility({ facing: 1, companionKind: 'none', dashDirection: 1 }))
+      .toEqual({ leftHidden: false, rightHidden: true });
+    expect(computeNormalArmVisibility({ facing: -1, companionKind: 'none', dashDirection: -1 }))
+      .toEqual({ leftHidden: true, rightHidden: false });
+
+    // 地上お供: リード側（進行方向の逆）を隠す。ダッシュが反対側なら通常腕は両方隠れ、
+    // 同じ側なら反対の通常腕が残る
+    expect(computeNormalArmVisibility({ facing: 1, companionKind: 'ground', dashDirection: 1 }))
+      .toEqual({ leftHidden: true, rightHidden: true });
+    expect(computeNormalArmVisibility({ facing: 1, companionKind: 'ground', dashDirection: -1 }))
+      .toEqual({ leftHidden: true, rightHidden: false });
+    expect(computeNormalArmVisibility({ facing: -1, companionKind: 'ground', dashDirection: -1 }))
+      .toEqual({ leftHidden: true, rightHidden: true });
+    expect(computeNormalArmVisibility({ facing: -1, companionKind: 'ground', dashDirection: 1 }))
+      .toEqual({ leftHidden: false, rightHidden: true });
+
+    // 浮遊お供はリード腕を出さないので、ダッシュ側だけ隠れる
+    expect(computeNormalArmVisibility({ facing: 1, companionKind: 'flying', dashDirection: 1 }))
+      .toEqual({ leftHidden: false, rightHidden: true });
+    expect(computeNormalArmVisibility({ facing: 1, companionKind: 'flying', dashDirection: 0 })).toEqual(visible);
+
+    // 方向判定: 目標方向を優先し、真上・真下は向きの側。ダッシュ終了後は0で通常表示に戻る
+    expect(dashArmDirection({ state: 'coin_dash', x: 100, dashX: 220, facing: -1 })).toBe(1);
+    expect(dashArmDirection({ state: 'coin_dash', x: 100, dashX: 20, facing: 1 })).toBe(-1);
+    expect(dashArmDirection({ state: 'coin_dash', x: 100, dashX: 100, facing: -1 })).toBe(-1);
+    expect(dashArmDirection({ state: 'idle', x: 100, dashX: 220, facing: 1 })).toBe(0);
+
+    // 付け根は体中心ではなく肩（標準幅24なら中心から左右14px・足元から17px上）
+    expect(computeDashArmRoot({ state: 'coin_dash', x: 100, y: 200, dashX: 220, facing: 1, bodyWidth: 24, enterProgress: 1 }))
+      .toEqual({ x: 114, y: 183, direction: 1 });
+    expect(computeDashArmRoot({ state: 'coin_dash', x: 100, y: 200, dashX: 20, facing: -1, bodyWidth: 24, enterProgress: 1 }))
+      .toEqual({ x: 86, y: 183, direction: -1 });
   });
 
   it('shows notification bell with unread badge and opens panel from mentions feed', () => {
