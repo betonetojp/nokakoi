@@ -63,11 +63,12 @@ function isUserLoggedIn(state) {
 }
 
 let __urouroComposerOpen = false;
-// 未ログイン時のログイン案内バー（うろうろ）を×等で閉じたら、うろうろタブに
-// 滞在している間は自動では再表示しない。タブを離れて戻ってきたとき
-// （syncComposerForTabChange('urouro')）と、投稿ボタン（openComposerForUrouro）
-// での明示オープン、ログイン→ログアウトで解除される。
+// 未ログイン時のログイン案内バーは、どのタブでも常時表示し、スクロールでは
+// 引っ込まない（composer-scroll 側で対象外）。消えるのは×・Esc・コイン
+// イベント開始時の自動クローズだけ。閉じたらタブを切り替えるまで再表示
+// しない（タブ切替・投稿ボタンでの明示オープン・ログイン→ログアウトで解除）。
 let __loginPromptDismissed = false;
+let __loginPromptEscBound = false;
 
 function getCloseComposerButton() {
   return (typeof document !== 'undefined' && typeof document.getElementById === 'function')
@@ -138,11 +139,14 @@ export function openComposerForUrouro(state = null, options = {}) {
 
 export function closeComposerForUrouro(options = {}) {
   const { clearReply = false, dismissLoginPrompt = true } = options || {};
-  // 未ログインの案内バーを閉じたら、うろうろ滞在中は自動で出し直さない
-  // （×・Esc・コインイベント開始時の自動クローズ等。開いていない状態での
-  // close や、タブ離脱時の自動クローズでは立てない。次にタブへ入ったときに
-  // syncComposerForTabChange が解除するので、タブを行き来すれば再び出る）
-  if (dismissLoginPrompt && __urouroComposerOpen && !isUserLoggedIn()) {
+  const composerEl = (typeof document !== 'undefined' && typeof document.getElementById === 'function')
+    ? document.getElementById('composer')
+    : $('#composer');
+  // 未ログインの案内バーを閉じたら、タブを切り替えるまで自動で出し直さない
+  // （×・Esc・コインイベント開始時の自動クローズ等。バーが出ていない状態での
+  // close や、タブ離脱時の自動クローズでは立てない。タブ切替時に
+  // notifyTabChangeForLoginPrompt / syncComposerForTabChange が解除する）
+  if (dismissLoginPrompt && !isUserLoggedIn() && composerEl && !composerEl.hidden) {
     __loginPromptDismissed = true;
   }
   if (clearReply) {
@@ -151,11 +155,11 @@ export function closeComposerForUrouro(options = {}) {
     try { clearReplyTarget(); } catch (_e) {}
   }
   __urouroComposerOpen = false;
-  const composer = (typeof document !== 'undefined' && typeof document.getElementById === 'function')
-    ? document.getElementById('composer')
-    : $('#composer');
+  const composer = composerEl;
   const closeBtn = getCloseComposerButton();
-  if (isUrouroTabActive() && composer) {
+  // ログイン済みでは従来どおりうろうろタブでのみ隠す。未ログインの案内バーは
+  // どのタブでも×で閉じられるので、タブによらず隠す
+  if (composer && (isUrouroTabActive() || !isUserLoggedIn())) {
     composer.hidden = true;
     if (typeof composer.setAttribute === 'function') {
       composer.setAttribute('hidden', '');
@@ -169,10 +173,9 @@ export function closeComposerForUrouro(options = {}) {
 
 export function syncComposerForTabChange(tabId, state = null) {
   if (state) __composerLastState = state;
-  if (tabId === 'urouro') {
-    // うろうろタブがアクティブになった時点が案内バーの再表示きっかけ。
-    // 前回の滞在で×等で閉じていても、タブを行き来すれば再び出す
-    // （滞在中の同期では開き直さないよう、解除はここだけに置く）
+  if (!isUserLoggedIn(state)) {
+    // タブ切替が案内バーの再表示きっかけ。×等で閉じていても、タブを
+    // 切り替えれば再び出す（滞在中の同期では開き直さない）
     __loginPromptDismissed = false;
   }
   __urouroComposerOpen = false;
@@ -187,9 +190,34 @@ export function syncComposerForTabChange(tabId, state = null) {
         document.body.classList.remove('urouro-composer-open');
       }
     } catch (_e) {}
-    if (result && !result.hidden) {
-      revealComposer();
-    }
+  }
+  if (result && !result.hidden) {
+    // 他タブでスクロールして引っ込んだ状態（translateY(100%)）のまま
+    // うろうろに戻ると、案内バーが消えたままになる。タブ入場の時点で
+    // 引っ込み状態をリセットして、見える状態に戻す
+    // （ログイン済みで閉じている場合は result が null なので影響しない）
+    revealComposer();
+  }
+  emitUrouroComposerState();
+  return result;
+}
+
+/**
+ * タブ切替の通知（未ログイン時の案内バー専用）。
+ * うろうろの出入り以外では syncComposerForTabChange が呼ばれないため、
+ * どのタブへ切り替えても、閉じた案内バーが再び出るようここで受ける。
+ * ログイン済みの投稿窓には一切触れない。
+ */
+export function notifyTabChangeForLoginPrompt(tabId, state = null) {
+  if (state) __composerLastState = state;
+  if (isUserLoggedIn(state)) return null;
+  __loginPromptDismissed = false;
+  if (tabId !== 'urouro') {
+    __urouroComposerOpen = false;
+  }
+  const result = syncComposerAuthState(state || __composerLastState);
+  if (result && !result.hidden) {
+    revealComposer();
   }
   emitUrouroComposerState();
   return result;
@@ -213,30 +241,39 @@ export function syncComposerAuthState(state) {
       composer.classList.add('composer--login-prompt');
     }
     const closeBtn = getCloseComposerButton();
-    if (isUrouroTabActive() && !isUrouroComposerOpen()) {
-      if (__loginPromptDismissed) {
-        composer.hidden = true;
-        if (typeof composer.setAttribute === 'function') {
-          composer.setAttribute('hidden', '');
-        }
-        if (closeBtn) closeBtn.hidden = true;
-        try {
-          if (typeof document !== 'undefined' && document.body && document.body.classList) {
-            document.body.classList.remove('urouro-composer-open');
-          }
-        } catch (_e) {}
-        return null;
+    if (__loginPromptDismissed) {
+      // ×・Esc・コインイベントで閉じた案内バーは、タブを切り替えるまで
+      // どのタブでも出し直さない
+      __urouroComposerOpen = false;
+      composer.hidden = true;
+      if (typeof composer.setAttribute === 'function') {
+        composer.setAttribute('hidden', '');
       }
+      if (closeBtn) closeBtn.hidden = true;
+      try {
+        if (typeof document !== 'undefined' && document.body && document.body.classList) {
+          document.body.classList.remove('urouro-composer-open');
+        }
+      } catch (_e) {}
+      emitUrouroComposerState();
+      return null;
+    }
+    if (isUrouroTabActive() && !isUrouroComposerOpen()) {
       // 未ログインなら、うろうろでも最初から案内バーを出す（×で閉じられる）
       __urouroComposerOpen = true;
       emitUrouroComposerState();
     }
-    if (closeBtn) closeBtn.hidden = !(isUrouroTabActive() && isUrouroComposerOpen());
+    // 案内バーはどのタブでも×で閉じられる
+    if (closeBtn) closeBtn.hidden = false;
     composer.hidden = false;
     if (typeof composer.removeAttribute === 'function') {
       composer.removeAttribute('hidden');
     }
     ensureComposerScrollBehavior();
+    // 案内バーはスクロールで引っ込まない。ログイン済み投稿窓の引っ込み状態が
+    // 残ったままログアウトした場合などに備え、見える位置へ戻す
+    // （設定オーバーレイ表示中は revealComposer 側で何もしない）
+    revealComposer();
     return composer;
   }
 
@@ -1304,6 +1341,25 @@ export function setupComposerUI(state, { getOmochatRelays, consumeShareText }) {
     closeComposerBtn.onclick = () => {
       closeComposerForUrouro({ clearReply: true });
     };
+  }
+
+  // 未ログイン案内バーはEscでも閉じられる（うろうろタブは urouro-view 側の
+  // Esc処理が担当するので、ここではそれ以外のタブだけ。ログイン済みの
+  // 投稿窓のEsc挙動には触れない）
+  if (!__loginPromptEscBound && typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+    __loginPromptEscBound = true;
+    document.addEventListener('keydown', (e) => {
+      if (!e || e.key !== 'Escape' || e.isComposing) return;
+      if (isUserLoggedIn() || isUrouroTabActive()) return;
+      const composer = document.getElementById ? document.getElementById('composer') : null;
+      if (!composer || composer.hidden) return;
+      if (!composer.classList || !composer.classList.contains('composer--login-prompt')) return;
+      try {
+        if (document.querySelector && document.querySelector('.modal:not([hidden])')) return;
+      } catch (_e) {}
+      e.preventDefault();
+      closeComposerForUrouro({ clearReply: true });
+    });
   }
 
   const publishBtn = $('#publishBtn');

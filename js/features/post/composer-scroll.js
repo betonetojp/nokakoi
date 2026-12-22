@@ -387,6 +387,18 @@ function createScrollController(composer) {
           return;
         }
 
+        // 未ログイン時のログイン案内バーはスクロールで引っ込まない
+        // （×・Escで閉じるまで常時表示。ログイン済み投稿窓は従来どおり）
+        if (composer.classList && composer.classList.contains('composer--login-prompt')) {
+          if (isComposerHidden && !(composer.dataset && composer.dataset._settingsHidden)) {
+            setComposerScrollHidden(false);
+          }
+          lastScrollY = currentScrollY;
+          directionScrollY = currentScrollY;
+          ticking = false;
+          return;
+        }
+
         const hasUserScrollIntent = hasRecentExternalScrollIntent();
 
         if (isProgrammaticScroll() && !hasUserScrollIntent) {

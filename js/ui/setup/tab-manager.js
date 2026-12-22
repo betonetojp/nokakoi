@@ -1,7 +1,7 @@
 import { t, applyTranslations } from '../../utils/i18n.js';
 import { createIconEl } from '../../utils/utils.js';
 import { showOmochatSettingsModal, showConfirmModal } from '../modals/modals.js';
-import { clearReplyTarget, setChannelTarget, clearChannelTarget, syncComposerForTabChange } from '../../features/post/composer.js';
+import { clearReplyTarget, setChannelTarget, clearChannelTarget, syncComposerForTabChange, notifyTabChangeForLoginPrompt } from '../../features/post/composer.js';
 import { shortenChannelEventId, fetchChannelMetadata } from '../../features/channel/channel.js';
 import { subscribeChannelFeed, unsubscribeAllChannelFeeds } from '../../features/channel/channel-feed.js';
 import { setMentionBlink } from './mention-blink.js';
@@ -497,6 +497,13 @@ export function activateTab(tabOrId, settingsManager, options = {}) {
         if (typeof unsubscribeAllChannelFeeds === 'function') unsubscribeAllChannelFeeds();
       } catch (e) { }
     }
+  }
+
+  // 未ログイン案内バーはタブ切替で再び出る。うろうろの出入りは
+  // syncComposerForTabChange が担当するので、それ以外の切替だけ通知する
+  // （ログイン済みの投稿窓には触れない）
+  if (!isSameTab && prevTabId !== 'urouro' && tabId !== 'urouro') {
+    try { notifyTabChangeForLoginPrompt(tabId, getAppState()); } catch (e) { }
   }
 
   if (closeDetails && !isSameTab) {

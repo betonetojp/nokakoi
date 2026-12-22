@@ -43,6 +43,7 @@ import {
   closeComposerForUrouro,
   getReplyTarget,
   isUrouroComposerOpen,
+  notifyTabChangeForLoginPrompt,
   openComposerForUrouro,
   setQuoteTarget,
   setReplyTarget,
@@ -194,6 +195,83 @@ describe('composer urouro drawer controls', () => {
     localStorage.setItem('pubkey', pubkey);
     closeComposerForUrouro({ clearReply: true });
     syncComposerAuthState({ signer: 'nip07', pubkey, profiles: new Map() });
+  });
+
+  it('reveals the login prompt bar when returning to urouro after scroll-hiding it on another tab', () => {
+    const composer = document.getElementById('composer');
+    const loginPrompt = document.getElementById('composerLoginPrompt');
+    const loggedOut = { pubkey: null, profiles: new Map() };
+
+    // リレータブ等でスクロールしてバーが引っ込んだ状態
+    setActiveTab('home');
+    syncComposerForTabChange('home', loggedOut);
+    expect(composer.hidden).toBe(false);
+    composer.style.transform = 'translateY(100%)';
+
+    // 引っ込んだままうろうろに戻ると、入場時点で引っ込みが解除されて見える
+    setActiveTab('urouro');
+    revealComposerMock.mockClear();
+    syncComposerForTabChange('urouro', loggedOut);
+    expect(composer.hidden).toBe(false);
+    expect(loginPrompt.hidden).toBe(false);
+    expect(isUrouroComposerOpen()).toBe(true);
+    expect(revealComposerMock).toHaveBeenCalled();
+
+    // ログイン済みで閉じている場合は、うろうろ入場で勝手に出したりしない
+    const pubkey = 'a'.repeat(64);
+    localStorage.setItem('pubkey', pubkey);
+    const state = { signer: 'nip07', pubkey, profiles: new Map() };
+    setActiveTab('home');
+    syncComposerForTabChange('home', state);
+    setActiveTab('urouro');
+    revealComposerMock.mockClear();
+    syncComposerForTabChange('urouro', state);
+    expect(composer.hidden).toBe(true);
+    expect(revealComposerMock).not.toHaveBeenCalled();
+  });
+
+  it('shows the login prompt bar with a close button on non-urouro tabs, closes via ×/Esc, and reshows on tab change', () => {
+    const composer = document.getElementById('composer');
+    const closeBtn = document.getElementById('closeComposerBtn');
+    const loginPrompt = document.getElementById('composerLoginPrompt');
+    const loggedOut = { pubkey: null, profiles: new Map() };
+    setupComposerUI(loggedOut, { getOmochatRelays: () => [], consumeShareText: () => '' });
+
+    // うろうろ以外でも案内バーと×が出る
+    setActiveTab('home');
+    syncComposerAuthState(loggedOut);
+    expect(composer.hidden).toBe(false);
+    expect(loginPrompt.hidden).toBe(false);
+    expect(closeBtn.hidden).toBe(false);
+
+    // ×で閉じたら、同じタブの同期では出し直さない
+    closeBtn.click();
+    expect(composer.hidden).toBe(true);
+    syncComposerAuthState(loggedOut);
+    expect(composer.hidden).toBe(true);
+
+    // タブを切り替えると再び出る
+    notifyTabChangeForLoginPrompt('global', loggedOut);
+    expect(composer.hidden).toBe(false);
+    expect(closeBtn.hidden).toBe(false);
+
+    // Escでも閉じられる
+    document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(composer.hidden).toBe(true);
+    syncComposerAuthState(loggedOut);
+    expect(composer.hidden).toBe(true);
+
+    // ログイン済みではタブ切替通知で投稿窓に触れない
+    const pubkey = 'a'.repeat(64);
+    localStorage.setItem('pubkey', pubkey);
+    const state = { signer: 'nip07', pubkey, profiles: new Map() };
+    syncComposerAuthState(state);
+    expect(composer.hidden).toBe(false);
+    expect(loginPrompt.hidden).toBe(true);
+    revealComposerMock.mockClear();
+    expect(notifyTabChangeForLoginPrompt('global', state)).toBeNull();
+    expect(revealComposerMock).not.toHaveBeenCalled();
+    expect(composer.hidden).toBe(false);
   });
 
   it('opens #composer via openComposerForUrouro and rejects read-only accounts', () => {

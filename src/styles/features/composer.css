@@ -504,6 +504,12 @@ body.no-glass-effect #composer.floating button.secondary:hover {
   padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px));
 }
 
+/* ×ボタン（右上絶対配置）とログインボタンが重ならないよう右に余白を取る。
+   うろうろでは body.urouro-composer-open 側でも同じ余白が付く */
+#composer.composer--login-prompt .composer-login-prompt {
+  padding-right: 36px;
+}
+
 .composer-login-prompt {
   display: flex;
   align-items: center;

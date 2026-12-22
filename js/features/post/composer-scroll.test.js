@@ -205,6 +205,21 @@ describe('composer scroll controller', () => {
     expect(mutationDisconnect).toHaveBeenCalledOnce();
   });
 
+  it('never scroll-hides the logged-out login prompt bar, and clears a stale hidden transform', () => {
+    composer.classList = { contains: (c) => c === 'composer--login-prompt' };
+    // ログイン済み投稿窓の引っ込み状態が残ったまま初期化された場合
+    composer.style.transform = 'translateY(100%)';
+    cleanup = setupComposerScrollBehavior();
+
+    dispatch('wheel');
+    scrollTo(260);
+    expect(composer.style.transform).toBe('translateY(0)');
+
+    dispatch('wheel');
+    scrollTo(340);
+    expect(composer.style.transform).toBe('translateY(0)');
+  });
+
   it('ignores scroll hide/show and softReloadRequest reveal when the urouro tab is active', () => {
     document.querySelector = vi.fn((selector) => (
       selector === '.tabs .tab.active' ? { dataset: { tab: 'urouro' } } : null

@@ -23,7 +23,8 @@ vi.mock('../../features/post/composer.js', () => ({
   clearReplyTarget: mocks.clearReplyTarget,
   setChannelTarget: vi.fn(),
   clearChannelTarget: vi.fn(),
-  syncComposerForTabChange: mocks.syncComposerForTabChange
+  syncComposerForTabChange: mocks.syncComposerForTabChange,
+  notifyTabChangeForLoginPrompt: vi.fn()
 }));
 vi.mock('../../features/relay/global-relay.js', () => ({ updateGlobalButtonLabel: vi.fn() }));
 vi.mock('./mention-blink.js', () => ({ setMentionBlink: vi.fn() }));
