@@ -2,7 +2,7 @@
 // リレー設定UI
 // ============================================================================
 
-import { $, setStatus } from '../../utils/utils.js';
+import { $, setStatus, showToast } from '../../utils/utils.js';
 import { defaultRelays, saveRelays, getReadRelays, saveRelaysForAccount } from '../../core/relay.js';
 import { getSimplePool } from '../../core/nostr-compat.js';
 import { showConfirmModal } from '../../ui/modals/modals.js';
@@ -359,6 +359,8 @@ export function setupRelaySettingsUI(state, relayConnect, getSimplePool, restart
         t('relay.publish_kind10002') || 'kind:10002を上書き発行',
         t('relay.publish_kind10002_confirm') || '現在の Nokakoi のリレーリストを kind:10002 としてネットワークへ上書き発行しますか？',
         async () => {
+          if (publishKind10002Btn.disabled) return;
+          publishKind10002Btn.disabled = true;
           const statusEl = $('#relayStatus');
           try {
             setStatus(statusEl, t('editor.common.publishing') || '発行中...');
@@ -367,15 +369,28 @@ export function setupRelaySettingsUI(state, relayConnect, getSimplePool, restart
             const currentList = getRelayListFromUI();
             if (currentList && currentList.length > 0) {
               state.relays = currentList;
-              saveRelaysForAccount(pubkey);
               try { saveRelays(state.relays); } catch (e) { }
+              saveRelaysForAccount(pubkey);
             }
 
-            await publishDefaultNip65RelayList(state);
-            setStatus(statusEl, t('relay.publish_kind10002_success') || 'NIP-65 リレーリストを上書き発行しました！');
+            const res = await publishDefaultNip65RelayList(state);
+            if (res && res.ok) {
+              const okMsg = t('relay.publish_kind10002_success') || 'NIP-65 リレーリストを上書き発行しました！';
+              setStatus(statusEl, okMsg);
+              try { showToast(okMsg, { type: 'success', duration: 3000 }); } catch (toastErr) { }
+            } else {
+              const errMsg = (res && res.error) ? res.error : 'Unknown error';
+              const failMsg = t('editor.common.failed', { msg: errMsg }) || `Failed: ${errMsg}`;
+              setStatus(statusEl, failMsg);
+              try { showToast(failMsg, { type: 'error', duration: 6000 }); } catch (toastErr) { }
+            }
           } catch (e) {
             console.error('[RelaySettings] NIP-65 上書きパブリッシュ失敗:', e);
-            setStatus(statusEl, t('editor.common.failed', { msg: e.message || e }));
+            const failMsg = t('editor.common.failed', { msg: e.message || e }) || `Failed: ${e.message || e}`;
+            setStatus(statusEl, failMsg);
+            try { showToast(failMsg, { type: 'error', duration: 6000 }); } catch (toastErr) { }
+          } finally {
+            publishKind10002Btn.disabled = false;
           }
         }
       );

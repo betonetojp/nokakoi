@@ -7,7 +7,7 @@ import { fetchLatestEvent, backupEvent, publishReplaceableEvent, describeLatestF
 import { t } from '../../utils/i18n.js';
 import { getNip19 } from '../../core/nostr-compat.js';
 import { showConfirmModal } from '../../ui/modals/modals.js';
-import { renderIconHtml } from '../../utils/utils.js';
+import { renderIconHtml, showToast } from '../../utils/utils.js';
 
 // 編集対象フィールド定義
 const PROFILE_FIELDS = [
@@ -77,8 +77,13 @@ export async function openProfileEditor(state) {
     let formEdited = false;
     let skippedNewer = false;
     let fetchProgress = { settled: 0, total: 0, done: false };
+    let isSaving = false;
+    let formRendered = false;
+
+    if (newSaveBtn) newSaveBtn.disabled = true;
 
     const paintFetchStatus = () => {
+      if (isSaving) return;
       if (statusEl) statusEl.textContent = describeLatestFetchProgress(fetchProgress, { stale: skippedNewer });
     };
     let activeTab = 'current'; // 'current' | 'saved'
@@ -135,6 +140,110 @@ export async function openProfileEditor(state) {
       backupEvent(0, ev);
       paintFetchStatus();
       renderProfileEditorStructure();
+    }
+
+    // 8. 保存ボタン (#profileEditSaveBtn) の処理（fetch 完了前でも操作可能にするため先に登録）
+    if (newSaveBtn) {
+      newSaveBtn.addEventListener('click', async () => {
+        if (isSaving || !formRendered) return;
+        const inputs = contentEl ? contentEl.querySelectorAll('.editor-input') : [];
+        if (!inputs || inputs.length === 0) return;
+
+        isSaving = true;
+        newSaveBtn.disabled = true;
+        try {
+          if (statusEl) statusEl.textContent = t('editor.common.publishing') || 'Publishing...';
+
+          // b. base object をコピーして、編集されたフィールドをマージ (未知のフィールドを維持)
+          const merged = { ...baseObject };
+
+          inputs.forEach(input => {
+            const key = input.dataset.key;
+            const val = input.value.trim();
+
+            if (val === '') {
+              // c. ユーザーが空文字にした場合はキーごと削除
+              delete merged[key];
+            } else {
+              merged[key] = val;
+            }
+          });
+
+          // d. 確認ダイアログの表示
+          const confirmed = await showConfirmDialog(modal, !latestEvent);
+          if (!confirmed) {
+            if (statusEl) statusEl.textContent = '';
+            return;
+          }
+
+          if (statusEl) statusEl.textContent = t('editor.common.publishing') || 'Publishing...';
+
+          // e. ドラフトイベントの構築
+          const draft = {
+            kind: 0,
+            created_at: Math.floor(Date.now() / 1000),
+            tags: [],
+            content: JSON.stringify(merged),
+            pubkey: pubkey
+          };
+
+          // f. イベントの公開
+          const res = await publishReplaceableEvent(state, draft);
+
+          if (res && res.ok) {
+            // g. 成功時の処理：状態の更新とDOMの更新
+            const profileStateObj = {
+              ...merged,
+              loaded: true,
+              loading: false,
+              fromCache: false,
+              lastAttempt: Date.now()
+            };
+            state.profiles.set(pubkey, profileStateObj);
+
+            // キャッシュとDOM更新のために遅延インポート
+            const { saveProfileToCache, updateNameDom } = await import('./profile.js');
+            saveProfileToCache(pubkey, merged);
+
+            const nip19 = getNip19();
+            updateNameDom(state, pubkey, nip19);
+
+            // ヘッダーの名前も更新
+            const { updateHeaderName } = await import('../../core/auth/auth-core.js');
+            updateHeaderName(state, nip19);
+
+            const successMsg = t('editor.common.success') || 'Success!';
+            if (statusEl) statusEl.textContent = successMsg;
+            try { showToast(successMsg, { type: 'success', duration: 3000 }); } catch (_e) { }
+            // 少し待ってからモーダルを閉じる
+            setTimeout(closeProfileEditor, 1500);
+          } else {
+            // h. 失敗時の処理
+            const errMsg = (res && res.error) ? res.error : 'Unknown error';
+            const failMsg = t('editor.common.failed', { msg: errMsg }) || `Failed: ${errMsg}`;
+            if (statusEl) statusEl.textContent = failMsg;
+            try { showToast(failMsg, { type: 'error', duration: 6000 }); } catch (_e) { }
+          }
+        } catch (e) {
+          console.error('Failed to save profile:', e);
+          const failMsg = t('editor.common.failed', { msg: e.message || e }) || 'Error occurred';
+          if (statusEl) statusEl.textContent = failMsg;
+          try { showToast(failMsg, { type: 'error', duration: 6000 }); } catch (_e) { }
+        } finally {
+          isSaving = false;
+          if (newSaveBtn) newSaveBtn.disabled = false;
+        }
+      });
+    }
+
+    // 9. キャンセルボタン (#profileEditCancelBtn) の処理
+    if (newCancelBtn) {
+      newCancelBtn.addEventListener('click', closeProfileEditor);
+    }
+
+    // 10. 閉じるボタン (#profileEditClose) の処理
+    if (newCloseBtn) {
+      newCloseBtn.addEventListener('click', closeProfileEditor);
     }
 
     const fetchedProfileEvent = await fetchLatestEvent(state, 0, pubkey, {
@@ -233,6 +342,8 @@ export async function openProfileEditor(state) {
         });
 
         currentSec.appendChild(form);
+        formRendered = true;
+        if (newSaveBtn && !isSaving) newSaveBtn.disabled = false;
       } else if (savedSec && activeTab === 'saved' && snapContainer) {
         renderProfileSnapshotsUI(snapContainer, pubkey, (restoredData) => {
           if (!restoredData) return;
@@ -258,98 +369,6 @@ export async function openProfileEditor(state) {
           renderProfileEditorStructure();
         };
       }
-    }
-
-    // 8. 保存ボタン (#profileEditSaveBtn) の処理
-    if (newSaveBtn) {
-      newSaveBtn.addEventListener('click', async () => {
-        try {
-          if (statusEl) statusEl.textContent = t('editor.common.publishing') || 'Publishing...';
-
-          // a. フォームからすべての値を取得
-          const inputs = contentEl.querySelectorAll('.editor-input');
-          
-          // b. base object をコピーして、編集されたフィールドをマージ (未知のフィールドを維持)
-          const merged = { ...baseObject };
-
-          inputs.forEach(input => {
-            const key = input.dataset.key;
-            const val = input.value.trim();
-            
-            if (val === '') {
-              // c. ユーザーが空文字にした場合はキーごと削除
-              delete merged[key];
-            } else {
-              merged[key] = val;
-            }
-          });
-
-          // d. 確認ダイアログの表示
-          const confirmed = await showConfirmDialog(modal, !latestEvent);
-          if (!confirmed) {
-            if (statusEl) statusEl.textContent = '';
-            return;
-          }
-
-          if (statusEl) statusEl.textContent = t('editor.common.publishing') || 'Publishing...';
-
-          // e. ドラフトイベントの構築
-          const draft = {
-            kind: 0,
-            created_at: Math.floor(Date.now() / 1000),
-            tags: [],
-            content: JSON.stringify(merged),
-            pubkey: pubkey
-          };
-
-          // f. イベントの公開
-          const res = await publishReplaceableEvent(state, draft);
-
-          if (res && res.ok) {
-            // g. 成功時の処理：状態の更新とDOMの更新
-            const profileStateObj = {
-              ...merged,
-              loaded: true,
-              loading: false,
-              fromCache: false,
-              lastAttempt: Date.now()
-            };
-            state.profiles.set(pubkey, profileStateObj);
-
-            // キャッシュとDOM更新のために遅延インポート
-            const { saveProfileToCache, updateNameDom } = await import('./profile.js');
-            saveProfileToCache(pubkey, merged);
-
-            const nip19 = getNip19();
-            updateNameDom(state, pubkey, nip19);
-
-            // ヘッダーの名前も更新
-            const { updateHeaderName } = await import('../../core/auth/auth-core.js');
-            updateHeaderName(state, nip19);
-
-            if (statusEl) statusEl.textContent = t('editor.common.success') || 'Success!';
-            // 少し待ってからモーダルを閉じる
-            setTimeout(closeProfileEditor, 1500);
-          } else {
-            // h. 失敗時の処理
-            const errMsg = (res && res.error) ? res.error : '';
-            if (statusEl) statusEl.textContent = t('editor.common.failed', { msg: errMsg }) || `Failed: ${errMsg}`;
-          }
-        } catch (e) {
-          console.error('Failed to save profile:', e);
-          if (statusEl) statusEl.textContent = t('editor.common.failed', { msg: e.message || e }) || 'Error occurred';
-        }
-      });
-    }
-
-    // 9. キャンセルボタン (#profileEditCancelBtn) の処理
-    if (newCancelBtn) {
-      newCancelBtn.addEventListener('click', closeProfileEditor);
-    }
-
-    // 10. 閉じるボタン (#profileEditClose) の処理
-    if (newCloseBtn) {
-      newCloseBtn.addEventListener('click', closeProfileEditor);
     }
 
   } catch (e) {
