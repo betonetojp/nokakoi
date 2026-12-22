@@ -7738,7 +7738,8 @@ class UrouroController {
 
   pause() {
     if (isUrouroComposerOpen()) {
-      closeComposerForUrouro();
+      // タブ離脱の自動クローズは、未ログイン案内バーを「閉じた」扱いにしない
+      closeComposerForUrouro({ dismissLoginPrompt: false });
     }
     if (!this.active && !this._unsub && this._unsubs.length === 0) return;
     this._flushEquipmentPublish();

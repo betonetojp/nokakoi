@@ -117,19 +117,83 @@ describe('composer urouro drawer controls', () => {
     vi.useRealTimers();
   });
 
-  it('hides #composer and #closeComposerBtn on urouro when closed (both logged-out and logged-in)', () => {
-    syncComposerAuthState({ pubkey: null, profiles: new Map() });
+  it('hides #composer and #closeComposerBtn on urouro when closed (logged-in)', () => {
     const composer = document.getElementById('composer');
     const closeBtn = document.getElementById('closeComposerBtn');
-    expect(composer.hidden).toBe(true);
-    expect(closeBtn.hidden).toBe(true);
-    expect(isUrouroComposerOpen()).toBe(false);
 
     const pubkey = 'a'.repeat(64);
     localStorage.setItem('pubkey', pubkey);
     syncComposerAuthState({ signer: 'nip07', pubkey, profiles: new Map() });
     expect(composer.hidden).toBe(true);
     expect(closeBtn.hidden).toBe(true);
+    expect(isUrouroComposerOpen()).toBe(false);
+  });
+
+  it('shows the login prompt bar from the start on urouro when logged out, and reshows it after a tab round trip', () => {
+    const composer = document.getElementById('composer');
+    const closeBtn = document.getElementById('closeComposerBtn');
+    const loginPrompt = document.getElementById('composerLoginPrompt');
+    const loggedOut = { pubkey: null, profiles: new Map() };
+
+    // 未ログインでうろうろに入った時点で案内バーが出る
+    syncComposerAuthState(loggedOut);
+    expect(composer.hidden).toBe(false);
+    expect(loginPrompt.hidden).toBe(false);
+    expect(closeBtn.hidden).toBe(false);
+    expect(isUrouroComposerOpen()).toBe(true);
+    expect(document.body.classList.contains('urouro-composer-open')).toBe(true);
+
+    // ×で閉じたら、うろうろ滞在中は同期し直しても勝手に開き直さない
+    closeComposerForUrouro({ clearReply: true });
+    expect(composer.hidden).toBe(true);
+    syncComposerAuthState(loggedOut);
+    expect(composer.hidden).toBe(true);
+    expect(isUrouroComposerOpen()).toBe(false);
+
+    // タブを離れて戻ってきたら再び出る
+    setActiveTab('home');
+    syncComposerForTabChange('home', loggedOut);
+    setActiveTab('urouro');
+    syncComposerForTabChange('urouro', loggedOut);
+    expect(composer.hidden).toBe(false);
+    expect(loginPrompt.hidden).toBe(false);
+    expect(closeBtn.hidden).toBe(false);
+    expect(isUrouroComposerOpen()).toBe(true);
+
+    // コインイベント開始時の自動クローズ相当（通常の close）でも、
+    // イベント終了後の同期で勝手に開き直さず、次のタブ入場まで閉じたまま
+    closeComposerForUrouro();
+    expect(composer.hidden).toBe(true);
+    syncComposerAuthState(loggedOut);
+    expect(composer.hidden).toBe(true);
+    setActiveTab('home');
+    syncComposerForTabChange('home', loggedOut);
+    setActiveTab('urouro');
+    syncComposerForTabChange('urouro', loggedOut);
+    expect(composer.hidden).toBe(false);
+    expect(loginPrompt.hidden).toBe(false);
+
+    // 閉じた直後でも投稿ボタン相当の明示オープンでは再び出る
+    closeComposerForUrouro({ clearReply: true });
+    expect(composer.hidden).toBe(true);
+    openComposerForUrouro(loggedOut);
+    expect(composer.hidden).toBe(false);
+    expect(loginPrompt.hidden).toBe(false);
+
+    // ログインすると案内バーは消え、閉じた記録もリセットされる
+    const pubkey = 'a'.repeat(64);
+    localStorage.setItem('pubkey', pubkey);
+    closeComposerForUrouro({ clearReply: true });
+    syncComposerAuthState({ signer: 'nip07', pubkey, profiles: new Map() });
+    expect(loginPrompt.hidden).toBe(true);
+    localStorage.clear();
+    syncComposerAuthState(loggedOut);
+    expect(composer.hidden).toBe(false);
+    expect(loginPrompt.hidden).toBe(false);
+    // 後続テストへ閉じた状態を持ち越さない
+    localStorage.setItem('pubkey', pubkey);
+    closeComposerForUrouro({ clearReply: true });
+    syncComposerAuthState({ signer: 'nip07', pubkey, profiles: new Map() });
   });
 
   it('opens #composer via openComposerForUrouro and rejects read-only accounts', () => {
