@@ -12,6 +12,7 @@ export const defaultRelays = [
 
 export const profileIndexerRelays = [
   'wss://directory.yabu.me',
+  'wss://purplepag.es',
 ];
 
 /**

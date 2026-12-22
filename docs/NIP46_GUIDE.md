@@ -82,9 +82,8 @@ PC ブラウザの nokakoi と、手元の Android スマホ（nokandro）を連
 2. 必要に応じて下部の **「NIP-46リレー設定」** を開き、使用する中継リレーを確認・変更できます
    - nokakoi のデフォルト NIP-46 リレー:
      - `wss://ephemeral.snowflare.cc/`
-     - `wss://nostr.oxtr.dev/`
-     - `wss://theforest.nostr1.com/`
-     - `wss://relay.primal.net/`
+     - `wss://relay.nip46.com/`
+     - `wss://nrs.primal.net/`
 3. スマホで nokandro の **Signer タブ** を開き、**[Scan QR]** をタップして PC 画面の QR コードを読み取る（または URI をコピーして貼り付け → **[Connect]**）
 4. nokandro に表示される接続確認ダイアログで **[Connect]** をタップ
 5. nokakoi 側で自動的にユーザー公開鍵（`get_public_key`）の取得と推奨リレー切替（`switch_relays`）が行われ、ログインが完了します
@@ -95,7 +94,7 @@ PC ブラウザの nokakoi と、手元の Android スマホ（nokandro）を連
 
 nokandro 側の Bunker リレーを起点に繋ぐ方法です。
 
-1. nokandro の **Signer タブ** を開き、Bunker リレーを確認します（カンマ区切りで複数指定可能、デフォルト: `wss://ephemeral.snowflare.cc/, wss://yabu.me/`）
+1. nokandro の **Signer タブ** を開き、Bunker リレーを確認します（カンマ区切りで複数指定可能、デフォルト: `wss://ephemeral.snowflare.cc/, wss://relay.nip46.com/, wss://nrs.primal.net/`）
    - ※ リレー URL の編集は Bunker 停止中のみ可能です。Bunker の ON/OFF だけではペア済みクライアントは切れませんが、前回リレーをすべて削除して完全に入れ替えた場合は起動時に確認警告が表示されます。
 2. **NIP-46 Bunker** スイッチを **ON** にする
    - ステータスが `Connected to relay` → `Subscribed (kind:24133)` になり、`bunker://...` URI が表示されます。
@@ -127,7 +126,7 @@ nokakoi では NIP-46 接続に成功した直後、リロードやアカウン�
 ### nokandro 側での管理・権限確認・危険 kind ガード・Switch relays
 
 - **Switch relays（推奨リレーの切り替え）**
-  - nokandro の nostrconnect カードにある **Switch relays**（デフォルト: `wss://ephemeral.snowflare.cc/, wss://yabu.me/`）は、接続完了後にクライアントが `switch_relays` を呼んだときに提案するリレーです。
+  - nokandro の nostrconnect カードにある **Switch relays**（デフォルト: `wss://ephemeral.snowflare.cc/, wss://relay.nip46.com/, wss://nrs.primal.net/`）は、接続完了後にクライアントが `switch_relays` を呼んだときに提案するリレーです。
   - nokakoi は `nostrconnect://` 接続直後に `switch_relays` を自動実行し、提案されたリレーへ切り替えて永続化します。nokandro 側も切り替えを確認すると初期 URI に含まれていた旧リレーを自動切断し、切り替え済みリレーをクライアント単位で永続化するため、後から Switch relays を変更しても既存の切替済みセッションを壊さず新規・未切替セッションのみに適用されます。
   - Bunker リレーとは独立しているため、Bunker 待受にローカルリレー等を使っていても外部 Web クライアントが HTTPS の Mixed Content 制約で詰まる心配がありません。
 - **危険 kind の確認ガード（Confirm sensitive kinds）**

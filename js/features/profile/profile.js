@@ -286,16 +286,33 @@ export async function loadProfile(state, pubkey) {
       //   new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')),800))
       // ]);
 
-      // 複数リレーへの重複要求による過負荷を避けるため
-      // プロフィール取得はインデクサリレー（directory.yabu.me + purplepag.es）を使用
-      const events = await state.pool.querySync(profileIndexerRelays, {
+      // querySync は全リレーの EOSE/maxWait を待つため、通常は最速のプライマリ
+      // （directory.yabu.me）のみ問い合わせ、未ヒット・失敗時のみフォールバック
+      // （purplepag.es 等）へ順次問い合わせる。
+      const filter = {
         kinds: [0],
         authors: [pubkey],
         limit: 20
-      }, { maxWait: 800 });
-      const ev = (Array.isArray(events) ? events : [])
+      };
+      const pickLatestKind0 = (list) => (Array.isArray(list) ? list : [])
         .filter((event) => event && event.kind === 0 && event.pubkey === pubkey)
         .sort((a, b) => Number(b.created_at || 0) - Number(a.created_at || 0))[0] || null;
+      const primaryRelays = profileIndexerRelays.slice(0, 1);
+      const fallbackRelays = profileIndexerRelays.slice(1);
+      const PRIMARY_INDEXER_MAX_WAIT_MS = 800;
+      const FALLBACK_INDEXER_MAX_WAIT_MS = 1500;
+
+      let ev = null;
+      if (primaryRelays.length > 0) {
+        try {
+          const primaryEvents = await state.pool.querySync(primaryRelays, filter, { maxWait: PRIMARY_INDEXER_MAX_WAIT_MS });
+          ev = pickLatestKind0(primaryEvents);
+        } catch (_e) { }
+      }
+      if (!ev && fallbackRelays.length > 0) {
+        const fallbackEvents = await state.pool.querySync(fallbackRelays, filter, { maxWait: FALLBACK_INDEXER_MAX_WAIT_MS });
+        ev = pickLatestKind0(fallbackEvents);
+      }
 
       if (ev && ev.content) {
         try {

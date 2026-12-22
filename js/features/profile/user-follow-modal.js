@@ -30,17 +30,45 @@ async function fetchProfilesBatch(state, pubkeys, abortSignal = null) {
     const pool = (state && state.pool) ? state.pool : (typeof SimplePool === 'function' ? new SimplePool() : SimplePool);
     if (!pool || typeof pool.querySync !== 'function') return;
 
-    const queryParams = { maxWait: 1200 };
-    if (abortSignal) queryParams.signal = abortSignal;
+    const primaryRelays = profileIndexerRelays.slice(0, 1);
+    const fallbackRelays = profileIndexerRelays.slice(1);
+    if (!primaryRelays.length) return;
 
-    const events = await pool.querySync(profileIndexerRelays, {
-      kinds: [0],
-      authors: needed,
-    }, queryParams);
+    const primaryParams = { maxWait: 1200 };
+    if (abortSignal) primaryParams.signal = abortSignal;
+
+    const events = [];
+    try {
+      const primaryEvents = await pool.querySync(primaryRelays, {
+        kinds: [0],
+        authors: needed,
+      }, primaryParams);
+      if (Array.isArray(primaryEvents)) events.push(...primaryEvents);
+    } catch (_primaryErr) {
+      if (abortSignal && abortSignal.aborted) return;
+    }
 
     if (abortSignal && abortSignal.aborted) return;
 
-    if (Array.isArray(events)) {
+    const found = new Set();
+    for (const ev of events) {
+      if (ev && ev.kind === 0 && ev.pubkey && ev.content) {
+        found.add(ev.pubkey.toLowerCase());
+      }
+    }
+    const missing = needed.filter(pk => !found.has(pk.toLowerCase()));
+    if (missing.length > 0 && fallbackRelays.length > 0) {
+      const fallbackParams = { maxWait: 1500 };
+      if (abortSignal) fallbackParams.signal = abortSignal;
+      const fallbackEvents = await pool.querySync(fallbackRelays, {
+        kinds: [0],
+        authors: missing,
+      }, fallbackParams);
+      if (abortSignal && abortSignal.aborted) return;
+      if (Array.isArray(fallbackEvents)) events.push(...fallbackEvents);
+    }
+
+    if (events.length > 0) {
       const toCache = [];
       const sortedEvents = events.slice().sort((a, b) => Number(b.created_at || 0) - Number(a.created_at || 0));
       for (const ev of sortedEvents) {

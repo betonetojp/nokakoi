@@ -13,10 +13,8 @@ import { qrcode } from 'qrcode-generator';
  */
 export const DEFAULT_NIP46_RELAYS = [
   'wss://ephemeral.snowflare.cc/',
-  //'wss://relay.nsec.app/',
-  'wss://nostr.oxtr.dev/',
-  'wss://theforest.nostr1.com/',
-  'wss://relay.primal.net/'
+  'wss://relay.nip46.com/',
+  'wss://nrs.primal.net/'
 ];
 
 /**

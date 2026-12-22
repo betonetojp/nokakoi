@@ -41,12 +41,18 @@ describe('profile indexer queue', () => {
     let active = 0;
     let maxActive = 0;
     const pool = {
-      querySync: vi.fn((_relays, _filter, options) => new Promise((resolve) => {
+      querySync: vi.fn((_relays, filter, options) => new Promise((resolve) => {
         active++;
         maxActive = Math.max(maxActive, active);
+        const author = filter.authors[0];
         setTimeout(() => {
           active--;
-          resolve([]);
+          resolve([{
+            kind: 0,
+            pubkey: author,
+            created_at: 100,
+            content: JSON.stringify({ name: author })
+          }]);
         }, options.maxWait);
       }))
     };
@@ -64,7 +70,7 @@ describe('profile indexer queue', () => {
 
     expect(pool.querySync).toHaveBeenCalledTimes(1);
     expect(pool.querySync).toHaveBeenLastCalledWith(
-      ['wss://profile.example', 'wss://profile2.example'],
+      ['wss://profile.example'],
       { kinds: [0], authors: ['alice'], limit: 20 },
       { maxWait: 800 }
     );
@@ -78,7 +84,7 @@ describe('profile indexer queue', () => {
 
     expect(pool.querySync).toHaveBeenCalledTimes(2);
     expect(pool.querySync).toHaveBeenLastCalledWith(
-      ['wss://profile.example', 'wss://profile2.example'],
+      ['wss://profile.example'],
       { kinds: [0], authors: ['bob'], limit: 20 },
       { maxWait: 800 }
     );
@@ -87,5 +93,72 @@ describe('profile indexer queue', () => {
     await vi.advanceTimersByTimeAsync(800);
     await second;
     expect(active).toBe(0);
+  });
+
+  it('falls back to secondary indexer relays when primary returns no profile', async () => {
+    const pool = {
+      querySync: vi.fn(async (relays, filter) => {
+        if (relays[0] === 'wss://profile.example') return [];
+        return [{
+          kind: 0,
+          pubkey: filter.authors[0],
+          created_at: 200,
+          content: JSON.stringify({ name: 'Alice Fallback' })
+        }];
+      })
+    };
+    const state = {
+      pool,
+      profiles: new Map(),
+      followPetnames: new Map(),
+      pubkey: null
+    };
+
+    await loadProfile(state, 'alice');
+
+    expect(pool.querySync).toHaveBeenNthCalledWith(
+      1,
+      ['wss://profile.example'],
+      { kinds: [0], authors: ['alice'], limit: 20 },
+      { maxWait: 800 }
+    );
+    expect(pool.querySync).toHaveBeenNthCalledWith(
+      2,
+      ['wss://profile2.example'],
+      { kinds: [0], authors: ['alice'], limit: 20 },
+      { maxWait: 1500 }
+    );
+    expect(state.profiles.get('alice')?.name).toBe('Alice Fallback');
+  });
+
+  it('falls back to secondary indexer relays when primary query throws', async () => {
+    const pool = {
+      querySync: vi.fn(async (relays, filter) => {
+        if (relays[0] === 'wss://profile.example') throw new Error('primary failed');
+        return [{
+          kind: 0,
+          pubkey: filter.authors[0],
+          created_at: 300,
+          content: JSON.stringify({ name: 'Alice Recovered' })
+        }];
+      })
+    };
+    const state = {
+      pool,
+      profiles: new Map(),
+      followPetnames: new Map(),
+      pubkey: null
+    };
+
+    await loadProfile(state, 'alice');
+
+    expect(pool.querySync).toHaveBeenCalledTimes(2);
+    expect(pool.querySync).toHaveBeenNthCalledWith(
+      2,
+      ['wss://profile2.example'],
+      { kinds: [0], authors: ['alice'], limit: 20 },
+      { maxWait: 1500 }
+    );
+    expect(state.profiles.get('alice')?.name).toBe('Alice Recovered');
   });
 });

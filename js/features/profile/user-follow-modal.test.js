@@ -214,5 +214,60 @@ describe('openUserFollowListModal', () => {
 
     vi.unstubAllGlobals();
   });
+
+  it('queries secondary indexer relays only for pubkeys missing from primary response', async () => {
+    const { profileIndexerRelays } = await import('../../core/relay.js');
+    profileIndexerRelays.push('wss://primary.example', 'wss://fallback.example');
+    const querySync = vi.fn(async (relays) => {
+      if (relays[0] === 'wss://primary.example') {
+        return [{
+          kind: 0,
+          pubkey: 'pk_alice',
+          created_at: 100,
+          content: JSON.stringify({ name: 'Alice' })
+        }];
+      }
+      return [{
+        kind: 0,
+        pubkey: 'pk_bob',
+        created_at: 120,
+        content: JSON.stringify({ name: 'Bob' })
+      }];
+    });
+    const state = {
+      pubkey: 'my_pubkey',
+      profiles: new Map(),
+      pool: { querySync }
+    };
+    const cachedKind3 = {
+      kind: 3,
+      tags: [['p', 'pk_alice'], ['p', 'pk_bob']]
+    };
+
+    try {
+      await openUserFollowListModal(state, 'target_user_pk', null, cachedKind3);
+      await Promise.resolve();
+      await Promise.resolve();
+
+      expect(querySync).toHaveBeenCalledTimes(2);
+      expect(querySync).toHaveBeenNthCalledWith(
+        1,
+        ['wss://primary.example'],
+        { kinds: [0], authors: expect.arrayContaining(['pk_alice', 'pk_bob']) },
+        expect.objectContaining({ maxWait: 1200 })
+      );
+      expect(querySync.mock.calls[0][1].authors).toHaveLength(2);
+      expect(querySync).toHaveBeenNthCalledWith(
+        2,
+        ['wss://fallback.example'],
+        { kinds: [0], authors: ['pk_bob'] },
+        expect.objectContaining({ maxWait: 1500 })
+      );
+      expect(state.profiles.get('pk_alice')?.name).toBe('Alice');
+      expect(state.profiles.get('pk_bob')?.name).toBe('Bob');
+    } finally {
+      profileIndexerRelays.length = 0;
+    }
+  });
 });
 
