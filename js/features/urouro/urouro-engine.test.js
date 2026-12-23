@@ -2146,11 +2146,10 @@ describe('UrouroEngine coin event', () => {
     const pc = getCoinPickupRadii(BODY_WIDTH_REFERENCE, 1600, 912, true);
     expect(pc.x).toBe(Math.round(DROP_PICKUP_RADIUS * 1600 / 520));
     expect(pc.y).toBe(Math.round(DROP_PICKUP_RADIUS * 912 / 520));
-    // スマホ縦でも従来半径を下回らない（ナーフなし）
+    // 練習は下限なしの純比例（小さいウィンドウでも相対比は同じ）
     const phone = getCoinPickupRadii(BODY_WIDTH_REFERENCE, 400, 676, true);
-    const legacy = getCoinPickupRadius(BODY_WIDTH_REFERENCE, 400);
-    expect(phone.x).toBeGreaterThanOrEqual(legacy);
-    expect(phone.y).toBeGreaterThanOrEqual(legacy);
+    expect(phone.x).toBe(Math.round(DROP_PICKUP_RADIUS * 400 / 520));
+    expect(phone.y).toBe(Math.round(DROP_PICKUP_RADIUS * 676 / 520));
     // シャワー（practice=false）は円のまま sqrt 補正だけ
     const shower = getCoinPickupRadii(BODY_WIDTH_REFERENCE, 1600, 912, false);
     expect(shower.x).toBe(shower.y);

@@ -555,8 +555,10 @@ export function getCoinPickupRadius(width, stageShortSide, stageLongSide) {
  * シャワー・自由練習は枚数が面積比例で同条件の必要がなく、報酬も
  * 拾った分だけ増えるため、見た目の自然さを優先して円のまま
  * アスペクト比の sqrt 補正（getCoinPickupRadius）に留める。
- * どちらも従来半径を下限とし、どの画面でもナーフにならない。
- * stageWidth/stageHeight はステージ寸法（下限＝従来半径の基準）、
+ * 練習は下限なしの純比例（下限を付けると小さいウィンドウほど相対半径が
+ * 膨らみ、縮めるほど有利になるため。べったん判断 2026-12-23）。
+ * シャワーは従来半径が下限で、どの画面でもナーフにならない。
+ * stageWidth/stageHeight はステージ寸法、
  * boundsWidth/boundsHeight はコイン配置が写る範囲の寸法（比例の基準）。
  */
 export function getCoinPickupRadii(
@@ -577,11 +579,11 @@ export function getCoinPickupRadii(
     const r = getCoinPickupRadius(width, Math.min(sw, sh), Math.max(sw, sh));
     return { x: r, y: r };
   }
-  // 練習の下限は従来の短辺比例半径（sqrt補正を混ぜると短軸の比例が崩れる）
-  const floor = getCoinPickupRadius(width, Math.min(sw, sh));
+  // 練習は下限なしの純比例（配置マトリクス共通なので相対比を全画面で揃える。
+  // 下限を付けると小さいウィンドウほど相対半径が膨らみ、縮めるほど有利になる）
   return {
-    x: Math.max(floor, Math.round(base * (bw / HIGHFIVE_RANGE_STAGE_REFERENCE))),
-    y: Math.max(floor, Math.round(base * (bh / HIGHFIVE_RANGE_STAGE_REFERENCE)))
+    x: Math.round(base * (bw / HIGHFIVE_RANGE_STAGE_REFERENCE)),
+    y: Math.round(base * (bh / HIGHFIVE_RANGE_STAGE_REFERENCE))
   };
 }
 
@@ -2824,7 +2826,7 @@ export class UrouroEngine {
     const b = getStageBounds(this.width, this.height);
     // 拾い範囲: 日替わり練習は配置と同じ相対座標で同条件になる楕円比例、
     // シャワー・自由練習は円＋アスペクト比の sqrt 補正（詳細は
-    // getCoinPickupRadii）。どちらも従来半径が下限
+    // getCoinPickupRadii）。練習は純比例、シャワーは従来半径が下限
     const radii = getCoinPickupRadii(
       getAvatarBodyWidth(self),
       this.width,
