@@ -393,6 +393,61 @@ export function lotteryAnnounced(config, nowMs = Date.now()) {
   return !!config && nowMs >= config.announceAtMs;
 }
 
+// ---- 当選番号の正本イベント ----
+// 集計専用アカウント（うろうろ統計）が発表時刻に公開する kind:30078。
+// d タグは月と環境で分け、content は JSON:
+//   { v: 1, month: 'YYYY-MM', env: 'production' | 'beta',
+//     winners: { '1': ['0123'], '2': [...], '3': [...] },
+//     poolSize: 母集団の券総数, poolPlayers: 母集団の人数,
+//     announcedAt: 発表時刻（ISO文字列） }
+// 偽装防止のため pubkey を固定し、署名検証は呼び出し側（表示側）が行う。
+
+/** 当選番号正本の発行者（うろうろ統計の集計専用鍵） */
+export const LOTTERY_OFFICIAL_PUBKEY = '105985e3306801ddb571d36dce60f19460f79020515314971a1d3dd9570c3fd6';
+/** 当選番号正本イベントの kind */
+export const LOTTERY_OFFICIAL_KIND = 30078;
+
+/** 当選番号正本イベントの d タグ（月・環境別） */
+export function lotteryOfficialDTag(monthKey, beta = false) {
+  if (!LOTTERY_MONTH_PATTERN.test(String(monthKey || ''))) return null;
+  return `nokakoi/urouro/lottery/${monthKey}${beta ? '-beta' : ''}`;
+}
+
+/**
+ * 当選番号正本イベントを検証して当選番号を取り出す。
+ * pubkey・kind・d タグ・月・環境が一致し、1等の番号があるものだけを通す。
+ * 署名検証は含まない（呼び出し側が verifyEvent で確認すること）。
+ * 返り値: { 1: [...], 2: [...], 3: [...] } または null
+ */
+export function parseLotteryOfficialWinners(event, config, beta = false) {
+  if (!event || !config) return null;
+  if (String(event.pubkey || '').toLowerCase() !== LOTTERY_OFFICIAL_PUBKEY) return null;
+  if (Number(event.kind) !== LOTTERY_OFFICIAL_KIND) return null;
+  const dTag = (Array.isArray(event.tags) ? event.tags : [])
+    .find(tag => Array.isArray(tag) && tag[0] === 'd');
+  if (!dTag || dTag[1] !== lotteryOfficialDTag(config.monthKey, beta)) return null;
+  let content;
+  try {
+    content = JSON.parse(String(event.content || ''));
+  } catch (_e) {
+    return null;
+  }
+  if (!content || typeof content !== 'object') return null;
+  if (content.month !== config.monthKey) return null;
+  if (content.env !== (beta ? 'beta' : 'production')) return null;
+  const winners = sanitizeLotteryWinners(content.winners);
+  if (!winners[1].length) return null;
+  // 等をまたいだ番号の重複は不正として弾く（抽選は番号単位で重複なく引く）
+  const seen = new Set();
+  for (const tier of [1, 2, 3]) {
+    for (const n of winners[tier]) {
+      if (seen.has(n)) return null;
+      seen.add(n);
+    }
+  }
+  return winners;
+}
+
 // ---- 累計の要約（記録パック） ----
 // lottery.months は直近数ヶ月しか残らないため、月ごとの要約を別に保存して
 // 積み上げる。古い月が消えても累計は減らない。要約は判明（claimed）時に

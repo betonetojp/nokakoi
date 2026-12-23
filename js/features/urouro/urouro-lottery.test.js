@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   LOTTERY_DROP_ID,
+  LOTTERY_OFFICIAL_PUBKEY,
   drawLotteryWinners,
+  lotteryOfficialDTag,
+  parseLotteryOfficialWinners,
   isLotteryWindowDate,
   lotteryAnnounced,
   lotteryConfigAt,
@@ -402,5 +405,64 @@ describe('lotteryTicketSvg', () => {
       return defMatch[1];
     });
     expect(new Set(ids).size).toBe(3);
+  });
+});
+
+
+describe('lottery official winners event', () => {
+  function officialEvent(overrides = {}) {
+    return {
+      kind: 30078,
+      pubkey: LOTTERY_OFFICIAL_PUBKEY,
+      tags: [['d', 'nokakoi/urouro/lottery/2026-12']],
+      content: JSON.stringify({
+        v: 1,
+        month: '2026-12',
+        env: 'production',
+        winners: { 1: ['0123'], 2: ['2345', '3456', '4567'], 3: ['5678'] },
+        poolSize: 42,
+        poolPlayers: 10,
+        announcedAt: '2026-12-31T21:00:00+09:00'
+      }),
+      ...overrides
+    };
+  }
+
+  it('dタグは月と環境で分かれる', () => {
+    expect(lotteryOfficialDTag('2026-12')).toBe('nokakoi/urouro/lottery/2026-12');
+    expect(lotteryOfficialDTag('2026-12', true)).toBe('nokakoi/urouro/lottery/2026-12-beta');
+    expect(lotteryOfficialDTag('2026-13')).toBe('nokakoi/urouro/lottery/2026-13');
+    expect(lotteryOfficialDTag('x')).toBeNull();
+  });
+
+  it('正本イベントから当選番号を取り出す', () => {
+    expect(parseLotteryOfficialWinners(officialEvent(), DEC)).toEqual({
+      1: ['0123'], 2: ['2345', '3456', '4567'], 3: ['5678']
+    });
+  });
+
+  it('発行者・kind・dタグ・月・環境が違うものは弾く', () => {
+    expect(parseLotteryOfficialWinners(officialEvent({ pubkey: PK }), DEC)).toBeNull();
+    expect(parseLotteryOfficialWinners(officialEvent({ kind: 1 }), DEC)).toBeNull();
+    expect(parseLotteryOfficialWinners(
+      officialEvent({ tags: [['d', 'nokakoi/urouro/lottery/2026-12-beta']] }), DEC
+    )).toBeNull();
+    expect(parseLotteryOfficialWinners(officialEvent(), DEC, true)).toBeNull();
+    expect(parseLotteryOfficialWinners(officialEvent(), JAN)).toBeNull();
+  });
+
+  it('壊れたcontent・1等なし・等またぎ重複は弾く', () => {
+    expect(parseLotteryOfficialWinners(officialEvent({ content: 'x' }), DEC)).toBeNull();
+    const noFirst = officialEvent();
+    noFirst.content = JSON.stringify({
+      v: 1, month: '2026-12', env: 'production', winners: { 1: [], 2: ['2345'], 3: [] }
+    });
+    expect(parseLotteryOfficialWinners(noFirst, DEC)).toBeNull();
+    const dup = officialEvent();
+    dup.content = JSON.stringify({
+      v: 1, month: '2026-12', env: 'production',
+      winners: { 1: ['0123'], 2: ['0123'], 3: [] }
+    });
+    expect(parseLotteryOfficialWinners(dup, DEC)).toBeNull();
   });
 });

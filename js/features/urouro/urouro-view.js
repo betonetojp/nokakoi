@@ -4,7 +4,7 @@
 
 import { subOnce, hasSubscriptionKey, getReadRelays, getWriteRelays } from '../../core/relay.js';
 import { getAppState, getSettingsManager } from '../../core/app-context.js';
-import { getNip19 } from '../../core/nostr-compat.js';
+import { getNip19, getVerifyEvent } from '../../core/nostr-compat.js';
 import { cacheEvent } from '../../core/state.js';
 import { isReadOnlyAccount } from '../../core/account-manager.js';
 import { loadProfile, nameFromMeta, npubShort } from '../profile/profile.js';
@@ -45,6 +45,10 @@ import {
 import {
   LOTTERY_DROP_ID,
   LOTTERY_DROP_CHANCE,
+  LOTTERY_OFFICIAL_KIND,
+  LOTTERY_OFFICIAL_PUBKEY,
+  lotteryOfficialDTag,
+  parseLotteryOfficialWinners,
   drawLotteryWinners,
   isLotteryWindowDate,
   lotteryAnnounced,
@@ -545,11 +549,14 @@ const UROURO_ACHIEVEMENTS = [
 const UROURO_SIGN_AUTHOR_PUBKEY = '0eb777d46da351158384c48aa16ac430f2cda208b0a2b13629de47b66fff8a11';
 // うろうろ関連バッジの発行者（べったん）。他人の urouro- バッジは棚に並べない
 const UROURO_BADGE_ISSUER_PUBKEY = '21ac29561b5de90cdc21995fc0707525cd78c8a52d87721ab681d3d609d1e2df';
-// うろくじ母集団の取得に含める共通リレー（個人設定の読み取りリレーだけで0件になるのを防ぐ）
+// うろくじ母集団と当選番号正本の取得に含める共通リレー
+// （個人設定の読み取りリレーだけで0件になるのを防ぐ。
+// relay.nostr.net は集計側が正本を公開する先）
 const LOTTERY_COMMON_RELAYS = [
   'wss://yabu.me',
   'wss://relay-jp.nostr.wirednet.jp',
-  'wss://nos.lol'
+  'wss://nos.lol',
+  'wss://relay.nostr.net'
 ];
 // 装備データのまとめ公開の間隔。見送り時の再試行も同じ間隔で回す
 const EQUIPMENT_PUBLISH_BATCH_MS = 60_000;
@@ -3085,6 +3092,7 @@ class UrouroController {
     }
     if (!relays.length) return null;
     const latestByPubkey = new Map();
+    let officialEvent = null;
     let responded = false;
     let settled = 0;
     let finished = false;
@@ -3108,13 +3116,26 @@ class UrouroController {
         '#d': [UROURO_EQUIPMENT_D_TAG, UROURO_EQUIPMENT_LEGACY_D_TAG],
         limit: 500
       };
+      // 当選番号の正本（集計専用アカウントの公開イベント）も同じ購読で集める
+      const officialFilter = {
+        kinds: [LOTTERY_OFFICIAL_KIND],
+        authors: [LOTTERY_OFFICIAL_PUBKEY],
+        '#d': [lotteryOfficialDTag(config.monthKey, UROURO_BETA)],
+        limit: 5
+      };
       for (const relay of relays) {
         try {
-          const sub = state.pool.subscribeMany([relay], [filter], {
+          const sub = state.pool.subscribeMany([relay], [filter, officialFilter], {
             onevent: (ev) => {
               responded = true;
               if (!ev || !ev.pubkey) return;
               const pk = String(ev.pubkey).toLowerCase();
+              if (pk === LOTTERY_OFFICIAL_PUBKEY) {
+                if (!officialEvent || (ev.created_at || 0) > (officialEvent.created_at || 0)) {
+                  officialEvent = ev;
+                }
+                return;
+              }
               const prev = latestByPubkey.get(pk);
               if (!prev || (ev.created_at || 0) > (prev.created_at || 0)) {
                 latestByPubkey.set(pk, ev);
@@ -3135,6 +3156,25 @@ class UrouroController {
     });
     const ok = await done;
     if (!ok) return null;
+    // 正本イベントが署名検証を通ればそれを当選番号とする
+    // （全員の看板に同じ番号が載る。受け取り済みは _lotteryWinnersFor の
+    // claimed スナップショット優先で覆らない）
+    if (officialEvent) {
+      const verifyEvent = getVerifyEvent();
+      let signatureOk = false;
+      try {
+        signatureOk = !!(verifyEvent && verifyEvent(officialEvent));
+      } catch (_e) {
+        signatureOk = false;
+      }
+      const officialWinners = signatureOk
+        ? parseLotteryOfficialWinners(officialEvent, config, UROURO_BETA)
+        : null;
+      if (officialWinners) {
+        this._lotteryWinnersByMonth = { ...(this._lotteryWinnersByMonth || {}), [config.monthKey]: officialWinners };
+        return officialWinners;
+      }
+    }
     const numbers = [];
     let otherPlayers = 0;
     for (const [pk, ev] of latestByPubkey.entries()) {
