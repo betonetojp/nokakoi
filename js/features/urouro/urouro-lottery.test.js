@@ -12,6 +12,7 @@ import {
   lotteryNumberFor,
   lotteryResultFor,
   lotteryShiftMonth,
+  lotteryTicketSvg,
   lotteryTicketsForStake,
   lotteryCumulativeTotals,
   mergeLottery,
@@ -384,5 +385,22 @@ describe('lottery cumulative summaries (record pack)', () => {
     expect(sanitizeLotteryCumulative({
       months: { '2026-12': { tickets: 0, tier: 1 }, 'bad': { tickets: 3 } }
     })).toEqual({ months: {} });
+  });
+});
+
+describe('lotteryTicketSvg', () => {
+  it('generates unique linearGradient IDs matching each SVG fill URL', () => {
+    const first = lotteryTicketSvg('ticket-gold');
+    const second = lotteryTicketSvg('ticket-gold');
+    const third = lotteryTicketSvg('ticket-hazure');
+    const ids = [first, second, third].map(svg => {
+      const defMatch = svg.match(/<linearGradient id="([^"]+)"/);
+      const fillMatch = svg.match(/fill="url\(#([^)]+)\)"/);
+      expect(defMatch).toBeTruthy();
+      expect(fillMatch).toBeTruthy();
+      expect(fillMatch[1]).toBe(defMatch[1]);
+      return defMatch[1];
+    });
+    expect(new Set(ids).size).toBe(3);
   });
 });

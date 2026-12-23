@@ -24,6 +24,7 @@ import {
   segmentDistance,
   COIN_DASH_ARRIVE_PX,
   coinDashSpeedPxS,
+  coinPracticeDashSpeedPxS,
   COIN_ANCHOR_LIFETIME_MS,
   COIN_EVENT_GAP_MS,
   COIN_EVENT_JOIN_LATE_MIN_REMAINING_MS,
@@ -581,9 +582,10 @@ export function getCoinPickupRadii(
   }
   // 練習は下限なしの純比例（配置マトリクス共通なので相対比を全画面で揃える。
   // 下限を付けると小さいウィンドウほど相対半径が膨らみ、縮めるほど有利になる）
+  // 0除算防止のため 1px 未満にだけしない
   return {
-    x: Math.round(base * (bw / HIGHFIVE_RANGE_STAGE_REFERENCE)),
-    y: Math.round(base * (bh / HIGHFIVE_RANGE_STAGE_REFERENCE))
+    x: Math.max(1, Math.round(base * (bw / HIGHFIVE_RANGE_STAGE_REFERENCE))),
+    y: Math.max(1, Math.round(base * (bh / HIGHFIVE_RANGE_STAGE_REFERENCE)))
   };
 }
 
@@ -837,8 +839,10 @@ export class UrouroEngine {
       // 速度も現在のステージで再計算されるので、到着予定の保険も引き直す
       // （短くはしない。圧縮で到達時間が縮まないことの裏付けになる）
       if (Number.isFinite(this._lastStepNow)) {
-        const dist = Math.hypot(av.dashX - av.x, av.dashY - av.y);
-        const until = this._lastStepNow + (dist / this._coinDashSpeedPxS()) * 1000 + 1_500;
+        const dx = av.dashX - av.x;
+        const dy = av.dashY - av.y;
+        const dist = Math.hypot(dx, dy);
+        const until = this._lastStepNow + (dist / this._coinDashSpeedPxS(dx, dy)) * 1000 + 1_500;
         if (until > (av.dashUntil || 0)) av.dashUntil = until;
       }
     }
@@ -1522,9 +1526,11 @@ export class UrouroEngine {
       const pt = coinRatioToPx(av.dashRx, av.dashRy, b);
       av.dashX = pt.x;
       av.dashY = pt.y;
-      const dist = Math.hypot(pt.x - av.x, pt.y - av.y);
+      const dx = pt.x - av.x;
+      const dy = pt.y - av.y;
+      const dist = Math.hypot(dx, dy);
       // 押し合い等で届かない場合の保険（到着しなくてもダッシュは終わる）
-      av.dashUntil = now + (dist / this._coinDashSpeedPxS()) * 1000 + 1_500;
+      av.dashUntil = now + (dist / this._coinDashSpeedPxS(dx, dy)) * 1000 + 1_500;
     }
     av.lastActiveAt = now;
     av.stayDurationMs = DEFAULT_STAY_MS;
@@ -2114,7 +2120,7 @@ export class UrouroEngine {
           av.homeY = av.y;
         } else {
           // 速いステージでも目標を行き過ぎないよう、1フレーム分で抑える
-          const baseSpeed = this._coinDashSpeedPxS() * speedMultiplier;
+          const baseSpeed = this._coinDashSpeedPxS(dx, dy) * speedMultiplier;
           const speed = dt > 0 ? Math.min(baseSpeed, dist / dt) : baseSpeed;
           desiredVx = (dx / dist) * speed;
           desiredVy = (dy / dist) * speed;
@@ -2584,8 +2590,12 @@ export class UrouroEngine {
   // アバターの移動経路（線分）でだけ拾える。他人のダッシュは見た目だけで、
   // 自分のコインは減らない。報酬はウーロ残高とは別のイベント集計。
 
-  /** 現在のステージ短辺に連動したダッシュ速度（px/秒） */
-  _coinDashSpeedPxS() {
+  /** 現在のステージ寸法に連動したダッシュ速度（px/秒）。日替わり練習は軸ごと相対比例 */
+  _coinDashSpeedPxS(dx = 0, dy = 0) {
+    if (this.coinEvent && this.coinEvent.practice) {
+      const b = getStageBounds(this.width, this.height);
+      return coinPracticeDashSpeedPxS(b.maxX - b.minX, b.maxY - b.minY, dx, dy);
+    }
     return coinDashSpeedPxS(Math.min(this.width, this.height));
   }
 

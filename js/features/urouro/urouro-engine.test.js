@@ -53,6 +53,7 @@ import {
   COIN_EVENT_BUCKET_MS,
   COIN_DASH_SPEED_PX_S,
   coinDashSpeedPxS,
+  coinPracticeDashSpeedPxS,
   COIN_PRACTICE_DURATION_MS,
   COIN_PRACTICE_COINS,
   COIN_EVENT_MIN_COINS
@@ -2049,33 +2050,62 @@ describe('UrouroEngine coin event', () => {
     expect(makeEngine().startCoinPractice('20261221', BASE_MS)).toBe(false);
   });
 
-  it('dash speed follows the current stage short side in practice and real events alike', () => {
-    const dashOn = (width, height, start) => {
+  it('dash speed scales with short side for showers and per axis for daily practice', () => {
+    const dashInfo = (width, height, start, startX, startY, anchorTarget) => {
       const engine = makeEngine(width, height);
       engine.setSelfPubkey(SELF);
       start(engine);
-      const av = placeSelf(engine, 100, 300, BASE_MS);
-      engine.handleAction(SELF, 'anchor', BASE_MS, {
-        anchorTarget: { rx: 0.9, ry: 0.5 }
-      });
+      const av = placeSelf(engine, startX, startY, BASE_MS);
+      engine.handleAction(SELF, 'anchor', BASE_MS, { anchorTarget });
       expect(av.state).toBe('coin_dash');
-      // 到着予定は現在のステージ短辺に連動した速度で決まる
-      const dist = Math.hypot(av.dashX - 100, av.dashY - 300);
-      const speed = coinDashSpeedPxS(Math.min(width, height));
-      expect(av.dashUntil).toBeCloseTo(BASE_MS + (dist / speed) * 1000 + 1_500, 5);
+      const dx = av.dashX - startX;
+      const dy = av.dashY - startY;
+      const dist = Math.hypot(dx, dy);
+      const expectedSpeed = engine.coinEvent.practice
+        ? (() => {
+          const padX = Math.min(56, Math.floor(width * 0.14));
+          const padTop = Math.min(144, Math.floor(height * 0.42));
+          const padBottom = Math.min(48, Math.floor(height * 0.16));
+          return coinPracticeDashSpeedPxS(width - padX * 2, height - padTop - padBottom, dx, dy);
+        })()
+        : coinDashSpeedPxS(Math.min(width, height));
+      expect(av.dashUntil).toBeCloseTo(BASE_MS + (dist / expectedSpeed) * 1000 + 1_500, 5);
       engine.step(33, BASE_MS + 33);
-      return Math.hypot(av.vx, av.vy);
+      return { speed: Math.hypot(av.vx, av.vy), dist, travelMs: (dist / Math.hypot(av.vx, av.vy)) * 1000 };
     };
     const startPractice = (engine) => engine.startCoinPractice('2026-12-21', BASE_MS);
     const startTest = (engine) => engine.startCoinEventForTest(BASE_MS, 40_000);
-    // 短辺520pxでは従来どおり260px/秒（体型倍率は同じアバターで共通）
-    const referenceSpeed = dashOn(800, 520, startPractice);
-    const phoneSpeed = dashOn(390, 700, startPractice);
-    const pcSpeed = dashOn(1600, 900, startPractice);
-    expect(phoneSpeed / referenceSpeed).toBeCloseTo(390 / 520, 3);
-    expect(pcSpeed / referenceSpeed).toBeCloseTo(900 / 520, 3);
-    // 自由練習（テスト用）も同じ連動。本番イベントも共通経路なので同じ
-    expect(dashOn(390, 700, startTest) / referenceSpeed).toBeCloseTo(390 / 520, 3);
+
+    // シャワー／自由練習（practice=false）は従来どおり短辺比例
+    const showerRef = dashInfo(800, 520, startTest, 100, 300, { rx: 0.9, ry: 0.5 }).speed;
+    const showerPhone = dashInfo(390, 700, startTest, 100, 300, { rx: 0.9, ry: 0.5 }).speed;
+    const showerPc = dashInfo(1600, 900, startTest, 100, 300, { rx: 0.9, ry: 0.5 }).speed;
+    expect(showerPhone / showerRef).toBeCloseTo(390 / 520, 3);
+    expect(showerPc / showerRef).toBeCloseTo(900 / 520, 3);
+
+    // 日替わり練習は配置と同じ相対座標で移動時間を揃える（水平・垂直・斜め）
+    const practiceTime = (width, height, fromRx, fromRy, toRx, toRy) => {
+      const padX = Math.min(56, Math.floor(width * 0.14));
+      const padTop = Math.min(144, Math.floor(height * 0.42));
+      const padBottom = Math.min(48, Math.floor(height * 0.16));
+      const bw = width - padX * 2;
+      const bh = height - padTop - padBottom;
+      return dashInfo(
+        width, height, startPractice,
+        padX + fromRx * bw, padTop + fromRy * bh,
+        { rx: toRx, ry: toRy }
+      ).travelMs;
+    };
+    for (const [fx, fy, tx, ty] of [
+      [0.1, 0.5, 0.9, 0.5], // 水平
+      [0.5, 0.1, 0.5, 0.9], // 垂直
+      [0.1, 0.1, 0.9, 0.9]  // 斜め
+    ]) {
+      const refT = practiceTime(800, 520, fx, fy, tx, ty);
+      expect(practiceTime(390, 700, fx, fy, tx, ty)).toBeCloseTo(refT, 1);
+      expect(practiceTime(1600, 900, fx, fy, tx, ty)).toBeCloseTo(refT, 1);
+      expect(practiceTime(1600, 600, fx, fy, tx, ty)).toBeCloseTo(refT, 1);
+    }
   });
 
   it('mid-dash shrink does not shorten the arrival time', () => {
@@ -2150,6 +2180,8 @@ describe('UrouroEngine coin event', () => {
     const phone = getCoinPickupRadii(BODY_WIDTH_REFERENCE, 400, 676, true);
     expect(phone.x).toBe(Math.round(DROP_PICKUP_RADIUS * 400 / 520));
     expect(phone.y).toBe(Math.round(DROP_PICKUP_RADIUS * 676 / 520));
+    // 極端に小さい範囲が直接渡されても 0 除算を防ぐため 1px を保つ
+    expect(getCoinPickupRadii(BODY_WIDTH_REFERENCE, 1, 1, true, 1, 1)).toEqual({ x: 1, y: 1 });
     // シャワー（practice=false）は円のまま sqrt 補正だけ
     const shower = getCoinPickupRadii(BODY_WIDTH_REFERENCE, 1600, 912, false);
     expect(shower.x).toBe(shower.y);

@@ -194,7 +194,8 @@ export function investmentEntry(investment, dateKey) {
 
 /**
  * 今日の注文を置く（変更も同じ経路）。賭け金は spent へ預ける。
- * 預け金の増分だけ spent を増やす（下げても預け金は減らさない）。
+ * 預け金の増分だけ spent を増やす（下げても見学へ切り替えても預け金は減らさず、
+ * 翌日の精算でまとめて返す）。
  * 返り値: { ok, reason, investment, uro }
  * reason: 'settled'（精算済みの日）/ 'insufficient'（残高不足）/
  *         'invalid'（向き・賭け金・日付が不正）
@@ -218,29 +219,9 @@ export function placeInvestmentOrder(investment, uro, order, nowMs = Date.now())
     if (stake <= 0) return fail('invalid');
   }
   const prevEscrow = prev ? prev.escrow : 0;
-  // 見学への切り替えは預け金を返金する（earned へ戻す。max統合でも二重返金にならない）
-  if (watch && prevEscrow > 0) {
-    const refundedUro = sanitizeUro({
-      earned: Math.min(URO_COUNTER_MAX, cleanUro.earned + prevEscrow),
-      spent: cleanUro.spent
-    });
-    const entry = {
-      dir,
-      stake: 0,
-      escrow: 0,
-      watch: true,
-      orderedAt: Math.max(0, Math.floor(Number(nowMs) || 0)),
-      settled: false,
-      delta: null,
-      settledAt: null
-    };
-    return {
-      ok: true,
-      reason: null,
-      investment: sanitizeInvestment({ ...cleanInvestment, [today]: entry }),
-      uro: refundedUro
-    };
-  }
+  // 見学への切り替えも賭け下げと同じく預け金は保持し、翌日精算で返す
+  // （当日中の即時返金は max 統合で預け金が復活した際に二重返金になり、
+  // 賭け⇄見学の往復で uro.spent だけが増えるため）
   const escrow = Math.max(prevEscrow, stake);
   const escrowDiff = escrow - prevEscrow;
   if (escrowDiff > uroBalance(cleanUro)) return fail('insufficient');
@@ -267,7 +248,7 @@ export function placeInvestmentOrder(investment, uro, order, nowMs = Date.now())
 
 /**
  * 今日より前の未精算記録を精算する。払い戻し（預け金＋増減）を earned へ。
- * 見学予想は増減なしで当たり／はずれだけ確定する。
+ * 見学予想は増減なしで当たり／はずれだけ確定し、保持していた預け金があれば全額返す。
  * 返り値: { investment, uro, settledList }
  * settledList: [{ dateKey, dir, stake, watch, returnPct, delta, hit }]
  */
@@ -286,7 +267,7 @@ export function settleInvestments(investment, uro, nowMs = Date.now()) {
     const market = investmentMarketFor(dateKey);
     if (!market) continue;
     const delta = entry.watch ? 0 : investmentSettleDelta(entry.stake, entry.dir, market.returnPct);
-    // 見学記録に預け金が残っていたら精算時に返金する（旧データの救済）
+    // 見学予想に切り替えた日の預け金（および旧データ）を精算時に全額返す
     const payout = entry.watch ? entry.escrow : entry.escrow + delta;
     if (payout > 0) earned = Math.min(URO_COUNTER_MAX, earned + payout);
     next[dateKey] = {

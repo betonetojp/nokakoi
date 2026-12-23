@@ -64,6 +64,25 @@ export function coinDashSpeedPxS(stageShortSide) {
   return COIN_DASH_SPEED_PX_S * (shortSide / COIN_DASH_SPEED_REFERENCE_SHORT_SIDE);
 }
 
+/**
+ * 日替わり練習のダッシュ速度（px/秒）。
+ * コイン配置と拾い範囲が軸ごとの相対座標なので、移動ベクトル方向についても
+ * 相対空間での到達速度を基準（520px で 260px/秒＝0.5/秒）に揃える。
+ */
+export function coinPracticeDashSpeedPxS(boundsWidth, boundsHeight, dx = 0, dy = 0) {
+  const bw = Number(boundsWidth);
+  const bh = Number(boundsHeight);
+  if (!Number.isFinite(bw) || !Number.isFinite(bh) || bw <= 0 || bh <= 0) {
+    return COIN_DASH_SPEED_PX_S;
+  }
+  const dist = Math.hypot(Number(dx) || 0, Number(dy) || 0);
+  const relDist = Math.hypot((Number(dx) || 0) / bw, (Number(dy) || 0) / bh);
+  if (dist <= 0 || relDist <= 0) {
+    return coinDashSpeedPxS(Math.min(bw, bh));
+  }
+  return (dist / relDist) * (COIN_DASH_SPEED_PX_S / COIN_DASH_SPEED_REFERENCE_SHORT_SIDE);
+}
+
 /** 日替わり練習の持続（30秒固定。枚数とダッシュ速度は本番と同じ条件） */
 export const COIN_PRACTICE_DURATION_MS = 30_000;
 

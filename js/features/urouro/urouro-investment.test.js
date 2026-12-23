@@ -141,17 +141,37 @@ describe('placeInvestmentOrder', () => {
     expect(placeInvestmentOrder({}, { earned: 100, spent: 0 }, { dir: 'up', stake: 0 }, NOW).reason).toBe('invalid');
   });
 
-  it('switching a staked order to watch refunds the escrow', () => {
+  it('switching a staked order to watch holds escrow until settlement', () => {
     const first = placeInvestmentOrder({}, { earned: 212, spent: 0 }, { dir: 'up', stake: 100 }, NOW);
     expect(uroBalance(first.uro)).toBe(112);
     const switched = placeInvestmentOrder(first.investment, first.uro, { dir: 'up', watch: true }, NOW + 60_000);
     expect(switched.ok).toBe(true);
-    expect(uroBalance(switched.uro)).toBe(212);
-    expect(investmentEntry(switched.investment, TODAY)).toMatchObject({ watch: true, stake: 0, escrow: 0 });
-    // 返金後に再注文しても預け金は二重にならない
+    expect(uroBalance(switched.uro)).toBe(112);
+    expect(switched.uro).toEqual({ earned: 212, spent: 100 });
+    expect(investmentEntry(switched.investment, TODAY)).toMatchObject({ watch: true, stake: 0, escrow: 100 });
+    // 再注文しても預け金の範囲なら追加のspentは発生しない
     const reordered = placeInvestmentOrder(switched.investment, switched.uro, { dir: 'up', stake: 10 }, NOW + 120_000);
-    expect(uroBalance(reordered.uro)).toBe(202);
-    expect(investmentEntry(reordered.investment, TODAY)).toMatchObject({ stake: 10, escrow: 10 });
+    expect(uroBalance(reordered.uro)).toBe(112);
+    expect(reordered.uro).toEqual({ earned: 212, spent: 100 });
+    expect(investmentEntry(reordered.investment, TODAY)).toMatchObject({ stake: 10, escrow: 100, watch: false });
+    // 翌日精算で預け金100が全額戻り、残高212に戻る
+    const backToWatch = placeInvestmentOrder(reordered.investment, reordered.uro, { dir: 'up', watch: true }, NOW + 180_000);
+    const settled = settleInvestments(backToWatch.investment, backToWatch.uro, NOW + 24 * 60 * 60 * 1000);
+    expect(settled.settledList).toHaveLength(1);
+    expect(settled.settledList[0].delta).toBe(0);
+    expect(uroBalance(settled.uro)).toBe(212);
+  });
+
+  it('does not inflate uro.spent when toggling staked and watch repeatedly on the same day', () => {
+    let state = placeInvestmentOrder({}, { earned: 200, spent: 0 }, { dir: 'up', stake: 100 }, NOW);
+    for (let i = 1; i <= 5; i++) {
+      state = placeInvestmentOrder(state.investment, state.uro, { dir: 'up', watch: true }, NOW + i * 2000);
+      expect(state.ok).toBe(true);
+      expect(state.uro).toEqual({ earned: 200, spent: 100 });
+      state = placeInvestmentOrder(state.investment, state.uro, { dir: 'down', stake: 100 }, NOW + i * 2000 + 1000);
+      expect(state.ok).toBe(true);
+      expect(state.uro).toEqual({ earned: 200, spent: 100 });
+    }
   });
 });
 
@@ -228,6 +248,41 @@ describe('mergeInvestment (cross-device)', () => {
     const aSettled = settleInvestments(aMerged, aUro, NOW);
     expect(aSettled.settledList).toHaveLength(0);
     expect(uroBalance(aSettled.uro)).toBe(uroBalance(bSettled.uro));
+  });
+
+  it('switching staked to watch on device A and merging with device B old stake never double-refunds', () => {
+    const t0 = NOW - 24 * 60 * 60 * 1000;
+    const bOld = placeInvestmentOrder({}, { earned: 212, spent: 0 }, { dir: 'up', stake: 100 }, t0);
+    const aSwitched = placeInvestmentOrder(bOld.investment, bOld.uro, { dir: 'up', watch: true }, t0 + 60_000);
+    const mergedInv = mergeInvestment(aSwitched.investment, bOld.investment);
+    const mergedUro = {
+      earned: Math.max(aSwitched.uro.earned, bOld.uro.earned),
+      spent: Math.max(aSwitched.uro.spent, bOld.uro.spent)
+    };
+    expect(investmentEntry(mergedInv, YESTERDAY)).toMatchObject({ watch: true, stake: 0, escrow: 100 });
+    expect(mergedUro).toEqual({ earned: 212, spent: 100 });
+    const settled = settleInvestments(mergedInv, mergedUro, NOW);
+    expect(settled.settledList).toHaveLength(1);
+    expect(settled.settledList[0].delta).toBe(0);
+    expect(uroBalance(settled.uro)).toBe(212);
+    // 再精算しても増えない
+    expect(uroBalance(settleInvestments(settled.investment, settled.uro, NOW).uro)).toBe(212);
+  });
+
+  it('concurrent staked order on device A and watch order on device B conserve balance at settlement', () => {
+    const t0 = NOW - 24 * 60 * 60 * 1000;
+    const aStaked = placeInvestmentOrder({}, { earned: 212, spent: 0 }, { dir: 'up', stake: 100 }, t0);
+    const bWatch = placeInvestmentOrder({}, { earned: 212, spent: 0 }, { dir: 'down', watch: true }, t0 + 60_000);
+    const mergedInv = mergeInvestment(aStaked.investment, bWatch.investment);
+    const mergedUro = {
+      earned: Math.max(aStaked.uro.earned, bWatch.uro.earned),
+      spent: Math.max(aStaked.uro.spent, bWatch.uro.spent)
+    };
+    expect(investmentEntry(mergedInv, YESTERDAY)).toMatchObject({ watch: true, dir: 'down', stake: 0, escrow: 100 });
+    const settled = settleInvestments(mergedInv, mergedUro, NOW);
+    expect(settled.settledList).toHaveLength(1);
+    expect(settled.settledList[0].delta).toBe(0);
+    expect(uroBalance(settled.uro)).toBe(212);
   });
 
   it('settled beats unsettled, later order wins, escrow keeps the max', () => {

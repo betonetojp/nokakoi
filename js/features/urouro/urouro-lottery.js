@@ -561,6 +561,8 @@ const TICKET_GRADIENTS = {
   'ticket-hazure': ['#fdf6e3', '#f3e5c3', '#d9c491']
 };
 
+let ticketSvgSeq = 0;
+
 /**
  * うろくじの券を描いた SVG マークアップ。kind は item.draw の値
  * （ticket-gold / ticket-silver / ticket-bronze / ticket-hazure）。
@@ -568,7 +570,7 @@ const TICKET_GRADIENTS = {
  */
 export function lotteryTicketSvg(kind) {
   const grad = TICKET_GRADIENTS[kind] || TICKET_GRADIENTS['ticket-hazure'];
-  const gid = `uro-ticket-${String(kind || 'hazure').replace(/[^a-z-]/g, '')}`;
+  const gid = `uro-ticket-${String(kind || 'hazure').replace(/[^a-z-]/g, '')}-${++ticketSvgSeq}`;
   const label = kind === 'ticket-hazure'
     ? '<text x="24" y="20" text-anchor="middle" font-size="8" font-weight="700" fill="#8a6d3b">はずれ</text>'
     : '<text x="24" y="21" text-anchor="middle" font-size="11" fill="#7a5b12">★</text>';

@@ -809,6 +809,107 @@ describe('urouro-view', () => {
     vi.useRealTimers();
   });
 
+  it('fetches lottery winners from state.relays plus common relays when other players exist', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(Date.UTC(2026, 11, 31, 12, 30, 0)); // 2026-12-31 21:30 JST
+    const myPk = 'a'.repeat(64);
+    const otherPk = 'b'.repeat(64);
+    localStorage.setItem('pubkey', myPk);
+    const queriedRelays = [];
+    const subscribeMany = vi.fn((relays, _filters, handlers) => {
+      queriedRelays.push(...relays);
+      if (relays[0] === 'wss://custom.example') {
+        handlers.onevent({
+          pubkey: otherPk,
+          created_at: 1000,
+          content: JSON.stringify({
+            v: 10,
+            equipped: {},
+            owned: [],
+            uro: { earned: 100, spent: 100 },
+            investment: {
+              '2026-12-21': {
+                dir: 'up', stake: 100, escrow: 100, watch: false,
+                orderedAt: Date.UTC(2026, 11, 21, 3, 0, 0), settled: true, delta: 0, settledAt: Date.UTC(2026, 11, 22, 3, 0, 0)
+              }
+            },
+            lottery: { months: {} }
+          })
+        });
+      }
+      handlers.oneose();
+      return { close: vi.fn() };
+    });
+    const state = makeState({
+      pubkey: myPk,
+      relays: [{ url: 'wss://custom.example/', read: true, write: true }],
+      pool: { publish: vi.fn(), subscribeMany }
+    });
+    const sm = makeSettingsManager();
+    getAppState.mockReturnValue(state);
+    getSettingsManager.mockReturnValue(sm);
+
+    const container = document.getElementById('feed-urouro');
+    initUrouroView(container, state, sm);
+    resumeUrouroView();
+    const view = _getUrouroControllerForTest();
+    view._equipment.investment = {
+      '2026-12-21': {
+        dir: 'down', stake: 100, escrow: 100, watch: false,
+        orderedAt: Date.UTC(2026, 11, 21, 3, 0, 0), settled: true, delta: 0, settledAt: Date.UTC(2026, 11, 22, 3, 0, 0)
+      }
+    };
+    const winners = await view._fetchLotteryWinners(view._lotteryConfig());
+    expect(queriedRelays).toContain('wss://custom.example');
+    expect(queriedRelays).toContain('wss://yabu.me');
+    expect(queriedRelays).toContain('wss://relay-jp.nostr.wirednet.jp');
+    expect(queriedRelays).toContain('wss://nos.lol');
+    expect(winners).toBeTruthy();
+    expect(winners[1]).toHaveLength(1);
+
+    pauseUrouroView();
+    vi.useRealTimers();
+  });
+
+  it('returns null and does not claim a solo prize when relays return EOSE with no other players', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(Date.UTC(2026, 11, 31, 12, 30, 0)); // 2026-12-31 21:30 JST
+    const myPk = 'a'.repeat(64);
+    localStorage.setItem('pubkey', myPk);
+    const subscribeMany = vi.fn((_relays, _filters, handlers) => {
+      handlers.oneose();
+      return { close: vi.fn() };
+    });
+    const state = makeState({
+      pubkey: myPk,
+      pool: { publish: vi.fn(), subscribeMany }
+    });
+    const sm = makeSettingsManager();
+    getAppState.mockReturnValue(state);
+    getSettingsManager.mockReturnValue(sm);
+
+    const container = document.getElementById('feed-urouro');
+    initUrouroView(container, state, sm);
+    resumeUrouroView();
+    const view = _getUrouroControllerForTest();
+    view._equipment.uro = { earned: 100, spent: 0 };
+    view._equipment.investment = {
+      '2026-12-21': {
+        dir: 'down', stake: 100, escrow: 100, watch: false,
+        orderedAt: Date.UTC(2026, 11, 21, 3, 0, 0), settled: true, delta: 0, settledAt: Date.UTC(2026, 11, 22, 3, 0, 0)
+      }
+    };
+
+    expect(await view._fetchLotteryWinners(view._lotteryConfig())).toBeNull();
+    await view._maybeRevealLottery();
+    expect(lotteryMonthState(view._equipment.lottery, '2026-12').claimed).toBeNull();
+    expect(view._equipment.uro.earned).toBe(100);
+    expect(view._equipment.owned).not.toContain('lottery-gold');
+
+    pauseUrouroView();
+    vi.useRealTimers();
+  });
+
   it('records visit days from 2027-01-01 and completes the weekday medal on 2027-01-10', async () => {
     vi.useFakeTimers();
     // 2026年中は記録しない

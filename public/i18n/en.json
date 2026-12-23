@@ -1279,5 +1279,6 @@
   "urouro.lottery.signGuideJumbo": "🎫 Year-end Jumbo Uro-kuji\nInvesting in December earns tickets (stake 10 = 1, 30 = 2, 100 = 3). They also rarely drop in the plaza (one per day).\nWinners are announced on New Year's Eve at 21:00. 1st: 1000 uro + Gold, 2nd: 300 + Silver, 3rd: 100 + Bronze. Participation prizes too.",
   "urouro.lottery.signResultJumbo": "🎫 Year-end Jumbo Uro-kuji winning numbers\n1st: {first}\n2nd: {second}\n3rd: {third}",
   "urouro.lottery.historyWin": "Prize {tier} +{uro} uro 🎉",
-  "urouro.lottery.historyHazure": "No prize"
+  "urouro.lottery.historyHazure": "No prize",
+  "urouro.lottery.historyWinners": "1st: {first} / 2nd: {second} / 3rd: {third}"
 }

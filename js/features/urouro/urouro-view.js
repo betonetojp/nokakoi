@@ -417,6 +417,7 @@ const FALLBACK_TEXT = {
   'urouro.lottery.none': 'まだうろくじがないよ。投資すると付くよ',
   'urouro.lottery.announceWait': '発表は月末の夜だよ。お楽しみに',
   'urouro.lottery.announceWaitJumbo': '発表は大みそかの夜だよ。お楽しみに',
+  'urouro.lottery.historyWinners': '1等: {first}／2等: {second}／3等: {third}',
   'urouro.lottery.got': 'うろくじを{count}枚もらったよ🎫',
   'urouro.lottery.gotDrop': 'うろくじを拾ったよ🎫 {number}',
   'urouro.lottery.srcInvest': '投資',
@@ -544,6 +545,12 @@ const UROURO_ACHIEVEMENTS = [
 const UROURO_SIGN_AUTHOR_PUBKEY = '0eb777d46da351158384c48aa16ac430f2cda208b0a2b13629de47b66fff8a11';
 // うろうろ関連バッジの発行者（べったん）。他人の urouro- バッジは棚に並べない
 const UROURO_BADGE_ISSUER_PUBKEY = '21ac29561b5de90cdc21995fc0707525cd78c8a52d87721ab681d3d609d1e2df';
+// うろくじ母集団の取得に含める共通リレー（個人設定の読み取りリレーだけで0件になるのを防ぐ）
+const LOTTERY_COMMON_RELAYS = [
+  'wss://yabu.me',
+  'wss://relay-jp.nostr.wirednet.jp',
+  'wss://nos.lol'
+];
 // 装備データのまとめ公開の間隔。見送り時の再試行も同じ間隔で回す
 const EQUIPMENT_PUBLISH_BATCH_MS = 60_000;
 // 広場の履歴オーバーレイの高さ（上端ドラッグで変更、端末ローカルに保存）。
@@ -777,7 +784,7 @@ class UrouroController {
     this._lastPersonSoundAt = new Map();
     this._lastBackfillAt = 0;
     // 装備ドロップ: 自分の所持・装備（ローカル保存）と、他人の装備キャッシュ
-    this._equipment = { equipped: {}, owned: [], uro: { earned: 0, spent: 0 }, achievements: [], counters: {}, coinEvents: { results: {} }, coinPractice: {}, plazaPostReward: {}, investment: {}, lottery: { drops: {}, claimed: null }, visitDays: [], weekdayMedal: { cycles: 0, since: '2027-01-04' }, investmentMonthly: {}, lotteryCumulative: { months: {} }, updatedAt: 0 };
+    this._equipment = { equipped: {}, owned: [], uro: { earned: 0, spent: 0 }, achievements: [], counters: {}, coinEvents: { results: {} }, coinPractice: {}, plazaPostReward: {}, investment: {}, lottery: { months: {} }, visitDays: [], weekdayMedal: { cycles: 0, since: '2027-01-04' }, investmentMonthly: {}, lotteryCumulative: { months: {} }, updatedAt: 0 };
     // おかえりブースト: 入場時に一度だけ判定し、セッション内フラグに固定する
     this._returnBoostUntil = 0;
     this._returnBoostJudgedFor = '';
@@ -2523,7 +2530,7 @@ class UrouroController {
         clearTimeout(this._returnBoostTimer);
         this._returnBoostTimer = null;
       }
-      this._equipment = { equipped: {}, owned: [], uro: { earned: 0, spent: 0 }, achievements: [], counters: {}, coinEvents: { results: {} }, coinPractice: {}, plazaPostReward: {}, investment: {}, lottery: { drops: {}, claimed: null }, visitDays: [], weekdayMedal: { cycles: 0, since: '2027-01-04' }, investmentMonthly: {}, lotteryCumulative: { months: {} }, updatedAt: 0 };
+      this._equipment = { equipped: {}, owned: [], uro: { earned: 0, spent: 0 }, achievements: [], counters: {}, coinEvents: { results: {} }, coinPractice: {}, plazaPostReward: {}, investment: {}, lottery: { months: {} }, visitDays: [], weekdayMedal: { cycles: 0, since: '2027-01-04' }, investmentMonthly: {}, lotteryCumulative: { months: {} }, updatedAt: 0 };
       if (pk) {
         try {
           const raw = localStorage.getItem(urouroEquipmentStorageKey(pk));
@@ -3058,8 +3065,9 @@ class UrouroController {
 
   /**
    * その月の発行済みうろくじ番号の母集団をリレーから集めて当選番号を引く。
-   * 自分の分はローカル状態（最新）を使う。取得に失敗したら null
-   * （判明は次に開いたときに回す。結果を固定しない）。
+   * 自分の分はローカル状態（最新）を使う。取得に失敗した場合や、
+   * 他プレイヤーの装備データを1件も取得できなかった場合は null
+   * （空EOSEで自分だけの母集団＝確定1等になるのを防ぎ、次に開いたときに再試行する）。
    */
   async _fetchLotteryWinners(config) {
     if (!config) return null;
@@ -3067,26 +3075,40 @@ class UrouroController {
     if (cached) return cached;
     const state = this.state;
     if (!state || !state.pool) return null;
-    const readRelays = getReadRelays(state);
-    if (!readRelays.length) return null;
+    const seenRelays = new Set();
+    const relays = [];
+    for (const url of [...(getReadRelays(state.relays) || []), ...LOTTERY_COMMON_RELAYS]) {
+      const normalized = String(url || '').trim().replace(/\/+$/, '');
+      if (!normalized || seenRelays.has(normalized)) continue;
+      seenRelays.add(normalized);
+      relays.push(normalized);
+    }
+    if (!relays.length) return null;
     const latestByPubkey = new Map();
     let responded = false;
     let settled = 0;
+    let finished = false;
     const subs = [];
     const done = new Promise(resolve => {
+      let timer = null;
       const finish = () => {
+        if (finished) return;
+        finished = true;
+        if (timer) clearTimeout(timer);
         for (const sub of subs) {
-          try { sub.close(); } catch (_e) { }
+          try {
+            if (sub && typeof sub.close === 'function') sub.close();
+          } catch (_e) { }
         }
         resolve(responded);
       };
-      const timer = setTimeout(finish, 6000);
+      timer = setTimeout(finish, 6000);
       const filter = {
         kinds: [UROURO_EQUIPMENT_KIND],
         '#d': [UROURO_EQUIPMENT_D_TAG, UROURO_EQUIPMENT_LEGACY_D_TAG],
         limit: 500
       };
-      for (const relay of readRelays) {
+      for (const relay of relays) {
         try {
           const sub = state.pool.subscribeMany([relay], [filter], {
             onevent: (ev) => {
@@ -3101,10 +3123,7 @@ class UrouroController {
             oneose: () => {
               responded = true;
               settled += 1;
-              if (settled >= readRelays.length) {
-                clearTimeout(timer);
-                finish();
-              }
+              if (settled >= relays.length) finish();
             }
           });
           subs.push(sub);
@@ -3112,22 +3131,23 @@ class UrouroController {
           settled += 1;
         }
       }
-      if (settled >= readRelays.length) {
-        clearTimeout(timer);
-        finish();
-      }
+      if (settled >= relays.length) finish();
     });
     const ok = await done;
     if (!ok) return null;
     const numbers = [];
+    let otherPlayers = 0;
     for (const [pk, ev] of latestByPubkey.entries()) {
       if (pk === this._equipmentPubkey) continue;
       const parsed = parseEquipmentState(ev.content);
       if (!parsed) continue;
+      otherPlayers += 1;
       for (const t of lotteryMyTickets(pk, parsed.investment, parsed.lottery, config)) {
         numbers.push(t.n);
       }
     }
+    // 他人の装備データが0件（空EOSE等）なら自分だけの母集団で確定させない
+    if (otherPlayers === 0) return null;
     for (const t of this._myLotteryTickets(config)) numbers.push(t.n);
     if (!numbers.length) return null;
     const winners = drawLotteryWinners(numbers, config);
@@ -4608,8 +4628,11 @@ class UrouroController {
         grid.appendChild(row);
         if (h.claimed && h.claimed.winners) {
           const w = h.claimed.winners;
-          grid.appendChild(el('div', 'urouro-invest-note',
-            `1等: ${(w[1] || []).join('・') || '-'}／2等: ${(w[2] || []).join('・') || '-'}／3等: ${(w[3] || []).join('・') || '-'}`));
+          grid.appendChild(el('div', 'urouro-invest-note', tr('urouro.lottery.historyWinners', {
+            first: (w[1] || []).join('・') || '-',
+            second: (w[2] || []).join('・') || '-',
+            third: (w[3] || []).join('・') || '-'
+          })));
         }
       }
     }

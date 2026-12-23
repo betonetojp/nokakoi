@@ -1279,5 +1279,6 @@
   "urouro.lottery.signGuideJumbo": "🎫 年末ジャンボうろくじ\n12月の投資でうろくじが付くよ（賭け金10=1枚、30=2枚、100=3枚）。広場でもまれに落ちてるよ（1日1枚まで）。\n当選発表は大みそか21時。1等1000ウーロ＋金のうろくじ、2等300＋銀、3等100＋銅。参加賞もあるよ",
   "urouro.lottery.signResultJumbo": "🎫 年末ジャンボうろくじ 当選番号\n1等: {first}\n2等: {second}\n3等: {third}",
   "urouro.lottery.historyWin": "{tier}等 +{uro}ウーロ🎉",
-  "urouro.lottery.historyHazure": "はずれ"
+  "urouro.lottery.historyHazure": "はずれ",
+  "urouro.lottery.historyWinners": "1等: {first}／2等: {second}／3等: {third}"
 }
