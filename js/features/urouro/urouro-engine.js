@@ -506,13 +506,24 @@ export function getDropPickupRadius(width, stageShortSide) {
   return Math.round(base * getStageShortSideScale(stageShortSide));
 }
 
+/** コイン拾い範囲のアスペクト比補正: この比までは従来どおり、超えた分だけ広げる */
+export const COIN_PICKUP_ASPECT_REFERENCE = 1.4;
+/** アスペクト比補正の上限（触れてないのに拾う見た目にならない範囲） */
+export const COIN_PICKUP_ASPECT_SCALE_MAX = 1.4;
+
 /**
  * コイン拾い範囲（半径px）。ドロップと違い係数に上限・下限を付けず、
  * 短辺に比例させる。ダッシュ速度も短辺比例なので、ステージ比で測った
  * 拾い回廊の幅と到達時間が画面の大きさによらず揃い、途中圧縮で
  * 拾いやすくなる得が残らない。
+ *
+ * ただし横に長いステージでは、短辺比例だけだと面積あたりの回廊カバー率が
+ * アスペクト比（長辺/短辺）に反比例して落ちる（横断に時間がかかるため）。
+ * stageLongSide を渡すと、基準比を超えた分だけ sqrt で半径を広げて補正する
+ * （短辺×sqrt(比) は面積の平方根比例と同等）。補正は1以上のみで、
+ * どの画面でも従来半径を下回らない（ナーフなし）。
  */
-export function getCoinPickupRadius(width, stageShortSide) {
+export function getCoinPickupRadius(width, stageShortSide, stageLongSide) {
   const w = clampBodyWidth(width);
   const base = clamp(
     DROP_PICKUP_RADIUS + (w - BODY_WIDTH_REFERENCE) * DROP_PICKUP_RADIUS_PER_WIDTH,
@@ -521,7 +532,57 @@ export function getCoinPickupRadius(width, stageShortSide) {
   );
   const shortSide = Number(stageShortSide);
   if (!Number.isFinite(shortSide) || shortSide <= 0) return Math.round(base);
-  return Math.round(base * (shortSide / HIGHFIVE_RANGE_STAGE_REFERENCE));
+  let scale = shortSide / HIGHFIVE_RANGE_STAGE_REFERENCE;
+  const longSide = Number(stageLongSide);
+  if (Number.isFinite(longSide) && longSide > shortSide) {
+    const aspect = longSide / shortSide;
+    if (aspect > COIN_PICKUP_ASPECT_REFERENCE) {
+      scale *= Math.min(
+        COIN_PICKUP_ASPECT_SCALE_MAX,
+        Math.sqrt(aspect / COIN_PICKUP_ASPECT_REFERENCE)
+      );
+    }
+  }
+  return Math.round(base * scale);
+}
+
+/**
+ * コイン拾い範囲（楕円の半径px {x, y}）。
+ * 日替わり練習（practice=true）は順位を画面によらない同条件にするため、
+ * 配置と同じ相対座標で円になるよう軸ごとにステージ寸法へ比例させる
+ * （基準520pxで42px＝相対比8.1%）。広い画面では見た目かなり離れていても
+ * 拾えるが、練習は同条件を優先する（べったん判断 2026-12-23）。
+ * シャワー・自由練習は枚数が面積比例で同条件の必要がなく、報酬も
+ * 拾った分だけ増えるため、見た目の自然さを優先して円のまま
+ * アスペクト比の sqrt 補正（getCoinPickupRadius）に留める。
+ * どちらも従来半径を下限とし、どの画面でもナーフにならない。
+ * stageWidth/stageHeight はステージ寸法（下限＝従来半径の基準）、
+ * boundsWidth/boundsHeight はコイン配置が写る範囲の寸法（比例の基準）。
+ */
+export function getCoinPickupRadii(
+  width, stageWidth, stageHeight, practice = false,
+  boundsWidth = stageWidth, boundsHeight = stageHeight
+) {
+  const w = clampBodyWidth(width);
+  const base = clamp(
+    DROP_PICKUP_RADIUS + (w - BODY_WIDTH_REFERENCE) * DROP_PICKUP_RADIUS_PER_WIDTH,
+    DROP_PICKUP_RADIUS_MIN,
+    DROP_PICKUP_RADIUS_MAX
+  );
+  const sw = Number(stageWidth);
+  const sh = Number(stageHeight);
+  const bw = Number(boundsWidth);
+  const bh = Number(boundsHeight);
+  if (!practice || !Number.isFinite(bw) || !Number.isFinite(bh) || bw <= 0 || bh <= 0) {
+    const r = getCoinPickupRadius(width, Math.min(sw, sh), Math.max(sw, sh));
+    return { x: r, y: r };
+  }
+  // 練習の下限は従来の短辺比例半径（sqrt補正を混ぜると短軸の比例が崩れる）
+  const floor = getCoinPickupRadius(width, Math.min(sw, sh));
+  return {
+    x: Math.max(floor, Math.round(base * (bw / HIGHFIVE_RANGE_STAGE_REFERENCE))),
+    y: Math.max(floor, Math.round(base * (bh / HIGHFIVE_RANGE_STAGE_REFERENCE)))
+  };
 }
 
 /** ステージ短辺から画面比率の係数を返す（小さい画面ほど範囲も小さく、相対的な広さを揃える） */
@@ -2761,13 +2822,19 @@ export class UrouroEngine {
     const self = this.avatars.get(this.selfPubkey);
     if (!self || self.state === 'leaving') return;
     const b = getStageBounds(this.width, this.height);
-    // 拾い範囲は短辺比例（上限なし）。ダッシュ速度と同じ比例なので、
-    // 圧縮しても相対的な回廊幅と到達時間が変わらない
-    const pickupRadius = getCoinPickupRadius(
+    // 拾い範囲: 日替わり練習は配置と同じ相対座標で同条件になる楕円比例、
+    // シャワー・自由練習は円＋アスペクト比の sqrt 補正（詳細は
+    // getCoinPickupRadii）。どちらも従来半径が下限
+    const radii = getCoinPickupRadii(
       getAvatarBodyWidth(self),
-      Math.min(this.width, this.height)
+      this.width,
+      this.height,
+      !!ev.practice,
+      b.maxX - b.minX,
+      b.maxY - b.minY
     );
-    // 移動経路（線分）で判定する。中心はドロップ拾いと同じく胴体の高さ
+    // 移動経路（線分）で判定する。中心はドロップ拾いと同じく胴体の高さ。
+    // 楕円判定は座標を半径で割って単位円との距離に直す
     const x1 = Number.isFinite(self._prevX) ? self._prevX : self.x;
     const y1 = (Number.isFinite(self._prevY) ? self._prevY : self.y) - 24;
     const x2 = self.x;
@@ -2775,7 +2842,11 @@ export class UrouroEngine {
     for (const coin of ev.coins) {
       if (coin.taken) continue;
       const pt = coinRatioToPx(coin.rx, coin.ry, b);
-      if (segmentDistance(pt.x, pt.y, x1, y1, x2, y2) > pickupRadius) continue;
+      if (segmentDistance(
+        pt.x / radii.x, pt.y / radii.y,
+        x1 / radii.x, y1 / radii.y,
+        x2 / radii.x, y2 / radii.y
+      ) > 1) continue;
       coin.taken = true;
       ev.tally += 1;
       this.pops.push({

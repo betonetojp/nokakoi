@@ -30,6 +30,7 @@ import {
   getBodySpeedMultiplier,
   getDropPickupRadius,
   getCoinPickupRadius,
+  getCoinPickupRadii,
   getHighfiveRange,
   getHighfiveRangeScale,
   getSeparationDistance,
@@ -2120,6 +2121,43 @@ describe('UrouroEngine coin event', () => {
     expect(getDropPickupRadius(BODY_WIDTH_REFERENCE, 1040))
       .toBeLessThan(getCoinPickupRadius(BODY_WIDTH_REFERENCE, 1040));
     expect(getCoinPickupRadius(BODY_WIDTH_REFERENCE, 0)).toBe(DROP_PICKUP_RADIUS);
+  });
+
+  it('coin pickup radius widens on wide-aspect stages without nerfing narrow ones', () => {
+    // 長辺を渡さない／基準比以下では従来どおり短辺比例のまま
+    expect(getCoinPickupRadius(BODY_WIDTH_REFERENCE, 600, 700))
+      .toBe(getCoinPickupRadius(BODY_WIDTH_REFERENCE, 600));
+    // 横長（1600x600）では従来48pxより広がる（sqrt補正、上限1.4倍）
+    const wide = getCoinPickupRadius(BODY_WIDTH_REFERENCE, 600, 1600);
+    expect(wide).toBeGreaterThan(getCoinPickupRadius(BODY_WIDTH_REFERENCE, 600));
+    expect(wide).toBeLessThanOrEqual(
+      Math.ceil(getCoinPickupRadius(BODY_WIDTH_REFERENCE, 600) * 1.4)
+    );
+    // 極端な横長でも上限で止まる
+    expect(getCoinPickupRadius(BODY_WIDTH_REFERENCE, 600, 6000))
+      .toBe(Math.round(DROP_PICKUP_RADIUS * (600 / 520) * 1.4));
+    // スマホ縦（400x676）は従来32pxを下回らない
+    expect(getCoinPickupRadius(BODY_WIDTH_REFERENCE, 400, 676))
+      .toBeGreaterThanOrEqual(getCoinPickupRadius(BODY_WIDTH_REFERENCE, 400));
+  });
+
+  it('practice pickup radii are proportional per axis (same relative corridor)', () => {
+    // 練習: 相対座標で円になるよう軸ごとに比例（基準520pxで42px）
+    const pc = getCoinPickupRadii(BODY_WIDTH_REFERENCE, 1600, 912, true);
+    expect(pc.x).toBe(Math.round(DROP_PICKUP_RADIUS * 1600 / 520));
+    expect(pc.y).toBe(Math.round(DROP_PICKUP_RADIUS * 912 / 520));
+    // スマホ縦でも従来半径を下回らない（ナーフなし）
+    const phone = getCoinPickupRadii(BODY_WIDTH_REFERENCE, 400, 676, true);
+    const legacy = getCoinPickupRadius(BODY_WIDTH_REFERENCE, 400);
+    expect(phone.x).toBeGreaterThanOrEqual(legacy);
+    expect(phone.y).toBeGreaterThanOrEqual(legacy);
+    // シャワー（practice=false）は円のまま sqrt 補正だけ
+    const shower = getCoinPickupRadii(BODY_WIDTH_REFERENCE, 1600, 912, false);
+    expect(shower.x).toBe(shower.y);
+    expect(shower.x).toBeLessThan(pc.x);
+    expect(shower.x).toBeGreaterThanOrEqual(
+      getCoinPickupRadius(BODY_WIDTH_REFERENCE, 912)
+    );
   });
 
   it('practice-best signal shows a silent bubble on the sender avatar', () => {
