@@ -255,7 +255,7 @@ describe('urouro-view', () => {
     expect(isUrouroActive()).toBe(true);
     expect(container.querySelector('.urouro-relay-select')).toBeNull();
     expect(container.querySelector('.urouro-custom-input')).toBeNull();
-    expect(container.querySelector('select')).toBeNull();
+    expect(container.querySelector('select:not(.urouro-speech-select)')).toBeNull();
 
     const homeBtn = container.querySelector('.urouro-source-btn[data-source="home"]');
     const globalBtn = container.querySelector('.urouro-source-btn[data-source="global"]');
@@ -4503,12 +4503,14 @@ describe('urouro bubble speech button', () => {
     const stage = container.querySelector('.urouro-stage');
     const volInput = container.querySelector('#urouro-speech-volume');
     const rateInput = container.querySelector('#urouro-speech-rate');
+    const voiceField = container.querySelector('.urouro-speech-voice-field');
     const previewBtn = container.querySelector('.urouro-speech-preview-btn');
     const resetBtn = container.querySelector('.urouro-speech-reset-btn');
     const values = () => [...container.querySelectorAll('.urouro-speech-value')].map(el => el.textContent);
 
     expect(panel).not.toBeNull();
     expect(panel.hidden).toBe(true);
+    expect(voiceField.hidden).toBe(true);
     expect(volInput.value).toBe('50');
     expect(rateInput.value).toBe('1');
     expect(values()).toEqual(['50%', '1.0×']);
@@ -4532,7 +4534,11 @@ describe('urouro bubble speech button', () => {
     rateInput.value = '1.25';
     rateInput.dispatchEvent(new Event('input', { bubbles: true }));
     expect(values()).toEqual(['80%', '1.25×']);
-    expect(JSON.parse(localStorage.getItem('urouro-speech-settings'))).toEqual({ volume: 0.8, rate: 1.25 });
+    expect(JSON.parse(localStorage.getItem('urouro-speech-settings'))).toEqual({
+      volume: 0.8,
+      rate: 1.25,
+      voices: { ja: '', en: '' }
+    });
 
     previewBtn.click();
     expect(speech.spoken).toHaveLength(1);
@@ -4558,7 +4564,11 @@ describe('urouro bubble speech button', () => {
     expect(volInput.value).toBe('50');
     expect(rateInput.value).toBe('1');
     expect(values()).toEqual(['50%', '1.0×']);
-    expect(JSON.parse(localStorage.getItem('urouro-speech-settings'))).toEqual({ volume: 0.5, rate: 1 });
+    expect(JSON.parse(localStorage.getItem('urouro-speech-settings'))).toEqual({
+      volume: 0.5,
+      rate: 1,
+      voices: { ja: '', en: '' }
+    });
 
     // ステージクリック・Esc・pause() で閉じる
     stage.click();
@@ -4573,6 +4583,80 @@ describe('urouro bubble speech button', () => {
     expect(panel.hidden).toBe(false);
     pauseUrouroView();
     expect(panel.hidden).toBe(true);
+  });
+
+  it('shows voice selector when >= 2 voices exist, filters ja vs en-US, persists per language, and resets', () => {
+    const origLang = document.documentElement.lang;
+    const voices = [
+      { name: 'Kyoko', voiceURI: 'ja-kyoko', lang: 'ja-JP', localService: true, default: true },
+      { name: 'Google 日本語', voiceURI: 'ja-google', lang: 'ja-JP', localService: false, default: false },
+      { name: 'Samantha', voiceURI: 'en-samantha', lang: 'en-US', localService: true, default: true },
+      { name: 'Alex', voiceURI: 'en-alex', lang: 'en-US', localService: true, default: false },
+      { name: 'Daniel', voiceURI: 'en-daniel', lang: 'en-GB', localService: true, default: false }
+    ];
+    const speech = installFakeSpeech();
+    speech.speechSynthesis.getVoices.mockReturnValue(voices);
+
+    try {
+      document.documentElement.lang = 'ja';
+      const container = document.createElement('div');
+      document.body.appendChild(container);
+      initUrouroView(container, makeState({ pubkey: null }), makeSettingsManager());
+      resumeUrouroView();
+
+      const voiceField = container.querySelector('.urouro-speech-voice-field');
+      const voiceSelect = container.querySelector('#urouro-speech-voice');
+      const previewBtn = container.querySelector('.urouro-speech-preview-btn');
+      const resetBtn = container.querySelector('.urouro-speech-reset-btn');
+      const speechBtn = container.querySelector('.urouro-speech-btn');
+
+      expect(voiceField.hidden).toBe(false);
+      expect([...voiceSelect.options].map(o => o.value)).toEqual(['', 'ja-kyoko', 'ja-google']);
+
+      // 日本語音声を選んで保存・試聴・ライブ発話に反映
+      voiceSelect.value = 'ja-google';
+      voiceSelect.dispatchEvent(new Event('change', { bubbles: true }));
+      expect(JSON.parse(localStorage.getItem('urouro-speech-settings')).voices).toEqual({
+        ja: 'ja-google',
+        en: ''
+      });
+      previewBtn.click();
+      expect(speech.spoken[0].voice.voiceURI).toBe('ja-google');
+
+      // 英語 UI に切り替えると en-US のみ表示（en-GB は除外）
+      const controller = _getUrouroControllerForTest();
+      document.documentElement.lang = 'en';
+      controller._refreshTranslations();
+      expect([...voiceSelect.options].map(o => o.value)).toEqual(['', 'en-samantha', 'en-alex']);
+
+      voiceSelect.value = 'en-alex';
+      voiceSelect.dispatchEvent(new Event('change', { bubbles: true }));
+      expect(JSON.parse(localStorage.getItem('urouro-speech-settings')).voices).toEqual({
+        ja: 'ja-google',
+        en: 'en-alex'
+      });
+
+      speechBtn.click();
+      controller._handleEngineEvent({
+        id: 'en1',
+        kind: 1,
+        pubkey: 'd'.repeat(64),
+        created_at: Math.floor(Date.now() / 1000),
+        content: 'Hello world',
+        tags: []
+      }, Date.now());
+      expect(speech.spoken[speech.spoken.length - 1].voice.voiceURI).toBe('en-alex');
+
+      // リセットで両言語とも自動に戻る
+      resetBtn.click();
+      expect(voiceSelect.value).toBe('');
+      expect(JSON.parse(localStorage.getItem('urouro-speech-settings')).voices).toEqual({
+        ja: '',
+        en: ''
+      });
+    } finally {
+      document.documentElement.lang = origLang;
+    }
   });
 });
 

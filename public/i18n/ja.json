@@ -1219,6 +1219,8 @@
   "urouro.speech.settingsTitle": "読み上げ設定",
   "urouro.speech.volume": "音量",
   "urouro.speech.rate": "速度",
+  "urouro.speech.voice": "声",
+  "urouro.speech.voiceAuto": "自動（既定）",
   "urouro.speech.preview": "試聴",
   "urouro.speech.reset": "リセット",
   "urouro.speech.previewSample": "こんにちは、うろうろ広場だよ",

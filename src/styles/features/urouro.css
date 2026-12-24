@@ -3665,6 +3665,28 @@ body.famicom-mode .urouro-speech-panel {
 .urouro-speech-panel input[type="range"].urouro-speech-range:hover {
   background: color-mix(in srgb, var(--accent) 22%, #e2e8f0);
 }
+.urouro-speech-voice-field[hidden] {
+  display: none;
+}
+.urouro-shell .urouro-speech-panel select.urouro-speech-select {
+  width: 100%;
+  height: 32px;
+  padding: 0 8px;
+  border-radius: 8px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #0f172a;
+  font-size: 0.8rem;
+  color-scheme: light;
+}
+.urouro-shell .urouro-speech-panel select.urouro-speech-select option {
+  background-color: #ffffff;
+  color: #0f172a;
+}
+.urouro-shell .urouro-speech-panel select.urouro-speech-select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
 .urouro-speech-actions {
   display: flex;
   align-items: center;

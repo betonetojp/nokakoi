@@ -24,24 +24,43 @@ export function clampSpeechRate(value) {
   return Math.round(Math.min(MAX_SPEECH_RATE, Math.max(MIN_SPEECH_RATE, num)) * 100) / 100;
 }
 
+export function sanitizeSpeechVoices(raw) {
+  return {
+    ja: raw && typeof raw.ja === 'string' ? raw.ja.trim() : '',
+    en: raw && typeof raw.en === 'string' ? raw.en.trim() : ''
+  };
+}
+
 export function loadSpeechSettings(storage = globalThis.localStorage) {
   try {
     const raw = storage ? storage.getItem(UROURO_SPEECH_SETTINGS_KEY) : null;
-    if (!raw) return { volume: DEFAULT_SPEECH_VOLUME, rate: DEFAULT_SPEECH_RATE };
+    if (!raw) {
+      return {
+        volume: DEFAULT_SPEECH_VOLUME,
+        rate: DEFAULT_SPEECH_RATE,
+        voices: { ja: '', en: '' }
+      };
+    }
     const parsed = JSON.parse(raw);
     return {
       volume: clampSpeechVolume(parsed && parsed.volume),
-      rate: clampSpeechRate(parsed && parsed.rate)
+      rate: clampSpeechRate(parsed && parsed.rate),
+      voices: sanitizeSpeechVoices(parsed && parsed.voices)
     };
   } catch (_e) {
-    return { volume: DEFAULT_SPEECH_VOLUME, rate: DEFAULT_SPEECH_RATE };
+    return {
+      volume: DEFAULT_SPEECH_VOLUME,
+      rate: DEFAULT_SPEECH_RATE,
+      voices: { ja: '', en: '' }
+    };
   }
 }
 
-export function saveSpeechSettings({ volume, rate } = {}, storage = globalThis.localStorage) {
+export function saveSpeechSettings({ volume, rate, voices } = {}, storage = globalThis.localStorage) {
   const payload = {
     volume: clampSpeechVolume(volume),
-    rate: clampSpeechRate(rate)
+    rate: clampSpeechRate(rate),
+    voices: sanitizeSpeechVoices(voices)
   };
   try {
     if (storage) {
@@ -152,8 +171,49 @@ function voiceScore(voice) {
   return (voice && voice.localService ? 2 : 0) + (voice && voice.default ? 1 : 0);
 }
 
-export function pickVoiceForLang(voices, lang) {
+export function listVoicesForUiLang(voices, uiLang = 'ja') {
+  if (!Array.isArray(voices) || voices.length === 0) return [];
+  const isEn = String(uiLang || 'ja').toLowerCase().startsWith('en');
+  const normalized = voices
+    .filter(v => v && typeof v.lang === 'string' && v.name)
+    .map(v => ({ voice: v, lang: String(v.lang).toLowerCase().replace(/_/g, '-') }));
+
+  let matched;
+  if (isEn) {
+    matched = normalized.filter(item => item.lang === 'en-us');
+    if (matched.length === 0) {
+      matched = normalized.filter(item => item.lang === 'en' || item.lang.startsWith('en-'));
+    }
+  } else {
+    matched = normalized.filter(item => item.lang === 'ja' || item.lang.startsWith('ja-'));
+  }
+
+  const seen = new Set();
+  const deduped = [];
+  for (const { voice } of matched) {
+    const key = voice.voiceURI || voice.name;
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    deduped.push(voice);
+  }
+
+  deduped.sort((a, b) => {
+    const diff = voiceScore(b) - voiceScore(a);
+    if (diff !== 0) return diff;
+    return String(a.name).localeCompare(String(b.name));
+  });
+  return deduped;
+}
+
+export function pickVoiceForLang(voices, lang, preferredVoiceUri = '') {
   if (!Array.isArray(voices) || voices.length === 0 || !lang) return null;
+  if (preferredVoiceUri && typeof preferredVoiceUri === 'string') {
+    const preferred = voices.find(
+      v => v && (v.voiceURI === preferredVoiceUri || v.name === preferredVoiceUri)
+    );
+    if (preferred) return preferred;
+  }
+
   const target = String(lang).toLowerCase().replace(/_/g, '-');
   const prefix = target.split('-')[0];
 
@@ -181,6 +241,7 @@ export class UrouroSpeechReader {
     maxSpokenIds = 120,
     volume = DEFAULT_SPEECH_VOLUME,
     rate = DEFAULT_SPEECH_RATE,
+    voices = null,
     onStateChange = null
   } = {}) {
     this._win = windowObj;
@@ -188,6 +249,7 @@ export class UrouroSpeechReader {
     this._maxSpokenIds = maxSpokenIds;
     this.volume = clampSpeechVolume(volume);
     this.rate = clampSpeechRate(rate);
+    this.voiceByLang = sanitizeSpeechVoices(voices);
     this._onStateChange = typeof onStateChange === 'function' ? onStateChange : null;
 
     this.enabled = false;
@@ -202,6 +264,7 @@ export class UrouroSpeechReader {
     this._voicesListenerBound = false;
     this._onVoicesChanged = () => {
       this._refreshVoices();
+      this._notify();
     };
   }
 
@@ -213,6 +276,33 @@ export class UrouroSpeechReader {
   setRate(value) {
     this.rate = clampSpeechRate(value);
     return this.rate;
+  }
+
+  _voiceLangKey(uiLang) {
+    return String(uiLang || 'ja').toLowerCase().startsWith('en') ? 'en' : 'ja';
+  }
+
+  setVoice(uiLang, voiceUri) {
+    const key = this._voiceLangKey(uiLang);
+    this.voiceByLang[key] = typeof voiceUri === 'string' ? voiceUri.trim() : '';
+    return this.voiceByLang[key];
+  }
+
+  getVoice(uiLang) {
+    return this.voiceByLang[this._voiceLangKey(uiLang)] || '';
+  }
+
+  getAvailableVoices(uiLang = 'ja') {
+    this._refreshVoices();
+    this._bindVoicesListener();
+    return listVoicesForUiLang(this._voices, uiLang);
+  }
+
+  _preferredVoiceUriForLang(lang) {
+    const prefix = String(lang || '').toLowerCase().split(/[-_]/)[0];
+    if (prefix === 'en') return this.voiceByLang.en || '';
+    if (prefix === 'ja') return this.voiceByLang.ja || '';
+    return '';
   }
 
   isSupported() {
@@ -315,8 +405,11 @@ export class UrouroSpeechReader {
     }
 
     utt.lang = lang || 'ja-JP';
-    const voice = pickVoiceForLang(this._getVoices(), utt.lang);
-    if (voice) utt.voice = voice;
+    const voice = pickVoiceForLang(this._getVoices(), utt.lang, this._preferredVoiceUriForLang(utt.lang));
+    if (voice) {
+      utt.voice = voice;
+      if (voice.lang) utt.lang = voice.lang;
+    }
     utt.volume = this.volume;
     utt.rate = this.rate;
     utt.pitch = 1;
@@ -397,8 +490,11 @@ export class UrouroSpeechReader {
     }
 
     utt.lang = item.lang || 'ja-JP';
-    const voice = pickVoiceForLang(this._getVoices(), utt.lang);
-    if (voice) utt.voice = voice;
+    const voice = pickVoiceForLang(this._getVoices(), utt.lang, this._preferredVoiceUriForLang(utt.lang));
+    if (voice) {
+      utt.voice = voice;
+      if (voice.lang) utt.lang = voice.lang;
+    }
     utt.volume = this.volume;
     utt.pitch = pitchForPubkey(item.pubkey);
     utt.rate = this.rate;

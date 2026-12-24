@@ -1219,6 +1219,8 @@
   "urouro.speech.settingsTitle": "Speech settings",
   "urouro.speech.volume": "Volume",
   "urouro.speech.rate": "Speed",
+  "urouro.speech.voice": "Voice",
+  "urouro.speech.voiceAuto": "Auto (default)",
   "urouro.speech.preview": "Test",
   "urouro.speech.reset": "Reset",
   "urouro.speech.previewSample": "Hello from the urouro plaza!",

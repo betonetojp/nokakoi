@@ -489,6 +489,8 @@ const FALLBACK_TEXT = {
   'urouro.speech.settingsTitle': '読み上げ設定',
   'urouro.speech.volume': '音量',
   'urouro.speech.rate': '速度',
+  'urouro.speech.voice': '声',
+  'urouro.speech.voiceAuto': '自動（既定）',
   'urouro.speech.preview': '試聴',
   'urouro.speech.reset': 'リセット',
   'urouro.speech.previewSample': 'こんにちは、うろうろ広場だよ',
@@ -887,12 +889,17 @@ class UrouroController {
     this.speechRateLabelEl = null;
     this.speechRateInputEl = null;
     this.speechRateValueEl = null;
+    this.speechVoiceFieldEl = null;
+    this.speechVoiceLabelEl = null;
+    this.speechVoiceSelectEl = null;
+    this._speechVoiceSig = '';
     this.speechPreviewBtnEl = null;
     this.speechResetBtnEl = null;
     this._speechLongPressTimer = null;
     this._speech = new UrouroSpeechReader({
       volume: speechSettings.volume,
       rate: speechSettings.rate,
+      voices: speechSettings.voices,
       onStateChange: () => this._syncSpeechUi()
     });
 
@@ -1844,7 +1851,7 @@ class UrouroController {
     speechVolumeInput.addEventListener('input', () => {
       if (!this._speech) return;
       const volume = this._speech.setVolume(Number(speechVolumeInput.value) / 100);
-      saveSpeechSettings({ volume, rate: this._speech.rate });
+      saveSpeechSettings({ volume, rate: this._speech.rate, voices: this._speech.voiceByLang });
       this._syncSpeechPanelUi();
     });
     speechVolumeField.appendChild(speechVolumeRow);
@@ -1870,11 +1877,31 @@ class UrouroController {
     speechRateInput.addEventListener('input', () => {
       if (!this._speech) return;
       const rate = this._speech.setRate(Number(speechRateInput.value));
-      saveSpeechSettings({ volume: this._speech.volume, rate });
+      saveSpeechSettings({ volume: this._speech.volume, rate, voices: this._speech.voiceByLang });
       this._syncSpeechPanelUi();
     });
     speechRateField.appendChild(speechRateRow);
     speechRateField.appendChild(speechRateInput);
+
+    const speechVoiceField = document.createElement('div');
+    speechVoiceField.className = 'urouro-speech-field urouro-speech-voice-field';
+    speechVoiceField.hidden = true;
+    const speechVoiceLabel = document.createElement('label');
+    speechVoiceLabel.setAttribute('for', 'urouro-speech-voice');
+    const speechVoiceSelect = document.createElement('select');
+    speechVoiceSelect.id = 'urouro-speech-voice';
+    speechVoiceSelect.className = 'urouro-speech-select';
+    speechVoiceSelect.addEventListener('change', () => {
+      if (!this._speech) return;
+      this._speech.setVoice(this._speechUiLang(), speechVoiceSelect.value);
+      saveSpeechSettings({
+        volume: this._speech.volume,
+        rate: this._speech.rate,
+        voices: this._speech.voiceByLang
+      });
+    });
+    speechVoiceField.appendChild(speechVoiceLabel);
+    speechVoiceField.appendChild(speechVoiceSelect);
 
     const speechActions = document.createElement('div');
     speechActions.className = 'urouro-speech-actions';
@@ -1889,7 +1916,9 @@ class UrouroController {
       if (!this._speech) return;
       const volume = this._speech.setVolume(DEFAULT_SPEECH_VOLUME);
       const rate = this._speech.setRate(DEFAULT_SPEECH_RATE);
-      saveSpeechSettings({ volume, rate });
+      this._speech.setVoice('ja', '');
+      this._speech.setVoice('en', '');
+      saveSpeechSettings({ volume, rate, voices: this._speech.voiceByLang });
       this._syncSpeechPanelUi();
     });
     speechActions.appendChild(speechPreviewBtn);
@@ -1898,6 +1927,7 @@ class UrouroController {
     speechPanel.appendChild(speechPanelHeader);
     speechPanel.appendChild(speechVolumeField);
     speechPanel.appendChild(speechRateField);
+    speechPanel.appendChild(speechVoiceField);
     speechPanel.appendChild(speechActions);
 
     shell.appendChild(toolbar);
@@ -1914,6 +1944,10 @@ class UrouroController {
     this.speechRateLabelEl = speechRateLabel;
     this.speechRateInputEl = speechRateInput;
     this.speechRateValueEl = speechRateValue;
+    this.speechVoiceFieldEl = speechVoiceField;
+    this.speechVoiceLabelEl = speechVoiceLabel;
+    this.speechVoiceSelectEl = speechVoiceSelect;
+    this._speechVoiceSig = '';
     this.speechPreviewBtnEl = speechPreviewBtn;
     this.speechResetBtnEl = speechResetBtn;
     this._syncSpeechUi();
@@ -7230,11 +7264,16 @@ class UrouroController {
     return `${Number(rate).toFixed(2).replace(/0$/, '')}×`;
   }
 
+  _speechUiLang() {
+    return this._speechFallbackLang().startsWith('en') ? 'en' : 'ja';
+  }
+
   _syncSpeechPanelUi() {
     if (!this.speechPanelEl || !this._speech) return;
     if (this.speechPanelTitleEl) this.speechPanelTitleEl.textContent = tr('urouro.speech.settingsTitle');
     if (this.speechVolumeLabelEl) this.speechVolumeLabelEl.textContent = tr('urouro.speech.volume');
     if (this.speechRateLabelEl) this.speechRateLabelEl.textContent = tr('urouro.speech.rate');
+    if (this.speechVoiceLabelEl) this.speechVoiceLabelEl.textContent = tr('urouro.speech.voice');
     if (this.speechPreviewBtnEl) this.speechPreviewBtnEl.textContent = tr('urouro.speech.preview');
     if (this.speechResetBtnEl) this.speechResetBtnEl.textContent = tr('urouro.speech.reset');
     const volumePct = Math.round(this._speech.volume * 100);
@@ -7242,6 +7281,35 @@ class UrouroController {
     if (this.speechVolumeValueEl) this.speechVolumeValueEl.textContent = `${volumePct}%`;
     if (this.speechRateInputEl) this.speechRateInputEl.value = String(this._speech.rate);
     if (this.speechRateValueEl) this.speechRateValueEl.textContent = this._formatSpeechRateLabel(this._speech.rate);
+
+    if (this.speechVoiceFieldEl && this.speechVoiceSelectEl) {
+      const uiLang = this._speechUiLang();
+      const candidates = this._speech.getAvailableVoices(uiLang);
+      if (candidates.length <= 1) {
+        this.speechVoiceFieldEl.hidden = true;
+      } else {
+        this.speechVoiceFieldEl.hidden = false;
+        const autoLabel = tr('urouro.speech.voiceAuto');
+        const sig = `${uiLang}|${autoLabel}|${candidates.map(v => `${v.voiceURI || v.name}:${v.name}`).join('\n')}`;
+        if (this._speechVoiceSig !== sig) {
+          this._speechVoiceSig = sig;
+          this.speechVoiceSelectEl.replaceChildren();
+          const autoOpt = document.createElement('option');
+          autoOpt.value = '';
+          autoOpt.textContent = autoLabel;
+          this.speechVoiceSelectEl.appendChild(autoOpt);
+          for (const voice of candidates) {
+            const opt = document.createElement('option');
+            opt.value = voice.voiceURI || voice.name;
+            opt.textContent = voice.name;
+            this.speechVoiceSelectEl.appendChild(opt);
+          }
+        }
+        const saved = this._speech.getVoice(uiLang);
+        const hasSaved = saved && candidates.some(v => (v.voiceURI || v.name) === saved);
+        this.speechVoiceSelectEl.value = hasSaved ? saved : '';
+      }
+    }
   }
 
   _toggleSpeechPanel(force) {

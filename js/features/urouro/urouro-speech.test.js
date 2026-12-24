@@ -11,6 +11,7 @@ import {
   formatSpeechText,
   detectSpeechLang,
   pitchForPubkey,
+  listVoicesForUiLang,
   pickVoiceForLang,
   UrouroSpeechReader
 } from './urouro-speech.js';
@@ -133,6 +134,51 @@ describe('urouro-speech helpers', () => {
     expect(pickVoiceForLang(voices, 'en-AU').name).toBe('Prefix EN');
     expect(pickVoiceForLang(voices, 'fr-FR')).toBeNull();
     expect(pickVoiceForLang([], 'ja-JP')).toBeNull();
+  });
+
+  it('lists voices filtered by UI language with en-US priority and en fallback', () => {
+    const voices = [
+      { name: 'Remote JA B', voiceURI: 'ja-b', lang: 'ja-JP', localService: false, default: false },
+      { name: 'Local JA Z', voiceURI: 'ja-z', lang: 'ja_JP', localService: true, default: false },
+      { name: 'Local JA A', voiceURI: 'ja-a', lang: 'ja', localService: true, default: false },
+      { name: 'Local JA A Dup', voiceURI: 'ja-a', lang: 'ja-JP', localService: true, default: false },
+      { name: 'Default JA', voiceURI: 'ja-def', lang: 'ja-JP', localService: true, default: true },
+      { name: 'EN-GB Voice', voiceURI: 'en-gb', lang: 'en-GB', localService: true, default: true },
+      { name: 'EN-US Remote', voiceURI: 'en-us-r', lang: 'en-US', localService: false, default: false },
+      { name: 'EN-US Local', voiceURI: 'en-us-l', lang: 'en_US', localService: true, default: false },
+      { name: 'FR Voice', voiceURI: 'fr', lang: 'fr-FR', localService: true, default: false }
+    ];
+
+    expect(listVoicesForUiLang(voices, 'ja').map(v => v.voiceURI)).toEqual([
+      'ja-def',
+      'ja-a',
+      'ja-z',
+      'ja-b'
+    ]);
+    expect(listVoicesForUiLang(voices, 'en').map(v => v.voiceURI)).toEqual([
+      'en-us-l',
+      'en-us-r'
+    ]);
+
+    const nonUsEnglish = [
+      { name: 'EN-GB Voice', voiceURI: 'en-gb', lang: 'en-GB', localService: true, default: false },
+      { name: 'EN-AU Voice', voiceURI: 'en-au', lang: 'en-AU', localService: false, default: true }
+    ];
+    expect(listVoicesForUiLang(nonUsEnglish, 'en').map(v => v.voiceURI)).toEqual([
+      'en-gb',
+      'en-au'
+    ]);
+    expect(listVoicesForUiLang([], 'ja')).toEqual([]);
+  });
+
+  it('prefers preferredVoiceUri by voiceURI or name in pickVoiceForLang', () => {
+    const voices = [
+      { name: 'Remote JA', voiceURI: 'uri-remote-ja', lang: 'ja-JP', localService: false, default: false },
+      { name: 'Local JA', voiceURI: 'uri-local-ja', lang: 'ja-JP', localService: true, default: true }
+    ];
+    expect(pickVoiceForLang(voices, 'ja-JP', 'uri-remote-ja').name).toBe('Remote JA');
+    expect(pickVoiceForLang(voices, 'ja-JP', 'Remote JA').name).toBe('Remote JA');
+    expect(pickVoiceForLang(voices, 'ja-JP', 'missing-uri').name).toBe('Local JA');
   });
 });
 
@@ -285,14 +331,56 @@ describe('UrouroSpeechReader', () => {
       getItem: (k) => (store.has(k) ? store.get(k) : null),
       setItem: (k, v) => { store.set(k, v); }
     };
-    expect(loadSpeechSettings(fakeStorage)).toEqual({ volume: 0.5, rate: 1.0 });
-    expect(saveSpeechSettings({ volume: 0.8, rate: 1.35 }, fakeStorage)).toEqual({ volume: 0.8, rate: 1.35 });
-    expect(JSON.parse(store.get(UROURO_SPEECH_SETTINGS_KEY))).toEqual({ volume: 0.8, rate: 1.35 });
-    expect(loadSpeechSettings(fakeStorage)).toEqual({ volume: 0.8, rate: 1.35 });
+    expect(loadSpeechSettings(fakeStorage)).toEqual({
+      volume: 0.5,
+      rate: 1.0,
+      voices: { ja: '', en: '' }
+    });
+    expect(saveSpeechSettings({ volume: 0.8, rate: 1.35 }, fakeStorage)).toEqual({
+      volume: 0.8,
+      rate: 1.35,
+      voices: { ja: '', en: '' }
+    });
+    expect(JSON.parse(store.get(UROURO_SPEECH_SETTINGS_KEY))).toEqual({
+      volume: 0.8,
+      rate: 1.35,
+      voices: { ja: '', en: '' }
+    });
+    expect(loadSpeechSettings(fakeStorage)).toEqual({
+      volume: 0.8,
+      rate: 1.35,
+      voices: { ja: '', en: '' }
+    });
+
+    // Persists per-language voice URIs and stays backward compatible when omitted
+    expect(saveSpeechSettings({
+      volume: 0.6,
+      rate: 1.1,
+      voices: { ja: ' uri-ja ', en: 'uri-en' }
+    }, fakeStorage)).toEqual({
+      volume: 0.6,
+      rate: 1.1,
+      voices: { ja: 'uri-ja', en: 'uri-en' }
+    });
+    expect(loadSpeechSettings(fakeStorage)).toEqual({
+      volume: 0.6,
+      rate: 1.1,
+      voices: { ja: 'uri-ja', en: 'uri-en' }
+    });
+    store.set(UROURO_SPEECH_SETTINGS_KEY, JSON.stringify({ volume: 0.7, rate: 1.2 }));
+    expect(loadSpeechSettings(fakeStorage)).toEqual({
+      volume: 0.7,
+      rate: 1.2,
+      voices: { ja: '', en: '' }
+    });
 
     // Corrupted JSON falls back cleanly to defaults
     store.set(UROURO_SPEECH_SETTINGS_KEY, '{broken');
-    expect(loadSpeechSettings(fakeStorage)).toEqual({ volume: 0.5, rate: 1.0 });
+    expect(loadSpeechSettings(fakeStorage)).toEqual({
+      volume: 0.5,
+      rate: 1.0,
+      voices: { ja: '', en: '' }
+    });
   });
 
   it('applies setVolume/setRate and supports preview() while disabled', () => {
@@ -318,6 +406,55 @@ describe('UrouroSpeechReader', () => {
     reader.enqueue({ eventId: 'vr1', text: 'ほんばん', lang: 'ja-JP' });
     expect(env.spoken[1].volume).toBe(0.35);
     expect(env.spoken[1].rate).toBe(1.4);
+    reader.destroy();
+  });
+
+  it('applies selected voices per language in preview() and enqueue() and notifies on voiceschanged', () => {
+    const voices = [
+      { name: 'Kyoko', voiceURI: 'ja-kyoko', lang: 'ja-JP', localService: true, default: true },
+      { name: 'Otoya', voiceURI: 'ja-otoya', lang: 'ja', localService: false, default: false },
+      { name: 'Samantha', voiceURI: 'en-samantha', lang: 'en-US', localService: true, default: true },
+      { name: 'Google US', voiceURI: 'en-google', lang: 'en-US', localService: false, default: false }
+    ];
+    const env = createFakeSpeechEnv({ voices });
+    const onStateChange = vi.fn();
+    const reader = new UrouroSpeechReader({
+      windowObj: env.win,
+      voices: { ja: 'ja-otoya', en: '' },
+      onStateChange
+    });
+
+    expect(reader.getVoice('ja')).toBe('ja-otoya');
+    expect(reader.getVoice('en')).toBe('');
+    expect(reader.getAvailableVoices('ja').map(v => v.voiceURI)).toEqual(['ja-kyoko', 'ja-otoya']);
+    expect(reader.getAvailableVoices('en').map(v => v.voiceURI)).toEqual(['en-samantha', 'en-google']);
+
+    // Preview applies selected JA voice and updates utt.lang to voice.lang
+    expect(reader.preview({ text: 'こんにちは', lang: 'ja-JP' })).toBe(true);
+    expect(env.spoken[0].voice.voiceURI).toBe('ja-otoya');
+    expect(env.spoken[0].lang).toBe('ja');
+    env.spoken[0].onend();
+
+    // Selecting EN voice applies to enqueue() for English text without affecting JA
+    reader.setVoice('en', 'en-google');
+    expect(reader.getVoice('en')).toBe('en-google');
+    reader.setEnabled(true, { unlock: false });
+    reader.enqueue({ eventId: 'en1', text: 'Hello', lang: 'en-US' });
+    expect(env.spoken[1].voice.voiceURI).toBe('en-google');
+    expect(env.spoken[1].lang).toBe('en-US');
+    env.spoken[1].onend();
+
+    reader.enqueue({ eventId: 'ja1', text: 'やあ', lang: 'ja-JP' });
+    expect(env.spoken[2].voice.voiceURI).toBe('ja-otoya');
+    expect(env.spoken[2].lang).toBe('ja');
+
+    // voiceschanged notifies listener so UI can refresh voice options
+    onStateChange.mockClear();
+    const callbacks = [...env.listeners.get('voiceschanged')];
+    expect(callbacks.length).toBeGreaterThan(0);
+    callbacks[0]();
+    expect(onStateChange).toHaveBeenCalledTimes(1);
+
     reader.destroy();
   });
 });
