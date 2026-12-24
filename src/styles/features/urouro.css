@@ -3577,6 +3577,13 @@ body.color-theme-okramodoki:not(.theme-light) .urouro-notif-panel .reply-to-cont
   outline-offset: 2px;
 }
 .urouro-speech-panel {
+  /* フォーム共通の range スタイルがテーマ変数を使うため、ライト値で固定する */
+  --border: #e2e8f0;
+  --border-accent: #cbd5e1;
+  --bg-base: #ffffff;
+  --accent: #0284c7;
+  --accent-focus: rgba(2, 132, 199, 0.22);
+  color-scheme: light;
   position: fixed;
   right: max(27px, calc(50vw - 403px));
   bottom: calc(72px + env(safe-area-inset-bottom, 0px));
@@ -3650,11 +3657,16 @@ body.famicom-mode .urouro-speech-panel {
   font-weight: 600;
   color: #0369a1;
 }
-.urouro-speech-range {
+.urouro-speech-panel input[type="range"].urouro-speech-range {
   width: 100%;
   margin: 0;
+  color-scheme: light;
   accent-color: #0284c7;
+  background: #e2e8f0;
   cursor: pointer;
+}
+.urouro-speech-panel input[type="range"].urouro-speech-range:hover {
+  background: #cbd5e1;
 }
 .urouro-speech-actions {
   display: flex;
@@ -3688,7 +3700,7 @@ body.famicom-mode .urouro-speech-panel {
   background: #f1f5f9;
 }
 .urouro-speech-panel-close:focus-visible,
-.urouro-speech-range:focus-visible,
+.urouro-speech-panel input[type="range"].urouro-speech-range:focus-visible,
 .urouro-speech-preview-btn:focus-visible,
 .urouro-speech-reset-btn:focus-visible {
   outline: 2px solid #0284c7;
