@@ -4,6 +4,53 @@
 
 import { getGraphemeClusterEnd } from '../../utils/utils.js';
 
+export const UROURO_SPEECH_SETTINGS_KEY = 'urouro-speech-settings';
+export const DEFAULT_SPEECH_VOLUME = 0.5;
+export const MIN_SPEECH_VOLUME = 0;
+export const MAX_SPEECH_VOLUME = 1;
+export const DEFAULT_SPEECH_RATE = 1.0;
+export const MIN_SPEECH_RATE = 0.5;
+export const MAX_SPEECH_RATE = 1.5;
+
+export function clampSpeechVolume(value) {
+  const num = Number(value);
+  if (!Number.isFinite(num)) return DEFAULT_SPEECH_VOLUME;
+  return Math.round(Math.min(MAX_SPEECH_VOLUME, Math.max(MIN_SPEECH_VOLUME, num)) * 100) / 100;
+}
+
+export function clampSpeechRate(value) {
+  const num = Number(value);
+  if (!Number.isFinite(num)) return DEFAULT_SPEECH_RATE;
+  return Math.round(Math.min(MAX_SPEECH_RATE, Math.max(MIN_SPEECH_RATE, num)) * 100) / 100;
+}
+
+export function loadSpeechSettings(storage = globalThis.localStorage) {
+  try {
+    const raw = storage ? storage.getItem(UROURO_SPEECH_SETTINGS_KEY) : null;
+    if (!raw) return { volume: DEFAULT_SPEECH_VOLUME, rate: DEFAULT_SPEECH_RATE };
+    const parsed = JSON.parse(raw);
+    return {
+      volume: clampSpeechVolume(parsed && parsed.volume),
+      rate: clampSpeechRate(parsed && parsed.rate)
+    };
+  } catch (_e) {
+    return { volume: DEFAULT_SPEECH_VOLUME, rate: DEFAULT_SPEECH_RATE };
+  }
+}
+
+export function saveSpeechSettings({ volume, rate } = {}, storage = globalThis.localStorage) {
+  const payload = {
+    volume: clampSpeechVolume(volume),
+    rate: clampSpeechRate(rate)
+  };
+  try {
+    if (storage) {
+      storage.setItem(UROURO_SPEECH_SETTINGS_KEY, JSON.stringify(payload));
+    }
+  } catch (_e) { }
+  return payload;
+}
+
 const MEDIA_URL_RE = /https?:\/\/[^\s<>"'`]+\.(?:png|jpe?g|gif|webp|avif|svg|mp4|webm|mov)(?:\?[^\s<>"'`]*)?/gi;
 const ANY_URL_RE = /https?:\/\/[^\s<>"'`]+/gi;
 const NOSTR_URI_RE = /nostr:(?:npub1|nprofile1|note1|nevent1|naddr1)[a-z0-9]+/gi;
@@ -132,11 +179,15 @@ export class UrouroSpeechReader {
     windowObj = globalThis.window,
     maxQueueSize = 12,
     maxSpokenIds = 120,
+    volume = DEFAULT_SPEECH_VOLUME,
+    rate = DEFAULT_SPEECH_RATE,
     onStateChange = null
   } = {}) {
     this._win = windowObj;
     this._maxQueueSize = maxQueueSize;
     this._maxSpokenIds = maxSpokenIds;
+    this.volume = clampSpeechVolume(volume);
+    this.rate = clampSpeechRate(rate);
     this._onStateChange = typeof onStateChange === 'function' ? onStateChange : null;
 
     this.enabled = false;
@@ -144,6 +195,7 @@ export class UrouroSpeechReader {
     this._queue = [];
     this._spokenIds = new Set();
     this._currentUtterance = null;
+    this._previewUtterance = null;
     this._utteranceToken = 0;
     this._watchdogTimer = null;
     this._voices = [];
@@ -151,6 +203,16 @@ export class UrouroSpeechReader {
     this._onVoicesChanged = () => {
       this._refreshVoices();
     };
+  }
+
+  setVolume(value) {
+    this.volume = clampSpeechVolume(value);
+    return this.volume;
+  }
+
+  setRate(value) {
+    this.rate = clampSpeechRate(value);
+    return this.rate;
   }
 
   isSupported() {
@@ -232,11 +294,47 @@ export class UrouroSpeechReader {
       try {
         const utt = new this._win.SpeechSynthesisUtterance('');
         utt.volume = 0;
-        utt.rate = 1.25;
+        utt.rate = this.rate;
         this._win.speechSynthesis.speak(utt);
       } catch (_e) { }
     }
     return true;
+  }
+
+  preview({ text, lang = 'ja-JP' } = {}) {
+    if (!this.isSupported() || !text) return false;
+    this.clearQueue();
+    this._refreshVoices();
+    this._bindVoicesListener();
+
+    let utt;
+    try {
+      utt = new this._win.SpeechSynthesisUtterance(text);
+    } catch (_e) {
+      return false;
+    }
+
+    utt.lang = lang || 'ja-JP';
+    const voice = pickVoiceForLang(this._getVoices(), utt.lang);
+    if (voice) utt.voice = voice;
+    utt.volume = this.volume;
+    utt.rate = this.rate;
+    utt.pitch = 1;
+
+    this._previewUtterance = utt;
+    const clearPreview = () => {
+      if (this._previewUtterance === utt) this._previewUtterance = null;
+    };
+    utt.onend = clearPreview;
+    utt.onerror = clearPreview;
+
+    try {
+      this._win.speechSynthesis.speak(utt);
+      return true;
+    } catch (_e) {
+      clearPreview();
+      return false;
+    }
   }
 
   enqueue({ eventId, text, pubkey = '', lang = 'ja-JP' } = {}) {
@@ -301,8 +399,9 @@ export class UrouroSpeechReader {
     utt.lang = item.lang || 'ja-JP';
     const voice = pickVoiceForLang(this._getVoices(), utt.lang);
     if (voice) utt.voice = voice;
+    utt.volume = this.volume;
     utt.pitch = pitchForPubkey(item.pubkey);
-    utt.rate = 1.25;
+    utt.rate = this.rate;
 
     this._utteranceToken += 1;
     const token = this._utteranceToken;
@@ -317,7 +416,8 @@ export class UrouroSpeechReader {
     if (!wasSpeaking) this._notify();
 
     this._clearWatchdog();
-    const timeoutMs = Math.min(30_000, Math.max(8_000, item.text.length * 350 + 5_000));
+    const rateFactor = 1 / Math.max(0.5, this.rate);
+    const timeoutMs = Math.min(45_000, Math.max(8_000, Math.round(item.text.length * 350 * rateFactor) + 5_000));
     this._watchdogTimer = setTimeout(() => {
       if (token !== this._utteranceToken) return;
       try {
@@ -338,6 +438,7 @@ export class UrouroSpeechReader {
     this._clearWatchdog();
     this._queue = [];
     this._currentUtterance = null;
+    this._previewUtterance = null;
     if (this.isSupported()) {
       try {
         this._win.speechSynthesis.cancel();

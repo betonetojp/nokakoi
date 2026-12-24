@@ -29,7 +29,17 @@ import { UrouroEngine, UROURO_ACTION_KIND, UROURO_ACTION_KINDS, UROURO_ACTIONS, 
 import { UROURO_BETA, UROURO_BETA_GROUND_MESSAGE, UROURO_T_TAG } from './urouro-env.js';
 import { UrouroRenderer, computeSky, computeNextShootingStar, frameIntervalMsFor } from './urouro-avatar-dom.js';
 import { DropLeader } from './urouro-drop-leader.js';
-import { UrouroSpeechReader, formatSpeechText, detectSpeechLang } from './urouro-speech.js';
+import {
+  UrouroSpeechReader,
+  formatSpeechText,
+  detectSpeechLang,
+  loadSpeechSettings,
+  saveSpeechSettings,
+  DEFAULT_SPEECH_VOLUME,
+  DEFAULT_SPEECH_RATE,
+  MIN_SPEECH_RATE,
+  MAX_SPEECH_RATE
+} from './urouro-speech.js';
 import {
   INVEST_MAX_STAKE,
   INVEST_STAKE_CHOICES,
@@ -475,6 +485,13 @@ const FALLBACK_TEXT = {
   'urouro.history.title': '広場の履歴',
   'urouro.history.empty': 'まだ投稿がないよ',
   'urouro.speech.title': '吹き出し読み上げ',
+  'urouro.speech.titleHint': '吹き出し読み上げ（長押し・右クリックで音量と速度）',
+  'urouro.speech.settingsTitle': '読み上げ設定',
+  'urouro.speech.volume': '音量',
+  'urouro.speech.rate': '速度',
+  'urouro.speech.preview': '試聴',
+  'urouro.speech.reset': 'リセット',
+  'urouro.speech.previewSample': 'こんにちは、うろうろ広場だよ',
   'urouro.smallStageDropsPaused': '広場が小さい間はアイテムは落ちてこないよ',
   'urouro.coinEvent.name': 'ウーロコインシャワー',
   'urouro.coinEvent.count': '{count}まい',
@@ -860,8 +877,22 @@ class UrouroController {
     this._plazaHistory = [];
     this._plazaHistoryIds = new Set();
     // 吹き出し自動読み上げ（既定オフ。Web Speech API 対応環境だけボタンを出す）
+    const speechSettings = loadSpeechSettings();
     this.speechBtnEl = null;
+    this.speechPanelEl = null;
+    this.speechPanelTitleEl = null;
+    this.speechVolumeLabelEl = null;
+    this.speechVolumeInputEl = null;
+    this.speechVolumeValueEl = null;
+    this.speechRateLabelEl = null;
+    this.speechRateInputEl = null;
+    this.speechRateValueEl = null;
+    this.speechPreviewBtnEl = null;
+    this.speechResetBtnEl = null;
+    this._speechLongPressTimer = null;
     this._speech = new UrouroSpeechReader({
+      volume: speechSettings.volume,
+      rate: speechSettings.rate,
       onStateChange: () => this._syncSpeechUi()
     });
 
@@ -1746,15 +1777,145 @@ class UrouroController {
     speechBtn.className = 'urouro-speech-btn';
     speechBtn.appendChild(createPlazaIcon('icon/voice-off.png'));
     speechBtn.setAttribute('aria-pressed', 'false');
+    let speechLongPressTriggered = false;
+    speechBtn.addEventListener('pointerdown', (e) => {
+      if (e.button && e.button !== 0) return;
+      speechLongPressTriggered = false;
+      this._clearSpeechLongPress();
+      this._speechLongPressTimer = setTimeout(() => {
+        this._speechLongPressTimer = null;
+        speechLongPressTriggered = true;
+        this._toggleSpeechPanel();
+      }, 600);
+    });
+    speechBtn.addEventListener('pointerup', () => this._clearSpeechLongPress());
+    speechBtn.addEventListener('pointerleave', () => this._clearSpeechLongPress());
+    speechBtn.addEventListener('pointercancel', () => this._clearSpeechLongPress());
+    speechBtn.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      this._clearSpeechLongPress();
+      this._toggleSpeechPanel();
+    });
     speechBtn.addEventListener('click', (e) => {
       e.stopPropagation();
+      if (speechLongPressTriggered) {
+        speechLongPressTriggered = false;
+        e.preventDefault();
+        return;
+      }
       this._toggleBubbleSpeech();
     });
+
+    const speechPanel = document.createElement('div');
+    speechPanel.className = 'urouro-speech-panel';
+    speechPanel.hidden = true;
+    speechPanel.addEventListener('click', (e) => e.stopPropagation());
+
+    const speechPanelHeader = document.createElement('div');
+    speechPanelHeader.className = 'urouro-speech-panel-header';
+    const speechPanelTitle = document.createElement('span');
+    speechPanelTitle.className = 'urouro-speech-panel-title';
+    const speechPanelClose = document.createElement('button');
+    speechPanelClose.type = 'button';
+    speechPanelClose.className = 'urouro-speech-panel-close';
+    speechPanelClose.textContent = '×';
+    speechPanelClose.addEventListener('click', () => this._toggleSpeechPanel(false));
+    speechPanelHeader.appendChild(speechPanelTitle);
+    speechPanelHeader.appendChild(speechPanelClose);
+
+    const speechVolumeField = document.createElement('div');
+    speechVolumeField.className = 'urouro-speech-field';
+    const speechVolumeRow = document.createElement('div');
+    speechVolumeRow.className = 'urouro-speech-field-row';
+    const speechVolumeLabel = document.createElement('label');
+    speechVolumeLabel.setAttribute('for', 'urouro-speech-volume');
+    const speechVolumeValue = document.createElement('span');
+    speechVolumeValue.className = 'urouro-speech-value';
+    speechVolumeRow.appendChild(speechVolumeLabel);
+    speechVolumeRow.appendChild(speechVolumeValue);
+    const speechVolumeInput = document.createElement('input');
+    speechVolumeInput.id = 'urouro-speech-volume';
+    speechVolumeInput.className = 'urouro-speech-range';
+    speechVolumeInput.type = 'range';
+    speechVolumeInput.min = '0';
+    speechVolumeInput.max = '100';
+    speechVolumeInput.step = '5';
+    speechVolumeInput.addEventListener('input', () => {
+      if (!this._speech) return;
+      const volume = this._speech.setVolume(Number(speechVolumeInput.value) / 100);
+      saveSpeechSettings({ volume, rate: this._speech.rate });
+      this._syncSpeechPanelUi();
+    });
+    speechVolumeField.appendChild(speechVolumeRow);
+    speechVolumeField.appendChild(speechVolumeInput);
+
+    const speechRateField = document.createElement('div');
+    speechRateField.className = 'urouro-speech-field';
+    const speechRateRow = document.createElement('div');
+    speechRateRow.className = 'urouro-speech-field-row';
+    const speechRateLabel = document.createElement('label');
+    speechRateLabel.setAttribute('for', 'urouro-speech-rate');
+    const speechRateValue = document.createElement('span');
+    speechRateValue.className = 'urouro-speech-value';
+    speechRateRow.appendChild(speechRateLabel);
+    speechRateRow.appendChild(speechRateValue);
+    const speechRateInput = document.createElement('input');
+    speechRateInput.id = 'urouro-speech-rate';
+    speechRateInput.className = 'urouro-speech-range';
+    speechRateInput.type = 'range';
+    speechRateInput.min = String(MIN_SPEECH_RATE);
+    speechRateInput.max = String(MAX_SPEECH_RATE);
+    speechRateInput.step = '0.05';
+    speechRateInput.addEventListener('input', () => {
+      if (!this._speech) return;
+      const rate = this._speech.setRate(Number(speechRateInput.value));
+      saveSpeechSettings({ volume: this._speech.volume, rate });
+      this._syncSpeechPanelUi();
+    });
+    speechRateField.appendChild(speechRateRow);
+    speechRateField.appendChild(speechRateInput);
+
+    const speechActions = document.createElement('div');
+    speechActions.className = 'urouro-speech-actions';
+    const speechPreviewBtn = document.createElement('button');
+    speechPreviewBtn.type = 'button';
+    speechPreviewBtn.className = 'urouro-speech-preview-btn';
+    speechPreviewBtn.addEventListener('click', () => this._previewBubbleSpeech());
+    const speechResetBtn = document.createElement('button');
+    speechResetBtn.type = 'button';
+    speechResetBtn.className = 'urouro-speech-reset-btn';
+    speechResetBtn.addEventListener('click', () => {
+      if (!this._speech) return;
+      const volume = this._speech.setVolume(DEFAULT_SPEECH_VOLUME);
+      const rate = this._speech.setRate(DEFAULT_SPEECH_RATE);
+      saveSpeechSettings({ volume, rate });
+      this._syncSpeechPanelUi();
+    });
+    speechActions.appendChild(speechPreviewBtn);
+    speechActions.appendChild(speechResetBtn);
+
+    speechPanel.appendChild(speechPanelHeader);
+    speechPanel.appendChild(speechVolumeField);
+    speechPanel.appendChild(speechRateField);
+    speechPanel.appendChild(speechActions);
+
     shell.appendChild(toolbar);
     shell.appendChild(stageWrap);
     shell.appendChild(composeBtn);
     shell.appendChild(speechBtn);
+    shell.appendChild(speechPanel);
     this.speechBtnEl = speechBtn;
+    this.speechPanelEl = speechPanel;
+    this.speechPanelTitleEl = speechPanelTitle;
+    this.speechVolumeLabelEl = speechVolumeLabel;
+    this.speechVolumeInputEl = speechVolumeInput;
+    this.speechVolumeValueEl = speechVolumeValue;
+    this.speechRateLabelEl = speechRateLabel;
+    this.speechRateInputEl = speechRateInput;
+    this.speechRateValueEl = speechRateValue;
+    this.speechPreviewBtnEl = speechPreviewBtn;
+    this.speechResetBtnEl = speechResetBtn;
     this._syncSpeechUi();
     bottomLeft.appendChild(actionWrap);
     shell.appendChild(bottomLeft);
@@ -1771,6 +1932,7 @@ class UrouroController {
       if (this.jukeboxPanelEl) this.jukeboxPanelEl.hidden = true;
       if (this.notifPanelEl) this.notifPanelEl.hidden = true;
       if (this.seasonalGuideEl) this.seasonalGuideEl.hidden = true;
+      if (this.speechPanelEl) this.speechPanelEl.hidden = true;
       this._toggleItemBox(false);
       if (this.signPanelEl) {
         this.signPanelEl.hidden = !this.signPanelEl.hidden;
@@ -1803,6 +1965,7 @@ class UrouroController {
       if (this.jukeboxPanelEl) this.jukeboxPanelEl.hidden = true;
       if (this.notifPanelEl) this.notifPanelEl.hidden = true;
       if (this.seasonalGuideEl) this.seasonalGuideEl.hidden = true;
+      if (this.speechPanelEl) this.speechPanelEl.hidden = true;
       this._toggleItemBox();
     });
     stage.appendChild(bagBtn);
@@ -1819,6 +1982,7 @@ class UrouroController {
       if (this.signPanelEl) this.signPanelEl.hidden = true;
       if (this.notifPanelEl) this.notifPanelEl.hidden = true;
       if (this.seasonalGuideEl) this.seasonalGuideEl.hidden = true;
+      if (this.speechPanelEl) this.speechPanelEl.hidden = true;
       this._toggleItemBox(false);
       if (this.jukeboxPanelEl) {
         this.jukeboxPanelEl.hidden = !this.jukeboxPanelEl.hidden;
@@ -1875,6 +2039,7 @@ class UrouroController {
       if (this.signPanelEl) this.signPanelEl.hidden = true;
       if (this.jukeboxPanelEl) this.jukeboxPanelEl.hidden = true;
       if (this.notifPanelEl) this.notifPanelEl.hidden = true;
+      if (this.speechPanelEl) this.speechPanelEl.hidden = true;
       this._toggleItemBox(false);
       if (this.seasonalGuideEl) {
         this.seasonalGuideEl.hidden = !this.seasonalGuideEl.hidden;
@@ -2105,6 +2270,7 @@ class UrouroController {
     });
 
     composeBtn.addEventListener('click', () => {
+      if (this.speechPanelEl) this.speechPanelEl.hidden = true;
       if (isUrouroComposerOpen()) {
         closeComposerForUrouro();
       } else {
@@ -3368,6 +3534,7 @@ class UrouroController {
     if (this.signPanelEl) this.signPanelEl.hidden = true;
     if (this.jukeboxPanelEl) this.jukeboxPanelEl.hidden = true;
     if (this.seasonalGuideEl) this.seasonalGuideEl.hidden = true;
+    if (this.speechPanelEl) this.speechPanelEl.hidden = true;
     this._closeEventDetailModal();
     this._closeProfileModal();
     if (isUrouroComposerOpen()) {
@@ -5354,6 +5521,10 @@ class UrouroController {
       this.signPanelEl.hidden = true;
       return true;
     }
+    if (this.speechPanelEl && !this.speechPanelEl.hidden) {
+      this._toggleSpeechPanel(false);
+      return true;
+    }
     if (includeHistory && this.historyPanelEl && !this.historyPanelEl.hidden) {
       this._toggleHistoryPanel(false);
       return true;
@@ -6830,6 +7001,7 @@ class UrouroController {
     if (this.jukeboxPanelEl) this.jukeboxPanelEl.hidden = true;
     this._toggleItemBox(false);
     if (this.seasonalGuideEl) this.seasonalGuideEl.hidden = true;
+    if (this.speechPanelEl) this.speechPanelEl.hidden = true;
     this.notifPanelEl.hidden = false;
     this._markTutorialCounter('notifOpens');
     // 事前描画済みならそのまま見せる（変化があれば描き直す）
@@ -7047,19 +7219,73 @@ class UrouroController {
   // 新規購読・履歴取得はしない。タブを離れても保持し、再入場で続きが積まれる。
 
   // --- 吹き出し自動読み上げ（Web Speech API） ---
+  _clearSpeechLongPress() {
+    if (this._speechLongPressTimer) {
+      clearTimeout(this._speechLongPressTimer);
+      this._speechLongPressTimer = null;
+    }
+  }
+
+  _formatSpeechRateLabel(rate) {
+    return `${Number(rate).toFixed(2).replace(/0$/, '')}×`;
+  }
+
+  _syncSpeechPanelUi() {
+    if (!this.speechPanelEl || !this._speech) return;
+    if (this.speechPanelTitleEl) this.speechPanelTitleEl.textContent = tr('urouro.speech.settingsTitle');
+    if (this.speechVolumeLabelEl) this.speechVolumeLabelEl.textContent = tr('urouro.speech.volume');
+    if (this.speechRateLabelEl) this.speechRateLabelEl.textContent = tr('urouro.speech.rate');
+    if (this.speechPreviewBtnEl) this.speechPreviewBtnEl.textContent = tr('urouro.speech.preview');
+    if (this.speechResetBtnEl) this.speechResetBtnEl.textContent = tr('urouro.speech.reset');
+    const volumePct = Math.round(this._speech.volume * 100);
+    if (this.speechVolumeInputEl) this.speechVolumeInputEl.value = String(volumePct);
+    if (this.speechVolumeValueEl) this.speechVolumeValueEl.textContent = `${volumePct}%`;
+    if (this.speechRateInputEl) this.speechRateInputEl.value = String(this._speech.rate);
+    if (this.speechRateValueEl) this.speechRateValueEl.textContent = this._formatSpeechRateLabel(this._speech.rate);
+  }
+
+  _toggleSpeechPanel(force) {
+    if (!this.speechPanelEl) return;
+    const supported = !!(this._speech && this._speech.isSupported());
+    if (!supported) {
+      this.speechPanelEl.hidden = true;
+      return;
+    }
+    const next = typeof force === 'boolean' ? force : this.speechPanelEl.hidden;
+    if (next) {
+      this._setHighfiveTargeting(false);
+      if (this.signPanelEl) this.signPanelEl.hidden = true;
+      if (this.jukeboxPanelEl) this.jukeboxPanelEl.hidden = true;
+      if (this.notifPanelEl) this.notifPanelEl.hidden = true;
+      if (this.seasonalGuideEl) this.seasonalGuideEl.hidden = true;
+      this._toggleItemBox(false);
+      this._syncSpeechPanelUi();
+    }
+    this.speechPanelEl.hidden = !next;
+  }
+
+  _previewBubbleSpeech() {
+    if (!this._speech || !this._speech.isSupported()) return;
+    this._speech.preview({
+      text: tr('urouro.speech.previewSample'),
+      lang: this._speechFallbackLang()
+    });
+  }
+
   _syncSpeechUi() {
     if (!this.speechBtnEl) return;
     const supported = !!(this._speech && this._speech.isSupported());
     this.speechBtnEl.hidden = !supported;
+    if (!supported && this.speechPanelEl) this.speechPanelEl.hidden = true;
     const enabled = supported && this._speech.enabled;
     const speaking = enabled && this._speech.speaking;
     setPlazaIcon(this.speechBtnEl, enabled ? 'icon/voice-on.png' : 'icon/voice-off.png');
     this.speechBtnEl.classList.toggle('is-active', enabled);
     this.speechBtnEl.classList.toggle('is-speaking', speaking);
     this.speechBtnEl.setAttribute('aria-pressed', enabled ? 'true' : 'false');
-    const speechLabel = tr('urouro.speech.title');
-    this.speechBtnEl.title = speechLabel;
-    this.speechBtnEl.setAttribute('aria-label', speechLabel);
+    this.speechBtnEl.title = tr('urouro.speech.titleHint');
+    this.speechBtnEl.setAttribute('aria-label', tr('urouro.speech.title'));
+    this._syncSpeechPanelUi();
   }
 
   _speechFallbackLang() {
@@ -7931,11 +8157,13 @@ class UrouroController {
     this._historyDrag = null;
     this._cancelNotifHistFetch();
     this._stopJukebox();
+    this._clearSpeechLongPress();
     if (this._speech) this._speech.clearQueue();
     if (this.signPanelEl) this.signPanelEl.hidden = true;
     if (this.seasonalGuideEl) this.seasonalGuideEl.hidden = true;
     if (this.jukeboxPanelEl) this.jukeboxPanelEl.hidden = true;
     if (this.notifPanelEl) this.notifPanelEl.hidden = true;
+    if (this.speechPanelEl) this.speechPanelEl.hidden = true;
     this._toggleHistoryPanel(false);
     this._closeActionMenu();
     this._toggleItemBox(false);
@@ -7999,7 +8227,8 @@ export function _resetUrouroControllerForTest() {
   const timerFields = [
     '_equipmentPublishTimer', '_equipmentBatchTimer', '_returnBoostTimer',
     '_rewardToastTimer', '_coinResultTimer', '_jukeboxAdvanceTimer',
-    '_jukeboxFadeTimer', '_notifHistTimer', '_shootingStarTimer'
+    '_jukeboxFadeTimer', '_notifHistTimer', '_shootingStarTimer',
+    '_speechLongPressTimer'
   ];
   for (const field of timerFields) {
     if (controller[field]) clearTimeout(controller[field]);

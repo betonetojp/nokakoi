@@ -1,5 +1,12 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
+  UROURO_SPEECH_SETTINGS_KEY,
+  DEFAULT_SPEECH_VOLUME,
+  DEFAULT_SPEECH_RATE,
+  clampSpeechVolume,
+  clampSpeechRate,
+  loadSpeechSettings,
+  saveSpeechSettings,
   isSpeechSynthesisSupported,
   formatSpeechText,
   detectSpeechLang,
@@ -176,7 +183,8 @@ describe('UrouroSpeechReader', () => {
     expect(env.spoken).toHaveLength(1);
     expect(env.spoken[0].text).toBe('いちばん');
     expect(env.spoken[0].voice.name).toBe('Kyoko');
-    expect(env.spoken[0].rate).toBe(1.25);
+    expect(env.spoken[0].volume).toBe(0.5);
+    expect(env.spoken[0].rate).toBe(1.0);
     expect(reader.speaking).toBe(true);
 
     env.spoken[0].onend();
@@ -257,6 +265,59 @@ describe('UrouroSpeechReader', () => {
     expect(env.spoken).toHaveLength(2);
     expect(env.spoken[1].text).toBe('next');
 
+    reader.destroy();
+  });
+
+  it('clamps and persists volume/rate settings safely', () => {
+    expect(DEFAULT_SPEECH_VOLUME).toBe(0.5);
+    expect(DEFAULT_SPEECH_RATE).toBe(1.0);
+    expect(clampSpeechVolume(-1)).toBe(0);
+    expect(clampSpeechVolume(2)).toBe(1);
+    expect(clampSpeechVolume(0.756)).toBe(0.76);
+    expect(clampSpeechVolume(NaN)).toBe(0.5);
+    expect(clampSpeechRate(0.1)).toBe(0.5);
+    expect(clampSpeechRate(3)).toBe(1.5);
+    expect(clampSpeechRate(1.254)).toBe(1.25);
+    expect(clampSpeechRate('bad')).toBe(1.0);
+
+    const store = new Map();
+    const fakeStorage = {
+      getItem: (k) => (store.has(k) ? store.get(k) : null),
+      setItem: (k, v) => { store.set(k, v); }
+    };
+    expect(loadSpeechSettings(fakeStorage)).toEqual({ volume: 0.5, rate: 1.0 });
+    expect(saveSpeechSettings({ volume: 0.8, rate: 1.35 }, fakeStorage)).toEqual({ volume: 0.8, rate: 1.35 });
+    expect(JSON.parse(store.get(UROURO_SPEECH_SETTINGS_KEY))).toEqual({ volume: 0.8, rate: 1.35 });
+    expect(loadSpeechSettings(fakeStorage)).toEqual({ volume: 0.8, rate: 1.35 });
+
+    // Corrupted JSON falls back cleanly to defaults
+    store.set(UROURO_SPEECH_SETTINGS_KEY, '{broken');
+    expect(loadSpeechSettings(fakeStorage)).toEqual({ volume: 0.5, rate: 1.0 });
+  });
+
+  it('applies setVolume/setRate and supports preview() while disabled', () => {
+    const env = createFakeSpeechEnv({
+      voices: [{ name: 'Kyoko', lang: 'ja-JP', localService: true, default: true }]
+    });
+    const reader = new UrouroSpeechReader({ windowObj: env.win });
+    expect(reader.enabled).toBe(false);
+    expect(reader.volume).toBe(0.5);
+    expect(reader.rate).toBe(1.0);
+
+    reader.setVolume(0.35);
+    reader.setRate(1.4);
+    expect(reader.preview({ text: 'てすと', lang: 'ja-JP' })).toBe(true);
+    expect(env.spoken).toHaveLength(1);
+    expect(env.spoken[0].text).toBe('てすと');
+    expect(env.spoken[0].volume).toBe(0.35);
+    expect(env.spoken[0].rate).toBe(1.4);
+    expect(env.spoken[0].voice.name).toBe('Kyoko');
+    env.spoken[0].onend();
+
+    reader.setEnabled(true, { unlock: false });
+    reader.enqueue({ eventId: 'vr1', text: 'ほんばん', lang: 'ja-JP' });
+    expect(env.spoken[1].volume).toBe(0.35);
+    expect(env.spoken[1].rate).toBe(1.4);
     reader.destroy();
   });
 });

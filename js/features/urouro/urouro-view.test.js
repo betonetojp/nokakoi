@@ -4338,9 +4338,17 @@ describe('urouro bubble speech button', () => {
   beforeEach(() => {
     origSpeechSynthesis = window.speechSynthesis;
     origUtterance = window.SpeechSynthesisUtterance;
+    document.body.innerHTML = '';
+    localStorage.removeItem('urouro-speech-settings');
+    _resetUrouroControllerForTest();
   });
 
   afterEach(() => {
+    _resetUrouroControllerForTest();
+    document.body.innerHTML = '';
+    document.body.className = '';
+    localStorage.removeItem('urouro-speech-settings');
+    vi.useRealTimers();
     if (origSpeechSynthesis === undefined) delete window.speechSynthesis;
     else window.speechSynthesis = origSpeechSynthesis;
     if (origUtterance === undefined) delete window.SpeechSynthesisUtterance;
@@ -4398,14 +4406,15 @@ describe('urouro bubble speech button', () => {
     }, Date.now());
     expect(speech.spoken).toHaveLength(0);
 
-    // ON にすると今出ている吹き出しを即座に読み上げる（速度1.25倍）
+    // ON にすると今出ている吹き出しを即座に読み上げる（初期値: 音量50% / 速度1.0x）
     speechBtn.click();
     expect(speechBtn.getAttribute('aria-pressed')).toBe('true');
     expect(speechBtn.classList.contains('is-active')).toBe(true);
     expect(iconSrc(speechBtn)).toBe('icon/voice-on.png');
     expect(speech.spoken).toHaveLength(1);
     expect(speech.spoken[0].text).toBe('はじめまして！');
-    expect(speech.spoken[0].rate).toBe(1.25);
+    expect(speech.spoken[0].volume).toBe(0.5);
+    expect(speech.spoken[0].rate).toBe(1);
 
     // バックフィル投稿は読み上げない
     controller._handleEngineEvent({
@@ -4431,7 +4440,8 @@ describe('urouro bubble speech button', () => {
     }, Date.now());
     expect(speech.spoken).toHaveLength(2);
     expect(speech.spoken[1].text).toBe('こんにちは');
-    expect(speech.spoken[1].rate).toBe(1.25);
+    expect(speech.spoken[1].volume).toBe(0.5);
+    expect(speech.spoken[1].rate).toBe(1);
 
     // 多言語更新後もアイコンと aria-label が保たれる
     controller._refreshTranslations();
@@ -4466,6 +4476,92 @@ describe('urouro bubble speech button', () => {
 
     // 念のためログイン済み状態変数の参照
     expect(myPk).toHaveLength(64);
+  });
+
+  it('opens speech settings via right-click and long-press, persists volume/rate, previews while OFF, resets, and closes on stage/Esc/pause', () => {
+    vi.useFakeTimers();
+    const speech = installFakeSpeech();
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const state = makeState({ pubkey: null });
+    initUrouroView(container, state, makeSettingsManager());
+    resumeUrouroView();
+
+    const speechBtn = container.querySelector('.urouro-speech-btn');
+    const panel = container.querySelector('.urouro-speech-panel');
+    const stage = container.querySelector('.urouro-stage');
+    const volInput = container.querySelector('#urouro-speech-volume');
+    const rateInput = container.querySelector('#urouro-speech-rate');
+    const previewBtn = container.querySelector('.urouro-speech-preview-btn');
+    const resetBtn = container.querySelector('.urouro-speech-reset-btn');
+    const values = () => [...container.querySelectorAll('.urouro-speech-value')].map(el => el.textContent);
+
+    expect(panel).not.toBeNull();
+    expect(panel.hidden).toBe(true);
+    expect(volInput.value).toBe('50');
+    expect(rateInput.value).toBe('1');
+    expect(values()).toEqual(['50%', '1.0×']);
+
+    // 右クリックで開閉できる
+    speechBtn.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    expect(panel.hidden).toBe(false);
+    speechBtn.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    expect(panel.hidden).toBe(true);
+
+    // 長押し（600ms）で開き、直後の click では読み上げ ON にしない
+    speechBtn.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    vi.advanceTimersByTime(600);
+    expect(panel.hidden).toBe(false);
+    speechBtn.click();
+    expect(speechBtn.getAttribute('aria-pressed')).toBe('false');
+
+    // スライダー変更で表示・localStorage・試聴に反映（OFFのまま試聴できる）
+    volInput.value = '80';
+    volInput.dispatchEvent(new Event('input', { bubbles: true }));
+    rateInput.value = '1.25';
+    rateInput.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(values()).toEqual(['80%', '1.25×']);
+    expect(JSON.parse(localStorage.getItem('urouro-speech-settings'))).toEqual({ volume: 0.8, rate: 1.25 });
+
+    previewBtn.click();
+    expect(speech.spoken).toHaveLength(1);
+    expect(speech.spoken[0].volume).toBe(0.8);
+    expect(speech.spoken[0].rate).toBe(1.25);
+
+    // 通常のライブ読み上げにも反映される
+    const controller = _getUrouroControllerForTest();
+    speechBtn.click();
+    controller._handleEngineEvent({
+      id: 'styled1',
+      kind: 1,
+      pubkey: 'c'.repeat(64),
+      created_at: Math.floor(Date.now() / 1000),
+      content: 'テスト発話',
+      tags: []
+    }, Date.now());
+    expect(speech.spoken[speech.spoken.length - 1].volume).toBe(0.8);
+    expect(speech.spoken[speech.spoken.length - 1].rate).toBe(1.25);
+
+    // リセットで 50% / 1.0× に戻る
+    resetBtn.click();
+    expect(volInput.value).toBe('50');
+    expect(rateInput.value).toBe('1');
+    expect(values()).toEqual(['50%', '1.0×']);
+    expect(JSON.parse(localStorage.getItem('urouro-speech-settings'))).toEqual({ volume: 0.5, rate: 1 });
+
+    // ステージクリック・Esc・pause() で閉じる
+    stage.click();
+    expect(panel.hidden).toBe(true);
+
+    speechBtn.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    expect(panel.hidden).toBe(false);
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(panel.hidden).toBe(true);
+
+    speechBtn.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    expect(panel.hidden).toBe(false);
+    pauseUrouroView();
+    expect(panel.hidden).toBe(true);
   });
 });
 

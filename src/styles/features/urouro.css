@@ -3529,6 +3529,8 @@ body.color-theme-okramodoki:not(.theme-light) .urouro-notif-panel .reply-to-cont
   align-items: center;
   justify-content: center;
   cursor: pointer;
+  -webkit-touch-callout: none;
+  user-select: none;
   transition: transform 0.18s ease, background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, box-shadow 0.18s ease;
 }
 .urouro-compose-btn[hidden] ~ .urouro-speech-btn {
@@ -3571,6 +3573,124 @@ body.color-theme-okramodoki:not(.theme-light) .urouro-notif-panel .reply-to-cont
   .urouro-speech-btn.is-speaking { animation: none; }
 }
 .urouro-speech-btn:focus-visible {
+  outline: 2px solid #0284c7;
+  outline-offset: 2px;
+}
+.urouro-speech-panel {
+  position: fixed;
+  right: max(27px, calc(50vw - 403px));
+  bottom: calc(72px + env(safe-area-inset-bottom, 0px));
+  width: min(240px, calc(100vw - 32px));
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(203, 213, 225, 0.92);
+  background: rgba(255, 255, 255, 0.96);
+  color: #0f172a;
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.18), 0 2px 8px rgba(15, 23, 42, 0.08);
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 0.84rem;
+}
+.urouro-shell.urouro-fullscreen .urouro-speech-panel {
+  right: calc(var(--urouro-plaza-edge) + 10px);
+  z-index: 156;
+}
+.urouro-speech-panel[hidden] {
+  display: none;
+}
+body.famicom-mode .urouro-speech-panel {
+  background: #ffffff;
+  color: #0f172a;
+}
+.urouro-speech-panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.urouro-speech-panel-title {
+  font-weight: 700;
+  font-size: 0.86rem;
+  color: #0f172a;
+}
+.urouro-speech-panel-close {
+  border: none;
+  background: transparent;
+  color: #64748b;
+  font-size: 1.1rem;
+  line-height: 1;
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.urouro-speech-panel-close:hover {
+  background: #f1f5f9;
+  color: #0f172a;
+}
+.urouro-speech-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.urouro-speech-field-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.8rem;
+  color: #334155;
+}
+.urouro-speech-value {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  color: #0369a1;
+}
+.urouro-speech-range {
+  width: 100%;
+  margin: 0;
+  accent-color: #0284c7;
+  cursor: pointer;
+}
+.urouro-speech-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 2px;
+}
+.urouro-speech-preview-btn,
+.urouro-speech-reset-btn {
+  flex: 1;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+  color: #0f172a;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.urouro-speech-preview-btn {
+  border-color: rgba(14, 165, 233, 0.7);
+  background: #e0f2fe;
+  color: #0369a1;
+}
+.urouro-speech-preview-btn:hover {
+  background: #bae6fd;
+}
+.urouro-speech-reset-btn:hover {
+  background: #f1f5f9;
+}
+.urouro-speech-panel-close:focus-visible,
+.urouro-speech-range:focus-visible,
+.urouro-speech-preview-btn:focus-visible,
+.urouro-speech-reset-btn:focus-visible {
   outline: 2px solid #0284c7;
   outline-offset: 2px;
 }
