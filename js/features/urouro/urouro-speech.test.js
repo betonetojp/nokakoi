@@ -176,6 +176,7 @@ describe('UrouroSpeechReader', () => {
     expect(env.spoken).toHaveLength(1);
     expect(env.spoken[0].text).toBe('いちばん');
     expect(env.spoken[0].voice.name).toBe('Kyoko');
+    expect(env.spoken[0].rate).toBe(1.25);
     expect(reader.speaking).toBe(true);
 
     env.spoken[0].onend();

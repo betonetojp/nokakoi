@@ -1741,9 +1741,21 @@ class UrouroController {
       this._cancelPlazaTransientUi({ includeHistory: true });
     });
 
+    const speechBtn = document.createElement('button');
+    speechBtn.type = 'button';
+    speechBtn.className = 'urouro-speech-btn';
+    speechBtn.appendChild(createPlazaIcon('icon/voice-off.png'));
+    speechBtn.setAttribute('aria-pressed', 'false');
+    speechBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this._toggleBubbleSpeech();
+    });
     shell.appendChild(toolbar);
     shell.appendChild(stageWrap);
     shell.appendChild(composeBtn);
+    shell.appendChild(speechBtn);
+    this.speechBtnEl = speechBtn;
+    this._syncSpeechUi();
     bottomLeft.appendChild(actionWrap);
     shell.appendChild(bottomLeft);
     container.appendChild(shell);
@@ -1937,18 +1949,6 @@ class UrouroController {
     });
     bottomLeft.appendChild(historyBtn);
     this.historyBtnEl = historyBtn;
-    const speechBtn = document.createElement('button');
-    speechBtn.type = 'button';
-    speechBtn.className = 'urouro-speech-btn';
-    speechBtn.appendChild(createPlazaIcon('icon/mute.png'));
-    speechBtn.setAttribute('aria-pressed', 'false');
-    speechBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      this._toggleBubbleSpeech();
-    });
-    bottomLeft.appendChild(speechBtn);
-    this.speechBtnEl = speechBtn;
-    this._syncSpeechUi();
     const historyPanel = document.createElement('div');
     historyPanel.className = 'urouro-history-panel';
     historyPanel.hidden = true;
@@ -7053,7 +7053,7 @@ class UrouroController {
     this.speechBtnEl.hidden = !supported;
     const enabled = supported && this._speech.enabled;
     const speaking = enabled && this._speech.speaking;
-    setPlazaIcon(this.speechBtnEl, enabled ? 'icon/speaker.png' : 'icon/mute.png');
+    setPlazaIcon(this.speechBtnEl, enabled ? 'icon/voice-on.png' : 'icon/voice-off.png');
     this.speechBtnEl.classList.toggle('is-active', enabled);
     this.speechBtnEl.classList.toggle('is-speaking', speaking);
     this.speechBtnEl.setAttribute('aria-pressed', enabled ? 'true' : 'false');

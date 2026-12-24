@@ -232,7 +232,7 @@ export class UrouroSpeechReader {
       try {
         const utt = new this._win.SpeechSynthesisUtterance('');
         utt.volume = 0;
-        utt.rate = 1;
+        utt.rate = 1.25;
         this._win.speechSynthesis.speak(utt);
       } catch (_e) { }
     }
@@ -302,7 +302,7 @@ export class UrouroSpeechReader {
     const voice = pickVoiceForLang(this._getVoices(), utt.lang);
     if (voice) utt.voice = voice;
     utt.pitch = pitchForPubkey(item.pubkey);
-    utt.rate = 1;
+    utt.rate = 1.25;
 
     this._utteranceToken += 1;
     const token = this._utteranceToken;

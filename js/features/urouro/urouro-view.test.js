@@ -4372,16 +4372,17 @@ describe('urouro bubble speech button', () => {
     initUrouroView(container, state, makeSettingsManager());
     resumeUrouroView();
 
-    const bottomLeft = container.querySelector('.urouro-bottom-left');
+    const shell = container.querySelector('.urouro-shell');
+    const composeBtn = container.querySelector('.urouro-compose-btn');
     const speechBtn = container.querySelector('.urouro-speech-btn');
     const iconSrc = (el) => el.querySelector('.urouro-btn-icon')?.dataset.icon;
 
-    expect(speechBtn.parentElement).toBe(bottomLeft);
-    expect(bottomLeft.children[2]).toBe(speechBtn);
+    expect(speechBtn.parentElement).toBe(shell);
+    expect(composeBtn.nextElementSibling).toBe(speechBtn);
     expect(speechBtn.hidden).toBe(false);
     expect(speechBtn.getAttribute('aria-pressed')).toBe('false');
     expect(speechBtn.classList.contains('is-active')).toBe(false);
-    expect(iconSrc(speechBtn)).toBe('icon/mute.png');
+    expect(iconSrc(speechBtn)).toBe('icon/voice-off.png');
 
     const controller = _getUrouroControllerForTest();
     const nowSec = Math.floor(Date.now() / 1000);
@@ -4397,13 +4398,14 @@ describe('urouro bubble speech button', () => {
     }, Date.now());
     expect(speech.spoken).toHaveLength(0);
 
-    // ON にすると今出ている吹き出しを即座に読み上げる
+    // ON にすると今出ている吹き出しを即座に読み上げる（速度1.25倍）
     speechBtn.click();
     expect(speechBtn.getAttribute('aria-pressed')).toBe('true');
     expect(speechBtn.classList.contains('is-active')).toBe(true);
-    expect(iconSrc(speechBtn)).toBe('icon/speaker.png');
+    expect(iconSrc(speechBtn)).toBe('icon/voice-on.png');
     expect(speech.spoken).toHaveLength(1);
     expect(speech.spoken[0].text).toBe('はじめまして！');
+    expect(speech.spoken[0].rate).toBe(1.25);
 
     // バックフィル投稿は読み上げない
     controller._handleEngineEvent({
@@ -4429,10 +4431,11 @@ describe('urouro bubble speech button', () => {
     }, Date.now());
     expect(speech.spoken).toHaveLength(2);
     expect(speech.spoken[1].text).toBe('こんにちは');
+    expect(speech.spoken[1].rate).toBe(1.25);
 
     // 多言語更新後もアイコンと aria-label が保たれる
     controller._refreshTranslations();
-    expect(iconSrc(speechBtn)).toBe('icon/speaker.png');
+    expect(iconSrc(speechBtn)).toBe('icon/voice-on.png');
     expect(speechBtn.getAttribute('aria-label')).toBeTruthy();
 
     // ソース切替（_keepStageAndResubscribe）でキューを止めてクリア
@@ -4452,7 +4455,7 @@ describe('urouro bubble speech button', () => {
     speechBtn.click();
     expect(speechBtn.getAttribute('aria-pressed')).toBe('false');
     expect(speechBtn.classList.contains('is-active')).toBe(false);
-    expect(iconSrc(speechBtn)).toBe('icon/mute.png');
+    expect(iconSrc(speechBtn)).toBe('icon/voice-off.png');
     expect(speech.cancel).toHaveBeenCalledTimes(1);
 
     // 再度 ON → pause() でもクリアされる
