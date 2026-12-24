@@ -4303,3 +4303,166 @@ it('resizes history overlay by dragging its top handle within min/max', () => {
     pauseUrouroView();
   });
 });
+
+describe('urouro bubble speech button', () => {
+  let origSpeechSynthesis;
+  let origUtterance;
+
+  function installFakeSpeech() {
+    const spoken = [];
+    const cancel = vi.fn();
+    class FakeUtterance {
+      constructor(text) {
+        this.text = text;
+        this.lang = '';
+        this.voice = null;
+        this.pitch = 1;
+        this.rate = 1;
+        this.volume = 1;
+        this.onend = null;
+        this.onerror = null;
+      }
+    }
+    const speechSynthesis = {
+      speak: vi.fn((utt) => spoken.push(utt)),
+      cancel,
+      getVoices: vi.fn(() => [{ name: 'Kyoko', lang: 'ja-JP', localService: true, default: true }]),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn()
+    };
+    window.speechSynthesis = speechSynthesis;
+    window.SpeechSynthesisUtterance = FakeUtterance;
+    return { spoken, cancel, speechSynthesis };
+  }
+
+  beforeEach(() => {
+    origSpeechSynthesis = window.speechSynthesis;
+    origUtterance = window.SpeechSynthesisUtterance;
+  });
+
+  afterEach(() => {
+    if (origSpeechSynthesis === undefined) delete window.speechSynthesis;
+    else window.speechSynthesis = origSpeechSynthesis;
+    if (origUtterance === undefined) delete window.SpeechSynthesisUtterance;
+    else window.SpeechSynthesisUtterance = origUtterance;
+  });
+
+  it('hides speaker button when speechSynthesis is unsupported', () => {
+    delete window.speechSynthesis;
+    delete window.SpeechSynthesisUtterance;
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const state = makeState({ pubkey: null });
+    initUrouroView(container, state, makeSettingsManager());
+    resumeUrouroView();
+
+    const speechBtn = container.querySelector('.urouro-speech-btn');
+    expect(speechBtn).not.toBeNull();
+    expect(speechBtn.hidden).toBe(true);
+    pauseUrouroView();
+  });
+
+  it('mounts default-OFF speaker button for guests, reads live and visible bubbles, skips backfill, and clears on pause/hide/source switch', () => {
+    const speech = installFakeSpeech();
+    const myPk = 'a'.repeat(64);
+    const bobPk = 'b'.repeat(64);
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const state = makeState({ pubkey: null });
+    initUrouroView(container, state, makeSettingsManager());
+    resumeUrouroView();
+
+    const bottomLeft = container.querySelector('.urouro-bottom-left');
+    const speechBtn = container.querySelector('.urouro-speech-btn');
+    const iconSrc = (el) => el.querySelector('.urouro-btn-icon')?.dataset.icon;
+
+    expect(speechBtn.parentElement).toBe(bottomLeft);
+    expect(bottomLeft.children[2]).toBe(speechBtn);
+    expect(speechBtn.hidden).toBe(false);
+    expect(speechBtn.getAttribute('aria-pressed')).toBe('false');
+    expect(speechBtn.classList.contains('is-active')).toBe(false);
+    expect(iconSrc(speechBtn)).toBe('icon/mute.png');
+
+    const controller = _getUrouroControllerForTest();
+    const nowSec = Math.floor(Date.now() / 1000);
+
+    // 既定オフの間は読み上げない（画面上の吹き出しとしては保持される）
+    controller._handleEngineEvent({
+      id: 'vis1',
+      kind: 1,
+      pubkey: bobPk,
+      created_at: nowSec,
+      content: 'はじめまして！',
+      tags: []
+    }, Date.now());
+    expect(speech.spoken).toHaveLength(0);
+
+    // ON にすると今出ている吹き出しを即座に読み上げる
+    speechBtn.click();
+    expect(speechBtn.getAttribute('aria-pressed')).toBe('true');
+    expect(speechBtn.classList.contains('is-active')).toBe(true);
+    expect(iconSrc(speechBtn)).toBe('icon/speaker.png');
+    expect(speech.spoken).toHaveLength(1);
+    expect(speech.spoken[0].text).toBe('はじめまして！');
+
+    // バックフィル投稿は読み上げない
+    controller._handleEngineEvent({
+      id: 'bf1',
+      kind: 1,
+      pubkey: bobPk,
+      created_at: nowSec - 60,
+      content: '過去の投稿',
+      tags: [],
+      __backfill: true
+    }, Date.now());
+    speech.spoken[0].onend();
+    expect(speech.spoken).toHaveLength(1);
+
+    // ライブ kind:1 は自動で読み上げる
+    controller._handleEngineEvent({
+      id: 'live1',
+      kind: 1,
+      pubkey: bobPk,
+      created_at: nowSec + 1,
+      content: 'こんにちは https://example.com',
+      tags: []
+    }, Date.now());
+    expect(speech.spoken).toHaveLength(2);
+    expect(speech.spoken[1].text).toBe('こんにちは');
+
+    // 多言語更新後もアイコンと aria-label が保たれる
+    controller._refreshTranslations();
+    expect(iconSrc(speechBtn)).toBe('icon/speaker.png');
+    expect(speechBtn.getAttribute('aria-label')).toBeTruthy();
+
+    // ソース切替（_keepStageAndResubscribe）でキューを止めてクリア
+    speech.cancel.mockClear();
+    controller._keepStageAndResubscribe();
+    expect(speech.cancel).toHaveBeenCalledTimes(1);
+
+    // visibilitychange (hidden) でもクリア
+    speech.cancel.mockClear();
+    Object.defineProperty(document, 'hidden', { value: true, configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(speech.cancel).toHaveBeenCalledTimes(1);
+    Object.defineProperty(document, 'hidden', { value: false, configurable: true });
+
+    // OFF でキャンセル＆状態リセット
+    speech.cancel.mockClear();
+    speechBtn.click();
+    expect(speechBtn.getAttribute('aria-pressed')).toBe('false');
+    expect(speechBtn.classList.contains('is-active')).toBe(false);
+    expect(iconSrc(speechBtn)).toBe('icon/mute.png');
+    expect(speech.cancel).toHaveBeenCalledTimes(1);
+
+    // 再度 ON → pause() でもクリアされる
+    speechBtn.click();
+    speech.cancel.mockClear();
+    pauseUrouroView();
+    expect(speech.cancel).toHaveBeenCalledTimes(1);
+
+    // 念のためログイン済み状態変数の参照
+    expect(myPk).toHaveLength(64);
+  });
+});
+

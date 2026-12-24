@@ -1,0 +1,357 @@
+// ============================================================================
+// うろうろ: Web Speech API による吹き出し自動読み上げモジュール
+// ============================================================================
+
+import { getGraphemeClusterEnd } from '../../utils/utils.js';
+
+const MEDIA_URL_RE = /https?:\/\/[^\s<>"'`]+\.(?:png|jpe?g|gif|webp|avif|svg|mp4|webm|mov)(?:\?[^\s<>"'`]*)?/gi;
+const ANY_URL_RE = /https?:\/\/[^\s<>"'`]+/gi;
+const NOSTR_URI_RE = /nostr:(?:npub1|nprofile1|note1|nevent1|naddr1)[a-z0-9]+/gi;
+const CUSTOM_EMOJI_RE = /:([a-zA-Z0-9_+-]+):/g;
+const HASHTAG_RE = /(^|\s)#([^\s#]+)/g;
+const READABLE_CHAR_RE = /[\p{L}\p{N}]/u;
+
+const KANA_RE = /[\u3040-\u309F\u30A0-\u30FF]/;
+const HANGUL_RE = /[\uAC00-\uD7AF\u1100-\u11FF]/;
+const HAN_RE = /[\u4E00-\u9FFF]/;
+const LATIN_RE = /[A-Za-z]/;
+
+function truncateGraphemes(text, maxLen) {
+  if (!text || maxLen <= 0) return '';
+  let pos = 0;
+  let count = 0;
+  while (pos < text.length && count < maxLen) {
+    const step = getGraphemeClusterEnd(text.slice(pos)) || 1;
+    pos += step;
+    count += 1;
+  }
+  return text.slice(0, pos).trim();
+}
+
+export function isSpeechSynthesisSupported(win = globalThis.window) {
+  return !!(
+    win
+    && typeof win.speechSynthesis === 'object'
+    && win.speechSynthesis !== null
+    && typeof win.speechSynthesis.speak === 'function'
+    && typeof win.speechSynthesis.cancel === 'function'
+    && typeof win.SpeechSynthesisUtterance === 'function'
+  );
+}
+
+export function formatSpeechText(content, tags = [], options = {}) {
+  const maxLen = Number.isFinite(options.maxLen) && options.maxLen > 0 ? Math.floor(options.maxLen) : 120;
+  const cwPrefix = typeof options.cwPrefix === 'string' ? options.cwPrefix : 'CW ';
+  const safeTags = Array.isArray(tags) ? tags : [];
+
+  const cwTag = safeTags.find(tag => Array.isArray(tag) && tag[0] === 'content-warning');
+  if (cwTag) {
+    const reason = cwTag[1] ? String(cwTag[1]).replace(/[\r\n]+/g, ' ').replace(/\s+/g, ' ').trim() : '';
+    if (!reason) return '';
+    return truncateGraphemes(`${cwPrefix}${reason}`, maxLen);
+  }
+
+  if (!content || typeof content !== 'string') return '';
+
+  const emojiShortcodes = new Set();
+  for (const tag of safeTags) {
+    if (Array.isArray(tag) && tag[0] === 'emoji' && tag[1]) {
+      emojiShortcodes.add(String(tag[1]));
+    }
+  }
+
+  let text = content
+    .replace(MEDIA_URL_RE, ' ')
+    .replace(ANY_URL_RE, ' ')
+    .replace(NOSTR_URI_RE, ' ');
+
+  if (emojiShortcodes.size > 0) {
+    text = text.replace(CUSTOM_EMOJI_RE, (full, sc) => (emojiShortcodes.has(sc) ? ' ' : full));
+  }
+
+  text = text
+    .replace(HASHTAG_RE, '$1$2')
+    .replace(/[\r\n]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  if (!text || !READABLE_CHAR_RE.test(text)) return '';
+  return truncateGraphemes(text, maxLen);
+}
+
+export function detectSpeechLang(text, fallbackLang = 'ja-JP') {
+  const src = typeof text === 'string' ? text : '';
+  if (KANA_RE.test(src)) return 'ja-JP';
+  if (HANGUL_RE.test(src)) return 'ko-KR';
+  if (HAN_RE.test(src)) {
+    return String(fallbackLang || '').toLowerCase().startsWith('ja') ? 'ja-JP' : 'zh-CN';
+  }
+  if (LATIN_RE.test(src)) return 'en-US';
+  return fallbackLang || 'ja-JP';
+}
+
+export function pitchForPubkey(pubkey) {
+  let hash = 2166136261;
+  const src = String(pubkey || 'nokakoi');
+  for (let i = 0; i < src.length; i += 1) {
+    hash ^= src.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  const normalized = (hash >>> 0) / 0xFFFFFFFF;
+  return Math.round((0.92 + normalized * 0.20) * 100) / 100;
+}
+
+function voiceScore(voice) {
+  return (voice && voice.localService ? 2 : 0) + (voice && voice.default ? 1 : 0);
+}
+
+export function pickVoiceForLang(voices, lang) {
+  if (!Array.isArray(voices) || voices.length === 0 || !lang) return null;
+  const target = String(lang).toLowerCase().replace(/_/g, '-');
+  const prefix = target.split('-')[0];
+
+  const exact = voices.filter(v => v && typeof v.lang === 'string' && v.lang.toLowerCase().replace(/_/g, '-') === target);
+  if (exact.length > 0) {
+    return exact.reduce((best, curr) => (voiceScore(curr) > voiceScore(best) ? curr : best));
+  }
+
+  const partial = voices.filter(v => {
+    if (!v || typeof v.lang !== 'string') return false;
+    const vLang = v.lang.toLowerCase().replace(/_/g, '-');
+    return vLang === prefix || vLang.startsWith(`${prefix}-`);
+  });
+  if (partial.length > 0) {
+    return partial.reduce((best, curr) => (voiceScore(curr) > voiceScore(best) ? curr : best));
+  }
+
+  return null;
+}
+
+export class UrouroSpeechReader {
+  constructor({
+    windowObj = globalThis.window,
+    maxQueueSize = 12,
+    maxSpokenIds = 120,
+    onStateChange = null
+  } = {}) {
+    this._win = windowObj;
+    this._maxQueueSize = maxQueueSize;
+    this._maxSpokenIds = maxSpokenIds;
+    this._onStateChange = typeof onStateChange === 'function' ? onStateChange : null;
+
+    this.enabled = false;
+    this.speaking = false;
+    this._queue = [];
+    this._spokenIds = new Set();
+    this._currentUtterance = null;
+    this._utteranceToken = 0;
+    this._watchdogTimer = null;
+    this._voices = [];
+    this._voicesListenerBound = false;
+    this._onVoicesChanged = () => {
+      this._refreshVoices();
+    };
+  }
+
+  isSupported() {
+    return isSpeechSynthesisSupported(this._win);
+  }
+
+  _notify() {
+    if (this._onStateChange) {
+      try {
+        this._onStateChange({ enabled: this.enabled, speaking: this.speaking });
+      } catch (_e) { }
+    }
+  }
+
+  _refreshVoices() {
+    if (!this.isSupported()) return [];
+    const synth = this._win.speechSynthesis;
+    if (typeof synth.getVoices === 'function') {
+      try {
+        const list = synth.getVoices();
+        if (Array.isArray(list)) this._voices = list;
+      } catch (_e) { }
+    }
+    return this._voices;
+  }
+
+  _getVoices() {
+    if (this._voices.length > 0) return this._voices;
+    return this._refreshVoices();
+  }
+
+  _bindVoicesListener() {
+    if (this._voicesListenerBound || !this.isSupported()) return;
+    const synth = this._win.speechSynthesis;
+    if (typeof synth.addEventListener === 'function') {
+      try {
+        synth.addEventListener('voiceschanged', this._onVoicesChanged);
+        this._voicesListenerBound = true;
+      } catch (_e) { }
+    }
+  }
+
+  _unbindVoicesListener() {
+    if (!this._voicesListenerBound || !this._win || !this._win.speechSynthesis) return;
+    const synth = this._win.speechSynthesis;
+    if (typeof synth.removeEventListener === 'function') {
+      try {
+        synth.removeEventListener('voiceschanged', this._onVoicesChanged);
+      } catch (_e) { }
+    }
+    this._voicesListenerBound = false;
+  }
+
+  _clearWatchdog() {
+    if (this._watchdogTimer != null) {
+      clearTimeout(this._watchdogTimer);
+      this._watchdogTimer = null;
+    }
+  }
+
+  setEnabled(next, { unlock = true } = {}) {
+    if (!next) {
+      const changed = this.enabled || this.speaking;
+      this.enabled = false;
+      this.clearQueue();
+      if (changed) this._notify();
+      return false;
+    }
+
+    if (!this.isSupported()) return false;
+
+    const wasEnabled = this.enabled;
+    this.enabled = true;
+    this._refreshVoices();
+    this._bindVoicesListener();
+    if (!wasEnabled) this._notify();
+
+    if (unlock && this._queue.length === 0 && !this._currentUtterance) {
+      try {
+        const utt = new this._win.SpeechSynthesisUtterance('');
+        utt.volume = 0;
+        utt.rate = 1;
+        this._win.speechSynthesis.speak(utt);
+      } catch (_e) { }
+    }
+    return true;
+  }
+
+  enqueue({ eventId, text, pubkey = '', lang = 'ja-JP' } = {}) {
+    if (!this.enabled || !this.isSupported() || !text) return false;
+
+    if (eventId) {
+      if (this._spokenIds.has(eventId)) return false;
+      this._spokenIds.add(eventId);
+      while (this._spokenIds.size > this._maxSpokenIds) {
+        const oldest = this._spokenIds.values().next().value;
+        this._spokenIds.delete(oldest);
+      }
+    }
+
+    while (this._queue.length >= this._maxQueueSize) {
+      this._queue.shift();
+    }
+
+    this._queue.push({ eventId: eventId || '', text, pubkey, lang });
+    this._drain();
+    return true;
+  }
+
+  _finishCurrent(token) {
+    if (token !== this._utteranceToken) return;
+    this._clearWatchdog();
+    this._currentUtterance = null;
+    this._drain();
+  }
+
+  _drain() {
+    if (!this.enabled) {
+      if (this.speaking) {
+        this.speaking = false;
+        this._notify();
+      }
+      return;
+    }
+    if (this._currentUtterance) return;
+    if (this._queue.length === 0) {
+      if (this.speaking) {
+        this.speaking = false;
+        this._notify();
+      }
+      return;
+    }
+
+    if (!this.isSupported()) {
+      this.clearQueue();
+      return;
+    }
+
+    const item = this._queue.shift();
+    let utt;
+    try {
+      utt = new this._win.SpeechSynthesisUtterance(item.text);
+    } catch (_e) {
+      this._drain();
+      return;
+    }
+
+    utt.lang = item.lang || 'ja-JP';
+    const voice = pickVoiceForLang(this._getVoices(), utt.lang);
+    if (voice) utt.voice = voice;
+    utt.pitch = pitchForPubkey(item.pubkey);
+    utt.rate = 1;
+
+    this._utteranceToken += 1;
+    const token = this._utteranceToken;
+    this._currentUtterance = utt;
+
+    const finish = () => this._finishCurrent(token);
+    utt.onend = finish;
+    utt.onerror = finish;
+
+    const wasSpeaking = this.speaking;
+    this.speaking = true;
+    if (!wasSpeaking) this._notify();
+
+    this._clearWatchdog();
+    const timeoutMs = Math.min(30_000, Math.max(8_000, item.text.length * 350 + 5_000));
+    this._watchdogTimer = setTimeout(() => {
+      if (token !== this._utteranceToken) return;
+      try {
+        this._win.speechSynthesis.cancel();
+      } catch (_e) { }
+      this._finishCurrent(token);
+    }, timeoutMs);
+
+    try {
+      this._win.speechSynthesis.speak(utt);
+    } catch (_e) {
+      this._finishCurrent(token);
+    }
+  }
+
+  clearQueue() {
+    this._utteranceToken += 1;
+    this._clearWatchdog();
+    this._queue = [];
+    this._currentUtterance = null;
+    if (this.isSupported()) {
+      try {
+        this._win.speechSynthesis.cancel();
+      } catch (_e) { }
+    }
+    if (this.speaking) {
+      this.speaking = false;
+      this._notify();
+    }
+  }
+
+  destroy() {
+    this.enabled = false;
+    this.clearQueue();
+    this._unbindVoicesListener();
+  }
+}

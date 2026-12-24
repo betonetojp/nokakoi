@@ -1214,6 +1214,7 @@
   "urouro.notifications.loading": "Loading…",
   "urouro.history.title": "Plaza history",
   "urouro.history.empty": "No posts yet",
+  "urouro.speech.title": "Read bubbles aloud",
   "urouro.smallStageDropsPaused": "Items won't drop while the plaza is this small",
   "urouro.coinEvent.name": "Uro Coin Shower",
   "urouro.coinEvent.count": "{count} coins",

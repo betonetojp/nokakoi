@@ -29,6 +29,7 @@ import { UrouroEngine, UROURO_ACTION_KIND, UROURO_ACTION_KINDS, UROURO_ACTIONS, 
 import { UROURO_BETA, UROURO_BETA_GROUND_MESSAGE, UROURO_T_TAG } from './urouro-env.js';
 import { UrouroRenderer, computeSky, computeNextShootingStar, frameIntervalMsFor } from './urouro-avatar-dom.js';
 import { DropLeader } from './urouro-drop-leader.js';
+import { UrouroSpeechReader, formatSpeechText, detectSpeechLang } from './urouro-speech.js';
 import {
   INVEST_MAX_STAKE,
   INVEST_STAKE_CHOICES,
@@ -473,6 +474,7 @@ const FALLBACK_TEXT = {
   'urouro.notifications.loading': '読み込み中…',
   'urouro.history.title': '広場の履歴',
   'urouro.history.empty': 'まだ投稿がないよ',
+  'urouro.speech.title': '吹き出し読み上げ',
   'urouro.smallStageDropsPaused': '広場が小さい間はアイテムは落ちてこないよ',
   'urouro.coinEvent.name': 'ウーロコインシャワー',
   'urouro.coinEvent.count': '{count}まい',
@@ -857,6 +859,11 @@ class UrouroController {
     this._historyDrag = null;
     this._plazaHistory = [];
     this._plazaHistoryIds = new Set();
+    // 吹き出し自動読み上げ（既定オフ。Web Speech API 対応環境だけボタンを出す）
+    this.speechBtnEl = null;
+    this._speech = new UrouroSpeechReader({
+      onStateChange: () => this._syncSpeechUi()
+    });
 
     this._onResize = () => this._measureStage();
     this._onKeyDown = (e) => {
@@ -943,6 +950,7 @@ class UrouroController {
         // 見えていない窓はドロップ担当を譲る（見えている別窓が引き継げるように）
         this._syncDropLeader();
         this._stopLoop();
+        if (this._speech) this._speech.clearQueue();
       } else {
         if (this.engine) this.engine.setBackgroundMode(false);
         this._syncDropLeader();
@@ -1929,6 +1937,18 @@ class UrouroController {
     });
     bottomLeft.appendChild(historyBtn);
     this.historyBtnEl = historyBtn;
+    const speechBtn = document.createElement('button');
+    speechBtn.type = 'button';
+    speechBtn.className = 'urouro-speech-btn';
+    speechBtn.appendChild(createPlazaIcon('icon/mute.png'));
+    speechBtn.setAttribute('aria-pressed', 'false');
+    speechBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this._toggleBubbleSpeech();
+    });
+    bottomLeft.appendChild(speechBtn);
+    this.speechBtnEl = speechBtn;
+    this._syncSpeechUi();
     const historyPanel = document.createElement('div');
     historyPanel.className = 'urouro-history-panel';
     historyPanel.hidden = true;
@@ -6493,6 +6513,7 @@ class UrouroController {
     if (this.historyHandleEl) {
       this.historyHandleEl.setAttribute('aria-label', tr('urouro.history.title'));
     }
+    this._syncSpeechUi();
     if (this.historyPanelEl && !this.historyPanelEl.hidden) this._renderHistoryPanel();
     this._notifRenderedKey = null;
     if (this.notifPanelEl) this._renderNotifPanel();
@@ -7025,12 +7046,99 @@ class UrouroController {
   // バックフィルで人を復元した分）を端末ローカルに蓄積して出す。
   // 新規購読・履歴取得はしない。タブを離れても保持し、再入場で続きが積まれる。
 
+  // --- 吹き出し自動読み上げ（Web Speech API） ---
+  _syncSpeechUi() {
+    if (!this.speechBtnEl) return;
+    const supported = !!(this._speech && this._speech.isSupported());
+    this.speechBtnEl.hidden = !supported;
+    const enabled = supported && this._speech.enabled;
+    const speaking = enabled && this._speech.speaking;
+    setPlazaIcon(this.speechBtnEl, enabled ? 'icon/speaker.png' : 'icon/mute.png');
+    this.speechBtnEl.classList.toggle('is-active', enabled);
+    this.speechBtnEl.classList.toggle('is-speaking', speaking);
+    this.speechBtnEl.setAttribute('aria-pressed', enabled ? 'true' : 'false');
+    const speechLabel = tr('urouro.speech.title');
+    this.speechBtnEl.title = speechLabel;
+    this.speechBtnEl.setAttribute('aria-label', speechLabel);
+  }
+
+  _speechFallbackLang() {
+    try {
+      const docLang = typeof document !== 'undefined' && document.documentElement
+        ? String(document.documentElement.lang || '').toLowerCase()
+        : '';
+      if (docLang.startsWith('en')) return 'en-US';
+    } catch (_e) { }
+    return 'ja-JP';
+  }
+
+  _toggleBubbleSpeech(force) {
+    if (!this._speech || !this._speech.isSupported()) return;
+    const next = typeof force === 'boolean' ? force : !this._speech.enabled;
+    if (!next) {
+      this._speech.setEnabled(false);
+      this._syncSpeechUi();
+      return;
+    }
+
+    const now = Date.now();
+    const fallbackLang = this._speechFallbackLang();
+    const visibleItems = [];
+    if (this.engine && this.engine.avatars) {
+      for (const av of this.engine.avatars.values()) {
+        const speech = av && av.speech;
+        const ev = speech && speech.event;
+        if (!ev || ev.kind !== 1 || speech.expiresAt <= now) continue;
+        const text = formatSpeechText(ev.content, ev.tags);
+        if (!text) continue;
+        visibleItems.push({
+          createdAt: speech.createdAt || 0,
+          eventId: ev.id,
+          text,
+          pubkey: ev.pubkey || '',
+          lang: detectSpeechLang(text, fallbackLang)
+        });
+      }
+      visibleItems.sort((a, b) => a.createdAt - b.createdAt);
+    }
+
+    this._speech.setEnabled(true, { unlock: visibleItems.length === 0 });
+    for (const item of visibleItems) {
+      this._speech.enqueue({
+        eventId: item.eventId,
+        text: item.text,
+        pubkey: item.pubkey,
+        lang: item.lang
+      });
+    }
+    this._syncSpeechUi();
+  }
+
+  _enqueueBubbleSpeech(ev) {
+    if (!this.active || !this._speech || !this._speech.enabled || !ev || ev.kind !== 1) return;
+    const text = formatSpeechText(ev.content, ev.tags);
+    if (!text) return;
+    const lang = detectSpeechLang(text, this._speechFallbackLang());
+    this._speech.enqueue({
+      eventId: ev.id,
+      text,
+      pubkey: ev.pubkey || '',
+      lang
+    });
+  }
+
   // エンジンへ渡す入口を一本化し、受け付けられた kind:1 を履歴に積む
   _handleEngineEvent(ev, nowMs) {
     if (!this.engine) return false;
     const accepted = this.engine.handleEvent(ev, nowMs);
     if (accepted && ev && ev.kind === 1 && ev.id) {
       this._recordPlazaHistory(ev);
+      if (!ev.__backfill && !this.engine._backgroundMode) {
+        const av = this.engine.avatars && this.engine.avatars.get(ev.pubkey);
+        if (av && av.speech && av.speech.eventId === ev.id) {
+          this._enqueueBubbleSpeech(ev);
+        }
+      }
     }
     return accepted;
   }
@@ -7256,6 +7364,9 @@ class UrouroController {
   }
 
   _resetStageAndResubscribe() {
+    if (this._speech) {
+      this._speech.clearQueue();
+    }
     if (this.engine) {
       this.engine.reset(Date.now());
     }
@@ -7271,6 +7382,9 @@ class UrouroController {
   // ホーム/グローバル切替やリレー変更では、今いる人を消さずに購読先だけ変える。
   // 直近90秒のバックフィルで、切り替え先で最近投稿した人も合流する。
   _keepStageAndResubscribe() {
+    if (this._speech) {
+      this._speech.clearQueue();
+    }
     this._syncUiAfterStep(true);
     if (this.active) {
       this._resubscribe({ backfill: true });
@@ -7817,6 +7931,7 @@ class UrouroController {
     this._historyDrag = null;
     this._cancelNotifHistFetch();
     this._stopJukebox();
+    if (this._speech) this._speech.clearQueue();
     if (this.signPanelEl) this.signPanelEl.hidden = true;
     if (this.seasonalGuideEl) this.seasonalGuideEl.hidden = true;
     if (this.jukeboxPanelEl) this.jukeboxPanelEl.hidden = true;
@@ -7875,6 +7990,9 @@ export function _getUrouroControllerForTest() {
 
 export function _resetUrouroControllerForTest() {
   try { controller.pause(); } catch (_e) { }
+  if (controller._speech) {
+    try { controller._speech.destroy(); } catch (_e) { }
+  }
   // 旧コントローラのタイマーや進行中の非同期処理が後続テスト中に
   // 共有モックへ公開を混ぜないよう、破棄済みにして全タイマーを止める
   controller._disposed = true;
