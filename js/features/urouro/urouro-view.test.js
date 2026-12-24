@@ -3146,14 +3146,17 @@ describe('urouro-view', () => {
       .toBe('rgba(107, 76, 154, 0.05)');
     expect(declaration('.urouro-notif-panel', '--reaction-bg'))
       .toBe('rgba(196, 91, 40, 0.05)');
-    // 読み上げ設定パネルとスライダーのバーもライトテーマ固定
+    // 読み上げ設定パネルとスライダーのバーはライトテーマ固定（--accent はカラーテーマを引き継ぐ）
     expect(declaration('.urouro-speech-panel', 'color-scheme')).toBe('light');
     expect(declaration('.urouro-speech-panel', '--border')).toBe('#e2e8f0');
     expect(declaration('.urouro-speech-panel', '--bg-base')).toBe('#ffffff');
+    expect(declaration('.urouro-speech-panel', '--accent')).toBeUndefined();
     expect(declaration('.urouro-speech-panel input[type="range"].urouro-speech-range', 'background'))
       .toBe('#e2e8f0');
     expect(declaration('.urouro-speech-panel input[type="range"].urouro-speech-range', 'color-scheme'))
       .toBe('light');
+    expect(declaration('.urouro-speech-panel input[type="range"].urouro-speech-range', 'accent-color'))
+      .toBe('var(--accent)');
     expect(declaration('.urouro-history-panel', 'border-radius')).toBe('14px');
     // PC全画面でも上部ボタン・パネル・履歴は最大幅860pxの枠に揃える
     expect(declaration('.urouro-shell.urouro-fullscreen', '--urouro-plaza-edge'))
