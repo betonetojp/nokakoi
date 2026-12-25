@@ -1223,6 +1223,19 @@ export function setupDisplaySettings(settingsManager, restartFeeds, resetScrollT
   if (showPetnamesCheck) {
     showPetnamesCheck.addEventListener('change', () => {
       settingsManager.set('showPetnames', showPetnamesCheck.checked);
+      try {
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('settings:showPetnamesUpdated'));
+        }
+      } catch (_e) { }
+      try {
+        import('../../core/auth/auth-core.js').then(m => {
+          if (m && typeof m.updateHeaderName === 'function') {
+            const state = (typeof window !== 'undefined' && window.__nostrState) || null;
+            m.updateHeaderName(state);
+          }
+        });
+      } catch (e) { }
       // 名前表示を切り替えるためタイムラインを再描画する
       try { restartFeeds(true); } catch (e) { }
     });

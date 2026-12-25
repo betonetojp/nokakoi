@@ -50,6 +50,24 @@ describe('updateNostrNpubLinks', () => {
 
     expect(container.textContent).toBe('@Bob');
   });
+
+  it('triggers background loadProfile when cached profile has fromCache: true', async () => {
+    const pool = { querySync: vi.fn(async () => []) };
+    window.__nostrState = {
+      pool,
+      relays: ['wss://relay.example'],
+      profiles: new Map([['pk3', { display_name: 'Carol :cat:', fromCache: true, lastAttempt: 0 }]]),
+      followPetnames: new Map()
+    };
+
+    const container = document.createElement('div');
+    container.innerHTML = '<a class="nostr-link nostr-npub name" data-pubkey="pk3">@npub1...</a>';
+
+    await updateNostrNpubLinks(container);
+
+    expect(container.textContent).toBe('@Carol :cat:');
+    expect(window.__nostrState.profiles.get('pk3').loading).toBe(true);
+  });
 });
 
 import { renderChannelQuote, renderEmojiPackQuote, resolveAndRenderQuote } from './dom-utils.js';

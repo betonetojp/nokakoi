@@ -1462,6 +1462,7 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   align-items: center;
   gap: 3px;
   white-space: nowrap;
+  width: max-content;
   max-width: 118px;
   font-size: 11px;
   font-weight: 600;

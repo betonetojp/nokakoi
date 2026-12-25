@@ -81,10 +81,11 @@ vi.mock('../profile/profile.js', () => ({
       .map(tag => [String(tag[1]), String(tag[2])]));
     return String(text ?? '')
       .replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
-      .replace(/:([A-Za-z0-9_-]+):/g, (m, code) => map.has(code)
+      .replace(/:([A-Za-z0-9_+-]+):/g, (m, code) => map.has(code)
         ? `<img class="custom-emoji profile-inline-emoji" src="${map.get(code)}" alt=":${code}:">`
         : m);
   }),
+  truncateNameWithEmoji: vi.fn((name) => String(name ?? '')),
   nameFromMeta: vi.fn((meta) => (meta && (meta.display_name || meta.name)) || ''),
   npubShort: vi.fn((pk) => `npub1${String(pk || '').slice(0, 6)}…`),
   isPetnameDisplayEnabled: vi.fn(() => {
@@ -1035,6 +1036,54 @@ describe('urouro-view', () => {
     expect(container.querySelector('.urouro-face-fallback')?.textContent).toBe('た');
 
     pauseUrouroView();
+  });
+
+  it('switches plaza avatar names immediately when settings:showPetnamesUpdated fires', () => {
+    const pk = 'c'.repeat(64);
+    const state = makeState({
+      pubkey: null,
+      followPetnames: new Map([[pk, 'たなかさん']]),
+      profiles: new Map([[pk, {
+        display_name: 'べったん:bemu:',
+        _tags: [['emoji', 'bemu', 'https://example.com/bemu.png']],
+        loaded: true
+      }]])
+    });
+    const sm = makeSettingsManager();
+    getAppState.mockReturnValue(state);
+    getSettingsManager.mockReturnValue(sm);
+
+    const container = document.getElementById('feed-urouro');
+    initUrouroView(container, state, sm);
+    resumeUrouroView();
+
+    const onEvent = mocks.subOnce.mock.calls[0][3];
+    onEvent({
+      id: 'ev-pet-toggle',
+      pubkey: pk,
+      kind: 1,
+      created_at: Math.floor(Date.now() / 1000),
+      content: 'hi',
+      tags: []
+    });
+
+    expect(container.querySelector('.urouro-name')?.textContent).toBe('たなかさん');
+
+    localStorage.setItem('appSettings', JSON.stringify({ showPetnames: false }));
+    try {
+      window.dispatchEvent(new CustomEvent('settings:showPetnamesUpdated'));
+      expect(container.querySelector('.urouro-name .petname-badge')).toBeNull();
+      expect(container.querySelector('.urouro-name-text')?.textContent).toBe('べったん');
+      expect(container.querySelector('.urouro-name-text img.profile-inline-emoji')?.getAttribute('src')).toBe('https://example.com/bemu.png');
+
+      localStorage.setItem('appSettings', JSON.stringify({ showPetnames: true }));
+      window.dispatchEvent(new CustomEvent('settings:showPetnamesUpdated'));
+      expect(container.querySelector('.urouro-name .petname-badge')).toBeTruthy();
+      expect(container.querySelector('.urouro-name')?.textContent).toBe('たなかさん');
+    } finally {
+      localStorage.removeItem('appSettings');
+      pauseUrouroView();
+    }
   });
 
   it('uses global relay settings without gear button, opens selector on right-click, and reacts to nokakoi:globalRelayUpdated', () => {

@@ -1077,6 +1077,14 @@ class UrouroController {
         this._resubscribe({ backfill: true });
       }
     };
+    this._onShowPetnamesUpdated = () => {
+      if (this.engine && this.renderer) {
+        for (const pk of this.engine.avatars.keys()) {
+          this.renderer.updateAvatarProfile(pk, this._resolveProfile(pk));
+        }
+      }
+      if (this._jukeboxCurrent || this._jukeboxQueue.length > 0) this._syncJukeboxUi();
+    };
     this._onEventPublished = (e) => {
       const ev = e && e.detail ? e.detail.event : null;
       if (!ev) return;
@@ -2338,6 +2346,7 @@ class UrouroController {
     window.addEventListener('keydown', this._onKeyDown, true);
     window.addEventListener('storage', this._onStorageSync);
     window.addEventListener('nokakoi:followsUpdated', this._onFollowsUpdated);
+    window.addEventListener('settings:showPetnamesUpdated', this._onShowPetnamesUpdated);
     window.addEventListener('nokakoi:feedsRestarted', this._onFeedsRestarted);
     window.addEventListener('nokakoi:eventPublished', this._onEventPublished);
     window.addEventListener('nokakoi:globalRelayUpdated', this._onGlobalRelayUpdated);
@@ -8320,6 +8329,7 @@ export function _resetUrouroControllerForTest() {
     window.removeEventListener('keydown', controller._onKeyDown, true);
     window.removeEventListener('storage', controller._onStorageSync);
     window.removeEventListener('nokakoi:followsUpdated', controller._onFollowsUpdated);
+    window.removeEventListener('settings:showPetnamesUpdated', controller._onShowPetnamesUpdated);
     window.removeEventListener('nokakoi:feedsRestarted', controller._onFeedsRestarted);
     window.removeEventListener('nokakoi:eventPublished', controller._onEventPublished);
     window.removeEventListener('nokakoi:globalRelayUpdated', controller._onGlobalRelayUpdated);

@@ -300,7 +300,7 @@ export function setupZapButton(div, ev, state, settings, settingsManager) {
         zapBtn.dataset.zapped = "true";
       }
       return result;
-    }, { recipientNameHtml: state ? renderDisplayNameHtml(state, ev.pubkey, recipientName) : '' });
+    }, { recipientNameHtml: state ? renderDisplayNameHtml(state, pubkey, recipientName) : '' });
   };
 }
 

@@ -988,9 +988,11 @@ export function showProfileModal(state, pubkey, nip19, settings, settingsManager
               dot.className = `profile-relay-dot profile-relay-dot--${status}`;
               dot.title = status === 'ok'
                 ? (t('profile.relays.ok') || '応答あり')
-                : status === 'ng'
-                  ? (t('profile.relays.ng') || '応答なし')
-                  : (t('profile.relays.checking') || '確認中…');
+                : status === 'restricted'
+                  ? (t('profile.relays.restricted') || '認証・制限あり（応答あり）')
+                  : status === 'ng'
+                    ? (t('profile.relays.ng') || '応答なし')
+                    : (t('profile.relays.checking') || '確認中…');
             }
           });
           activeRelayProbeCancel = cancel;
@@ -1555,6 +1557,7 @@ export function showProfileModal(state, pubkey, nip19, settings, settingsManager
 let modalUnsubs = [];
 
 export function cleanupProfileModalUnsubs() {
+  cancelActiveRelayProbe();
   disconnectProfileMoreObserver();
   if (Array.isArray(modalUnsubs)) {
     modalUnsubs.forEach(unsub => {

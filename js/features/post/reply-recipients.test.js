@@ -494,5 +494,34 @@ describe('reply-recipients & selective p-tag reply & quote', () => {
       expect(bobChip.querySelector('.nostr-preview-avatar')).not.toBeNull();
       expect(bobChip.querySelector('.nostr-preview-icon')).toBeNull();
     });
+
+    it('re-renders custom emoji when _tags arrive with identical display_name', () => {
+      state.profiles.set(bobPubkey, {
+        display_name: 'Bob :cat:',
+        fromCache: true
+      });
+      const targetEv = {
+        id: '2'.repeat(64),
+        pubkey: bobPubkey,
+        kind: 1,
+        content: 'Hello',
+        tags: [['p', carolPubkey]]
+      };
+      manager.setTarget(state, targetEv);
+      const bobChip = chipsContainer.querySelector(`.reply-recipient-chip[data-pubkey="${bobPubkey}"]`);
+      expect(bobChip.querySelector('img.profile-inline-emoji')).toBeNull();
+
+      state.profiles.set(bobPubkey, {
+        display_name: 'Bob :cat:',
+        fromCache: false,
+        loaded: true,
+        _tags: [['emoji', 'cat', 'https://example.com/cat.png']]
+      });
+      manager.updateProfiles();
+
+      const img = bobChip.querySelector('img.profile-inline-emoji');
+      expect(img).not.toBeNull();
+      expect(img.getAttribute('src')).toBe('https://example.com/cat.png');
+    });
   });
 });

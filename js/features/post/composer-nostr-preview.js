@@ -198,8 +198,9 @@ export function setupComposerNostrPreview(state, noteInput, composer) {
 
         const nameSpan = document.createElement('span');
         nameSpan.className = 'nostr-preview-name';
-        nameSpan.dataset.rawName = nameText;
-        nameSpan.innerHTML = renderDisplayNameHtml(state, m.pubkey, nameText);
+        const nameHtml = renderDisplayNameHtml(state, m.pubkey, nameText);
+        nameSpan.dataset.renderedName = nameHtml;
+        nameSpan.innerHTML = nameHtml;
         chip.appendChild(nameSpan);
 
         chip.onclick = (e) => {
@@ -353,9 +354,12 @@ export function setupComposerNostrPreview(state, noteInput, composer) {
           const prof = state.profiles ? (state.profiles.get(pk) || state.profiles.get(pk.toLowerCase())) : null;
           const currentName = displayName(state, pk, latestNip19);
           const nameSpan = chip.querySelector('.nostr-preview-name');
-          if (nameSpan && nameSpan.dataset.rawName !== currentName) {
-            nameSpan.dataset.rawName = currentName;
-            nameSpan.innerHTML = renderDisplayNameHtml(state, pk, currentName);
+          if (nameSpan) {
+            const currentHtml = renderDisplayNameHtml(state, pk, currentName);
+            if (nameSpan.dataset.renderedName !== currentHtml) {
+              nameSpan.dataset.renderedName = currentHtml;
+              nameSpan.innerHTML = currentHtml;
+            }
           }
 
           const existingAvatar = chip.querySelector('.nostr-preview-avatar');

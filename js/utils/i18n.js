@@ -152,6 +152,7 @@ const BUILTIN_FALLBACKS = {
   'profile.relays.check': '接続チェック',
   'profile.relays.checking': '確認中…',
   'profile.relays.ok': '応答あり',
+  'profile.relays.restricted': '認証・制限あり（応答あり）',
   'profile.relays.ng': '応答なし',
   'editor.profile.birthday': '誕生日 (NIP-24)',
   'editor.profile.birthday_year': '年',

@@ -358,6 +358,7 @@
   "profile.relays.check": "接続チェック",
   "profile.relays.checking": "確認中…",
   "profile.relays.ok": "応答あり",
+  "profile.relays.restricted": "認証・制限あり（応答あり）",
   "profile.relays.ng": "応答なし",
   "profile.open_lumilumi": "lumilumiで開く",
   "profile.follow_list_btn": "フォロー一覧",

@@ -387,4 +387,97 @@ describe('showProfileModal NIP-24/30/38/39/65 rendering and lazy relays', () => 
     expect(writeText).toHaveBeenCalledTimes(1);
     expect(writeText).toHaveBeenCalledWith('alice@wallet.example');
   });
+
+  it('shows ok/restricted/ng relay dots and cancels active probe on cleanupProfileModalUnsubs', async () => {
+    const sockets = [];
+    const origWebSocket = globalThis.WebSocket;
+    class MockWS {
+      constructor(url) {
+        this.url = url;
+        this.readyState = 0;
+        this.closed = false;
+        this.sent = [];
+        sockets.push(this);
+      }
+      send(data) { this.sent.push(data); }
+      close() {
+        this.closed = true;
+        this.readyState = 3;
+        if (this.onclose) this.onclose();
+      }
+      open() {
+        this.readyState = 1;
+        if (this.onopen) this.onopen();
+      }
+      message(msg) {
+        if (this.onmessage) this.onmessage({ data: JSON.stringify(msg) });
+      }
+      fail() {
+        if (this.onerror) this.onerror(new Error('fail'));
+      }
+    }
+    globalThis.WebSocket = MockWS;
+
+    try {
+      const state = {
+        pubkey: pk,
+        relays: ['wss://relay.example'],
+        profiles: new Map([[pk, { name: 'alice', _tags: [], created_at: 100 }]]),
+        pool: {
+          get: vi.fn(async () => null),
+          querySync: vi.fn(async (_relays, filters) => {
+            if (filters && Array.isArray(filters.kinds) && filters.kinds.includes(10002)) {
+              return [{
+                id: '3'.repeat(64),
+                pubkey: pk,
+                kind: 10002,
+                created_at: 200,
+                tags: [
+                  ['r', 'wss://ok.example'],
+                  ['r', 'wss://restricted.example'],
+                  ['r', 'wss://ng.example']
+                ]
+              }];
+            }
+            return [];
+          })
+        }
+      };
+
+      showProfileModal(state, pk, null, {}, null);
+      await flush();
+
+      const details = document.getElementById('profileRelaysDetails');
+      details.open = true;
+      details.dispatchEvent(new Event('toggle'));
+      await vi.waitFor(() => {
+        expect(document.querySelectorAll('#profileRelays .profile-relay-item')).toHaveLength(3);
+      });
+
+      const checkBtn = document.querySelector('#profileRelays .btn-relay-check');
+      checkBtn.click();
+      expect(sockets).toHaveLength(3);
+
+      sockets[0].open();
+      sockets[0].message(['EOSE', JSON.parse(sockets[0].sent[0])[1]]);
+      sockets[1].open();
+      sockets[1].message(['CLOSED', JSON.parse(sockets[1].sent[0])[1], 'auth-required']);
+      sockets[2].fail();
+      await flush();
+
+      const dots = document.querySelectorAll('#profileRelays .profile-relay-dot');
+      expect(dots[0].classList.contains('profile-relay-dot--ok')).toBe(true);
+      expect(dots[1].classList.contains('profile-relay-dot--restricted')).toBe(true);
+      expect(dots[1].title).toBe('profile.relays.restricted');
+      expect(dots[2].classList.contains('profile-relay-dot--ng')).toBe(true);
+
+      // 再チェック中に cleanupProfileModalUnsubs を呼ぶと進行中ソケットが閉じる
+      checkBtn.click();
+      expect(sockets).toHaveLength(6);
+      cleanupProfileModalUnsubs();
+      expect(sockets.slice(3).every((ws) => ws.closed)).toBe(true);
+    } finally {
+      globalThis.WebSocket = origWebSocket;
+    }
+  });
 });

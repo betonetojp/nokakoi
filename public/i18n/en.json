@@ -360,6 +360,7 @@
   "profile.relays.check": "Check connections",
   "profile.relays.checking": "Checking…",
   "profile.relays.ok": "Responding",
+  "profile.relays.restricted": "Auth / restricted (responding)",
   "profile.relays.ng": "No response",
   "profile.open_lumilumi": "Open in lumilumi",
   "profile.follow_list_btn": "Follow List",

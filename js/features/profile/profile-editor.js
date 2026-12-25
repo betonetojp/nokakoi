@@ -105,15 +105,19 @@ const EMOJI_SHORTCODE_IN_TEXT_RE = /:[A-Za-z0-9_+-]+:/;
 
 /**
  * 入力中のテキストのカスタム絵文字プレビューHTMLを返す。
- * ショートコードらしき文字列が無ければ ''（プレビュー非表示）。
+ * ショートコードらしき文字列が無い、または実際に画像化される絵文字が
+ * 1つも無い場合（未登録・タイポ・時刻表記など）は ''（プレビュー非表示）。
  * 描画タグは保存時と同じ mergeProfileEmojiTags の結果を使うので、
- * 保存後に実際に表示される絵文字（既存タグ優先・未登録はテキストのまま）と一致する。
+ * 保存後にプロフィールへ実際に表示される絵文字（既存タグ優先）と一致する。
  */
 export function buildProfileEmojiPreviewHtml(text, existingTags, profileObj) {
   const str = text == null ? '' : String(text);
   if (!EMOJI_SHORTCODE_IN_TEXT_RE.test(str)) return '';
   const tags = mergeProfileEmojiTags(existingTags, profileObj || {});
-  return renderProfileEmojiText(str, tags);
+  const rendered = renderProfileEmojiText(str, tags);
+  // escapeHtml 済みなので、ユーザー入力の '<img ' が素通りすることはない
+  if (!rendered.includes('<img ')) return '';
+  return rendered;
 }
 
 /**

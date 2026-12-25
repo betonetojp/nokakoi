@@ -193,7 +193,12 @@ export function setupKeyboardShortcuts(state, options) {
     try {
       const profileModal = document.getElementById('profileModal');
       if (profileModal && !profileModal.hidden) {
-        profileModal.hidden = true;
+        const profileClose = document.getElementById('profileClose');
+        if (profileClose && typeof profileClose.onclick === 'function') {
+          try { profileClose.onclick(); } catch (_e) { profileModal.hidden = true; }
+        } else {
+          profileModal.hidden = true;
+        }
       }
     } catch (e) { }
   }

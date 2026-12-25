@@ -205,5 +205,30 @@ describe('composer-nostr-preview', () => {
       expect(chipOn.querySelector('.nostr-preview-avatar')).not.toBeNull();
       expect(chipOn.querySelector('.nostr-preview-icon')).toBeNull();
     });
+
+    it('re-renders mention chip custom emoji when _tags arrive with identical display_name', () => {
+      state.profiles.set(aliceHex, {
+        display_name: 'Alice :cat:',
+        fromCache: true
+      });
+      handler = setupComposerNostrPreview(state, noteInput, composer);
+      noteInput.value = `Hello nostr:${aliceNpub}`;
+      handler.render();
+
+      const chip = composer.querySelector('.nostr-mention-chip');
+      expect(chip.querySelector('img.profile-inline-emoji')).toBeNull();
+
+      state.profiles.set(aliceHex, {
+        display_name: 'Alice :cat:',
+        fromCache: false,
+        loaded: true,
+        _tags: [['emoji', 'cat', 'https://example.com/cat.png']]
+      });
+      window.dispatchEvent(new CustomEvent('settings:showAvatarsUpdated'));
+
+      const img = composer.querySelector('.nostr-mention-chip img.profile-inline-emoji');
+      expect(img).not.toBeNull();
+      expect(img.getAttribute('src')).toBe('https://example.com/cat.png');
+    });
   });
 });

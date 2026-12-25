@@ -448,8 +448,9 @@ export class ReplyRecipientsManager {
 
       const nameSpan = document.createElement('span');
       nameSpan.className = 'nostr-preview-name';
-      nameSpan.dataset.rawName = nameText;
-      nameSpan.innerHTML = renderDisplayNameHtml(this.state, item.pubkey, nameText);
+      const nameHtml = renderDisplayNameHtml(this.state, item.pubkey, nameText);
+      nameSpan.dataset.renderedName = nameHtml;
+      nameSpan.innerHTML = nameHtml;
       chip.appendChild(nameSpan);
 
       const badge = document.createElement('span');
@@ -472,9 +473,12 @@ export class ReplyRecipientsManager {
       const prof = this.state.profiles ? (this.state.profiles.get(pk) || this.state.profiles.get(pk.toLowerCase())) : null;
       const currentName = displayName(this.state, pk, latestNip19);
       const nameSpan = chip.querySelector('.nostr-preview-name');
-      if (nameSpan && nameSpan.dataset.rawName !== currentName) {
-        nameSpan.dataset.rawName = currentName;
-        nameSpan.innerHTML = renderDisplayNameHtml(this.state, pk, currentName);
+      if (nameSpan) {
+        const currentHtml = renderDisplayNameHtml(this.state, pk, currentName);
+        if (nameSpan.dataset.renderedName !== currentHtml) {
+          nameSpan.dataset.renderedName = currentHtml;
+          nameSpan.innerHTML = currentHtml;
+        }
       }
 
       const existingAvatar = chip.querySelector('.nostr-preview-avatar');

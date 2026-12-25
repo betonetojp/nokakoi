@@ -8,7 +8,7 @@ import { getUrouroItem, isBadgeHandRef, BADGE_MEDAL_HAND, URO_COIN_DROP_ID, URO_
 import { LOTTERY_DROP_ID, lotteryTicketSvg } from './urouro-lottery.js';
 import { betaMarkDimmed, BETA_MARK_DIM_OPACITY } from './urouro-engine.js';
 import { t } from '../../utils/i18n.js';
-import { renderProfileEmojiText } from '../profile/profile.js';
+import { renderProfileEmojiText, truncateNameWithEmoji } from '../profile/profile.js';
 
 const MEDIA_URL_RE = /https?:\/\/[^\s<>"'`]+\.(?:png|jpe?g|gif|webp|avif|svg|mp4|webm|mov)(?:\?[^\s<>"'`]*)?/gi;
 const ANY_URL_RE = /https?:\/\/[^\s<>"'`]+/gi;
@@ -254,54 +254,7 @@ function applyBodyWidth(parts, width) {
  * ショートコードとして描画できなくなるため。
  */
 export function truncatePlazaName(name, emojiTags) {
-  const str = String(name || '');
-  const codes = new Set(
-    (Array.isArray(emojiTags) ? emojiTags : [])
-      .filter(tag => Array.isArray(tag) && tag[0] === 'emoji' && tag[1])
-      .map(tag => String(tag[1]))
-  );
-  if (codes.size === 0) return truncateName(str);
-
-  const MAX_WIDTH = 16;
-  const tokenRe = /:([A-Za-z0-9_-]+):/g;
-  let out = '';
-  let width = 0;
-  let lastIndex = 0;
-  let truncated = false;
-
-  const appendText = (text) => {
-    for (let i = 0; i < text.length;) {
-      const c = text.charCodeAt(i);
-      const isSurrogatePair = c >= 0xD800 && c <= 0xDBFF && i + 1 < text.length;
-      const step = isSurrogatePair ? 2 : 1;
-      const w = isSurrogatePair ? 2 : (c <= 0x7F ? 1 : 2);
-      if (width + w > MAX_WIDTH) {
-        truncated = true;
-        return false;
-      }
-      out += text.slice(i, i + step);
-      width += w;
-      i += step;
-    }
-    return true;
-  };
-
-  let match;
-  while ((match = tokenRe.exec(str)) !== null) {
-    if (!codes.has(match[1])) continue;
-    if (!appendText(str.slice(lastIndex, match.index))) break;
-    if (width + 2 > MAX_WIDTH) {
-      truncated = true;
-      break;
-    }
-    out += match[0];
-    width += 2;
-    lastIndex = match.index + match[0].length;
-  }
-  if (!truncated) {
-    appendText(str.slice(lastIndex));
-  }
-  return truncated ? out + '...' : out;
+  return truncateNameWithEmoji(name, emojiTags, 16);
 }
 
 function getFallbackGlyph(name, pubkey) {

@@ -440,12 +440,13 @@
 .profile-inline-emoji {
   height: 1.15em;
   width: auto;
+  max-width: none;
   vertical-align: -0.18em;
   object-fit: contain;
 }
 
 /* 投稿者名・返信/引用ラベル等の名前表示内ではインラインで文字サイズに合わせる
-   （.reply-to/.event-quote の本文絵文字向け display:block を打ち消す） */
+   （.reply-to/.event-quote の本文絵文字向け display:block と .custom-emoji の max-width:100% を打ち消す） */
 .name img.profile-inline-emoji,
 .username img.profile-inline-emoji,
 .reply-to img.profile-inline-emoji,
@@ -464,6 +465,7 @@
   height: 1.15em;
   max-height: 1.15em;
   width: auto;
+  max-width: none;
   vertical-align: -0.18em;
 }
 
@@ -609,6 +611,13 @@
 .profile-relay-dot--ng {
   background: var(--danger);
   opacity: 1;
+}
+.profile-relay-dot--restricted {
+  background: #a78bfa;
+  opacity: 1;
+}
+body.theme-light .profile-relay-dot--restricted {
+  background: #7c3aed;
 }
 .profile-relay-dot--checking {
   background: var(--warn);

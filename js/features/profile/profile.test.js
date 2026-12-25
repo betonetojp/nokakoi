@@ -566,5 +566,31 @@ describe('profile cache optimization', () => {
       localStorage.removeItem('appSettings');
     }
   });
+
+  it('supports + in emoji shortcodes and truncates display names without splitting shortcodes', async () => {
+    const { truncateNameWithEmoji } = await import('./profile.js');
+    localStorage.removeItem('showCustomEmoji');
+    const tags = [
+      ['emoji', 'betamyu', 'https://example.com/betamyu.png'],
+      ['emoji', '+1', 'https://example.com/plus1.png']
+    ];
+    expect(truncateNameWithEmoji('べったん:betamyu:', tags)).toBe('べったん:betamyu:');
+    expect(truncateNameWithEmoji('べったん:+1:', tags)).toBe('べったん:+1:');
+    expect(renderProfileEmojiText('good:+1:', tags)).toContain('src="https://example.com/plus1.png"');
+
+    const state = {
+      profiles: new Map([
+        ['pk_plus', {
+          display_name: 'べったん:+1:',
+          name: 'bettan',
+          loaded: true,
+          _tags: tags
+        }]
+      ]),
+      followPetnames: new Map()
+    };
+    const names = displayNameWithUsername(state, 'pk_plus', { npubEncode: (pk) => pk });
+    expect(names.main).toBe('べったん:+1:');
+  });
 });
 

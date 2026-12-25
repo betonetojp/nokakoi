@@ -181,11 +181,18 @@ export async function updateNostrNpubLinks(container) {
       }
     }
 
-    const profile = state.profiles.get(pubkey);
+    const lowerPk = typeof pubkey === 'string' ? pubkey.toLowerCase() : '';
+    const profile = state.profiles.get(pubkey) || (lowerPk ? state.profiles.get(lowerPk) : null);
     if (profile) {
       const displayNameVal = (profile.display_name || profile.name || '').trim();
       if (displayNameVal) {
         link.innerHTML = '@' + (renderDisplayNameHtml ? renderDisplayNameHtml(state, pubkey, displayNameVal) : escapeHtml(displayNameVal));
+      }
+      if (profile.fromCache && !profile.loading && Date.now() - (profile.lastAttempt || 0) > 5000) {
+        try {
+          const { loadProfile } = await import('../../features/profile/profile.js');
+          Promise.resolve(loadProfile(state, pubkey)).catch(() => { });
+        } catch (e) { }
       }
     } else {
       try {
@@ -198,7 +205,7 @@ export async function updateNostrNpubLinks(container) {
               return;
             }
           }
-          const prof = state.profiles.get(pubkey);
+          const prof = state.profiles.get(pubkey) || (lowerPk ? state.profiles.get(lowerPk) : null);
           if (prof) {
             const displayNameVal = (prof.display_name || prof.name || '').trim();
             if (displayNameVal) {

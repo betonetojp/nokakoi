@@ -1,7 +1,7 @@
 // ============================================================================
 // リレー通信確認（手動プローブ）
 // 既存の接続プールには触れず、一時的な WebSocket を開いて
-// REQ に対する応答（EVENT / EOSE / AUTH）があるかだけを見る。
+// REQ に対する応答（EVENT / EOSE / AUTH / CLOSED）があるかを見る。
 // 確認が終わった接続は必ず閉じる。
 // ============================================================================
 
@@ -11,35 +11,42 @@ export const RELAY_PROBE_CONCURRENCY = 6;
 /**
  * 1リレーの応答を確認する。
  * @param {string} url
- * @param {{ timeoutMs?: number, WebSocketImpl?: typeof WebSocket, registerSocket?: (ws: WebSocket) => void }} [options]
- * @returns {Promise<boolean>} 応答があれば true
+ * @param {{ timeoutMs?: number, WebSocketImpl?: typeof WebSocket,
+ *           registerSocket?: (ws: WebSocket) => void,
+ *           unregisterSocket?: (ws: WebSocket) => void }} [options]
+ * @returns {Promise<'ok'|'restricted'|'ng'>}
+ *   EVENT / EOSE は 'ok'、AUTH / CLOSED は 'restricted'（認証・制限ありで応答あり）、
+ *   接続エラー・タイムアウト・不正URL は 'ng'。
  */
 export function probeRelay(url, options = {}) {
   const timeoutMs = options.timeoutMs ?? RELAY_PROBE_TIMEOUT_MS;
   const WebSocketImpl = options.WebSocketImpl
     || (typeof WebSocket !== 'undefined' ? WebSocket : null);
   const trimmed = typeof url === 'string' ? url.trim() : '';
-  if (!WebSocketImpl || !/^wss?:\/\//i.test(trimmed)) return Promise.resolve(false);
+  if (!WebSocketImpl || !/^wss?:\/\//i.test(trimmed)) return Promise.resolve('ng');
 
   return new Promise((resolve) => {
     let settled = false;
     let ws = null;
     const subId = 'probe-' + Math.random().toString(36).slice(2, 10);
-    const finish = (ok) => {
+    const finish = (status) => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
+      if (ws && typeof options.unregisterSocket === 'function') {
+        try { options.unregisterSocket(ws); } catch (e) { }
+      }
       try {
         if (ws && ws.readyState === 1) ws.send(JSON.stringify(['CLOSE', subId]));
       } catch (e) { }
       try { if (ws) ws.close(); } catch (e) { }
-      resolve(ok);
+      resolve(status);
     };
-    const timer = setTimeout(() => finish(false), timeoutMs);
+    const timer = setTimeout(() => finish('ng'), timeoutMs);
     try {
       ws = new WebSocketImpl(trimmed);
     } catch (e) {
-      finish(false);
+      finish('ng');
       return;
     }
     if (typeof options.registerSocket === 'function') {
@@ -49,20 +56,21 @@ export function probeRelay(url, options = {}) {
       try {
         ws.send(JSON.stringify(['REQ', subId, { kinds: [0], limit: 1 }]));
       } catch (e) {
-        finish(false);
+        finish('ng');
       }
     };
     ws.onmessage = (event) => {
       try {
         const msg = JSON.parse(event.data);
         if (!Array.isArray(msg)) return;
-        // EVENT / EOSE は購読への応答、AUTH は認証要求（どちらもリレーが生きている証拠）
-        if ((msg[0] === 'EVENT' || msg[0] === 'EOSE') && msg[1] === subId) finish(true);
-        else if (msg[0] === 'AUTH') finish(true);
+        // EVENT / EOSE は購読への応答、AUTH / CLOSED は認証・制限付きでの応答
+        if ((msg[0] === 'EVENT' || msg[0] === 'EOSE') && msg[1] === subId) finish('ok');
+        else if (msg[0] === 'AUTH') finish('restricted');
+        else if (msg[0] === 'CLOSED' && msg[1] === subId) finish('restricted');
       } catch (e) { }
     };
-    ws.onerror = () => finish(false);
-    ws.onclose = () => finish(false);
+    ws.onerror = () => finish('ng');
+    ws.onclose = () => finish('ng');
   });
 }
 
@@ -70,15 +78,15 @@ export function probeRelay(url, options = {}) {
  * 複数リレーを並行数を制限して確認する。
  * @param {string[]} urls
  * @param {{ concurrency?: number, timeoutMs?: number, WebSocketImpl?: typeof WebSocket,
- *           onUpdate?: (index: number, status: 'checking'|'ok'|'ng') => void }} [options]
- * @returns {{ promise: Promise<boolean[]>, cancel: () => void }}
+ *           onUpdate?: (index: number, status: 'checking'|'ok'|'restricted'|'ng') => void }} [options]
+ * @returns {{ promise: Promise<Array<'ok'|'restricted'|'ng'>>, cancel: () => void }}
  *   cancel() で進行中の接続を閉じ、残りは開始しない（promise はその時点の結果で解決）。
  */
 export function probeRelays(urls, options = {}) {
   const list = Array.isArray(urls) ? urls : [];
   const concurrency = Math.max(1, options.concurrency ?? RELAY_PROBE_CONCURRENCY);
   const onUpdate = typeof options.onUpdate === 'function' ? options.onUpdate : () => { };
-  const results = new Array(list.length).fill(false);
+  const results = new Array(list.length).fill('ng');
   const openSockets = new Set();
   let cancelled = false;
   let nextIndex = 0;
@@ -100,11 +108,12 @@ export function probeRelays(urls, options = {}) {
       probeRelay(list[index], {
         timeoutMs: options.timeoutMs,
         WebSocketImpl: options.WebSocketImpl,
-        registerSocket: (ws) => openSockets.add(ws)
-      }).then((ok) => {
-        results[index] = ok;
+        registerSocket: (ws) => openSockets.add(ws),
+        unregisterSocket: (ws) => openSockets.delete(ws)
+      }).then((status) => {
+        results[index] = status;
         running--;
-        if (!cancelled) onUpdate(index, ok ? 'ok' : 'ng');
+        if (!cancelled) onUpdate(index, status);
         launch();
         maybeFinish();
       });

@@ -364,11 +364,21 @@ describe('profile-editor save behavior', () => {
     typeIn('about', 'hi :cat:');
     expect(previewFor('about').querySelector('img[src="https://example.com/cat.png"]')).not.toBeNull();
 
-    // 未登録ショートコードはテキストのまま残る（合っていないことが分かる）
+    // 未登録ショートコードはプレビューを出さない（表示される時だけ出ることでタイポ・未登録に気付ける）
     typeIn('name', 'alice :nope:');
-    expect(previewFor('name').hidden).toBe(false);
+    expect(previewFor('name').hidden).toBe(true);
     expect(previewFor('name').querySelector('img')).toBeNull();
-    expect(previewFor('name').textContent).toContain(':nope:');
+
+    // 時刻表記などコロンが2個あるだけの通常テキストでも開かない
+    typeIn('about', '12:30:00');
+    expect(previewFor('about').hidden).toBe(true);
+    expect(previewFor('about').querySelector('img')).toBeNull();
+
+    // '+' を含むショートコードも描画される
+    addCustomEmojiVariant(emojiMap, '+1', 'https://example.com/plus1.png');
+    typeIn('display_name', 'Alice :+1:');
+    expect(previewFor('display_name').hidden).toBe(false);
+    expect(previewFor('display_name').querySelector('img[src="https://example.com/plus1.png"]')).not.toBeNull();
 
     // ショートコードを消すとプレビューも消える
     typeIn('display_name', 'Alice');
@@ -377,9 +387,12 @@ describe('profile-editor save behavior', () => {
     resetAppContextForTests();
   });
 
-  it('buildProfileEmojiPreviewHtml returns empty without a shortcode and escapes HTML', () => {
+  it('buildProfileEmojiPreviewHtml returns empty unless an emoji img is rendered and escapes HTML', () => {
     expect(buildProfileEmojiPreviewHtml('Alice', [], { display_name: 'Alice' })).toBe('');
     expect(buildProfileEmojiPreviewHtml('', [], {})).toBe('');
+    expect(buildProfileEmojiPreviewHtml('12:30:00', [], { about: '12:30:00' })).toBe('');
+    expect(buildProfileEmojiPreviewHtml(':nope:', [], { name: ':nope:' })).toBe('');
+    expect(buildProfileEmojiPreviewHtml('<img src=x>', [], { about: '<img src=x>' })).toBe('');
     const html = buildProfileEmojiPreviewHtml(
       '<b>:cat:</b>',
       [['emoji', 'cat', 'https://example.com/cat.png']],

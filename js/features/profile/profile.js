@@ -462,7 +462,62 @@ export function displayName(state, pubkey, nip19) {
   return name || npubShort(pubkey, nip19);
 }
 
-const PROFILE_EMOJI_RE = /:([A-Za-z0-9_-]+):/g;
+const PROFILE_EMOJI_RE = /:([A-Za-z0-9_+-]+):/g;
+
+/**
+ * 表示名用切り詰め（emoji タグのある :shortcode: は画像1個分・幅2として数え、途中で切らない）。
+ * 通常の truncateName だと「べったん:betamyu:」が幅17で末尾のコロンが切れ、
+ * ショートコードとして描画できなくなるため。
+ */
+export function truncateNameWithEmoji(name, emojiTags, maxWidth = 16) {
+  const str = String(name || '');
+  const codes = new Set(
+    (Array.isArray(emojiTags) ? emojiTags : [])
+      .filter(tag => Array.isArray(tag) && tag[0] === 'emoji' && tag[1])
+      .map(tag => String(tag[1]))
+  );
+  if (codes.size === 0) return truncateName(str);
+
+  const tokenRe = new RegExp(PROFILE_EMOJI_RE.source, 'g');
+  let out = '';
+  let width = 0;
+  let lastIndex = 0;
+  let truncated = false;
+
+  const appendText = (text) => {
+    for (let i = 0; i < text.length;) {
+      const c = text.charCodeAt(i);
+      const isSurrogatePair = c >= 0xD800 && c <= 0xDBFF && i + 1 < text.length;
+      const step = isSurrogatePair ? 2 : 1;
+      const w = isSurrogatePair ? 2 : (c <= 0x7F ? 1 : 2);
+      if (width + w > maxWidth) {
+        truncated = true;
+        return false;
+      }
+      out += text.slice(i, i + step);
+      width += w;
+      i += step;
+    }
+    return true;
+  };
+
+  let match;
+  while ((match = tokenRe.exec(str)) !== null) {
+    if (!codes.has(match[1])) continue;
+    if (!appendText(str.slice(lastIndex, match.index))) break;
+    if (width + 2 > maxWidth) {
+      truncated = true;
+      break;
+    }
+    out += match[0];
+    width += 2;
+    lastIndex = match.index + match[0].length;
+  }
+  if (!truncated) {
+    appendText(str.slice(lastIndex));
+  }
+  return truncated ? out + '...' : out;
+}
 
 /**
  * NIP-30: kind:0 の emoji タグに基づき文字列内の :shortcode: を安全に <img> 化する
@@ -939,14 +994,15 @@ export function displayNameWithUsername(state, pubkey, nip19, options = {}) {
   }
 
   const fallback = npubShort(pubkey, nip19);
+  const profTags = prof && Array.isArray(prof._tags) ? prof._tags : [];
   if (names.displayName && names.username) {
     return {
-      main: noTruncate ? names.displayName : truncateName(names.displayName),
-      sub: noTruncate ? names.username : truncateName(names.username)
+      main: noTruncate ? names.displayName : truncateNameWithEmoji(names.displayName, profTags),
+      sub: noTruncate ? names.username : truncateNameWithEmoji(names.username, profTags)
     };
   } else if (names.displayName) {
     return {
-      main: noTruncate ? names.displayName : truncateName(names.displayName),
+      main: noTruncate ? names.displayName : truncateNameWithEmoji(names.displayName, profTags),
       sub: ''
     };
   } else {
