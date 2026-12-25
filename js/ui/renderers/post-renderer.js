@@ -25,7 +25,9 @@ import {
   bindEmbeddedCwHandlers,
   formatReactionForTitle,
   invokeShowProfileModalProxy,
-  installReactionDefaultListener
+  installReactionDefaultListener,
+  isProtectedEvent,
+  buildRepostConfirmMessage
 } from './render-helpers.js';
 import { markCwExpandedGlobal } from '../../core/app-context.js';
 
@@ -314,7 +316,7 @@ export function setupRepostButton(div, ev, repostEvent, state = null) {
     }
     showConfirmModal(
       t('repost.confirm.title'),
-      t('repost.confirm.message'),
+      buildRepostConfirmMessage(ev),
       async () => {
         try {
           repostBtn.disabled = true;
@@ -1211,6 +1213,9 @@ export function renderEvent(state, ev, nip19, settings, settingsManager, reactTo
     '<div class="event-time-kind">' +
     '<span class="time" role="button" tabindex="0" title="' + escapeHtml(t('event.detail.title') || 'イベント詳細') + '" data-i18n-title="event.detail.title">' + formatTimeForEvent(ev) + '</span>' +
     '<button class="btn-json btn-kind" type="button" data-kind="' + ev.kind + '" data-i18n-title="showJson"> k:' + ev.kind + '</button>' +
+    (isProtectedEvent(ev)
+      ? '<span class="protected-event-badge" data-i18n-title="protected.badge.title" data-i18n-aria-label="protected.badge.label" title="' + escapeHtml(t('protected.badge.title')) + '" aria-label="' + escapeHtml(t('protected.badge.label')) + '">' + renderIconHtml('lock', { alt: '', className: 'icon icon-sm' }) + '</span>'
+      : '') +
     '</div>' +
     (localStorage.getItem('pubkey') && !isReadOnly ?
       '<div class="event-actions-bottom">' +
@@ -1347,6 +1352,13 @@ try {
             const kind = btn.dataset && btn.dataset.kind ? btn.dataset.kind : (btn.textContent || '').split(':').pop().trim();
             btn.textContent = t('kind') + ':' + kind;
             try { btn.setAttribute('title', t('showJson')); } catch (e) { }
+          } catch (e) { }
+        });
+
+        document.querySelectorAll('.protected-event-badge').forEach(badge => {
+          try {
+            badge.setAttribute('title', t('protected.badge.title'));
+            badge.setAttribute('aria-label', t('protected.badge.label'));
           } catch (e) { }
         });
 

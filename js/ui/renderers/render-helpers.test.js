@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { describe, expect, it } from 'vitest';
-import { pickETagEventId, pickETagWithHint, pickReplyTargetPubkey } from './render-helpers.js';
+import { pickETagEventId, pickETagWithHint, pickReplyTargetPubkey, isProtectedEvent, buildRepostConfirmMessage } from './render-helpers.js';
 
 describe('render-helpers pickETag functions', () => {
   describe('kind: 1111 (NIP-22 comments)', () => {
@@ -328,5 +328,24 @@ describe('render-helpers pickETag functions', () => {
       expect(pickETagWithHint(ev).eventId).toBe('replyMsgId456');
       expect(pickETagWithHint(ev).relayHint).toBe('wss://yabu.me/');
     });
+  });
+});
+
+describe('NIP-70 protected event helpers', () => {
+  it('detects events with a ["-"] tag', () => {
+    expect(isProtectedEvent({ tags: [['-']] })).toBe(true);
+    expect(isProtectedEvent({ tags: [['p', 'aa'], ['-', '']] })).toBe(true);
+    expect(isProtectedEvent({ tags: [['p', 'aa']] })).toBe(false);
+    expect(isProtectedEvent({ tags: [] })).toBe(false);
+    expect(isProtectedEvent(null)).toBe(false);
+  });
+
+  it('appends non-blocking notice to repost confirm message only for protected events', () => {
+    const normalMsg = buildRepostConfirmMessage({ tags: [] });
+    const protectedMsg = buildRepostConfirmMessage({ tags: [['-']] });
+    expect(normalMsg).not.toContain('NIP-70');
+    expect(protectedMsg).toContain(normalMsg);
+    expect(protectedMsg).toContain('\n\n');
+    expect(protectedMsg).toContain('NIP-70');
   });
 });

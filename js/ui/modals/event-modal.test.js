@@ -265,4 +265,32 @@ describe('showEventModal for kind:40 and kind:30030', () => {
       localStorage.removeItem('pubkey');
     }
   });
+
+  it('shows protected-event-badge for NIP-70 events and removes it on normal events', () => {
+    const state = { profiles: new Map() };
+    const protectedEv = {
+      id: 'ev-protected',
+      pubkey: '1'.repeat(64),
+      kind: 1,
+      created_at: 1700000000,
+      content: 'protected note',
+      tags: [['-']]
+    };
+    showEventModal(protectedEv, state, {}, null, null, null, {}, {});
+    const badge = modal.querySelector('.protected-event-badge');
+    expect(badge).not.toBeNull();
+    expect(badge.getAttribute('title')).toBe('protected.badge.title');
+    expect(badge.getAttribute('aria-label')).toBe('protected.badge.label');
+
+    const normalEv = {
+      id: 'ev-normal',
+      pubkey: '1'.repeat(64),
+      kind: 1,
+      created_at: 1700000001,
+      content: 'normal note',
+      tags: []
+    };
+    showEventModal(normalEv, state, {}, null, null, null, {}, {});
+    expect(modal.querySelector('.protected-event-badge')).toBeNull();
+  });
 });

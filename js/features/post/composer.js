@@ -23,11 +23,35 @@ import { pickChannelRootId } from '../channel/channel.js';
 import { getCustomEmojis, getSettingsManager } from '../../core/app-context.js';
 import { setupComposerNostrPreview } from './composer-nostr-preview.js';
 import { getReplyRecipientsManager } from './reply-recipients.js';
-import { getEventCwReason, formatEventCwLabel, isCwExpandedForEvent } from '../../ui/renderers/render-helpers.js';
+import { getEventCwReason, formatEventCwLabel, isCwExpandedForEvent, isProtectedEvent } from '../../ui/renderers/render-helpers.js';
 import { isReadOnlyAccount } from '../../core/account-manager.js';
 import { getSfxSongEventInfo } from '../../utils/sfx-song.js';
 import { getSfxPackEventInfo } from '../../utils/sfx-pack-card.js';
 export { isReadOnlyAccount };
+
+function updateQuoteProtectedNotice(visible) {
+  try {
+    let el = document.getElementById('quoteProtectedNotice');
+    if (!el && visible) {
+      const replyContext = document.getElementById('replyContext') || $('#replyContext');
+      if (replyContext && replyContext.parentNode) {
+        el = document.createElement('div');
+        el.id = 'quoteProtectedNotice';
+        el.className = 'composer-protected-notice';
+        el.setAttribute('role', 'note');
+        replyContext.parentNode.insertBefore(el, replyContext.nextSibling);
+      }
+    }
+    if (!el) return;
+    if (visible) {
+      el.innerHTML = renderIconHtml('lock', { alt: '', className: 'icon icon-sm icon-inline' }) + '<span>' + escapeHtml(t('protected.quote_notice')) + '</span>';
+      el.hidden = false;
+    } else {
+      el.hidden = true;
+      el.textContent = '';
+    }
+  } catch (_e) {}
+}
 
 function getComposerTargetPreviewText(ev) {
   if (!ev) return '';
@@ -389,6 +413,7 @@ export function setReplyTarget(state, event, nip19) {
 
   // 返信コンテキスト表示
   replyContext.hidden = false;
+  updateQuoteProtectedNotice(false);
 
   // タイトル更新
   composerTitle.textContent = t('composer.replyTitle');
@@ -478,6 +503,7 @@ export function setQuoteTarget(state, event, nip19) {
   if (cancelBtn) cancelBtn.style.display = '';
 
   replyContext.hidden = false;
+  updateQuoteProtectedNotice(isProtectedEvent(event));
   composerTitle.textContent = t('composer.title');
 
   let authorName;
@@ -548,6 +574,7 @@ export function setGeohashTarget(geohash) {
 
   // コンテキスト表示
   replyContext.hidden = false;
+  updateQuoteProtectedNotice(false);
 
   // タイトル更新
   composerTitle.textContent = t('composer.title'); // 通常投稿タイトル
@@ -630,6 +657,7 @@ export function setChannelTarget(channelInfo) {
   }
 
   replyContext.hidden = false;
+  updateQuoteProtectedNotice(false);
   const channelName = channelInfo.name || t('composer.channelFallback') || 'チャンネル';
   composerTitle.textContent = t('composer.title') || '投稿';
 
@@ -687,6 +715,7 @@ export function hideComposerForUnselectedChannel() {
     const replyContextContent = document.getElementById('replyContextContent') || $('#replyContextContent');
     if (replyContextContent) replyContextContent.innerHTML = '';
   }
+  updateQuoteProtectedNotice(false);
 
   const noteInput = document.getElementById('noteInput') || $('#noteInput');
   if (noteInput) {
@@ -737,6 +766,7 @@ export function clearReplyTarget(options = {}) {
     replyContext.hidden = true;
     const replyContextContent = $('#replyContextContent');
     if (replyContextContent) replyContextContent.innerHTML = '';
+    updateQuoteProtectedNotice(false);
     // ラベルを既定状態へ戻す
     const labelEl = replyContext.querySelector('.reply-context-label');
     if (labelEl) {
@@ -853,6 +883,7 @@ try {
           } catch (e) { }
         }
         // 投稿欄内の data-i18n も再適用（再dispatchなし）
+        updateQuoteProtectedNotice(!!(currentQuoteMode && isProtectedEvent(currentReplyTarget)));
         try { if (typeof applyTranslations === 'function') applyTranslations(document.getElementById('composer') || document, true); } catch (e) { }
         try {
           const recipientsMgr = getReplyRecipientsManager();

@@ -132,7 +132,11 @@ const BUILTIN_FALLBACKS = {
   'reply': '返信',
   'reaction.warning.relative_or_local_url': '⚠️ 画像URLが外部から参照できない形式（相対パスまたはローカル）です。他のクライアントでは表示されません。',
   'reaction.confirm.relative_or_local_title': '画像URLの確認',
-  'reaction.confirm.relative_or_local_message': 'このカスタム絵文字の画像URLは外部から参照できません（相対パスまたはローカル）。他のクライアントでは画像が表示されませんが、保存しますか？'
+  'reaction.confirm.relative_or_local_message': 'このカスタム絵文字の画像URLは外部から参照できません（相対パスまたはローカル）。他のクライアントでは画像が表示されませんが、保存しますか？',
+  'protected.badge.label': '保護イベント (NIP-70)',
+  'protected.badge.title': '保護イベント (NIP-70): 作成者以外による別リレーへの再配信を想定していません',
+  'protected.repost_notice': '※ この投稿は保護イベント (NIP-70) です。限定リレー外では元投稿が表示されない場合があります。',
+  'protected.quote_notice': '保護イベント (NIP-70) を引用中: 限定リレー外では元投稿が表示されない場合があります'
 };
 
 export function t(key, params) {

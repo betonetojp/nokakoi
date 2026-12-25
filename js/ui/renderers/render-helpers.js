@@ -708,3 +708,19 @@ export function installReactionDefaultListener(settingsManager) {
     __reactionDefaultListenerInstalled = true;
   } catch (e) {}
 }
+
+/**
+ * NIP-70: 保護イベント (["-"] タグ付き) かどうかを判定する
+ */
+export function isProtectedEvent(ev) {
+  return !!(ev && Array.isArray(ev.tags) && ev.tags.some(tag => Array.isArray(tag) && tag[0] === '-'));
+}
+
+/**
+ * リポスト確認モーダル用の本文を生成（保護イベント時は非ブロッキングの注記を追記）
+ */
+export function buildRepostConfirmMessage(ev) {
+  const base = t('repost.confirm.message');
+  if (!isProtectedEvent(ev)) return base;
+  return `${base}\n\n${t('protected.repost_notice')}`;
+}

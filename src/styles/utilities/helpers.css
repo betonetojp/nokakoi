@@ -400,6 +400,19 @@ body.theme-light .json-pre {
   gap: 8px;
   flex-wrap: wrap;
 }
+.json-protected-notice {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 10px;
+  padding: 6px 10px;
+  font-size: 0.85em;
+  line-height: 1.4;
+  color: var(--muted);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
 .json-seen-on-wrap { margin-top: 16px; }
 .json-seen-on-label {
   font-size: 0.85em;

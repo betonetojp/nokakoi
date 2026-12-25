@@ -2,7 +2,7 @@
 // 単一イベント詳細モーダル表示
 // ============================================================================
 
-import { escapeHtml, fmtTime, processHiddenTagChars, replaceBadgeEmoji, showToast } from '../../utils/utils.js';
+import { escapeHtml, fmtTime, processHiddenTagChars, replaceBadgeEmoji, renderIconHtml, showToast } from '../../utils/utils.js';
 import { sanitizeUrlCandidate } from '../../utils/sanitize-url.js';
 import { displayNameWithUsername } from '../../features/profile/profile.js';
 import { getEventDisplayPubkey } from '../../features/zap/zap.js';
@@ -11,7 +11,7 @@ import { linkifyText, fitCustomEmoji, updateNostrNpubLinks, updateNostrNoteLinks
 import { renderMarkdownWithCustomEmojis } from '../../utils/markdown.js';
 import { setupReactButton, setupRepostButton, setupReplyButton, setupZapButton, renderReplyContext, bindYoReplyButtonHandlers, applyClientBadgeToContainer } from '../renderer.js';
 import { renderChannelContext, bindChannelLabelClickHandler } from '../renderers/channel-renderer.js';
-import { wrapWithEmbeddedCwHtml, bindEmbeddedCwHandlers } from '../renderers/render-helpers.js';
+import { wrapWithEmbeddedCwHtml, bindEmbeddedCwHandlers, isProtectedEvent } from '../renderers/render-helpers.js';
 import { pickChannelRootId, scheduleChannelLabelUpdate } from '../../features/channel/channel.js';
 import { findEventById, cacheEvent } from '../../core/state.js';
 import { getNip19 as getNip19Compat } from '../../core/nostr-compat.js';
@@ -333,9 +333,9 @@ export function showEventModal(event, state, nip19, reactToEvent, replyToEvent, 
   const timeEl = modal.querySelector('#eventModalTime');
   timeEl.textContent = event.created_at ? fmtTime(event.created_at) : '';
 
-  // 古いクライアント名バッジと言語バッジがあれば削除
+  // 古いクライアント名バッジ・言語バッジ・保護イベントバッジがあれば削除
   try {
-    const existingBadges = modal.querySelectorAll('.client-badge, .lang-flag-badge');
+    const existingBadges = modal.querySelectorAll('.client-badge, .lang-flag-badge, .protected-event-badge');
     existingBadges.forEach(b => b.remove());
   } catch (e) { }
 
@@ -387,6 +387,20 @@ export function showEventModal(event, state, nip19, reactToEvent, replyToEvent, 
         flagSpan.style.verticalAlign = 'middle';
         kindEl.parentNode.insertBefore(flagSpan, kindEl.nextSibling);
       }
+    }
+  } catch (e) { }
+
+  // NIP-70 保護イベントバッジを kind の右に表示
+  try {
+    if (isProtectedEvent(event) && kindEl && kindEl.parentNode) {
+      const badge = document.createElement('span');
+      badge.className = 'protected-event-badge';
+      badge.setAttribute('data-i18n-title', 'protected.badge.title');
+      badge.setAttribute('data-i18n-aria-label', 'protected.badge.label');
+      badge.title = t('protected.badge.title');
+      badge.setAttribute('aria-label', t('protected.badge.label'));
+      badge.innerHTML = renderIconHtml('lock', { alt: '', className: 'icon icon-sm' });
+      kindEl.parentNode.insertBefore(badge, kindEl.nextSibling);
     }
   } catch (e) { }
 

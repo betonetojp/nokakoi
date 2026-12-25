@@ -190,6 +190,20 @@ body.theme-light .btn-zap.zapped img {
   background: color-mix(in srgb, var(--kind) 15%, transparent);
   border-color: var(--kind);
 }
+.protected-event-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+  opacity: 0.85;
+  cursor: help;
+  flex: 0 0 auto;
+  vertical-align: middle;
+}
+.protected-event-badge .icon {
+  width: 13px;
+  height: 13px;
+}
 .client-badge {
   display: inline-block;
   text-align: left;

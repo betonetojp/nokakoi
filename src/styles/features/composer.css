@@ -202,6 +202,24 @@ body.theme-light #composer.floating button.secondary:hover {
   display: none !important;
 }
 
+.composer-protected-notice {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+  padding: 4px 8px;
+  font-size: 0.78rem;
+  line-height: 1.35;
+  color: var(--muted);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.composer-protected-notice[hidden] {
+  display: none !important;
+}
+
 .btn-cancel-reply {
   background: transparent;
   border: none;

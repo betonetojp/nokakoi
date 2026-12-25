@@ -10,6 +10,7 @@ import { getNip19 } from '../core/nostr-compat.js';
 import { t } from '../utils/i18n.js';
 import { isReadOnlyAccount } from '../core/account-manager.js';
 import { showToast } from '../utils/utils.js';
+import { buildRepostConfirmMessage } from './renderers/render-helpers.js';
 
 /**
  * タイムライン要素（いいね・返信・リポストなど）のイベント委譲処理をセットアップする
@@ -109,7 +110,7 @@ export function setupDelegatedFeedHandlers(state, settingsManager, _feedsContain
           // リポストの確認と処理
           import('./modals/modals.js').then(m => {
             try {
-              m.showConfirmModal(t('repost.confirm.title'), t('repost.confirm.message'), async () => {
+              m.showConfirmModal(t('repost.confirm.title'), buildRepostConfirmMessage(ev), async () => {
                 try {
                   repostBtn.disabled = true;
                   const success = await repostEvent(state, ev);

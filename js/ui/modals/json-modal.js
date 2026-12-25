@@ -2,10 +2,11 @@
 // JSONビューアモーダル
 // ============================================================================
 
-import { $, showToast } from '../../utils/utils.js';
+import { $, escapeHtml, renderIconHtml, showToast } from '../../utils/utils.js';
 import { t, applyTranslations } from '../../utils/i18n.js';
 import { getEventSeenOn, getReadRelays } from '../../core/relay.js';
 import { getNip19 as getNip19Compat } from '../../core/nostr-compat.js';
+import { isProtectedEvent } from '../renderers/render-helpers.js';
 
 /**
  * イベントオブジェクトから nevent1... 形式の識別子を生成
@@ -115,6 +116,18 @@ export function showJsonModal(event) {
       neventEl.textContent = '';
       neventEl.removeAttribute('title');
       neventEl.classList.add('d-none');
+    }
+  }
+
+  // NIP-70 保護イベント注記の表示制御
+  const protectedEl = $('#jsonProtectedNotice');
+  if (protectedEl) {
+    if (isProtectedEvent(event)) {
+      protectedEl.innerHTML = renderIconHtml('lock', { alt: '', className: 'icon icon-sm icon-inline' }) + '<span>' + escapeHtml(t('protected.badge.title')) + '</span>';
+      protectedEl.classList.remove('d-none');
+    } else {
+      protectedEl.textContent = '';
+      protectedEl.classList.add('d-none');
     }
   }
 
