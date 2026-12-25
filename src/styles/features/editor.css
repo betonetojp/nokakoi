@@ -42,6 +42,33 @@
   min-height: 80px;
 }
 
+.editor-emoji-preview {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  font-size: 0.9rem;
+  color: var(--text);
+  word-break: break-word;
+  white-space: pre-wrap;
+}
+
+.editor-emoji-preview[hidden] {
+  display: none;
+}
+
+.editor-emoji-preview-label {
+  flex-shrink: 0;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.editor-emoji-preview-body .profile-inline-emoji {
+  display: inline-block;
+  height: 1.15em;
+  width: auto;
+  vertical-align: -0.2em;
+}
+
 .editor-birthday-row {
   display: flex;
   align-items: center;

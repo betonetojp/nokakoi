@@ -6,7 +6,7 @@
 import { t } from '../../utils/i18n.js';
 import { getNip19, getSimplePool } from '../../core/nostr-compat.js';
 import { getReadRelays, relayConnect, profileIndexerRelays } from '../../core/relay.js';
-import { displayNameWithUsername, saveProfilesBatchToCache, isAvatarsEnabled } from './profile.js';
+import { displayNameWithUsername, saveProfilesBatchToCache, isAvatarsEnabled, renderDisplayNameHtml } from './profile.js';
 import { updateFollowButtonState, toggleFollowUser, clearMutualQueue } from './follow-editor.js';
 import { bringModalToFront } from '../../ui/setup/modal-helper.js';
 
@@ -171,7 +171,8 @@ export async function openUserFollowListModal(state, targetPubkey, targetProfile
   const targetName = (profile && (profile.display_name || profile.name)) || (targetPubkey ? targetPubkey.substring(0, 8) + '...' : '');
   if (titleEl) {
     const titleText = t('profile.follow_list_modal_title', { name: targetName }) || `${targetName} のフォロー一覧`;
-    titleEl.textContent = titleText;
+    const titleHtml = t('profile.follow_list_modal_title', { name: renderDisplayNameHtml(state, targetPubkey, targetName) }) || `${renderDisplayNameHtml(state, targetPubkey, targetName)} のフォロー一覧`;
+    titleEl.innerHTML = titleHtml;
     titleEl.title = titleText;
   }
 
@@ -311,9 +312,9 @@ export async function openUserFollowListModal(state, targetPubkey, targetProfile
           avatar.classList.add('d-none');
         }
         const names = displayNameWithUsername(state, pk, nip19, { usePetname: false, noTruncate: true, noLoad: true });
-        nameEl.textContent = names.main;
+        nameEl.innerHTML = renderDisplayNameHtml(state, pk, names.main);
         if (names.sub) {
-          subEl.textContent = `@${names.sub}`;
+          subEl.innerHTML = '@' + renderDisplayNameHtml(state, pk, names.sub);
           subEl.classList.remove('d-none');
         } else {
           subEl.textContent = '';

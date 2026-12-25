@@ -6,7 +6,7 @@
 import { fetchLatestEvent, backupEvent, publishReplaceableEvent, describeLatestFetchProgress } from '../../core/replaceable-event.js';
 import { getNip04, getNip44, getNip19 } from '../../core/nostr-compat.js';
 import { t } from '../../utils/i18n.js';
-import { displayNameWithUsername, loadProfile, isAvatarsEnabled } from '../profile/profile.js';
+import { displayNameWithUsername, loadProfile, isAvatarsEnabled, renderDisplayNameHtml } from '../profile/profile.js';
 import { refreshEventsMuteState, invalidateMuteConfigCache } from '../../ui/renderers/render-helpers.js';
 import { signer } from '../../core/signer.js';
 import { isReadOnlyAccount } from '../../core/account-manager.js';
@@ -1231,9 +1231,9 @@ export async function openMuteEditor(state) {
               avatar.classList.add('d-none');
             }
             const names = displayNameWithUsername(state, item.pubkey, getNip19(), { usePetname: false, noTruncate: true });
-            nameEl.textContent = names.main;
+            nameEl.innerHTML = renderDisplayNameHtml(state, item.pubkey, names.main);
             if (names.sub) {
-              subEl.textContent = `@${names.sub}`;
+              subEl.innerHTML = '@' + renderDisplayNameHtml(state, item.pubkey, names.sub);
               subEl.classList.remove('d-none');
             } else {
               subEl.textContent = '';

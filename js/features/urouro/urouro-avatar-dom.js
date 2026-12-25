@@ -8,6 +8,7 @@ import { getUrouroItem, isBadgeHandRef, BADGE_MEDAL_HAND, URO_COIN_DROP_ID, URO_
 import { LOTTERY_DROP_ID, lotteryTicketSvg } from './urouro-lottery.js';
 import { betaMarkDimmed, BETA_MARK_DIM_OPACITY } from './urouro-engine.js';
 import { t } from '../../utils/i18n.js';
+import { renderProfileEmojiText } from '../profile/profile.js';
 
 const MEDIA_URL_RE = /https?:\/\/[^\s<>"'`]+\.(?:png|jpe?g|gif|webp|avif|svg|mp4|webm|mov)(?:\?[^\s<>"'`]*)?/gi;
 const ANY_URL_RE = /https?:\/\/[^\s<>"'`]+/gi;
@@ -244,6 +245,63 @@ function applyBodyWidth(parts, width) {
   const footOffset = Math.max(3.5, half - 5.5);
   parts.footL.setAttribute('cx', (32 - footOffset).toFixed(2));
   parts.footR.setAttribute('cx', (32 + footOffset).toFixed(2));
+}
+
+/**
+ * 広場の名前ラベル用切り詰め（表示幅16）。
+ * emoji タグのある :shortcode: は画像1個分（幅2）として数え、途中で切らない。
+ * 通常の truncateName だと「べったん:betamyu:」が幅17で末尾のコロンが切れ、
+ * ショートコードとして描画できなくなるため。
+ */
+export function truncatePlazaName(name, emojiTags) {
+  const str = String(name || '');
+  const codes = new Set(
+    (Array.isArray(emojiTags) ? emojiTags : [])
+      .filter(tag => Array.isArray(tag) && tag[0] === 'emoji' && tag[1])
+      .map(tag => String(tag[1]))
+  );
+  if (codes.size === 0) return truncateName(str);
+
+  const MAX_WIDTH = 16;
+  const tokenRe = /:([A-Za-z0-9_-]+):/g;
+  let out = '';
+  let width = 0;
+  let lastIndex = 0;
+  let truncated = false;
+
+  const appendText = (text) => {
+    for (let i = 0; i < text.length;) {
+      const c = text.charCodeAt(i);
+      const isSurrogatePair = c >= 0xD800 && c <= 0xDBFF && i + 1 < text.length;
+      const step = isSurrogatePair ? 2 : 1;
+      const w = isSurrogatePair ? 2 : (c <= 0x7F ? 1 : 2);
+      if (width + w > MAX_WIDTH) {
+        truncated = true;
+        return false;
+      }
+      out += text.slice(i, i + step);
+      width += w;
+      i += step;
+    }
+    return true;
+  };
+
+  let match;
+  while ((match = tokenRe.exec(str)) !== null) {
+    if (!codes.has(match[1])) continue;
+    if (!appendText(str.slice(lastIndex, match.index))) break;
+    if (width + 2 > MAX_WIDTH) {
+      truncated = true;
+      break;
+    }
+    out += match[0];
+    width += 2;
+    lastIndex = match.index + match[0].length;
+  }
+  if (!truncated) {
+    appendText(str.slice(lastIndex));
+  }
+  return truncated ? out + '...' : out;
 }
 
 function getFallbackGlyph(name, pubkey) {
@@ -968,9 +1026,18 @@ export class UrouroRenderer {
 
   _applyProfileToEntry(entry, pubkey, profileInfo) {
     const info = profileInfo || this._resolveProfileInfo(pubkey);
-    const display = truncateName(info.name || pubkey.slice(0, 8), 16);
-    if (entry.lastDisplayName !== display) {
-      entry.lastDisplayName = display;
+    const rawName = info.name || pubkey.slice(0, 8);
+    const emojiTags = Array.isArray(info.tags)
+      ? info.tags.filter(tag => Array.isArray(tag) && tag[0] === 'emoji')
+      : [];
+    const isPetname = /^[\u200B\s]*📛\s*/u.test(rawName);
+    // petnameは絵文字化しないので従来の切り詰め、本来の表示名は
+    // ショートコードを途中で切らない切り詰めを使う
+    const display = isPetname ? truncateName(rawName) : truncatePlazaName(rawName, emojiTags);
+    // 名前が同じでも emoji タグが後から届いたら描画し直すため、タグもキャッシュキーに入れる
+    const displayKey = display + '\0' + emojiTags.map(tag => tag.join('\0')).join('\0');
+    if (entry.lastDisplayName !== displayKey) {
+      entry.lastDisplayName = displayKey;
       // ペットネームの📛は他の画面と同じバッジアイコンで表示する
       const badgeMatch = display.match(/^[\u200B\s]*📛\s*/u);
       if (badgeMatch) {
@@ -980,7 +1047,8 @@ export class UrouroRenderer {
         badge.setAttribute('aria-label', '📛');
         entry.nameTextEl.replaceChildren(badge, document.createTextNode(display.slice(badgeMatch[0].length)));
       } else {
-        entry.nameTextEl.textContent = display;
+        // 表示名内のカスタム絵文字（:betamyu: 等）をタイムラインと同じ描画で画像化する
+        entry.nameTextEl.innerHTML = renderProfileEmojiText(display, emojiTags);
       }
       entry.charBtn.setAttribute('aria-label', display);
       entry.fallbackEl.textContent = getFallbackGlyph(display, pubkey);

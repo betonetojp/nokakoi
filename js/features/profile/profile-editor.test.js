@@ -25,7 +25,16 @@ vi.mock('../../core/replaceable-event.js', () => ({
 
 vi.mock('../../utils/utils.js', () => ({
   renderIconHtml: vi.fn(() => ''),
-  showToast: showToastMock
+  showToast: showToastMock,
+  // profile.js（renderProfileEmojiText）が使う分
+  escapeHtml: (s) => String(s ?? '')
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;'),
+  truncateName: (s) => String(s ?? ''),
+  replaceBadgeEmoji: (s) => String(s ?? '')
 }));
 
 vi.mock('../../utils/i18n.js', () => ({
@@ -50,7 +59,7 @@ vi.mock('../../ui/modals/modals.js', () => ({
 
 import { setCustomEmojis, resetAppContextForTests } from '../../core/app-context.js';
 import { addCustomEmojiVariant } from '../emoji/custom-emoji-store.js';
-import { openProfileEditor, parseBirthdayFields, mergeProfileEmojiTags } from './profile-editor.js';
+import { openProfileEditor, parseBirthdayFields, mergeProfileEmojiTags, buildProfileEmojiPreviewHtml } from './profile-editor.js';
 
 function flushMicrotasks() {
   return new Promise((resolve) => setTimeout(resolve, 0));
@@ -313,5 +322,71 @@ describe('profile-editor save behavior', () => {
     expect(parsed2.bot).toBeUndefined();
 
     resetAppContextForTests();
+  });
+
+  it('shows a live custom-emoji preview under display_name/name/about while typing', async () => {
+    resetAppContextForTests();
+    const emojiMap = new Map();
+    addCustomEmojiVariant(emojiMap, 'wave', 'https://example.com/wave.png');
+    setCustomEmojis(emojiMap);
+
+    fetchLatestEventMock.mockResolvedValue({
+      kind: 0,
+      created_at: 100,
+      tags: [['emoji', 'cat', 'https://example.com/cat.png']],
+      content: JSON.stringify({ display_name: 'Alice', name: 'alice', about: 'hi' })
+    });
+
+    const state = { profiles: new Map() };
+    await openProfileEditor(state);
+
+    const previewFor = (key) => document.querySelector(`.editor-emoji-preview[data-preview-for="${key}"]`);
+    const inputFor = (key) => document.querySelector(`.editor-input[data-key="${key}"]`);
+    const typeIn = (key, value) => {
+      const inp = inputFor(key);
+      inp.value = value;
+      inp.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+
+    // ショートコードが無ければプレビューは出ない
+    expect(previewFor('display_name').hidden).toBe(true);
+    expect(previewFor('name').hidden).toBe(true);
+    expect(previewFor('about').hidden).toBe(true);
+    // プレビュー対象外フィールドにはプレビュー要素自体が無い
+    expect(previewFor('picture')).toBeNull();
+
+    // 登録済みショートコードは画像化される（保存時に補完されるタグで描画）
+    typeIn('display_name', 'Alice :wave:');
+    expect(previewFor('display_name').hidden).toBe(false);
+    expect(previewFor('display_name').querySelector('img[src="https://example.com/wave.png"]')).not.toBeNull();
+
+    // 既存 kind:0 タグのショートコードも画像化される
+    typeIn('about', 'hi :cat:');
+    expect(previewFor('about').querySelector('img[src="https://example.com/cat.png"]')).not.toBeNull();
+
+    // 未登録ショートコードはテキストのまま残る（合っていないことが分かる）
+    typeIn('name', 'alice :nope:');
+    expect(previewFor('name').hidden).toBe(false);
+    expect(previewFor('name').querySelector('img')).toBeNull();
+    expect(previewFor('name').textContent).toContain(':nope:');
+
+    // ショートコードを消すとプレビューも消える
+    typeIn('display_name', 'Alice');
+    expect(previewFor('display_name').hidden).toBe(true);
+
+    resetAppContextForTests();
+  });
+
+  it('buildProfileEmojiPreviewHtml returns empty without a shortcode and escapes HTML', () => {
+    expect(buildProfileEmojiPreviewHtml('Alice', [], { display_name: 'Alice' })).toBe('');
+    expect(buildProfileEmojiPreviewHtml('', [], {})).toBe('');
+    const html = buildProfileEmojiPreviewHtml(
+      '<b>:cat:</b>',
+      [['emoji', 'cat', 'https://example.com/cat.png']],
+      { display_name: '<b>:cat:</b>' }
+    );
+    expect(html).toContain('&lt;b&gt;');
+    expect(html).toContain('<img');
+    expect(html).toContain('src="https://example.com/cat.png"');
   });
 });

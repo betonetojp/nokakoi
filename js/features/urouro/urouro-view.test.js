@@ -75,6 +75,16 @@ vi.mock('../../core/replaceable-event.js', async (importOriginal) => {
 
 vi.mock('../profile/profile.js', () => ({
   loadProfile: mocks.loadProfile,
+  renderProfileEmojiText: vi.fn((text, tags) => {
+    const map = new Map((Array.isArray(tags) ? tags : [])
+      .filter(tag => Array.isArray(tag) && tag[0] === 'emoji' && tag[1] && tag[2])
+      .map(tag => [String(tag[1]), String(tag[2])]));
+    return String(text ?? '')
+      .replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+      .replace(/:([A-Za-z0-9_-]+):/g, (m, code) => map.has(code)
+        ? `<img class="custom-emoji profile-inline-emoji" src="${map.get(code)}" alt=":${code}:">`
+        : m);
+  }),
   nameFromMeta: vi.fn((meta) => (meta && (meta.display_name || meta.name)) || ''),
   npubShort: vi.fn((pk) => `npub1${String(pk || '').slice(0, 6)}…`),
   isPetnameDisplayEnabled: vi.fn(() => {

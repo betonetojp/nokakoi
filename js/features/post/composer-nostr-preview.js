@@ -1,7 +1,7 @@
 import { escapeHtml, replaceBadgeEmoji, createIconEl } from '../../utils/utils.js';
 import { t } from '../../utils/i18n.js';
 import { getNip19 } from '../../core/nostr-compat.js';
-import { displayName, isAvatarsEnabled } from '../profile/profile.js';
+import { displayName, isAvatarsEnabled, renderDisplayNameHtml } from '../profile/profile.js';
 import { invokeShowProfileModalProxy, getEventCwReason, formatEventCwLabel, isCwExpandedForEvent } from '../../ui/renderers/render-helpers.js';
 import { findEventById } from '../../core/state.js';
 
@@ -198,7 +198,8 @@ export function setupComposerNostrPreview(state, noteInput, composer) {
 
         const nameSpan = document.createElement('span');
         nameSpan.className = 'nostr-preview-name';
-        nameSpan.innerHTML = replaceBadgeEmoji(escapeHtml(nameText));
+        nameSpan.dataset.rawName = nameText;
+        nameSpan.innerHTML = renderDisplayNameHtml(state, m.pubkey, nameText);
         chip.appendChild(nameSpan);
 
         chip.onclick = (e) => {
@@ -237,25 +238,26 @@ export function setupComposerNostrPreview(state, noteInput, composer) {
         chip.appendChild(icon);
 
         const ev = findEventById(state, q.eventId);
-        let summaryText;
+        let summaryHtml;
         if (ev) {
           const authorName = displayName(state, ev.pubkey, nip19);
+          const authorHtml = renderDisplayNameHtml(state, ev.pubkey, authorName);
           const cwReason = getEventCwReason(ev);
           if (cwReason !== null && !(ev.id && isCwExpandedForEvent(ev.id))) {
-            summaryText = `${authorName}: [${formatEventCwLabel(cwReason)}]`;
+            summaryHtml = `${authorHtml}: [${escapeHtml(formatEventCwLabel(cwReason))}]`;
           } else {
             const firstLine = (ev.content || '').split('\n')[0].trim();
             const shortLine = firstLine.length > 30 ? firstLine.slice(0, 30) + '...' : firstLine;
-            summaryText = `${authorName}: ${shortLine || '...'}`;
+            summaryHtml = `${authorHtml}: ${escapeHtml(shortLine || '...')}`;
           }
         } else {
           const shortId = q.eventId.slice(0, 8);
-          summaryText = q.type === 'nevent' ? `nevent (${shortId})` : `note (${shortId})`;
+          summaryHtml = escapeHtml(q.type === 'nevent' ? `nevent (${shortId})` : `note (${shortId})`);
         }
 
         const textSpan = document.createElement('span');
         textSpan.className = 'nostr-preview-text';
-        textSpan.innerHTML = replaceBadgeEmoji(escapeHtml(summaryText));
+        textSpan.innerHTML = summaryHtml;
         chip.appendChild(textSpan);
 
         chip.onclick = async (e) => {
@@ -351,8 +353,9 @@ export function setupComposerNostrPreview(state, noteInput, composer) {
           const prof = state.profiles ? (state.profiles.get(pk) || state.profiles.get(pk.toLowerCase())) : null;
           const currentName = displayName(state, pk, latestNip19);
           const nameSpan = chip.querySelector('.nostr-preview-name');
-          if (nameSpan && nameSpan.textContent !== currentName) {
-            nameSpan.innerHTML = replaceBadgeEmoji(escapeHtml(currentName));
+          if (nameSpan && nameSpan.dataset.rawName !== currentName) {
+            nameSpan.dataset.rawName = currentName;
+            nameSpan.innerHTML = renderDisplayNameHtml(state, pk, currentName);
           }
 
           const existingAvatar = chip.querySelector('.nostr-preview-avatar');

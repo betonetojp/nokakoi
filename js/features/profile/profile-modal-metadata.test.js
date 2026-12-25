@@ -354,4 +354,37 @@ describe('showProfileModal NIP-24/30/38/39/65 rendering and lazy relays', () => 
       expect(document.getElementById('profileRelays').textContent).toContain('profile.relays.empty');
     });
   });
+
+  it('copies the Lightning address on click like the npub', async () => {
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true
+    });
+
+    const state = {
+      pubkey: pk,
+      relays: ['wss://relay.example'],
+      profiles: new Map([[pk, {
+        name: 'alice',
+        lud16: 'alice@wallet.example',
+        _tags: [],
+        created_at: 100
+      }]]),
+      pool: { get: vi.fn(async () => null), querySync: vi.fn(async () => []) }
+    };
+
+    showProfileModal(state, pk, null, {}, null);
+    await flush();
+
+    const copyable = document.querySelector('#profileMetadata .profile-copyable-value');
+    expect(copyable).not.toBeNull();
+    expect(copyable.textContent).toContain('alice@wallet.example');
+    expect(copyable.title).toBe('profile.copy_lightning');
+
+    copyable.click();
+    await flush();
+    expect(writeText).toHaveBeenCalledTimes(1);
+    expect(writeText).toHaveBeenCalledWith('alice@wallet.example');
+  });
 });

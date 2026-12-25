@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   showPasswordModal: vi.fn(),
   showAlertModal: vi.fn(),
   showConfirmModal: vi.fn((title, msg, onYes) => onYes && onYes()),
+  displayNameWithUsername: vi.fn(() => ({ main: 'User' })),
   signer: {
     hasKey: vi.fn(() => false),
     getPublicKey: vi.fn(() => null),
@@ -57,8 +58,9 @@ vi.mock('../../core/crypto.js', async (importOriginal) => {
 });
 
 vi.mock('../../features/profile/profile.js', () => ({
-  displayNameWithUsername: vi.fn(() => ({ main: 'User' })),
+  displayNameWithUsername: mocks.displayNameWithUsername,
   loadProfile: vi.fn(),
+  renderDisplayNameHtml: vi.fn((state, pk, text) => String(text).replace(':uro:', '<img class="custom-emoji profile-inline-emoji" alt=":uro:">')),
 }));
 
 describe('account-modal', () => {
@@ -303,5 +305,19 @@ describe('account-modal', () => {
     const input = document.getElementById('accountExportNsecInput');
     expect(input).not.toBeNull();
     expect(input.value).toBe('nsec1mockexportedkey');
+  });
+
+  it('renders custom emoji in account user name', () => {
+    mockState.pubkey = PK;
+    mocks.displayNameWithUsername.mockReturnValue({ main: 'User:uro:' });
+    accountManager.getAccountList.mockReturnValue({
+      activeAccountId: PK,
+      accounts: [{ id: PK, loginMethod: 'nip07', displayName: '', createdAt: 1000 }]
+    });
+    openAccountModal(mockState, mockSettings, mockSettingsManager, {});
+    const nameEl = document.querySelector('.account-user-name');
+    expect(nameEl).not.toBeNull();
+    expect(nameEl.querySelector('img.profile-inline-emoji')).not.toBeNull();
+    mocks.displayNameWithUsername.mockReturnValue({ main: 'User' });
   });
 });

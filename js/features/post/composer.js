@@ -3,7 +3,7 @@
 // ============================================================================
 
 import { $, escapeHtml, replaceBadgeEmoji, renderIconHtml, showToast } from '../../utils/utils.js';
-import { displayName } from '../profile/profile.js';
+import { displayName, renderDisplayNameHtml } from '../profile/profile.js';
 import { t, applyTranslations } from '../../utils/i18n.js';
 import { attachEmojiShortcodeSuggest } from '../emoji/emoji-shortcode-suggest.js';
 import {
@@ -434,7 +434,7 @@ export function setReplyTarget(state, event, nip19) {
     ? ' data-pubkey="' + escapeHtml(event.pubkey) + '"'
     : '';
   replyContextContent.innerHTML =
-    '<span class="reply-author"' + replyAuthorAttr + '>' + replaceBadgeEmoji(escapeHtml(authorName)) + '</span>: ' +
+    '<span class="reply-author"' + replyAuthorAttr + '>' + (event && event.kind === 20000 ? replaceBadgeEmoji(escapeHtml(authorName)) : renderDisplayNameHtml(state, event.pubkey, authorName)) + '</span>: ' +
     escapeHtml(contentShort);
 
   // プレースホルダー更新
@@ -521,7 +521,7 @@ export function setQuoteTarget(state, event, nip19) {
     ? ' data-pubkey="' + escapeHtml(event.pubkey) + '"'
     : '';
 
-  replyContextContent.innerHTML = '<span class="reply-author"' + quoteAuthorAttr + '>' + replaceBadgeEmoji(escapeHtml(authorName)) + '</span>: ' + escapeHtml(contentShort);
+  replyContextContent.innerHTML = '<span class="reply-author"' + quoteAuthorAttr + '>' + (event && event.kind === 20000 ? replaceBadgeEmoji(escapeHtml(authorName)) : renderDisplayNameHtml(state, event.pubkey, authorName)) + '</span>: ' + escapeHtml(contentShort);
 
   if (isUrouroTabActive()) {
     openComposerForUrouro(null, { focus: false });
@@ -878,7 +878,7 @@ try {
             const targetAuthorAttr = (currentReplyTarget && currentReplyTarget.kind !== 20000 && currentReplyTarget.pubkey)
               ? ' data-pubkey="' + escapeHtml(currentReplyTarget.pubkey) + '"'
               : '';
-            replyContextContent.innerHTML = '<span class="reply-author"' + targetAuthorAttr + '>' + replaceBadgeEmoji(escapeHtml(authorName)) + '</span>: ' + escapeHtml(contentShort);
+            replyContextContent.innerHTML = '<span class="reply-author"' + targetAuthorAttr + '>' + (currentReplyTarget.kind === 20000 ? replaceBadgeEmoji(escapeHtml(authorName)) : renderDisplayNameHtml(__composerLastState, currentReplyTarget.pubkey, authorName)) + '</span>: ' + escapeHtml(contentShort);
             replyContext.hidden = false;
           } catch (e) { }
         }

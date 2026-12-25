@@ -240,6 +240,9 @@
   word-break: break-all;
   overflow-wrap: anywhere;
 }
+.profile-copyable-value {
+  cursor: pointer;
+}
 .profile-metadata-value a {
   color: var(--accent);
   text-decoration: underline;
@@ -448,7 +451,15 @@
 .reply-to img.profile-inline-emoji,
 .event-quote img.profile-inline-emoji,
 .channel-info-creator-row img.profile-inline-emoji,
-.reply-author img.profile-inline-emoji {
+.reply-author img.profile-inline-emoji,
+.urouro-name-text img.profile-inline-emoji,
+.account-name-text img.profile-inline-emoji,
+.account-user-name img.profile-inline-emoji,
+.editor-list-name img.profile-inline-emoji,
+.editor-list-sub img.profile-inline-emoji,
+.nostr-preview-name img.profile-inline-emoji,
+.nostr-preview-text img.profile-inline-emoji,
+#userFollowListTitle img.profile-inline-emoji {
   display: inline-block;
   height: 1.15em;
   max-height: 1.15em;
@@ -577,7 +588,60 @@
 .profile-relays-footer {
   margin-top: 8px;
   display: flex;
-  justify-content: flex-end;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.profile-relay-dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--muted);
+  opacity: 0.45;
+}
+.profile-relay-dot--ok {
+  background: var(--success);
+  opacity: 1;
+}
+.profile-relay-dot--ng {
+  background: var(--danger);
+  opacity: 1;
+}
+.profile-relay-dot--checking {
+  background: var(--warn);
+  opacity: 1;
+  animation: profile-relay-dot-pulse 0.9s ease-in-out infinite alternate;
+}
+@keyframes profile-relay-dot-pulse {
+  from { opacity: 0.35; }
+  to { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .profile-relay-dot--checking {
+    animation: none;
+  }
+}
+
+button.btn-relay-check {
+  font-size: 0.82em;
+  color: var(--muted);
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  padding: 2px 10px;
+  cursor: pointer;
+  transition: color 0.2s, background 0.2s, border-color 0.2s;
+}
+button.btn-relay-check:hover:not(:disabled) {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 40%, transparent);
+}
+button.btn-relay-check:disabled {
+  opacity: 0.6;
+  cursor: default;
 }
 #profileEvents {
   margin-top: 24px;

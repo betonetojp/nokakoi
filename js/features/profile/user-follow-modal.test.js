@@ -33,7 +33,8 @@ vi.mock('./profile.js', () => ({
   loadProfile: vi.fn(async (state, pk) => ({ name: `User_${pk}`, picture: 'https://example.com/pic.png' })),
   saveProfileToCache: vi.fn(),
   saveProfilesBatchToCache: vi.fn(),
-  isAvatarsEnabled: vi.fn(() => true)
+  isAvatarsEnabled: vi.fn(() => true),
+  renderDisplayNameHtml: vi.fn((state, pk, text) => String(text).replace(':uro:', '<img class="custom-emoji profile-inline-emoji" alt=":uro:">'))
 }));
 
 vi.mock('./follow-editor.js', () => ({
@@ -92,6 +93,14 @@ describe('openUserFollowListModal', () => {
     // 編集ボタンは自分以外の場合は非表示
     const editBtn = document.getElementById('userFollowListEditBtn');
     expect(editBtn.classList.contains('d-none')).toBe(true);
+  });
+
+  it('renders custom emoji in modal title name', async () => {
+    const state = { pubkey: 'my_pubkey', profiles: new Map() };
+    await openUserFollowListModal(state, 'target_user_pk', { display_name: 'Alice:uro:', name: 'alice' }, { kind: 3, tags: [] });
+    const titleEl = document.getElementById('userFollowListTitle');
+    expect(titleEl.querySelector('img.profile-inline-emoji')).not.toBeNull();
+    expect(titleEl.title).toBe('Alice:uro: のフォロー一覧');
   });
 
   it('shows empty message when follow list is empty', async () => {

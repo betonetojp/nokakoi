@@ -10,13 +10,22 @@ import { renderEvent } from '../../ui/renderer.js';
 import { showJsonModal } from '../../ui/modals/json-modal.js';
 import { t, applyTranslations } from '../../utils/i18n.js';
 import { EVENTS_TIMEOUT, EVENTS_FETCH_LIMIT, EVENTS_MAX } from '../../config/constants.js';
-import { getProfileLightningAddress, renderProfileEmojiText, isPetnameDisplayEnabled } from './profile.js';
+import { getProfileLightningAddress, renderProfileEmojiText, isPetnameDisplayEnabled, renderDisplayNameHtml } from './profile.js';
 import { showZapModal } from '../../ui/modals/zap-modal.js';
 import { sendZap } from '../zap/zap.js';
+import { probeRelays } from '../relay/relay-probe.js';
 
 let currentModalPubkey = null;
 let currentModalSessionId = 0;
 let currentProfileMoreObserver = null;
+let activeRelayProbeCancel = null;
+
+function cancelActiveRelayProbe() {
+  if (activeRelayProbeCancel) {
+    try { activeRelayProbeCancel(); } catch (e) { }
+    activeRelayProbeCancel = null;
+  }
+}
 
 function disconnectProfileMoreObserver() {
   if (currentProfileMoreObserver) {
@@ -206,6 +215,7 @@ export function showProfileModal(state, pubkey, nip19, settings, settingsManager
   const relaysEl = $('#profileRelays');
   const relaysSummaryEl = $('#profileRelaysSummary');
 
+  cancelActiveRelayProbe();
   const modalSessionId = ++currentModalSessionId;
   currentModalPubkey = pubkey;
   try { modal.dataset.pubkey = pubkey; } catch (e) { }
@@ -641,7 +651,12 @@ export function showProfileModal(state, pubkey, nip19, settings, settingsManager
             label: t('profile.lightning') || 'Lightning',
             html: escapeHtml(lud),
             rawVal: lud,
-            hasZapBtn: true
+            hasZapBtn: true,
+            copyValue: lud,
+            copyTitleKey: 'profile.copy_lightning',
+            copyTitleFallback: 'クリックしてコピー',
+            copiedKey: 'profile.lightning_copied',
+            copiedFallback: 'Lightningアドレスをコピーしました'
           });
         }
         if (prof.website && String(prof.website).trim()) {
@@ -781,6 +796,19 @@ export function showProfileModal(state, pubkey, nip19, settings, settingsManager
           valSpan.className = 'profile-metadata-value';
           valSpan.innerHTML = item.html;
 
+          // npub と同じクリックコピー（Lightningアドレス等）
+          if (item.copyValue) {
+            valSpan.classList.add('profile-copyable-value');
+            valSpan.title = t(item.copyTitleKey) || item.copyTitleFallback || 'クリックしてコピー';
+            valSpan.onclick = async function (e) {
+              if (e.target.closest('button, a')) return;
+              try {
+                await navigator.clipboard.writeText(item.copyValue);
+                showToast(t(item.copiedKey) || item.copiedFallback || 'コピーしました', { type: 'success' });
+              } catch (_err) { }
+            };
+          }
+
           itemDiv.appendChild(labelSpan);
           itemDiv.appendChild(valSpan);
 
@@ -802,7 +830,7 @@ export function showProfileModal(state, pubkey, nip19, settings, settingsManager
               const recipientName = (prof && (prof.display_name || prof.name)) || pubkey.slice(0, 8) + '...';
               showZapModal(recipientName, item.rawVal, async function (amount, comment, opts) {
                 return sendZap(state, settingsManager, { pubkey: pubkey }, amount, comment, opts);
-              });
+              }, { recipientNameHtml: renderDisplayNameHtml(state, pubkey, recipientName) });
             };
             zapWrap.appendChild(zapBtn);
             itemDiv.appendChild(zapWrap);
@@ -903,9 +931,14 @@ export function showProfileModal(state, pubkey, nip19, settings, settingsManager
         }
         const ul = document.createElement('ul');
         ul.className = 'profile-relays-list';
+        const statusDots = [];
         relaysList.forEach(item => {
           const li = document.createElement('li');
           li.className = 'profile-relay-item';
+          const dot = document.createElement('span');
+          dot.className = 'profile-relay-dot d-none';
+          dot.setAttribute('aria-hidden', 'true');
+          statusDots.push(dot);
           const urlSpan = document.createElement('span');
           urlSpan.className = 'profile-relay-url';
           urlSpan.textContent = item.url;
@@ -923,15 +956,53 @@ export function showProfileModal(state, pubkey, nip19, settings, settingsManager
             writeBadge.textContent = t('profile.relays.write') || 'Write';
             badgesWrap.appendChild(writeBadge);
           }
+          li.appendChild(dot);
           li.appendChild(urlSpan);
           li.appendChild(badgesWrap);
           ul.appendChild(li);
         });
         relaysEl.innerHTML = '';
         relaysEl.appendChild(ul);
+        const footer = document.createElement('div');
+        footer.className = 'profile-relays-footer';
+        // 手動の接続チェック（展開時に自動では確認しない）
+        const checkBtn = document.createElement('button');
+        checkBtn.type = 'button';
+        checkBtn.className = 'btn-relay-check';
+        const checkLabel = t('profile.relays.check') || '接続チェック';
+        checkBtn.textContent = checkLabel;
+        checkBtn.onclick = () => {
+          if (checkBtn.disabled) return;
+          cancelActiveRelayProbe();
+          checkBtn.disabled = true;
+          checkBtn.textContent = t('profile.relays.checking') || '確認中…';
+          statusDots.forEach(dot => {
+            dot.className = 'profile-relay-dot profile-relay-dot--waiting';
+            dot.title = '';
+          });
+          const { promise, cancel } = probeRelays(relaysList.map(item => item.url), {
+            onUpdate: (index, status) => {
+              if (!isCurrentSession()) return;
+              const dot = statusDots[index];
+              if (!dot) return;
+              dot.className = `profile-relay-dot profile-relay-dot--${status}`;
+              dot.title = status === 'ok'
+                ? (t('profile.relays.ok') || '応答あり')
+                : status === 'ng'
+                  ? (t('profile.relays.ng') || '応答なし')
+                  : (t('profile.relays.checking') || '確認中…');
+            }
+          });
+          activeRelayProbeCancel = cancel;
+          promise.then(() => {
+            if (activeRelayProbeCancel === cancel) activeRelayProbeCancel = null;
+            if (!isCurrentSession()) return;
+            checkBtn.disabled = false;
+            checkBtn.textContent = checkLabel;
+          });
+        };
+        footer.appendChild(checkBtn);
         if (ev) {
-          const footer = document.createElement('div');
-          footer.className = 'profile-relays-footer';
           const kBtn = document.createElement('button');
           kBtn.type = 'button';
           kBtn.className = 'btn-json btn-kind';
@@ -939,8 +1010,8 @@ export function showProfileModal(state, pubkey, nip19, settings, settingsManager
           kBtn.textContent = (t('kind') || 'k') + ':10002';
           kBtn.onclick = () => showJsonModal(ev);
           footer.appendChild(kBtn);
-          relaysEl.appendChild(footer);
         }
+        relaysEl.appendChild(footer);
       } catch (_e) {
         if (!isCurrentSession() || currentModalPubkey !== targetPubkey) return;
         relaysLoading = false;
@@ -1413,6 +1484,7 @@ export function showProfileModal(state, pubkey, nip19, settings, settingsManager
   // 閉じるボタンセットアップ
   if (closeBtn) {
     closeBtn.onclick = function () {
+      cancelActiveRelayProbe();
       currentModalSessionId++;
       currentModalPubkey = null;
       try { delete modal.dataset.pubkey; } catch (e) { }
@@ -1447,6 +1519,7 @@ export function showProfileModal(state, pubkey, nip19, settings, settingsManager
   // モーダル背景クリックで閉じる
   modal.onclick = function (e) {
     if (e.target === modal) {
+      cancelActiveRelayProbe();
       currentModalSessionId++;
       currentModalPubkey = null;
       try { delete modal.dataset.pubkey; } catch (e) { }
@@ -1502,6 +1575,7 @@ export function setupProfileModalClose() {
 
   if (closeBtn && modal) {
     closeBtn.onclick = function () {
+      cancelActiveRelayProbe();
       currentModalSessionId++;
       currentModalPubkey = null;
       try { delete modal.dataset.pubkey; } catch (e) { }

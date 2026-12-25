@@ -6852,8 +6852,10 @@ class UrouroController {
     const metaName = nameFromMeta(prof);
     const name = petname ? `📛 ${petname}` : (metaName || npubShort(pk, getNip19()));
     const picture = prof && typeof prof.picture === 'string' ? prof.picture : '';
+    // 名前内のカスタム絵文字描画用（petname表示時は描画側で使わない）
+    const tags = prof && Array.isArray(prof._tags) ? prof._tags : [];
 
-    return { name, picture };
+    return { name, picture, tags };
   }
 
   // リアクション・返信の相手など、イベント作者以外のアバターも

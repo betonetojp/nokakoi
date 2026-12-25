@@ -1,7 +1,7 @@
 import { t, applyTranslations } from '../../utils/i18n.js';
 import { showToast, debounce, escapeHtml, replaceBadgeEmoji } from '../../utils/utils.js';
 import { parseNwcUri } from '../../core/nwc.js';
-import { displayName, refreshAllZapButtons } from '../../features/profile/profile.js';
+import { displayName, refreshAllZapButtons, renderDisplayNameHtml } from '../../features/profile/profile.js';
 import { getNip19 } from '../../core/nostr-compat.js';
 import { POSTLINK_DEFAULT_TITLE, POSTLINK_DEFAULT_URL, EVENTLINK_DEFAULT_TITLE, EVENTLINK_DEFAULT_URL, MAX_PREVIEW_LENGTH, EVENTS_MAX, setEventsMax } from '../../config/constants.js';
 import { ensureNotificationPermission } from '../../utils/notification.js';
@@ -578,7 +578,7 @@ export function setupDisplaySettings(settingsManager, restartFeeds, resetScrollT
               : item.event.pubkey.slice(0, 8) + '…';
             authorEl.innerHTML = '🎧 sfx-pack by <span class="name" data-pubkey="' +
               escapeHtml(item.event.pubkey) + '">' +
-              replaceBadgeEmoji(escapeHtml(authorName)) + '</span>';
+              (state ? renderDisplayNameHtml(state, item.event.pubkey, authorName) : replaceBadgeEmoji(escapeHtml(authorName))) + '</span>';
             itemEl.appendChild(authorEl);
             const bodyEl = document.createElement('div');
             bodyEl.innerHTML = renderSfxPackBodyHtml(item.event, { settingsManager });

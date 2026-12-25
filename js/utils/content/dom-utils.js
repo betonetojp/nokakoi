@@ -1075,7 +1075,10 @@ export function fitCustomEmoji(container, shortSidePx = 28) {
     const inlineEnlargeFactor = 1.0;
     const inlineShort = Math.max(1, Math.round(effectiveShort * inlineEnlargeFactor));
 
-    const imgs = container.querySelectorAll('img.custom-emoji');
+    // 名前内のカスタム絵文字（profile-inline-emoji）は CSS で文字サイズに
+    // 合わせてインライン配置するもの。ここで display:block 等を付けると
+    // 投稿者名の後ろの絵文字が改行して次の行に落ちるため対象外にする
+    const imgs = container.querySelectorAll('img.custom-emoji:not(.profile-inline-emoji)');
     imgs.forEach(img => {
       try {
         const wrap = img.closest('.emoji-wrap');

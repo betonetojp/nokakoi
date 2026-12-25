@@ -2,7 +2,7 @@ import { $, escapeHtml, replaceBadgeEmoji } from '../../utils/utils.js';
 import { decryptNsec } from '../crypto.js';
 import { getNip19 } from '../nostr-compat.js';
 import { signer } from '../signer.js';
-import { displayNameWithUsername, loadProfile } from '../../features/profile/profile.js';
+import { displayNameWithUsername, loadProfile, renderDisplayNameHtml } from '../../features/profile/profile.js';
 import { resolveLoginOrder } from '../../features/post/actions.js';
 import { t } from '../../utils/i18n.js';
 import { isWebAuthnSupported, authenticateWithPasskey, decryptNip46SessionWithPasskey, decryptNsecWithPasskey } from '../webauthn.js';
@@ -418,7 +418,7 @@ export function updateHeaderName(state, nip19) {
 
     const names = displayNameWithUsername(state, pk, nip19, { usePetname: true });
     const displayText = names ? names.main : pk;
-    const nameHtml = replaceBadgeEmoji(escapeHtml(displayText));
+    const nameHtml = renderDisplayNameHtml(state, pk, displayText);
 
     let pictureUrl = null;
     if (showAvatars && state && state.profiles) {

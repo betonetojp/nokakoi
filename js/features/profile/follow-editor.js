@@ -7,7 +7,7 @@ import { fetchLatestEvent, backupEvent, publishReplaceableEvent, describeLatestF
 import { t } from '../../utils/i18n.js';
 import { getNip19, getSimplePool } from '../../core/nostr-compat.js';
 import { getReadRelays, relayConnect, profileIndexerRelays } from '../../core/relay.js';
-import { displayNameWithUsername, loadProfile, updateNameDom, isAvatarsEnabled } from './profile.js';
+import { displayNameWithUsername, loadProfile, updateNameDom, isAvatarsEnabled, renderDisplayNameHtml } from './profile.js';
 import { bringModalToFront } from '../../ui/setup/modal-helper.js';
 import { isReadOnlyAccount } from '../../core/account-manager.js';
 import { showToast, renderIconHtml } from '../../utils/utils.js';
@@ -899,9 +899,9 @@ export async function openFollowEditor(state) {
             avatar.classList.add('d-none');
           }
           const names = displayNameWithUsername(state, item.pubkey, getNip19(), { usePetname: false, noTruncate: true });
-          nameEl.textContent = names.main;
+          nameEl.innerHTML = renderDisplayNameHtml(state, item.pubkey, names.main);
           if (names.sub) {
-            subEl.textContent = `@${names.sub}`;
+            subEl.innerHTML = '@' + renderDisplayNameHtml(state, item.pubkey, names.sub);
             subEl.classList.remove('d-none');
           } else {
             subEl.textContent = '';

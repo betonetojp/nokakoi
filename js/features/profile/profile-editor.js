@@ -9,6 +9,7 @@ import { getNip19 } from '../../core/nostr-compat.js';
 import { showConfirmModal } from '../../ui/modals/modals.js';
 import { renderIconHtml, showToast } from '../../utils/utils.js';
 import { extractEmojiTagsFromText } from '../emoji/custom-emoji-store.js';
+import { renderProfileEmojiText } from './profile.js';
 
 // 編集対象フィールド定義
 const PROFILE_FIELDS = [
@@ -96,6 +97,23 @@ export function mergeProfileEmojiTags(existingTags, profileObj, emojiMap) {
     existingShortcodes.add(code);
   }
   return merged;
+}
+
+// カスタム絵文字プレビュー対象フィールド（保存時に emoji タグが補完される3つ）
+const EMOJI_PREVIEW_FIELD_KEYS = ['display_name', 'name', 'about'];
+const EMOJI_SHORTCODE_IN_TEXT_RE = /:[A-Za-z0-9_+-]+:/;
+
+/**
+ * 入力中のテキストのカスタム絵文字プレビューHTMLを返す。
+ * ショートコードらしき文字列が無ければ ''（プレビュー非表示）。
+ * 描画タグは保存時と同じ mergeProfileEmojiTags の結果を使うので、
+ * 保存後に実際に表示される絵文字（既存タグ優先・未登録はテキストのまま）と一致する。
+ */
+export function buildProfileEmojiPreviewHtml(text, existingTags, profileObj) {
+  const str = text == null ? '' : String(text);
+  if (!EMOJI_SHORTCODE_IN_TEXT_RE.test(str)) return '';
+  const tags = mergeProfileEmojiTags(existingTags, profileObj || {});
+  return renderProfileEmojiText(str, tags);
 }
 
 /**
@@ -467,10 +485,64 @@ export async function openProfileEditor(state) {
           input.className = 'editor-input';
           input.dataset.key = field.key;
           input.value = baseObject[field.key] || '';
-          
+
           fieldDiv.appendChild(input);
+
+          if (EMOJI_PREVIEW_FIELD_KEYS.includes(field.key)) {
+            const previewDiv = document.createElement('div');
+            previewDiv.className = 'editor-emoji-preview';
+            previewDiv.dataset.previewFor = field.key;
+            previewDiv.hidden = true;
+            const previewLabel = document.createElement('span');
+            previewLabel.className = 'editor-emoji-preview-label';
+            previewLabel.textContent = t('editor.profile.emoji_preview') || 'プレビュー';
+            const previewBody = document.createElement('span');
+            previewBody.className = 'editor-emoji-preview-body';
+            previewDiv.appendChild(previewLabel);
+            previewDiv.appendChild(previewBody);
+            fieldDiv.appendChild(previewDiv);
+          }
+
           form.appendChild(fieldDiv);
         });
+
+        // カスタム絵文字プレビュー: 入力のたびに保存時と同じタグ解決で描画し直す
+        const updateEmojiPreviews = () => {
+          const profileObj = {};
+          EMOJI_PREVIEW_FIELD_KEYS.forEach(key => {
+            const inp = form.querySelector(`.editor-input[data-key="${key}"]`);
+            if (inp && inp.value) profileObj[key] = inp.value;
+          });
+          form.querySelectorAll('.editor-emoji-preview').forEach(previewDiv => {
+            const key = previewDiv.dataset.previewFor;
+            const inp = form.querySelector(`.editor-input[data-key="${key}"]`);
+            const html = buildProfileEmojiPreviewHtml(
+              inp ? inp.value : '',
+              latestEvent && latestEvent.tags,
+              profileObj
+            );
+            const body = previewDiv.querySelector('.editor-emoji-preview-body');
+            if (html) {
+              if (body) body.innerHTML = html;
+              previewDiv.hidden = false;
+            } else {
+              if (body) body.innerHTML = '';
+              previewDiv.hidden = true;
+            }
+          });
+        };
+        form.addEventListener('input', updateEmojiPreviews);
+        updateEmojiPreviews();
+        // 絵文字セットの読み込み完了後にもプレビューを追随させる（多重登録防止）
+        if (typeof window !== 'undefined') {
+          if (modal.__emojiPreviewUpdateHandler) {
+            window.removeEventListener('customEmoji:updated', modal.__emojiPreviewUpdateHandler);
+          }
+          modal.__emojiPreviewUpdateHandler = () => {
+            if (editorStillOpen()) updateEmojiPreviews();
+          };
+          window.addEventListener('customEmoji:updated', modal.__emojiPreviewUpdateHandler);
+        }
 
         // NIP-24 birthday (年 / 月 / 日 すべて任意)
         const birthdayFieldDiv = document.createElement('div');

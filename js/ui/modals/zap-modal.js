@@ -153,7 +153,7 @@ async function showInvoicePanel(payment, statusEl) {
  * @param {string} recipientAddress 受取人アドレス (Lightning Addressなど)
  * @param {function} onConfirm 送信決定時のコールバック (amountSats, comment) => Promise<any>
  */
-export function showZapModal(recipientName, recipientAddress, onConfirm) {
+export function showZapModal(recipientName, recipientAddress, onConfirm, options = {}) {
   const appState = (typeof window !== 'undefined' && window.__nostrState) ? window.__nostrState : null;
   if (appState && appState.signer === 'read-only') {
     showToast(t('readonly.action_blocked') || '閲覧専用アカウントのためZapできません', { type: 'error' });
@@ -176,7 +176,10 @@ export function showZapModal(recipientName, recipientAddress, onConfirm) {
   abortInvoiceWait();
   resetZapModalPanels();
 
-  if (nameEl) nameEl.textContent = recipientName || '';
+  if (nameEl) {
+    if (options && options.recipientNameHtml) nameEl.innerHTML = options.recipientNameHtml;
+    else nameEl.textContent = recipientName || '';
+  }
   if (addrEl) addrEl.textContent = recipientAddress ? `(${recipientAddress})` : '';
   if (amountInput) {
     const last = getLastZapAmount();

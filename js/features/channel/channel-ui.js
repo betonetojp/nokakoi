@@ -16,7 +16,7 @@ import { t } from '../../utils/i18n.js';
 import { escapeHtml, replaceBadgeEmoji, renderIconHtml, showToast } from '../../utils/utils.js';
 import { sanitizeUrlCandidate } from '../../utils/sanitize-url.js';
 import { showMediaViewer } from '../../ui/media-viewer.js';
-import { displayNameWithUsername, loadProfile } from '../profile/profile.js';
+import { displayNameWithUsername, loadProfile, renderDisplayNameHtml } from '../profile/profile.js';
 import { getNip19 } from '../../core/nostr-compat.js';
 import { encodeEventToNevent } from '../../ui/modals/json-modal.js';
 import { linkifyText } from '../../utils/content/linkifier.js';
@@ -335,8 +335,8 @@ function renderChannelCreatorHtml(creatorPubkey, state) {
     ? `<img src="${escapeHtml(avatarUrl)}" alt="avatar" class="channel-info-creator-avatar" loading="lazy" />`
     : `<div class="channel-info-creator-avatar" style="display:flex;align-items:center;justify-content:center;background:var(--border);color:var(--muted);">${renderIconHtml('user', { className: 'icon' })}</div>`;
 
-  const mainName = replaceBadgeEmoji(escapeHtml(names.main || shortenChannelEventId(creatorPubkey)));
-  const subName = names.sub ? `@${escapeHtml(names.sub)}` : '';
+  const mainName = state ? renderDisplayNameHtml(state, creatorPubkey, names.main || shortenChannelEventId(creatorPubkey)) : replaceBadgeEmoji(escapeHtml(names.main || shortenChannelEventId(creatorPubkey)));
+  const subName = names.sub ? '@' + (state ? renderDisplayNameHtml(state, creatorPubkey, names.sub) : escapeHtml(names.sub)) : '';
 
   return `
     ${headerHtml}

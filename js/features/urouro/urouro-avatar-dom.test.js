@@ -12,6 +12,7 @@ import {
   skyParticleVisibleCount,
   frameIntervalMsFor,
   armUpdateStrideFor,
+  truncatePlazaName,
   UROURO_CROWD_THRESHOLD
 } from './urouro-avatar-dom.js';
 
@@ -102,6 +103,24 @@ describe('buildArmPathD quantization', () => {
     expect(buildArmPathD(10, 36, 18, 1.0, 2.0)).not.toBe(base);
     expect(buildArmPathD(10, 30, 22, 1.0, 2.0)).not.toBe(base);
     expect(buildArmPathD(10, 30, 18, 2.5, 2.0)).not.toBe(base);
+  });
+});
+
+describe('truncatePlazaName', () => {
+  const tags = [['emoji', 'betamyu', 'https://example.com/plush.png']];
+
+  it('counts a known shortcode as one emoji (width 2) instead of cutting it', () => {
+    expect(truncatePlazaName('べったん:betamyu:', tags)).toBe('べったん:betamyu:');
+    expect(truncatePlazaName('べったん:betamyu:べったんべったん', tags)).toBe('べったん:betamyu:べった...');
+  });
+
+  it('falls back to plain truncation without emoji tags', () => {
+    expect(truncatePlazaName('べったん:betamyu:', [])).toBe('べったん:betamyu...');
+    expect(truncatePlazaName('short', tags)).toBe('short');
+  });
+
+  it('counts unknown shortcodes as literal text', () => {
+    expect(truncatePlazaName('べったん:nope:', tags)).toBe('べったん:nope:');
   });
 });
 
@@ -329,5 +348,38 @@ describe('UrouroRenderer write skipping', () => {
     expect(countVisible()).toBe(12);
     renderer.sync(makeEngine(avatars.slice(0, 3)));
     expect(countVisible()).toBe(20);
+  });
+
+  it('renders custom emoji in the avatar name label, including late-arriving tags', () => {
+    const renderer = makeRenderer();
+    const av = makeAvatar('d'.repeat(64));
+    renderer.sync(makeEngine([av]));
+    const entry = renderer.avatarEntries.get(av.pubkey);
+
+    // タグ未着の間はショートコードがテキストのまま（従来の幅切り詰め）
+    renderer.updateAvatarProfile(av.pubkey, { name: 'べったん:betamyu:', picture: '', tags: [] });
+    expect(entry.nameTextEl.querySelector('img')).toBeNull();
+    expect(entry.nameTextEl.textContent).toBe('べったん:betamyu...');
+
+    // 名前が同じでも emoji タグが届いたら画像化される
+    renderer.updateAvatarProfile(av.pubkey, {
+      name: 'べったん:betamyu:',
+      picture: '',
+      tags: [['emoji', 'betamyu', 'https://example.com/plush.png']]
+    });
+    const img = entry.nameTextEl.querySelector('img.profile-inline-emoji');
+    expect(img).not.toBeNull();
+    expect(img.getAttribute('src')).toBe('https://example.com/plush.png');
+    expect(entry.nameTextEl.textContent).toBe('べったん');
+
+    // petname表示は従来通りバッジ＋テキスト（絵文字化しない）
+    renderer.updateAvatarProfile(av.pubkey, {
+      name: '📛 べったん:betamyu:',
+      picture: '',
+      tags: [['emoji', 'betamyu', 'https://example.com/plush.png']]
+    });
+    expect(entry.nameTextEl.querySelector('img')).toBeNull();
+    expect(entry.nameTextEl.querySelector('.urouro-petname-badge')).not.toBeNull();
+    expect(entry.nameTextEl.textContent).toContain('べったん');
   });
 });

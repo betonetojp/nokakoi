@@ -149,12 +149,19 @@ const BUILTIN_FALLBACKS = {
   'profile.relays.empty': 'リレー情報 (kind:10002) が見つかりませんでした。',
   'profile.relays.read': 'Read',
   'profile.relays.write': 'Write',
+  'profile.relays.check': '接続チェック',
+  'profile.relays.checking': '確認中…',
+  'profile.relays.ok': '応答あり',
+  'profile.relays.ng': '応答なし',
   'editor.profile.birthday': '誕生日 (NIP-24)',
   'editor.profile.birthday_year': '年',
   'editor.profile.birthday_month': '月',
   'editor.profile.birthday_day': '日',
   'editor.profile.birthday_invalid': '誕生日の入力が正しくありません（年: 1〜9999、月: 1〜12、日: 有効な日付）',
   'editor.profile.bot': 'Botアカウントとしてマークする (NIP-24)',
+  'editor.profile.emoji_preview': 'プレビュー',
+  'profile.copy_lightning': 'クリックしてコピー',
+  'profile.lightning_copied': 'Lightningアドレスをコピーしました',
   'showPetnames': 'petnameを表示'
 };
 

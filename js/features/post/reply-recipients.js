@@ -6,7 +6,7 @@ function setRecipientBadgeIcon(badge, isActive) {
 }
 import { t } from '../../utils/i18n.js';
 import { getNip19 } from '../../core/nostr-compat.js';
-import { displayName, isAvatarsEnabled } from '../profile/profile.js';
+import { displayName, isAvatarsEnabled, renderDisplayNameHtml } from '../profile/profile.js';
 import { findEventById } from '../../core/state.js';
 import { extractQuotes } from './composer-nostr-preview.js';
 
@@ -448,7 +448,8 @@ export class ReplyRecipientsManager {
 
       const nameSpan = document.createElement('span');
       nameSpan.className = 'nostr-preview-name';
-      nameSpan.innerHTML = replaceBadgeEmoji(escapeHtml(nameText));
+      nameSpan.dataset.rawName = nameText;
+      nameSpan.innerHTML = renderDisplayNameHtml(this.state, item.pubkey, nameText);
       chip.appendChild(nameSpan);
 
       const badge = document.createElement('span');
@@ -471,8 +472,9 @@ export class ReplyRecipientsManager {
       const prof = this.state.profiles ? (this.state.profiles.get(pk) || this.state.profiles.get(pk.toLowerCase())) : null;
       const currentName = displayName(this.state, pk, latestNip19);
       const nameSpan = chip.querySelector('.nostr-preview-name');
-      if (nameSpan && nameSpan.textContent !== currentName) {
-        nameSpan.innerHTML = replaceBadgeEmoji(escapeHtml(currentName));
+      if (nameSpan && nameSpan.dataset.rawName !== currentName) {
+        nameSpan.dataset.rawName = currentName;
+        nameSpan.innerHTML = renderDisplayNameHtml(this.state, pk, currentName);
       }
 
       const existingAvatar = chip.querySelector('.nostr-preview-avatar');

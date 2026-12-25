@@ -300,7 +300,7 @@ export function setupZapButton(div, ev, state, settings, settingsManager) {
         zapBtn.dataset.zapped = "true";
       }
       return result;
-    });
+    }, { recipientNameHtml: state ? renderDisplayNameHtml(state, ev.pubkey, recipientName) : '' });
   };
 }
 
@@ -1389,20 +1389,20 @@ try {
             const pk = el.getAttribute('data-pubkey');
             let authorName = '';
             if (pk && window.__nostrState) {
-              import('../../features/profile/profile.js').then(({ displayName }) => {
+              import('../../features/profile/profile.js').then(({ displayName, renderDisplayNameHtml }) => {
                 authorName = displayName(window.__nostrState, pk);
                 if (authorName) {
                   let label;
                   if (parent.classList.contains('repost')) {
-                    label = t('repost.label', { author: escapeHtml(authorName) });
+                    label = t('repost.label', { author: renderDisplayNameHtml(window.__nostrState, pk, authorName) });
                   } else if (parent.classList.contains('yo-reaction')) {
-                    label = t('reaction.yo_label', { author: escapeHtml(authorName) });
+                    label = t('reaction.yo_label', { author: renderDisplayNameHtml(window.__nostrState, pk, authorName) });
                   } else if (parent.classList.contains('profile-reaction')) {
-                    label = t('reaction.profile_label', { author: escapeHtml(authorName) });
+                    label = t('reaction.profile_label', { author: renderDisplayNameHtml(window.__nostrState, pk, authorName) });
                   } else if (parent.classList.contains('reaction')) {
-                    label = t('reaction.label', { author: escapeHtml(authorName) });
+                    label = t('reaction.label', { author: renderDisplayNameHtml(window.__nostrState, pk, authorName) });
                   } else {
-                    label = t('reply.label', { author: escapeHtml(authorName) });
+                    label = t('reply.label', { author: renderDisplayNameHtml(window.__nostrState, pk, authorName) });
                   }
                   el.innerHTML = '<span>' + replaceBadgeEmoji(label) + '</span>';
                 }

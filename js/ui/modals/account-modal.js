@@ -10,7 +10,7 @@ import { logout } from '../../core/auth/auth-core.js';
 import { openLoginModal } from './login-modal.js';
 import { openProfileEditor } from '../../features/profile/profile-editor.js';
 import { getNip19, getPublicKey as getPublicKeyFn } from '../../core/nostr-compat.js';
-import { displayNameWithUsername, loadProfile } from '../../features/profile/profile.js';
+import { displayNameWithUsername, loadProfile, renderDisplayNameHtml } from '../../features/profile/profile.js';
 import { showConfirmModal, showAlertModal } from './modals.js';
 import { signer } from '../../core/signer.js';
 import { decryptNsec, hexToBytes } from '../../core/crypto.js';
@@ -398,7 +398,7 @@ function renderAccountModal(state, settings, settingsManager, authCallbacks) {
         } catch (e) {}
       }
 
-      const nameHtml = replaceBadgeEmoji(escapeHtml(formattedName));
+      const nameHtml = state ? renderDisplayNameHtml(state, acc.id, formattedName) : replaceBadgeEmoji(escapeHtml(formattedName));
       const pictureUrl = (prof && prof.picture) ? String(prof.picture).trim() : '';
       const avatarHtml = pictureUrl
         ? `<img src="${escapeHtml(pictureUrl)}" alt="avatar" class="account-user-avatar" loading="lazy">`

@@ -606,6 +606,33 @@ describe('fitCustomEmoji', () => {
       vi.useRealTimers();
     }
   });
+
+  it('leaves profile-inline-emoji in author names untouched (no display:block wrap)', () => {
+    vi.useFakeTimers();
+    try {
+      const container = document.createElement('div');
+      container.innerHTML = [
+        '<div class="event-name-primary"><span class="name">べったん<img class="custom-emoji profile-inline-emoji" src="https://example.com/plush.png" alt=":betamyu:"></span></div>',
+        '<p><img class="custom-emoji" src="https://example.com/body.webp" /></p>'
+      ].join('');
+
+      fitCustomEmoji(container, 28);
+      vi.advanceTimersByTime(350);
+
+      const nameImg = container.querySelector('.name img.profile-inline-emoji');
+      // 名前内絵文字にはインラインstyleを付けない（CSSのinline-block配置のまま）
+      expect(nameImg.style.display).toBe('');
+      expect(nameImg.style.height).toBe('');
+      expect(nameImg.style.maxHeight).toBe('');
+
+      // 本文の通常カスタム絵文字は従来通りサイズ調整される
+      const bodyImg = container.querySelector('p img.custom-emoji');
+      expect(bodyImg.style.display).toBe('block');
+      expect(bodyImg.style.maxHeight).toBe('28px');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 describe('Content Warning preservation in quote cards', () => {
