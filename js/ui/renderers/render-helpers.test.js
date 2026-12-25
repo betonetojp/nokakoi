@@ -208,6 +208,58 @@ describe('render-helpers pickETag functions', () => {
       };
       expect(pickETagEventId(ev)).toBe('targetId123');
     });
+
+    it('picks the last p tag when the last e tag has no pubkey hint (skips NIP-10 root exclusion)', () => {
+      const rootPk = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+      const otherPk = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
+
+      // root タグに pubkey ヒントがある場合でも末尾の p タグを返す
+      const withInlineRootPk = {
+        kind: 7,
+        content: '🤙',
+        tags: [
+          ['e', 'rootId123', 'wss://relay-jp.nostr.wirednet.jp/', 'root', rootPk],
+          ['e', 'replyId456', 'wss://relay-jp.nostr.wirednet.jp/', 'reply', otherPk],
+          ['p', otherPk],
+          ['e', 'targetId789', 'wss://relay-jp.nostr.wirednet.jp/'],
+          ['p', rootPk]
+        ]
+      };
+      expect(pickReplyTargetPubkey(withInlineRootPk)).toBe(rootPk);
+
+      // root イベントが state.eventCache から引ける場合でも末尾の p タグを返す
+      const withoutInlineRootPk = {
+        kind: 7,
+        content: '🤙',
+        tags: [
+          ['e', 'rootId123', 'wss://relay-jp.nostr.wirednet.jp/', 'root'],
+          ['e', 'replyId456', 'wss://relay-jp.nostr.wirednet.jp/', 'reply'],
+          ['p', otherPk],
+          ['e', 'targetId789', 'wss://relay-jp.nostr.wirednet.jp/'],
+          ['p', rootPk]
+        ]
+      };
+      const state = {
+        feeds: {},
+        eventCache: new Map([['rootId123', { id: 'rootId123', pubkey: rootPk }]])
+      };
+      expect(pickReplyTargetPubkey(withoutInlineRootPk, state)).toBe(rootPk);
+    });
+
+    it('prefers the last e tag pubkey hint over p tags when present', () => {
+      const hintPk = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+      const otherPk = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
+      const ev = {
+        kind: 7,
+        content: '⭐',
+        tags: [
+          ['e', 'rootId123', 'wss://relay-jp.nostr.wirednet.jp/', 'root', otherPk],
+          ['e', 'targetId789', 'wss://relay-jp.nostr.wirednet.jp/', hintPk],
+          ['p', otherPk]
+        ]
+      };
+      expect(pickReplyTargetPubkey(ev)).toBe(hintPk);
+    });
   });
 
   describe('kind: 42 (NIP-28 channel messages)', () => {

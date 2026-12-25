@@ -195,7 +195,8 @@ export function pickReplyTargetPubkey(ev, state = null, nip19 = null) {
     .map(t => String(t[1]).trim())
     .filter(Boolean);
 
-  if (ev.kind === 1111) {
+  // NIP-25 (kind:7) は末尾の p タグがリアクション対象の作者、NIP-22 (kind:1111) は小文字 p を優先するため NIP-10 の root 除外を通さない
+  if (ev.kind === 7 || ev.kind === 1111) {
     if (lowerPTags.length > 0) return lowerPTags[lowerPTags.length - 1];
     if (upperPTags.length > 0) return upperPTags[upperPTags.length - 1];
     return '';
