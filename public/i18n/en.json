@@ -841,6 +841,7 @@
   "relays.status.connected": "Connected",
   "relays.status.connecting": "Connecting",
   "relays.status.disconnected": "Disconnected",
+  "relays.status.restricted": "Auth / restricted",
   "relays.status.unknown": "Status unknown",
   "timelineFilter.open_title": "Filter visible posts (/)",
   "timelineFilter.placeholder": "Filter visible posts (space-separated, #tags)",

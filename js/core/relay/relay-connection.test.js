@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
+  attachPoolRelayObservers: vi.fn(),
   cleanupPoolDuplicates: vi.fn(),
   getNostrTools: vi.fn(() => ({})),
   monitorRelayConnections: vi.fn(),
@@ -17,6 +18,7 @@ vi.mock('./relay-helpers.js', () => ({
   getAllRelayUrls: vi.fn()
 }));
 vi.mock('./relay-state.js', () => ({
+  attachPoolRelayObservers: mocks.attachPoolRelayObservers,
   debugRelay: vi.fn(),
   monitorRelayConnections: mocks.monitorRelayConnections,
   setupVisibilityHandler: mocks.setupVisibilityHandler,
@@ -92,6 +94,7 @@ describe('relay connection', () => {
     expect(state.pool).toBeInstanceOf(SimplePool);
     expect(socket.close).toHaveBeenCalled();
     expect(mocks.releaseSubscriptionsForPool).toHaveBeenCalledWith(state, oldPool, 'relay pool replaced');
+    expect(mocks.attachPoolRelayObservers).toHaveBeenCalledWith(state.pool);
     expect(mocks.monitorRelayConnections).toHaveBeenCalledWith(state);
     expect(mocks.startKeepalive).toHaveBeenCalledWith(state);
     expect(window.dispatchEvent).toHaveBeenCalledWith(expect.objectContaining({ type: 'relay:poolReady' }));

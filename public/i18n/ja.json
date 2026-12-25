@@ -841,6 +841,7 @@
   "relays.status.connected": "接続中",
   "relays.status.connecting": "接続試行中",
   "relays.status.disconnected": "切断",
+  "relays.status.restricted": "認証・制限あり",
   "relays.status.unknown": "状態不明",
   "timelineFilter.open_title": "表示中の投稿を絞り込み (/)",
   "timelineFilter.placeholder": "表示中の投稿を絞り込み（スペース区切り・#タグ可）",

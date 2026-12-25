@@ -132,6 +132,13 @@
   background: var(--danger);
   opacity: 1;
 }
+.relay-status-dot--restricted {
+  background: #a78bfa;
+  opacity: 1;
+}
+body.theme-light .relay-status-dot--restricted {
+  background: #7c3aed;
+}
 .relay-status-dot--unknown {
   background: var(--muted);
   opacity: 0.45;

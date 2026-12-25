@@ -1,7 +1,7 @@
 import { logWarn } from '../../utils/utils.js';
 import { getNostrTools } from '../nostr-compat.js';
 import { cleanupPoolDuplicates } from './relay-helpers.js';
-import { stopMonitoringRelays, monitorRelayConnections, startKeepalive, setupVisibilityHandler, debugRelay } from './relay-state.js';
+import { stopMonitoringRelays, monitorRelayConnections, startKeepalive, setupVisibilityHandler, debugRelay, attachPoolRelayObservers } from './relay-state.js';
 import { releaseSubscriptionsForPool } from './relay-subscription.js';
 import { appendRelayConnectionLog } from '../app-context.js';
 
@@ -134,6 +134,7 @@ export function relayConnect(state, SimplePool, restartFeedsCallback = null) {
   try {
     state.pool = new SimplePool();
     try { state.pool.trackRelays = true; } catch (e) { }
+    try { attachPoolRelayObservers(state.pool); } catch (e) { }
     try {
       const countsNew = countPoolSockets(state.pool);
       appendRelayConnectionLog({ when: Date.now(), action: 'created_new_pool', totalRelays: countsNew.total, openSockets: countsNew.open });

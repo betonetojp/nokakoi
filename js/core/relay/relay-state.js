@@ -8,8 +8,150 @@ import { sanitizeRelayActiveCounts, processSubscribeQueue } from './relay-subscr
  */
 export const relayStates = new Map();
 
+const observedRelaySockets = new WeakSet();
+const RELAY_FRAME_TYPE_RE = /^\s*\[\s*"(EVENT|EOSE|AUTH|CLOSED)"/;
+const RESTRICTED_CLOSED_REASON_RE = /^\s*(?:auth-required|restricted|payment-required)(?:\s*:|\b)/i;
+
 // ダミーの pubkey
 const KEEPALIVE_DUMMY_AUTHOR = '0000000000000000000000000000000000000000000000000000000000000000';
+
+function findRelayStateKey(url) {
+  const trimmed = typeof url === 'string' ? url.trim() : '';
+  if (!trimmed) return '';
+  if (relayStates.has(trimmed)) return trimmed;
+  const noSlash = trimmed.replace(/\/+$/, '');
+  if (noSlash && relayStates.has(noSlash)) return noSlash;
+  if (noSlash && relayStates.has(noSlash + '/')) return noSlash + '/';
+  return noSlash || trimmed;
+}
+
+function ensureRelayStateEntry(url) {
+  const key = findRelayStateKey(url);
+  if (!key) return null;
+  let entry = relayStates.get(key);
+  if (!entry) {
+    entry = {};
+    relayStates.set(key, entry);
+  }
+  return entry;
+}
+
+/**
+ * 末尾スラッシュ差異を吸収して relayStates エントリを取得
+ */
+export function getRelayStateEntry(url) {
+  const trimmed = typeof url === 'string' ? url.trim() : '';
+  if (!trimmed) return null;
+  const noSlash = trimmed.replace(/\/+$/, '');
+  return relayStates.get(trimmed)
+    || (noSlash ? relayStates.get(noSlash) : null)
+    || (noSlash ? relayStates.get(noSlash + '/') : null)
+    || null;
+}
+
+/**
+ * CLOSED の理由文字列が認証必須・制限・有料などのアクセス制限か判定
+ */
+export function isRestrictionClosedReason(reason) {
+  return typeof reason === 'string' && RESTRICTED_CLOSED_REASON_RE.test(reason);
+}
+
+/**
+ * 接続失敗時などに認証・制限フラグをクリアする
+ */
+export function clearRelayRestriction(url) {
+  const entry = getRelayStateEntry(url);
+  if (!entry) return;
+  entry.authChallenge = false;
+  entry.closedRestricted = false;
+  entry.receivedData = false;
+}
+
+/**
+ * 既存 SimplePool リレーの WebSocket から AUTH / CLOSED / EVENT / EOSE を受動的に観測する
+ */
+export function observePoolRelay(relay, url) {
+  if (!relay) return;
+  const targetUrl = (typeof url === 'string' && url.trim())
+    ? url.trim()
+    : (typeof relay.url === 'string' ? relay.url.trim() : '');
+  if (!targetUrl) return;
+
+  const hasChallenge = typeof relay.challenge === 'string' && relay.challenge.length > 0;
+  if (hasChallenge) {
+    const entry = ensureRelayStateEntry(targetUrl);
+    if (entry) entry.authChallenge = true;
+  }
+
+  const ws = relay.ws;
+  if (!ws || typeof ws.addEventListener !== 'function' || observedRelaySockets.has(ws)) return;
+  observedRelaySockets.add(ws);
+
+  const entry = ensureRelayStateEntry(targetUrl);
+  if (!entry) return;
+  entry.authChallenge = hasChallenge;
+  entry.closedRestricted = false;
+  entry.receivedData = false;
+
+  try {
+    ws.addEventListener('message', (event) => {
+      try {
+        const raw = event && event.data;
+        if (typeof raw !== 'string') return;
+        const m = RELAY_FRAME_TYPE_RE.exec(raw);
+        if (!m) return;
+        const frameType = m[1];
+        const current = ensureRelayStateEntry(targetUrl);
+        if (!current) return;
+        if (frameType === 'EVENT' || frameType === 'EOSE') {
+          current.receivedData = true;
+          return;
+        }
+        if (frameType === 'AUTH') {
+          current.authChallenge = true;
+          return;
+        }
+        if (frameType === 'CLOSED') {
+          const msg = JSON.parse(raw);
+          if (Array.isArray(msg) && msg[0] === 'CLOSED') {
+            if (isRestrictionClosedReason(msg[2]) || (current.authChallenge && !current.receivedData)) {
+              current.closedRestricted = true;
+            }
+          }
+        }
+      } catch (_e) { }
+    });
+  } catch (_e) { }
+}
+
+/**
+ * SimplePool.ensureRelay をラップし、プールが開いた全リレー接続を観測する
+ */
+export function attachPoolRelayObservers(pool) {
+  if (!pool || typeof pool.ensureRelay !== 'function' || pool.__nokakoiObserversAttached) return;
+  pool.__nokakoiObserversAttached = true;
+  const origEnsureRelay = pool.ensureRelay.bind(pool);
+  pool.ensureRelay = async function (url, params) {
+    try {
+      const relay = await origEnsureRelay(url, params);
+      observePoolRelay(relay, url);
+      return relay;
+    } catch (err) {
+      clearRelayRestriction(url);
+      throw err;
+    }
+  };
+}
+
+/**
+ * 既存接続の観測状態から、認証必須・制限・有料リレーか判定する
+ * （AUTH を送っても公開 REQ に EVENT/EOSE を返すリレーは制限扱いしない）
+ */
+export function isRelayRestricted(poolRelay, rs) {
+  if (rs && rs.closedRestricted) return true;
+  const hasAuthChallenge = Boolean((rs && rs.authChallenge) || (poolRelay && poolRelay.challenge));
+  return hasAuthChallenge && !(rs && rs.receivedData);
+}
 
 export function debugRelay(...args) {
   try {
@@ -313,6 +455,7 @@ export function monitorRelayConnections(state) {
         const relay = getRelayFromPool(state.pool, url);
         const now = Date.now();
         if (relay && relay.ws) {
+          observePoolRelay(relay, url);
           const isConnected = relay.ws.readyState === WebSocket.OPEN;
           const wasConnected = relayStates.get(url)?.connected || false;
           if (isConnected && !wasConnected) {

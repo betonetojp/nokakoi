@@ -27,7 +27,12 @@ import {
   reconnectSingleRelay,
   scheduleReconnect,
   setupVisibilityHandler,
-  removeVisibilityHandler
+  removeVisibilityHandler,
+  getRelayStateEntry,
+  observePoolRelay,
+  attachPoolRelayObservers,
+  isRelayRestricted,
+  isRestrictionClosedReason
 } from './relay-state.js';
 
 describe('relay-state', () => {
@@ -268,6 +273,99 @@ describe('relay-state', () => {
 
       removeVisibilityHandler(state);
       vi.unstubAllGlobals();
+    });
+  });
+
+  describe('relay restriction observers', () => {
+    const makeSocket = () => {
+      const listeners = new Map();
+      return {
+        readyState: 1,
+        addEventListener: vi.fn((type, fn) => listeners.set(type, fn)),
+        emitMessage: (msg) => {
+          const fn = listeners.get('message');
+          if (fn) fn({ data: typeof msg === 'string' ? msg : JSON.stringify(msg) });
+        }
+      };
+    };
+
+    it('detects restriction reasons in CLOSED frames', () => {
+      expect(isRestrictionClosedReason('auth-required: login needed')).toBe(true);
+      expect(isRestrictionClosedReason('restricted: members only')).toBe(true);
+      expect(isRestrictionClosedReason('payment-required: pay invoice')).toBe(true);
+      expect(isRestrictionClosedReason('rate-limited: slow down')).toBe(false);
+      expect(isRestrictionClosedReason('')).toBe(false);
+    });
+
+    it('marks AUTH restricted until EVENT/EOSE arrives, and keeps CLOSED restricted even after data', () => {
+      const url = 'wss://auth-test.example/';
+      const ws = makeSocket();
+      const relay = { url, ws };
+
+      observePoolRelay(relay, url);
+      expect(isRelayRestricted(relay, getRelayStateEntry(url))).toBe(false);
+
+      // AUTH 受信直後は制限扱い（EVENT/EOSE 未受信）
+      ws.emitMessage(['AUTH', 'chal-1']);
+      expect(isRelayRestricted(relay, getRelayStateEntry(url))).toBe(true);
+
+      // 公開 REQ で EOSE/EVENT が通ったら制限扱いを解除
+      ws.emitMessage(['EOSE', 'sub-1']);
+      expect(isRelayRestricted(relay, getRelayStateEntry(url))).toBe(false);
+
+      // 制限なしの CLOSED（rate-limited）では restricted にしない
+      ws.emitMessage(['CLOSED', 'sub-1', 'rate-limited: slow down']);
+      expect(isRelayRestricted(relay, getRelayStateEntry(url))).toBe(false);
+
+      // 認証・制限系 CLOSED はデータ受信後でも restricted
+      ws.emitMessage(['CLOSED', 'sub-2', 'auth-required: please auth']);
+      expect(isRelayRestricted(relay, getRelayStateEntry(url))).toBe(true);
+
+      // 再接続で新しい WebSocket になったらフラグがリセットされる
+      const ws2 = makeSocket();
+      const relay2 = { url, ws: ws2 };
+      observePoolRelay(relay2, url);
+      expect(isRelayRestricted(relay2, getRelayStateEntry(url))).toBe(false);
+    });
+
+    it('treats AUTH followed by CLOSED (even with non-matching reason) as restricted when no data arrived', () => {
+      const url = 'wss://auth-closed.example';
+      const ws = makeSocket();
+      const relay = { url, ws };
+
+      observePoolRelay(relay, url);
+      ws.emitMessage(['AUTH', 'chal-xyz']);
+      ws.emitMessage(['CLOSED', 'sub-1', 'error: denied']);
+      expect(getRelayStateEntry(url)?.closedRestricted).toBe(true);
+      expect(isRelayRestricted(relay, getRelayStateEntry(url))).toBe(true);
+    });
+
+    it('attaches observer on relay.challenge immediately and wraps ensureRelay', async () => {
+      const url = 'wss://ensure.example';
+      const ws = makeSocket();
+      const relay = { url, ws, challenge: 'pre-existing-chal' };
+      const pool = {
+        ensureRelay: vi.fn().mockResolvedValue(relay)
+      };
+
+      attachPoolRelayObservers(pool);
+      // 二重ラップされない
+      const wrapped = pool.ensureRelay;
+      attachPoolRelayObservers(pool);
+      expect(pool.ensureRelay).toBe(wrapped);
+
+      await pool.ensureRelay(url);
+      expect(ws.addEventListener).toHaveBeenCalledTimes(1);
+      expect(isRelayRestricted(relay, getRelayStateEntry(url))).toBe(true);
+
+      // 接続失敗時は制限フラグをクリアする
+      pool.ensureRelay = undefined;
+      const failPool = {
+        ensureRelay: vi.fn().mockRejectedValue(new Error('offline'))
+      };
+      attachPoolRelayObservers(failPool);
+      await expect(failPool.ensureRelay(url)).rejects.toThrow('offline');
+      expect(isRelayRestricted(null, getRelayStateEntry(url))).toBe(false);
     });
   });
 });

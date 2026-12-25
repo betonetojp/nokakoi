@@ -10,13 +10,14 @@ import { t } from '../../utils/i18n.js';
 import { createRelaySnapshot, renderRelaySnapshotsUI } from './relay-snapshots.js';
 import { publishDefaultNip65RelayList } from '../../core/replaceable-event.js';
 import { getRelayFromPool } from '../../core/relay/relay-connection.js';
-import { relayStates } from '../../core/relay/relay-state.js';
+import { getRelayStateEntry, observePoolRelay, isRelayRestricted } from '../../core/relay/relay-state.js';
 
 const RELAY_HEALTH_CHECK_BASE_URL = 'https://nokakoi.com/docs/relays/';
 
 const STATUS_TITLE_FALLBACKS = {
   connected: '接続中',
   connecting: '接続試行中',
+  restricted: '認証・制限あり',
   disconnected: '切断',
   unknown: '状態不明'
 };
@@ -33,19 +34,29 @@ export function resolveRelayConnectionStatus(state, url) {
   if (!trimmed) return 'unknown';
 
   const effectiveState = state || (typeof window !== 'undefined' ? window.__nostrState : null);
+  let rs = null;
+  try {
+    rs = getRelayStateEntry(trimmed);
+  } catch (e) { }
+
   try {
     const poolRelay = getRelayFromPool(effectiveState && effectiveState.pool, trimmed);
-    const ws = poolRelay && poolRelay.ws;
-    if (ws && typeof ws.readyState === 'number') {
-      if (ws.readyState === 1) return 'connected';
-      if (ws.readyState === 0) return 'connecting';
-      if (ws.readyState === 2 || ws.readyState === 3) return 'disconnected';
+    if (poolRelay) {
+      try { observePoolRelay(poolRelay, trimmed); } catch (e) { }
+      try { rs = getRelayStateEntry(trimmed) || rs; } catch (e) { }
+      const ws = poolRelay && poolRelay.ws;
+      if (ws && typeof ws.readyState === 'number') {
+        if (ws.readyState === 0) return 'connecting';
+        if (ws.readyState === 1) return isRelayRestricted(poolRelay, rs) ? 'restricted' : 'connected';
+        if (ws.readyState === 2 || ws.readyState === 3) {
+          return (rs && rs.closedRestricted) ? 'restricted' : 'disconnected';
+        }
+      }
     }
   } catch (e) { }
 
   try {
-    const noSlash = trimmed.replace(/\/+$/, '');
-    const rs = relayStates.get(trimmed) || relayStates.get(noSlash) || relayStates.get(noSlash + '/');
+    if (rs && rs.closedRestricted) return 'restricted';
     if (rs && typeof rs.connected === 'boolean') {
       return rs.connected ? 'connected' : 'disconnected';
     }
