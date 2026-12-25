@@ -4,7 +4,7 @@
 
 import { escapeHtml, fmtTime, processHiddenTagChars, replaceBadgeEmoji, renderIconHtml, showToast } from '../../utils/utils.js';
 import { sanitizeUrlCandidate } from '../../utils/sanitize-url.js';
-import { displayNameWithUsername } from '../../features/profile/profile.js';
+import { displayNameWithUsername, renderDisplayNameHtml } from '../../features/profile/profile.js';
 import { getEventDisplayPubkey } from '../../features/zap/zap.js';
 import { showJsonModal, encodeEventToNevent } from './json-modal.js';
 import { linkifyText, fitCustomEmoji, updateNostrNpubLinks, updateNostrNoteLinks, linkifyNostrUri } from '../../utils/url-parser.js';
@@ -195,9 +195,10 @@ export function showEventModal(event, state, nip19, reactToEvent, replyToEvent, 
     } else {
       names = displayPk && state ? displayNameWithUsername(state, displayPk, nip19, { noTruncate: true }) : { main: displayPk, sub: '' };
     }
-    let nameHtml = '<span class="name" data-pubkey="' + escapeHtml(displayPk) + '" style="font-weight:600;font-size:0.95em;cursor:pointer;">' + replaceBadgeEmoji(escapeHtml(names.main)) + '</span>';
+    const isOmochat = !!(event && event.kind === 20000);
+    let nameHtml = '<span class="name" data-pubkey="' + escapeHtml(displayPk) + '" style="font-weight:600;font-size:0.95em;cursor:pointer;">' + (isOmochat ? replaceBadgeEmoji(escapeHtml(names.main)) : renderDisplayNameHtml(state, displayPk, names.main)) + '</span>';
     if (names.sub) {
-      nameHtml += '<span class="username" style="font-weight:400;font-size:0.85em;color:var(--muted);margin-left:4px;">@' + escapeHtml(names.sub) + '</span>';
+      nameHtml += '<span class="username" style="font-weight:400;font-size:0.85em;color:var(--muted);margin-left:4px;">@' + (isOmochat ? escapeHtml(names.sub) : renderDisplayNameHtml(state, displayPk, names.sub)) + '</span>';
     }
     authorWrap.innerHTML = avatarHtml + nameHtml;
     // 名前クリックでプロフィールモーダル

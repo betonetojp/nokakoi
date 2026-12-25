@@ -159,13 +159,21 @@ export async function updateNostrNpubLinks(container) {
   const state = window.__nostrState;
   if (!state) return;
 
+  let isPetnameDisplayEnabled = () => true;
+  let renderDisplayNameHtml = null;
+  try {
+    const profileMod = await import('../../features/profile/profile.js');
+    if (typeof profileMod.isPetnameDisplayEnabled === 'function') isPetnameDisplayEnabled = profileMod.isPetnameDisplayEnabled;
+    if (typeof profileMod.renderDisplayNameHtml === 'function') renderDisplayNameHtml = profileMod.renderDisplayNameHtml;
+  } catch (e) { }
+
   const npubLinks = container.querySelectorAll('.nostr-npub[data-pubkey]');
 
   for (const link of npubLinks) {
     const pubkey = link.dataset.pubkey;
     if (!pubkey) continue;
 
-    if (state.followPetnames && state.followPetnames.has(pubkey)) {
+    if (isPetnameDisplayEnabled() && state.followPetnames && state.followPetnames.has(pubkey)) {
       const pet = state.followPetnames.get(pubkey);
       if (pet) {
         link.innerHTML = replaceBadgeEmoji(escapeHtml('\u200B📛' + pet));
@@ -177,13 +185,13 @@ export async function updateNostrNpubLinks(container) {
     if (profile) {
       const displayNameVal = (profile.display_name || profile.name || '').trim();
       if (displayNameVal) {
-        link.textContent = '@' + displayNameVal;
+        link.innerHTML = '@' + (renderDisplayNameHtml ? renderDisplayNameHtml(state, pubkey, displayNameVal) : escapeHtml(displayNameVal));
       }
     } else {
       try {
         const { loadProfile } = await import('../../features/profile/profile.js');
         loadProfile(state, pubkey).then(() => {
-          if (state.followPetnames && state.followPetnames.has(pubkey)) {
+          if (isPetnameDisplayEnabled() && state.followPetnames && state.followPetnames.has(pubkey)) {
             const pet = state.followPetnames.get(pubkey);
             if (pet) {
               link.innerHTML = replaceBadgeEmoji(escapeHtml('\u200B📛' + pet));
@@ -194,7 +202,7 @@ export async function updateNostrNpubLinks(container) {
           if (prof) {
             const displayNameVal = (prof.display_name || prof.name || '').trim();
             if (displayNameVal) {
-              link.textContent = '@' + displayNameVal;
+              link.innerHTML = '@' + (renderDisplayNameHtml ? renderDisplayNameHtml(state, pubkey, displayNameVal) : escapeHtml(displayNameVal));
             }
           }
         });
@@ -782,14 +790,14 @@ export async function renderChannelQuote(state, event, nip19) {
     ? `<img src="${escapeHtml(picture)}" class="channel-quote-picture" alt="" loading="lazy" />`
     : `<div class="channel-quote-picture-placeholder">${renderIconHtml('reply', { className: 'icon' })}</div>`;
 
-  const { displayName, npubShort } = await import('../../features/profile/profile.js');
+  const { displayName, npubShort, renderDisplayNameHtml } = await import('../../features/profile/profile.js');
   let author = displayName(state, event.pubkey, nip19);
   if (!author || (typeof author === 'string' && /^[0-9a-f]{64}$/i.test(author))) {
     author = npubShort(event.pubkey, nip19);
   }
 
   const baseLabel = replaceBadgeEmoji(t('channel.quote_label') || 'チャンネル');
-  const labelText = author ? `${baseLabel} <small class="muted">by ${replaceBadgeEmoji(escapeHtml(author))}</small>` : baseLabel;
+  const labelText = author ? `${baseLabel} <small class="muted">by ${renderDisplayNameHtml(state, event.pubkey, author)}</small>` : baseLabel;
   const openBtnText = escapeHtml(t('channel.open_btn') || 'チャンネルを開く');
   const aboutHtml = about ? linkifyText(about, event.tags || [], { inlineMedia: false }) : '';
 
@@ -813,7 +821,7 @@ export async function renderChannelQuote(state, event, nip19) {
  * kind:30030 カスタム絵文字パックの引用カードを描画
  */
 export async function renderEmojiPackQuote(state, event, nip19) {
-  const { displayName, npubShort } = await import('../../features/profile/profile.js');
+  const { displayName, npubShort, renderDisplayNameHtml } = await import('../../features/profile/profile.js');
   let author = displayName(state, event.pubkey, nip19);
   if (!author || (typeof author === 'string' && /^[0-9a-f]{64}$/i.test(author))) {
     author = npubShort(event.pubkey, nip19);
@@ -845,7 +853,7 @@ export async function renderEmojiPackQuote(state, event, nip19) {
     gridHtml = `<div class="emoji-pack-grid">${items}${moreHtml}</div>`;
   }
 
-  const labelText = replaceBadgeEmoji(escapeHtml(title) + ' <small class="muted">by ' + escapeHtml(author) + '</small>');
+  const labelText = replaceBadgeEmoji(escapeHtml(title)) + ' <small class="muted">by ' + renderDisplayNameHtml(state, event.pubkey, author) + '</small>';
 
   return '<div class="event-quote emoji-pack-quote" data-event-id="' + escapeHtml(event.id || '') + '">' +
     '<div class="event-quote-header">' +
@@ -933,14 +941,14 @@ export function renderArticlePreviewHtml(event, options = {}) {
  * @returns {Promise<string>}
  */
 export async function renderArticleQuote(state, event, nip19, settings) {
-  const { displayName, npubShort } = await import('../../features/profile/profile.js');
+  const { displayName, npubShort, renderDisplayNameHtml } = await import('../../features/profile/profile.js');
   let author = displayName(state, event.pubkey, nip19);
   if (!author || (typeof author === 'string' && /^[0-9a-f]{64}$/i.test(author))) {
     author = npubShort(event.pubkey, nip19);
   }
 
   const baseLabel = replaceBadgeEmoji(t('article.quote_label') || '記事');
-  const labelText = author ? `${baseLabel} <small class="muted">by ${replaceBadgeEmoji(escapeHtml(author))}</small>` : baseLabel;
+  const labelText = author ? `${baseLabel} <small class="muted">by ${renderDisplayNameHtml(state, event.pubkey, author)}</small>` : baseLabel;
 
   // settings で showTimelineMedia が明示的に false の場合のみ非表示（未指定・未設定時は許可）
   const inlineMedia = settings && settings.showTimelineMedia === false ? false : true;
@@ -959,7 +967,7 @@ export async function renderArticleQuote(state, event, nip19, settings) {
  * kind:30078 の sfx-song 曲カードを描画
  */
 export async function renderSfxSongQuote(state, event, nip19, settings) {
-  const { displayName, npubShort } = await import('../../features/profile/profile.js');
+  const { displayName, npubShort, renderDisplayNameHtml } = await import('../../features/profile/profile.js');
   let author = displayName(state, event.pubkey, nip19);
   if (!author || (typeof author === 'string' && /^[0-9a-f]{64}$/i.test(author))) {
     author = npubShort(event.pubkey, nip19);
@@ -970,7 +978,7 @@ export async function renderSfxSongQuote(state, event, nip19, settings) {
     ? renderSfxGalleryLinkHtml(event, { info: songInfo, title: songInfo.title })
     : '';
   const baseLabel = 'sfx-song';
-  const labelText = author ? `${baseLabel} <small class="muted">by ${replaceBadgeEmoji(escapeHtml(author))}</small>` : baseLabel;
+  const labelText = author ? `${baseLabel} <small class="muted">by ${renderDisplayNameHtml(state, event.pubkey, author)}</small>` : baseLabel;
   const innerHtml = wrapWithEmbeddedCwHtml(event, renderSfxSongBodyHtml(event), settings);
 
   return '<div class="event-quote sfx-song-quote" data-event-id="' + escapeHtml(event.id || '') + '">' +
@@ -987,7 +995,7 @@ export async function renderSfxSongQuote(state, event, nip19, settings) {
  * kind:30078 の sfx-pack 効果音パックカードを描画
  */
 export async function renderSfxPackQuote(state, event, nip19, settings, settingsManager) {
-  const { displayName, npubShort } = await import('../../features/profile/profile.js');
+  const { displayName, npubShort, renderDisplayNameHtml } = await import('../../features/profile/profile.js');
   let author = displayName(state, event.pubkey, nip19);
   if (!author || (typeof author === 'string' && /^[0-9a-f]{64}$/i.test(author))) {
     author = npubShort(event.pubkey, nip19);
@@ -998,7 +1006,7 @@ export async function renderSfxPackQuote(state, event, nip19, settings, settings
     ? renderSfxGalleryLinkHtml(event, { info: packInfo, title: packInfo.title })
     : '';
   const baseLabel = 'sfx-pack';
-  const labelText = author ? `${baseLabel} <small class="muted">by ${replaceBadgeEmoji(escapeHtml(author))}</small>` : baseLabel;
+  const labelText = author ? `${baseLabel} <small class="muted">by ${renderDisplayNameHtml(state, event.pubkey, author)}</small>` : baseLabel;
   const innerHtml = wrapWithEmbeddedCwHtml(
     event,
     renderSfxPackBodyHtml(event, { settingsManager }),
@@ -1016,7 +1024,7 @@ export async function renderSfxPackQuote(state, event, nip19, settings, settings
 }
 
 export async function renderEventQuote(state, event, nip19, _settings = {}) {
-  const { displayName, npubShort } = await import('../../features/profile/profile.js');
+  const { displayName, npubShort, renderDisplayNameHtml } = await import('../../features/profile/profile.js');
   let author;
   if (event && event.kind === 20000) {
     const pk = event.pubkey || '';
@@ -1050,7 +1058,7 @@ export async function renderEventQuote(state, event, nip19, _settings = {}) {
     quoteContentHtml = `<span class="reply-preview-text">${linkifyText(content, event.tags || [], { inlineMedia: false })}</span>`;
   }
   quoteContentHtml = wrapWithEmbeddedCwHtml(event, quoteContentHtml, _settings);
-  const quotedLabel = replaceBadgeEmoji(t('quote.label', { author: escapeHtml(author) }));
+  const quotedLabel = replaceBadgeEmoji(t('quote.label', { author: (event && event.kind === 20000) ? escapeHtml(author) : renderDisplayNameHtml(state, event.pubkey, author) }));
   return '<div class="event-quote">' +
     '<div class="event-quote-header">' +
     '<span class="reply-marker"><img src="icon/note.png" alt="' + escapeHtml(t('quote.icon_alt') || '引用') + '" class="icon"/></span>' +

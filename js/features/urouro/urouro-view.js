@@ -7,7 +7,7 @@ import { getAppState, getSettingsManager } from '../../core/app-context.js';
 import { getNip19, getVerifyEvent } from '../../core/nostr-compat.js';
 import { cacheEvent } from '../../core/state.js';
 import { isReadOnlyAccount } from '../../core/account-manager.js';
-import { loadProfile, nameFromMeta, npubShort } from '../profile/profile.js';
+import { loadProfile, nameFromMeta, npubShort, isPetnameDisplayEnabled } from '../profile/profile.js';
 import { evaluateMuteState } from '../../ui/renderers/render-helpers.js';
 import { shouldDisplayGlobalEvent } from '../timeline/lang-filter.js';
 import { resolveGlobalRelays, getRenderSettingsWithUiState, setupSingleFeed, isFeedHistLoaded } from '../timeline/feed-manager.js';
@@ -5980,7 +5980,7 @@ class UrouroController {
     const state = this.state;
     let petname = '';
     try {
-      if (state && state.followPetnames) petname = state.followPetnames.get(pk) || '';
+      if (isPetnameDisplayEnabled() && state && state.followPetnames) petname = state.followPetnames.get(pk) || '';
     } catch (_e) { }
     if (petname) return petname;
     const prof = state && state.profiles ? state.profiles.get(pk) : null;
@@ -6843,7 +6843,7 @@ class UrouroController {
     const pk = String(pubkey || '').toLowerCase();
     let petname = '';
     try {
-      if (state && state.followPetnames) {
+      if (isPetnameDisplayEnabled() && state && state.followPetnames) {
         petname = state.followPetnames.get(pk) || state.followPetnames.get(pubkey) || '';
       }
     } catch (_e) { }

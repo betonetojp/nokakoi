@@ -3,7 +3,7 @@ import { sanitizeUrlCandidate } from '../../utils/sanitize-url.js';
 import { showZapModal } from '../modals/zap-modal.js';
 import { sendZap, getEventDisplayPubkey } from '../../features/zap/zap.js';
 import { findEventById, cacheEvent } from '../../core/state.js';
-import { displayNameWithUsername, getProfileLightningAddress } from '../../features/profile/profile.js';
+import { displayNameWithUsername, getProfileLightningAddress, renderDisplayNameHtml } from '../../features/profile/profile.js';
 import { showReactionModal, showConfirmModal } from '../modals/modals.js';
 import { linkifyText, updateNostrNpubLinks, updateNostrNoteLinks, fitCustomEmoji, getPreviewWithFullLinksAndEmojis, getEffectiveTextLength } from '../../utils/url-parser.js';
 import { setReplyTarget, setGeohashTarget, setQuoteTarget, getReplyTarget, getQuoteMode, isReadOnlyAccount } from '../../features/post/composer.js';
@@ -366,7 +366,7 @@ function buildEventNameBlockHtml(state, ev, settings, names, statusHtml) {
     }
   }
 
-  let namePrimaryHtml = '<span class="name" data-pubkey="' + pk + '">' + replaceBadgeEmoji(escapeHtml(names.main)) + '</span>';
+  let namePrimaryHtml = '<span class="name" data-pubkey="' + pk + '">' + (ev.kind === 20000 ? replaceBadgeEmoji(escapeHtml(names.main)) : renderDisplayNameHtml(state, pk, names.main)) + '</span>';
   if (ev.kind === 20000) {
     const hash = (pk && pk.length >= 4) ? '#' + pk.slice(-4) : '';
     if (hash) {
@@ -379,7 +379,7 @@ function buildEventNameBlockHtml(state, ev, settings, names, statusHtml) {
       }
     }
   } else if (names.sub) {
-    namePrimaryHtml += '<span class="username">@' + escapeHtml(names.sub) + '</span>';
+    namePrimaryHtml += '<span class="username">@' + renderDisplayNameHtml(state, pk, names.sub) + '</span>';
   }
 
   return (

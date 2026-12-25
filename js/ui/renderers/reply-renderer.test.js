@@ -13,6 +13,7 @@ vi.mock('../../features/post/actions.js', () => ({
 vi.mock('../../features/profile/profile.js', () => ({
   displayName: (_state, pk) => {
     if (pk === 'sender') return 'べったん';
+    if (pk === 'emoji-sender') return 'べったん:uro:';
     if (pk === 'recipient') return 'アリス';
     if (pk === '1'.repeat(64)) return '自分';
     if (pk === '2'.repeat(64)) return 'ボブ';
@@ -20,7 +21,26 @@ vi.mock('../../features/profile/profile.js', () => ({
     if (pk === 'eadef7c9066f48df0f96f7a07778bc024c0f7f7332e98d6cad0d550b2ed2623a') return '\u200B📛お気に入り';
     return pk || '';
   },
-  npubShort: (pk) => (pk && pk.length > 12 ? pk.slice(0, 12) + '…' : pk || '')
+  npubShort: (pk) => (pk && pk.length > 12 ? pk.slice(0, 12) + '…' : pk || ''),
+  isPetnameDisplayEnabled: () => {
+    try {
+      const saved = localStorage.getItem('appSettings');
+      if (saved && JSON.parse(saved).showPetnames === false) return false;
+    } catch (e) {}
+    return true;
+  },
+  // 実装は profile.js の renderDisplayNameHtml（kind:0 emojiタグで <img> 化、無ければテキスト）
+  renderDisplayNameHtml: (state, pk, text) => {
+    const prof = state && state.profiles ? state.profiles.get(pk) : null;
+    const tags = prof && Array.isArray(prof._tags) ? prof._tags : [];
+    let out = String(text == null ? '' : text);
+    for (const tag of tags) {
+      if (Array.isArray(tag) && tag[0] === 'emoji' && tag[1] && tag[2]) {
+        out = out.split(':' + tag[1] + ':').join('<img class="custom-emoji profile-inline-emoji" src="' + tag[2] + '" alt=":' + tag[1] + ':">');
+      }
+    }
+    return out;
+  }
 }));
 
 vi.mock('../../utils/i18n.js', () => ({
@@ -107,6 +127,53 @@ describe('profile zap receipt cards', () => {
     expect(html).toContain('zap-comment');
     expect(html).toContain('💬 プロフィールから');
     expect(html).not.toContain('reply-to-content');
+  });
+
+  it('renders custom emoji in zap author name and reaction label from kind:0 emoji tags', () => {
+    const state = {
+      profiles: new Map([
+        ['emoji-sender', { display_name: 'べったん:uro:', _tags: [['emoji', 'uro', 'https://nokakoi.com/media/urocoin.png']] }]
+      ])
+    };
+    const zap = {
+      kind: 9735, id: 'receipt-emoji', pubkey: 'ln-server', content: '',
+      tags: [['p', 'recipient'], ['P', 'emoji-sender'], ['description', JSON.stringify({ kind: 9734, content: '', tags: [['p', 'recipient'], ['amount', '21000']] })]]
+    };
+    const zapHtml = renderReplyContext(state, zap, null, {});
+    expect(zapHtml).toContain('@べったん<img class="custom-emoji profile-inline-emoji" src="https://nokakoi.com/media/urocoin.png"');
+
+    const reaction = {
+      kind: 7, id: 'reaction-emoji', pubkey: 'someone', content: '🤙',
+      tags: [['e', 'target-event'], ['p', 'emoji-sender']]
+    };
+    const reactionHtml = renderReplyContext(state, reaction, null, {});
+    expect(reactionHtml).toContain('べったん<img class="custom-emoji profile-inline-emoji" src="https://nokakoi.com/media/urocoin.png"');
+    expect(reactionHtml).toContain('にリアクション');
+  });
+
+  it('shows the real name instead of petname in zap author link when showPetnames is off', () => {
+    const state = {
+      profiles: new Map([
+        ['emoji-sender', { display_name: 'べったん:uro:', _tags: [['emoji', 'uro', 'https://nokakoi.com/media/urocoin.png']] }]
+      ]),
+      followPetnames: new Map([['emoji-sender', 'ぺっと']])
+    };
+    const zap = {
+      kind: 9735, id: 'receipt-petname', pubkey: 'ln-server', content: '',
+      tags: [['p', 'recipient'], ['P', 'emoji-sender'], ['description', JSON.stringify({ kind: 9734, content: '', tags: [['p', 'recipient'], ['amount', '21000']] })]]
+    };
+    // 既定（オン）は petname 優先
+    localStorage.removeItem('appSettings');
+    expect(renderReplyContext(state, zap, null, {})).toContain('ぺっと');
+    // オフでは本来の表示名＋カスタム絵文字
+    localStorage.setItem('appSettings', JSON.stringify({ showPetnames: false }));
+    try {
+      const html = renderReplyContext(state, zap, null, {});
+      expect(html).not.toContain('ぺっと');
+      expect(html).toContain('@べったん<img class="custom-emoji profile-inline-emoji" src="https://nokakoi.com/media/urocoin.png"');
+    } finally {
+      localStorage.removeItem('appSettings');
+    }
   });
 
   it('returns empty for other kinds without an e tag', () => {

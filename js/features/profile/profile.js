@@ -404,12 +404,27 @@ export async function loadProfile(state, pubkey) {
 }
 
 /**
+ * petname表示設定（既定オン）。設定画面でオフにすると本来の表示名を出す。
+ * SettingsManager の保存先 appSettings を直接読む（showMusicStatus と同じ方式）。
+ */
+export function isPetnameDisplayEnabled() {
+  try {
+    const saved = localStorage.getItem('appSettings');
+    if (saved) {
+      const parsed = JSON.parse(saved);
+      if (parsed && parsed.showPetnames === false) return false;
+    }
+  } catch (e) {}
+  return true;
+}
+
+/**
  * pubkeyの表示名取得
  */
 export function displayName(state, pubkey, nip19) {
-  // follow一覧に petname があれば優先表示
+  // follow一覧に petname があれば優先表示（設定オフ時は本来の表示名）
   try {
-    if (state && state.followPetnames && state.followPetnames.has(pubkey)) {
+    if (isPetnameDisplayEnabled() && state && state.followPetnames && state.followPetnames.has(pubkey)) {
       const pet = state.followPetnames.get(pubkey);
       if (pet) return '\u200B📛' + pet;
     }
@@ -494,6 +509,23 @@ export function renderProfileEmojiText(text, tags) {
 }
 
 /**
+ * 表示名テキストを、その人の kind:0 emoji タグでカスタム絵文字描画した HTML にする。
+ * タイムライン等の投稿者名・通知/返信カードの名前表示用。
+ * petname（📛マーカー付き）は従来通りバッジ置換のみ。emojiタグが無い・
+ * URL不正な場合は renderProfileEmojiText 側でテキスト表示にフォールバックする。
+ */
+export function renderDisplayNameHtml(state, pubkey, text) {
+  const str = text == null ? '' : String(text);
+  if (!str) return '';
+  if (str.includes('\u200B📛')) {
+    return replaceBadgeEmoji(escapeHtml(str));
+  }
+  const prof = lookupProfile(state, pubkey);
+  const tags = prof && Array.isArray(prof._tags) ? prof._tags : [];
+  return renderProfileEmojiText(str, tags);
+}
+
+/**
  * pubkeyの名前をDOMに反映
  */
 export function updateNameDom(state, pubkey, nip19) {
@@ -517,14 +549,12 @@ export function updateNameDom(state, pubkey, nip19) {
 
     const isNpubLink = el.classList.contains('nostr-npub');
 
-    // メイン名更新
-    if (names.main && names.main.includes('\u200B📛')) {
-      el.innerHTML = replaceBadgeEmoji(escapeHtml(names.main));
-    } else if (isNpubLink) {
+    // メイン名更新（kind:0 の emoji タグでカスタム絵文字描画）
+    if (isNpubLink) {
       const cleanName = names.main ? names.main.replace(/^@/, '') : '';
-      el.textContent = '@' + cleanName;
+      el.innerHTML = '@' + renderDisplayNameHtml(state, pubkey, cleanName);
     } else {
-      el.textContent = names.main;
+      el.innerHTML = renderDisplayNameHtml(state, pubkey, names.main);
     }
 
     // ユーザー名更新または追加（インラインリンクの場合はサブユーザー名要素を別個追加しない）
@@ -532,14 +562,14 @@ export function updateNameDom(state, pubkey, nip19) {
       let usernameSpan = el.nextElementSibling;
       if (usernameSpan && usernameSpan.classList.contains('username')) {
         if (names.sub) {
-          usernameSpan.textContent = '@' + names.sub;
+          usernameSpan.innerHTML = '@' + renderDisplayNameHtml(state, pubkey, names.sub);
         } else {
           usernameSpan.remove();
         }
       } else if (names.sub) {
         usernameSpan = document.createElement('span');
         usernameSpan.className = 'username';
-        usernameSpan.textContent = '@' + names.sub;
+        usernameSpan.innerHTML = '@' + renderDisplayNameHtml(state, pubkey, names.sub);
         el.parentNode.insertBefore(usernameSpan, el.nextSibling);
       }
     }
@@ -563,15 +593,15 @@ export function updateNameDom(state, pubkey, nip19) {
 
     let label;
     if (parent.classList.contains('repost')) {
-      label = t('repost.label', { author: escapeHtml(authorName) });
+      label = t('repost.label', { author: renderDisplayNameHtml(state, pubkey, authorName) });
     } else if (parent.classList.contains('yo-reaction')) {
-      label = t('reaction.yo_label', { author: escapeHtml(authorName) });
+      label = t('reaction.yo_label', { author: renderDisplayNameHtml(state, pubkey, authorName) });
     } else if (parent.classList.contains('profile-reaction')) {
-      label = t('reaction.profile_label', { author: escapeHtml(authorName) });
+      label = t('reaction.profile_label', { author: renderDisplayNameHtml(state, pubkey, authorName) });
     } else if (parent.classList.contains('reaction')) {
-      label = t('reaction.label', { author: escapeHtml(authorName) });
+      label = t('reaction.label', { author: renderDisplayNameHtml(state, pubkey, authorName) });
     } else {
-      label = t('reply.label', { author: escapeHtml(authorName) });
+      label = t('reply.label', { author: renderDisplayNameHtml(state, pubkey, authorName) });
     }
     el.innerHTML = '<span>' + replaceBadgeEmoji(label) + '</span>';
   });
@@ -585,22 +615,22 @@ export function updateNameDom(state, pubkey, nip19) {
 
     if (quoteEl && quoteEl.classList.contains('article-quote')) {
       const baseLabel = replaceBadgeEmoji(t('article.quote_label') || '記事');
-      el.innerHTML = `${baseLabel} <small class="muted">by ${replaceBadgeEmoji(escapeHtml(authorName))}</small>`;
+      el.innerHTML = `${baseLabel} <small class="muted">by ${renderDisplayNameHtml(state, pubkey, authorName)}</small>`;
     } else if (quoteEl && quoteEl.classList.contains('channel-quote')) {
       const baseLabel = replaceBadgeEmoji(t('channel.quote_label') || 'チャンネル');
-      el.innerHTML = `${baseLabel} <small class="muted">by ${replaceBadgeEmoji(escapeHtml(authorName))}</small>`;
+      el.innerHTML = `${baseLabel} <small class="muted">by ${renderDisplayNameHtml(state, pubkey, authorName)}</small>`;
     } else if (quoteEl && quoteEl.classList.contains('sfx-song-quote')) {
       const baseLabel = 'sfx-song';
-      el.innerHTML = `${baseLabel} <small class="muted">by ${replaceBadgeEmoji(escapeHtml(authorName))}</small>`;
+      el.innerHTML = `${baseLabel} <small class="muted">by ${renderDisplayNameHtml(state, pubkey, authorName)}</small>`;
     } else if (quoteEl && quoteEl.classList.contains('sfx-pack-quote')) {
       const baseLabel = 'sfx-pack';
-      el.innerHTML = `${baseLabel} <small class="muted">by ${replaceBadgeEmoji(escapeHtml(authorName))}</small>`;
+      el.innerHTML = `${baseLabel} <small class="muted">by ${renderDisplayNameHtml(state, pubkey, authorName)}</small>`;
     } else if (quoteEl && quoteEl.classList.contains('emoji-pack-quote')) {
       const titleEl = quoteEl.querySelector('.emoji-pack-title');
       const title = titleEl ? titleEl.textContent.replace(/^✨\s*/, '').trim() : (t('emoji.pack_quote_label') || '絵文字パック');
-      el.innerHTML = replaceBadgeEmoji(escapeHtml(title) + ' <small class="muted">by ' + escapeHtml(authorName) + '</small>');
+      el.innerHTML = replaceBadgeEmoji(escapeHtml(title)) + ' <small class="muted">by ' + renderDisplayNameHtml(state, pubkey, authorName) + '</small>';
     } else {
-      const quotedLabel = replaceBadgeEmoji(t('quote.label', { author: escapeHtml(authorName) }));
+      const quotedLabel = replaceBadgeEmoji(t('quote.label', { author: renderDisplayNameHtml(state, pubkey, authorName) }));
       el.innerHTML = quotedLabel;
     }
   });
@@ -609,7 +639,7 @@ export function updateNameDom(state, pubkey, nip19) {
   const creatorRows = Array.from(document.querySelectorAll('.channel-info-creator-row[data-pubkey]')).filter(pkFilter);
   creatorRows.forEach(function (row) {
     const mainEl = row.querySelector('.channel-info-creator-main');
-    if (mainEl && names.main) mainEl.innerHTML = replaceBadgeEmoji(escapeHtml(names.main));
+    if (mainEl && names.main) mainEl.innerHTML = renderDisplayNameHtml(state, pubkey, names.main);
     let subEl = row.querySelector('.channel-info-creator-sub');
     if (names.sub) {
       if (!subEl) {
@@ -618,7 +648,7 @@ export function updateNameDom(state, pubkey, nip19) {
         const namesContainer = row.querySelector('.channel-info-creator-names');
         if (namesContainer) namesContainer.appendChild(subEl);
       }
-      subEl.textContent = '@' + names.sub;
+      subEl.innerHTML = '@' + renderDisplayNameHtml(state, pubkey, names.sub);
     } else if (subEl) {
       subEl.remove();
     }
@@ -629,7 +659,7 @@ export function updateNameDom(state, pubkey, nip19) {
     const composerAuthors = Array.from(document.querySelectorAll('#replyContextContent .reply-author[data-pubkey]')).filter(pkFilter);
     composerAuthors.forEach(function (el) {
       if (names.main) {
-        el.innerHTML = replaceBadgeEmoji(escapeHtml(names.main));
+        el.innerHTML = renderDisplayNameHtml(state, pubkey, names.main);
       }
     });
   } catch (e) { }
@@ -645,7 +675,7 @@ export function updateNameDom(state, pubkey, nip19) {
         const dName = prof.display_name || prof.name || 'Unknown';
         let html = '';
         try {
-          const pet = (state && state.followPetnames && state.followPetnames.get && (state.followPetnames.get(pubkey) || (lowerPk ? state.followPetnames.get(lowerPk) : ''))) || '';
+          const pet = isPetnameDisplayEnabled() ? ((state && state.followPetnames && state.followPetnames.get && (state.followPetnames.get(pubkey) || (lowerPk ? state.followPetnames.get(lowerPk) : ''))) || '') : '';
           if (pet && String(pet).trim()) {
             html += '<span class="petname"><span class="icon petname-badge" role="img" aria-label="Badge"></span>' + escapeHtml(String(pet).trim()) + '</span>';
           }
@@ -894,8 +924,8 @@ export function displayNameWithUsername(state, pubkey, nip19, options = {}) {
     }
   }
 
-  // follow一覧に petname があれば優先表示
-  if (usePetname) {
+  // follow一覧に petname があれば優先表示（設定オフ時は本来の表示名）
+  if (usePetname && isPetnameDisplayEnabled()) {
     try {
       if (state && state.followPetnames && state.followPetnames.has(pubkey)) {
         const pet = state.followPetnames.get(pubkey);

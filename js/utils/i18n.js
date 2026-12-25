@@ -154,7 +154,8 @@ const BUILTIN_FALLBACKS = {
   'editor.profile.birthday_month': '月',
   'editor.profile.birthday_day': '日',
   'editor.profile.birthday_invalid': '誕生日の入力が正しくありません（年: 1〜9999、月: 1〜12、日: 有効な日付）',
-  'editor.profile.bot': 'Botアカウントとしてマークする (NIP-24)'
+  'editor.profile.bot': 'Botアカウントとしてマークする (NIP-24)',
+  'showPetnames': 'petnameを表示'
 };
 
 export function t(key, params) {

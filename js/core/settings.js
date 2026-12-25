@@ -38,6 +38,7 @@ export class SettingsManager {
       sfxPack: null,
       displayMode: 'normal',
       showAvatars: true,
+      showPetnames: true,
       showTimelineMedia: false,
       autoExpandSteganography: false,
       showClientName: true,

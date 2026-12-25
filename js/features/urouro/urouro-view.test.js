@@ -76,7 +76,14 @@ vi.mock('../../core/replaceable-event.js', async (importOriginal) => {
 vi.mock('../profile/profile.js', () => ({
   loadProfile: mocks.loadProfile,
   nameFromMeta: vi.fn((meta) => (meta && (meta.display_name || meta.name)) || ''),
-  npubShort: vi.fn((pk) => `npub1${String(pk || '').slice(0, 6)}…`)
+  npubShort: vi.fn((pk) => `npub1${String(pk || '').slice(0, 6)}…`),
+  isPetnameDisplayEnabled: vi.fn(() => {
+    try {
+      const saved = localStorage.getItem('appSettings');
+      if (saved && JSON.parse(saved).showPetnames === false) return false;
+    } catch (e) {}
+    return true;
+  })
 }));
 
 vi.mock('../../ui/renderers/render-helpers.js', async (importOriginal) => {

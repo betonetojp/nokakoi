@@ -1,6 +1,6 @@
 import { getZapReceiptAmountSats, getZapReceiptSenderPubkey, getZapReceiptRecipientPubkey, isOutgoingZapReceiptFor } from '../../features/zap/zap.js';
 import { findEventById } from '../../core/state.js';
-import { displayName, npubShort } from '../../features/profile/profile.js';
+import { displayName, npubShort, renderDisplayNameHtml, isPetnameDisplayEnabled } from '../../features/profile/profile.js';
 import { escapeHtml, replaceBadgeEmoji, renderIconHtml, showToast } from '../../utils/utils.js';
 import { linkifyText, getEffectiveTextLength, getPreviewWithFullLinksAndEmojis, getNip19 } from '../../utils/url-parser.js';
 import { t } from '../../utils/i18n.js';
@@ -43,7 +43,7 @@ export function renderZapReceiptAuthorLinkHtml(state, pubkey, nip19) {
   let initialLabel = '';
   let isPetname = false;
   try {
-    if (state && state.followPetnames && state.followPetnames.has(pubkey)) {
+    if (isPetnameDisplayEnabled() && state && state.followPetnames && state.followPetnames.has(pubkey)) {
       const pet = state.followPetnames.get(pubkey);
       if (pet) {
         initialLabel = '\u200B📛' + pet;
@@ -68,7 +68,9 @@ export function renderZapReceiptAuthorLinkHtml(state, pubkey, nip19) {
 
   const labelHtml = isPetname
     ? replaceBadgeEmoji(escapeHtml(initialLabel))
-    : escapeHtml(initialLabel);
+    : (initialLabel.startsWith('@')
+      ? '@' + renderDisplayNameHtml(state, pubkey, initialLabel.slice(1))
+      : renderDisplayNameHtml(state, pubkey, initialLabel));
 
   return '<a href="' + escapeHtml(href) + '" class="nostr-link nostr-npub name" data-uri="' +
     escapeHtml(uri) + '" data-pubkey="' + escapeHtml(pubkey) +
@@ -168,7 +170,7 @@ function renderProfileReactionHtml(state, ev, targetPubkey, nip19) {
   const pubkeyAttr = targetPubkey ? ' data-pubkey="' + escapeHtml(targetPubkey) + '"' : '';
   const reactionDisplay = formatReaction(ev.content, ev.tags || []);
   const label = authorDisplay
-    ? t('reaction.profile_label', { author: escapeHtml(authorDisplay) })
+    ? t('reaction.profile_label', { author: renderDisplayNameHtml(state, targetPubkey, authorDisplay) })
     : t('reaction.profile_label_fallback');
   return '<div class="reply-to reaction profile-reaction"><span class="reply-marker">' + reactionDisplay + '</span><span class="reply-to-author"' + pubkeyAttr + '><span>' + replaceBadgeEmoji(label) + '</span></span></div>';
 }
@@ -195,7 +197,7 @@ function renderYoReactionHtml(state, ev, parsedYo, nip19) {
   const pubkeyAttr = targetPubkey ? ' data-pubkey="' + escapeHtml(targetPubkey) + '"' : '';
   const reactionDisplay = formatReaction(ev.content, ev.tags || []);
   const label = authorDisplay
-    ? t('reaction.yo_label', { author: escapeHtml(authorDisplay) })
+    ? t('reaction.yo_label', { author: renderDisplayNameHtml(state, targetPubkey, authorDisplay) })
     : t('reaction.yo_label_fallback');
 
   const myPubkey = getCurrentMyPubkey(state);
@@ -327,13 +329,13 @@ export function renderReplyContext(state, ev, nip19, settings) {
 
     if (ev.kind === 7) {
       const reactionDisplay = formatReaction(ev.content, ev.tags || []);
-      const label = authorDisplay ? t('reaction.label', { author: escapeHtml(authorDisplay) }) : t('reaction.button.title');
+      const label = authorDisplay ? t('reaction.label', { author: renderDisplayNameHtml(state, targetPubkey, authorDisplay) }) : t('reaction.button.title');
       return '<div class="reply-to reaction"' + ownerAttr + '><span class="reply-marker">' + reactionDisplay + '</span><span class="reply-to-author"' + pubkeyAttr + ' data-event-id="' + replyToEventId + '" data-relay-hint="' + escapeHtml(replyToRelayHint) + '"><span>' + replaceBadgeEmoji(label) + '</span></span></div>';
     } else if (ev.kind === 6 || ev.kind === 16) {
-      const label = authorDisplay ? t('repost.label', { author: escapeHtml(authorDisplay) }) : t('repost');
+      const label = authorDisplay ? t('repost.label', { author: renderDisplayNameHtml(state, targetPubkey, authorDisplay) }) : t('repost');
       return '<div class="reply-to repost"' + ownerAttr + '><span class="reply-marker"><img src="icon/repost.png" alt="' + escapeHtml(t('repost')) + '" class="icon"/></span><span class="reply-to-author"' + pubkeyAttr + ' data-event-id="' + replyToEventId + '" data-relay-hint="' + escapeHtml(replyToRelayHint) + '"><span>' + replaceBadgeEmoji(label) + '</span></span></div>';
     } else {
-      const label = authorDisplay ? t('reply.label', { author: escapeHtml(authorDisplay) }) : t('reply');
+      const label = authorDisplay ? t('reply.label', { author: renderDisplayNameHtml(state, targetPubkey, authorDisplay) }) : t('reply');
       return '<div class="reply-to"' + ownerAttr + '><span class="reply-marker"><img src="icon/reply.png" alt="' + escapeHtml(t('reply')) + '" class="icon"/></span><span class="reply-to-author"' + pubkeyAttr + ' data-event-id="' + replyToEventId + '" data-relay-hint="' + escapeHtml(replyToRelayHint) + '"><span>' + replaceBadgeEmoji(label) + '</span></span></div>';
     }
   }
@@ -422,10 +424,10 @@ export function renderReplyContext(state, ev, nip19, settings) {
       : '';
     const reactionContentHtml = repostReferenceHtml || replyContentHtml;
     const reactionContentEventId = (replyToEvent && replyToEvent.id) ? replyToEvent.id : '';
-    const label = t('reaction.label', { author: escapeHtml(effectiveAuthor) });
+    const label = t('reaction.label', { author: renderDisplayNameHtml(state, replyToPubkey, effectiveAuthor) });
     return '<div class="reply-to reaction"><span class="reply-marker">' + reactionDisplay + '</span><span class="reply-to-author" data-pubkey="' + replyToPubkey + '"><span>' + replaceBadgeEmoji(label) + '</span></span><div class="reply-to-content" data-event-id="' + reactionContentEventId + '">' + reactionContentHtml + '</div></div>';
   } else if (ev.kind === 6 || ev.kind === 16) {
-    const label = t('repost.label', { author: escapeHtml(effectiveAuthor) });
+    const label = t('repost.label', { author: renderDisplayNameHtml(state, replyToPubkey, effectiveAuthor) });
     return '<div class="reply-to repost"><span class="reply-marker"><img src="icon/repost.png" alt="' + escapeHtml(t('repost')) + '" class="icon"/></span><span class="reply-to-author" data-pubkey="' + replyToPubkey + '"><span>' + replaceBadgeEmoji(label) + '</span></span><div class="reply-to-content" data-event-id="' + (replyToEvent.id || '') + '">' + replyContentHtml + '</div></div>';
   } else if (ev.kind === 9735) {
     return renderZapReceiptBannerHtml(
@@ -436,7 +438,7 @@ export function renderReplyContext(state, ev, nip19, settings) {
       '<div class="reply-to-content" data-event-id="' + (replyToEvent.id || '') + '">' + replyContentHtml + '</div>'
     );
   } else {
-    const label = t('reply.label', { author: escapeHtml(effectiveAuthor) });
+    const label = t('reply.label', { author: renderDisplayNameHtml(state, replyToPubkey, effectiveAuthor) });
     return '<div class="reply-to"><span class="reply-marker"><img src="icon/reply.png" alt="' + escapeHtml(t('reply')) + '" class="icon"/></span><span class="reply-to-author" data-pubkey="' + replyToPubkey + '"><span>' + replaceBadgeEmoji(label) + '</span></span><div class="reply-to-content" data-event-id="' + (replyToEvent.id || '') + '">' + replyContentHtml + '</div></div>';
   }
 }

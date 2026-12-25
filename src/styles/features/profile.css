@@ -441,6 +441,21 @@
   object-fit: contain;
 }
 
+/* 投稿者名・返信/引用ラベル等の名前表示内ではインラインで文字サイズに合わせる
+   （.reply-to/.event-quote の本文絵文字向け display:block を打ち消す） */
+.name img.profile-inline-emoji,
+.username img.profile-inline-emoji,
+.reply-to img.profile-inline-emoji,
+.event-quote img.profile-inline-emoji,
+.channel-info-creator-row img.profile-inline-emoji,
+.reply-author img.profile-inline-emoji {
+  display: inline-block;
+  height: 1.15em;
+  max-height: 1.15em;
+  width: auto;
+  vertical-align: -0.18em;
+}
+
 .profile-user-status {
   margin-top: 4px;
   font-size: 0.85em;

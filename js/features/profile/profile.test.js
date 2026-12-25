@@ -19,7 +19,7 @@ vi.mock('../../ui/renderers/render-helpers.js', () => ({
   updateEventMuteDom: vi.fn()
 }));
 
-import { updateAvatarDom, updateNameDom, updateZapButtonDom, getProfileLightningAddress, loadProfile, renderProfileEmojiText } from './profile.js';
+import { updateAvatarDom, updateNameDom, updateZapButtonDom, getProfileLightningAddress, loadProfile, renderProfileEmojiText, renderDisplayNameHtml, displayName, displayNameWithUsername, isPetnameDisplayEnabled } from './profile.js';
 
 describe('updateAvatarDom and updateNameDom', () => {
   beforeEach(() => {
@@ -456,6 +456,115 @@ describe('profile cache optimization', () => {
     expect(html).toContain('<img class="custom-emoji profile-inline-emoji" src="https://example.com/hi.png"');
     localStorage.setItem('showCustomEmoji', '0');
     expect(renderProfileEmojiText('Hello :hi:', loaded._tags)).toBe('Hello :hi:');
+  });
+
+  it('renderDisplayNameHtml renders kind:0 emoji tags in display names, with text fallback', () => {
+    localStorage.removeItem('showCustomEmoji');
+    const pk = 'd'.repeat(64);
+    const state = {
+      profiles: new Map([
+        [pk, { display_name: 'べったん:uro:', loaded: true, _tags: [['emoji', 'uro', 'https://nokakoi.com/media/urocoin.png']] }]
+      ])
+    };
+    const html = renderDisplayNameHtml(state, pk, 'べったん:uro:');
+    expect(html).toContain('べったん<img class="custom-emoji profile-inline-emoji" src="https://nokakoi.com/media/urocoin.png"');
+    // emojiタグが無い人はテキストのまま
+    expect(renderDisplayNameHtml(state, 'e'.repeat(64), 'べったん:uro:')).toBe('べったん:uro:');
+    // URL不正（javascript:）はテキストのまま
+    const badState = {
+      profiles: new Map([
+        [pk, { display_name: 'x:uro:', loaded: true, _tags: [['emoji', 'uro', 'javascript:alert(1)']] }]
+      ])
+    };
+    expect(renderDisplayNameHtml(badState, pk, 'x:uro:')).toBe('x:uro:');
+    // petname は絵文字化しない
+    expect(renderDisplayNameHtml(state, pk, '\u200B📛べったん:uro:')).toBe('\u200B📛べったん:uro:');
+  });
+
+  it('updateNameDom renders custom emoji in .name, .username, reply-to-author and quote label', () => {
+    localStorage.removeItem('showCustomEmoji');
+    document.body.innerHTML = `
+      <div class="event" data-kind="1" data-pubkey="pk_emoji">
+        <span class="name" data-pubkey="pk_emoji">npub1...</span>
+        <div class="reply-to">
+          <span class="reply-to-author" data-pubkey="pk_emoji"><span>npub1... に返信</span></span>
+        </div>
+        <div class="event-quote">
+          <span class="event-quote-label" data-pubkey="pk_emoji">npub1... を引用</span>
+        </div>
+      </div>
+    `;
+    const state = {
+      profiles: new Map([
+        ['pk_emoji', {
+          display_name: 'べったん:uro:',
+          name: 'betoneto:uro:',
+          loaded: true,
+          _tags: [['emoji', 'uro', 'https://nokakoi.com/media/urocoin.png']]
+        }]
+      ]),
+      followPetnames: new Map()
+    };
+
+    updateNameDom(state, 'pk_emoji', { npubEncode: (pk) => pk });
+
+    const nameImg = document.querySelector('.name[data-pubkey="pk_emoji"] img.profile-inline-emoji');
+    expect(nameImg).not.toBeNull();
+    expect(nameImg.src).toBe('https://nokakoi.com/media/urocoin.png');
+    expect(document.querySelector('.username img.profile-inline-emoji')).not.toBeNull();
+    expect(document.querySelector('.reply-to-author img.profile-inline-emoji')).not.toBeNull();
+    expect(document.querySelector('.event-quote-label img.profile-inline-emoji')).not.toBeNull();
+  });
+
+  it('petname display setting: on by default, off shows the real display name everywhere', () => {
+    localStorage.removeItem('showCustomEmoji');
+    document.body.innerHTML = `
+      <div class="event" data-kind="1" data-pubkey="pk_pet">
+        <span class="name" data-pubkey="pk_pet">npub1...</span>
+        <div class="reply-to">
+          <span class="reply-to-author" data-pubkey="pk_pet"><span>npub1... に返信</span></span>
+        </div>
+      </div>
+    `;
+    const state = {
+      profiles: new Map([
+        ['pk_pet', {
+          display_name: 'べったん:uro:',
+          name: 'betoneto',
+          loaded: true,
+          _tags: [['emoji', 'uro', 'https://nokakoi.com/media/urocoin.png']]
+        }]
+      ]),
+      followPetnames: new Map([['pk_pet', 'ぺっと']])
+    };
+    const nip19 = { npubEncode: (pk) => pk };
+
+    // 既定（未設定）はオン＝現状維持
+    localStorage.removeItem('appSettings');
+    expect(isPetnameDisplayEnabled()).toBe(true);
+    expect(displayName(state, 'pk_pet', nip19)).toBe('\u200B📛ぺっと');
+    expect(displayNameWithUsername(state, 'pk_pet', nip19, { noTruncate: true }).main).toBe('\u200B📛ぺっと');
+
+    // オフでは本来の表示名（カスタム絵文字描画込み）
+    localStorage.setItem('appSettings', JSON.stringify({ showPetnames: false }));
+    try {
+      expect(isPetnameDisplayEnabled()).toBe(false);
+      expect(displayName(state, 'pk_pet', nip19)).toBe('べったん:uro:');
+      const names = displayNameWithUsername(state, 'pk_pet', nip19, { noTruncate: true });
+      expect(names.main).toBe('べったん:uro:');
+      expect(names.sub).toBe('betoneto');
+
+      updateNameDom(state, 'pk_pet', nip19);
+      const nameEl = document.querySelector('.name[data-pubkey="pk_pet"]');
+      expect(nameEl.textContent).toContain('べったん');
+      expect(nameEl.textContent).not.toContain('ぺっと');
+      expect(nameEl.querySelector('img.profile-inline-emoji')).not.toBeNull();
+      const replyAuthor = document.querySelector('.reply-to-author[data-pubkey="pk_pet"]');
+      expect(replyAuthor.textContent).not.toContain('ぺっと');
+      expect(replyAuthor.querySelector('img.profile-inline-emoji')).not.toBeNull();
+    } finally {
+      localStorage.removeItem('appSettings');
+    }
   });
 });
 

@@ -479,6 +479,7 @@ export function setupDisplaySettings(settingsManager, restartFeeds, resetScrollT
 
   const showTimelineMediaCheck = $('showTimelineMediaCheck');
   const showCustomEmojiCheck = $('showCustomEmojiCheck');
+  const showPetnamesCheck = $('showPetnamesCheck');
   const showMusicStatusCheck = $('showMusicStatusCheck');
   const showHomeOmochatCheck = $('showHomeOmochatCheck');
   if (showHomeOmochatCheck) {
@@ -1029,6 +1030,7 @@ export function setupDisplaySettings(settingsManager, restartFeeds, resetScrollT
   showAvatarsCheck.checked = settingsManager.settings.showAvatars !== false;
   if (showTimelineMediaCheck) showTimelineMediaCheck.checked = settingsManager.settings.showTimelineMedia === true;
   if (showCustomEmojiCheck) showCustomEmojiCheck.checked = settingsManager.settings.showCustomEmoji !== false;
+  if (showPetnamesCheck) showPetnamesCheck.checked = settingsManager.settings.showPetnames !== false;
   const autoExpandSteganographyCheck = $('autoExpandSteganographyCheck');
   if (autoExpandSteganographyCheck) autoExpandSteganographyCheck.checked = settingsManager.settings.autoExpandSteganography === true;
 
@@ -1215,6 +1217,14 @@ export function setupDisplaySettings(settingsManager, restartFeeds, resetScrollT
   if (showCustomEmojiCheck) {
     showCustomEmojiCheck.addEventListener('change', () => {
        settingsManager.set('showCustomEmoji', showCustomEmojiCheck.checked);
+    });
+  }
+
+  if (showPetnamesCheck) {
+    showPetnamesCheck.addEventListener('change', () => {
+      settingsManager.set('showPetnames', showPetnamesCheck.checked);
+      // 名前表示を切り替えるためタイムラインを再描画する
+      try { restartFeeds(true); } catch (e) { }
     });
   }
 
@@ -1608,6 +1618,7 @@ export function refreshAllDisplaySettingsUI(settingsManager) {
     // 5. 各種トグルチェックボックス
     syncDisplayCheckbox('showAvatarsCheck', s.showAvatars !== false);
     syncDisplayCheckbox('showCustomEmojiCheck', s.showCustomEmoji !== false);
+    syncDisplayCheckbox('showPetnamesCheck', s.showPetnames !== false);
     syncDisplayCheckbox('autoExpandSteganographyCheck', s.autoExpandSteganography === true);
     syncDisplayCheckbox('homeDisplayQuickAutoExpandSteganographyCheck', s.autoExpandSteganography === true);
     syncDisplayCheckbox('showHomeOmochatCheck', s.showHomeOmochat === true);

@@ -10,7 +10,7 @@ import { renderEvent } from '../../ui/renderer.js';
 import { showJsonModal } from '../../ui/modals/json-modal.js';
 import { t, applyTranslations } from '../../utils/i18n.js';
 import { EVENTS_TIMEOUT, EVENTS_FETCH_LIMIT, EVENTS_MAX } from '../../config/constants.js';
-import { getProfileLightningAddress, renderProfileEmojiText } from './profile.js';
+import { getProfileLightningAddress, renderProfileEmojiText, isPetnameDisplayEnabled } from './profile.js';
 import { showZapModal } from '../../ui/modals/zap-modal.js';
 import { sendZap } from '../zap/zap.js';
 
@@ -380,7 +380,7 @@ export function showProfileModal(state, pubkey, nip19, settings, settingsManager
       const displayName = (prof && prof.display_name) || (prof && prof.name) || 'Unknown';
       let html = '';
       try {
-        const pet = (state && state.followPetnames && state.followPetnames.get && state.followPetnames.get(pubkey)) || '';
+        const pet = isPetnameDisplayEnabled() ? ((state && state.followPetnames && state.followPetnames.get && state.followPetnames.get(pubkey)) || '') : '';
         if (pet && String(pet).trim()) {
           html += '<span class="petname"><span class="icon petname-badge" role="img" aria-label="Badge"></span>' + escapeHtml(String(pet).trim()) + '</span>';
         }
