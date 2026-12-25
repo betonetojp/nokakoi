@@ -106,7 +106,8 @@ export function buildReactionEmojiTags(reaction) {
   const resolved = resolveReactionCustomEmoji(reaction);
   if (!resolved || !resolved.url) return [];
   const tag = ['emoji', resolved.shortcode, resolved.url];
-  if (resolved.address) tag.push(resolved.address);
+  // NIP-30: 第4要素は kind:30030 絵文字セット座標のみ出力する（内部管理用の 10030: は出さない）
+  if (resolved.address && resolved.address.startsWith('30030:')) tag.push(resolved.address);
   return [tag];
 }
 

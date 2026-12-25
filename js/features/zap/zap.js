@@ -215,6 +215,12 @@ export function toLightningUri(pr) {
 
 export function zapReceiptMatchesPayment(ev, payment) {
   if (!ev || Number(ev.kind) !== 9735 || !payment) return false;
+  const cached = payment.recipientPubkey ? getCachedRecipientNostrPubkey(payment.recipientPubkey) : null;
+  const check = validateZapReceipt(ev, {
+    expectedNostrPubkey: payment.nostrPubkey || (cached && cached.nostrPubkey) || '',
+    expectedLnurl: (cached && cached.lnurl) || ''
+  });
+  if (!check.valid) return false;
   const sender = (getZapReceiptSenderPubkey(ev) || '').toLowerCase();
   const wantSender = String(payment.senderPubkey || '').toLowerCase();
   if (wantSender && sender !== wantSender) return false;
@@ -354,11 +360,62 @@ function msatsToSats(value) {
   return Math.round(n / 1000);
 }
 
+const ZAP_NOSTR_PUBKEY_TTL_MS = 10 * 60 * 1000;
+const HEX64_ZAP_RE = /^[0-9a-f]{64}$/i;
+const HEX128_ZAP_RE = /^[0-9a-f]{128}$/i;
+const recipientNostrPubkeyCache = new Map();
+const inflightLnurlChecks = new Map();
+
+export function rememberRecipientNostrPubkey(recipientPubkey, nostrPubkey, lnurl = '') {
+  const rec = typeof recipientPubkey === 'string' ? recipientPubkey.trim().toLowerCase() : '';
+  const npk = typeof nostrPubkey === 'string' ? nostrPubkey.trim().toLowerCase() : '';
+  if (!rec || !HEX64_ZAP_RE.test(npk)) return;
+  recipientNostrPubkeyCache.set(rec, {
+    nostrPubkey: npk,
+    lnurl: typeof lnurl === 'string' ? lnurl.trim().toLowerCase() : '',
+    cachedAt: Date.now()
+  });
+}
+
+export function getCachedRecipientNostrPubkey(recipientPubkey) {
+  const rec = typeof recipientPubkey === 'string' ? recipientPubkey.trim().toLowerCase() : '';
+  if (!rec) return null;
+  const entry = recipientNostrPubkeyCache.get(rec);
+  if (!entry) return null;
+  if (Date.now() - entry.cachedAt > ZAP_NOSTR_PUBKEY_TTL_MS) {
+    recipientNostrPubkeyCache.delete(rec);
+    return null;
+  }
+  return entry;
+}
+
+export function clearZapVerificationCacheForTests() {
+  recipientNostrPubkeyCache.clear();
+  inflightLnurlChecks.clear();
+}
+
+function getBolt11AmountSats(ev) {
+  const tags = (ev && ev.tags) || [];
+  const bolt11 = tags.find((t) => Array.isArray(t) && t[0] === 'bolt11' && t[1]);
+  if (!bolt11) return 0;
+  try {
+    const nip57Obj = getNip57();
+    if (nip57Obj && typeof nip57Obj.getSatoshisAmountFromBolt11 === 'function') {
+      const sats = Number(nip57Obj.getSatoshisAmountFromBolt11(bolt11[1]));
+      if (Number.isFinite(sats) && sats > 0) return Math.round(sats);
+    }
+  } catch (_e) {}
+  return 0;
+}
+
 /**
- * kind:9735 の金額 (sat)。Coinos 等は receipt に amount タグを付けず、
- * description 内の Zap Request か bolt11 にだけ金額がある。
+ * kind:9735 の金額 (sat)。NIP-57 に従い bolt11 を最優先とし、
+ * 解析不可・欠落時のみ receipt amount / description 内 amount にフォールバックする。
  */
 export function getZapReceiptAmountSats(ev) {
+  const fromBolt11 = getBolt11AmountSats(ev);
+  if (fromBolt11 > 0) return fromBolt11;
+
   const tags = (ev && ev.tags) || [];
   const receiptAmount = tags.find((t) => Array.isArray(t) && t[0] === 'amount' && t[1]);
   const fromReceipt = receiptAmount ? msatsToSats(receiptAmount[1]) : 0;
@@ -368,23 +425,140 @@ export function getZapReceiptAmountSats(ev) {
     const desc = tags.find((t) => Array.isArray(t) && t[0] === 'description' && t[1]);
     if (desc) {
       const req = JSON.parse(desc[1]);
-      const amt = (req.tags || []).find((t) => Array.isArray(t) && t[0] === 'amount' && t[1]);
+      const amt = (req && Array.isArray(req.tags) ? req.tags : []).find((t) => Array.isArray(t) && t[0] === 'amount' && t[1]);
       const fromReq = amt ? msatsToSats(amt[1]) : 0;
       if (fromReq > 0) return fromReq;
     }
   } catch (_e) {}
 
-  const bolt11 = tags.find((t) => Array.isArray(t) && t[0] === 'bolt11' && t[1]);
-  if (bolt11) {
-    try {
-      const nip57Obj = getNip57();
-      if (nip57Obj && typeof nip57Obj.getSatoshisAmountFromBolt11 === 'function') {
-        const sats = Number(nip57Obj.getSatoshisAmountFromBolt11(bolt11[1]));
-        if (Number.isFinite(sats) && sats > 0) return Math.round(sats);
-      }
-    } catch (_e) {}
-  }
   return 0;
+}
+
+/**
+ * NIP-57 Appendix F に基づき kind:9735 Zap レシートを検証する
+ */
+export function validateZapReceipt(ev, options = {}) {
+  if (!ev || Number(ev.kind) !== 9735 || !Array.isArray(ev.tags)) {
+    return { valid: false, reason: 'invalid_event' };
+  }
+
+  const expectedPk = typeof options.expectedNostrPubkey === 'string'
+    ? options.expectedNostrPubkey.trim().toLowerCase()
+    : '';
+  if (expectedPk && HEX64_ZAP_RE.test(expectedPk)) {
+    if (typeof ev.pubkey !== 'string' || ev.pubkey.toLowerCase() !== expectedPk) {
+      return { valid: false, reason: 'pubkey_mismatch' };
+    }
+  }
+
+  let reqAmountSats = 0;
+  const descTag = ev.tags.find((t) => Array.isArray(t) && t[0] === 'description' && t[1]);
+  if (descTag) {
+    let req;
+    try {
+      req = JSON.parse(descTag[1]);
+    } catch (_e) {
+      return { valid: false, reason: 'invalid_description' };
+    }
+    if (!req || typeof req !== 'object' || Array.isArray(req)) {
+      return { valid: false, reason: 'invalid_description' };
+    }
+    if (req.kind != null && Number(req.kind) !== 9734) {
+      return { valid: false, reason: 'invalid_zap_request_kind' };
+    }
+    const reqTags = Array.isArray(req.tags) ? req.tags : [];
+    const reqPTag = reqTags.find((t) => Array.isArray(t) && t[0] === 'p' && t[1]);
+    const evRecipient = getZapReceiptRecipientPubkey(ev);
+    if (reqPTag && evRecipient && String(reqPTag[1]).trim().toLowerCase() !== evRecipient.toLowerCase()) {
+      return { valid: false, reason: 'recipient_mismatch' };
+    }
+    if (typeof req.id === 'string' && HEX64_ZAP_RE.test(req.id)
+      && typeof req.pubkey === 'string' && HEX64_ZAP_RE.test(req.pubkey)
+      && typeof req.sig === 'string' && HEX128_ZAP_RE.test(req.sig)) {
+      const verifyEvent = getVerifyEvent();
+      if (typeof verifyEvent === 'function' && !verifyEvent(req)) {
+        return { valid: false, reason: 'invalid_zap_request_signature' };
+      }
+    }
+    const expectedLnurl = typeof options.expectedLnurl === 'string'
+      ? options.expectedLnurl.trim().toLowerCase()
+      : '';
+    if (expectedLnurl) {
+      const reqLnurlTag = reqTags.find((t) => Array.isArray(t) && t[0] === 'lnurl' && t[1]);
+      if (reqLnurlTag && String(reqLnurlTag[1]).trim().toLowerCase() !== expectedLnurl) {
+        return { valid: false, reason: 'lnurl_mismatch' };
+      }
+    }
+    const reqAmtTag = reqTags.find((t) => Array.isArray(t) && t[0] === 'amount' && t[1]);
+    reqAmountSats = reqAmtTag ? msatsToSats(reqAmtTag[1]) : 0;
+  }
+
+  const bolt11Sats = getBolt11AmountSats(ev);
+  if (bolt11Sats > 0 && reqAmountSats > 0 && bolt11Sats !== reqAmountSats) {
+    return { valid: false, reason: 'amount_mismatch' };
+  }
+
+  return { valid: true, bolt11Sats, reqAmountSats };
+}
+
+/**
+ * 受取人の LNURL nostrPubkey と kind:9735 の pubkey を非同期照合する
+ * （CORS 失敗や未設定時は unknown を返し、偽装確定時のみ invalid を返す）
+ */
+export async function verifyZapReceiptNostrPubkey(state, ev) {
+  if (!ev || Number(ev.kind) !== 9735) return { status: 'unknown' };
+  const recipient = getZapReceiptRecipientPubkey(ev);
+  if (!recipient) return { status: 'unknown' };
+
+  let cached = getCachedRecipientNostrPubkey(recipient);
+  if (!cached) {
+    const prof = state && state.profiles
+      ? (state.profiles.get(recipient) || state.profiles.get(recipient.toLowerCase()))
+      : null;
+    const lud = prof ? getProfileLightningAddress(prof) : '';
+    const endpoint = lud ? getLnurlEndpoint(lud) : '';
+    if (!endpoint || !/^https:\/\//i.test(endpoint)) {
+      return { status: 'unknown' };
+    }
+
+    const inflightKey = recipient.toLowerCase();
+    let promise = inflightLnurlChecks.get(inflightKey);
+    if (!promise) {
+      promise = (async () => {
+        const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const timer = controller ? setTimeout(() => controller.abort(), 3000) : null;
+        try {
+          const res = await fetch(endpoint, {
+            cache: 'no-store',
+            ...(controller ? { signal: controller.signal } : {})
+          });
+          if (!res || !res.ok) return null;
+          const data = await res.json();
+          if (!allowsNostrZaps(data)) return null;
+          rememberRecipientNostrPubkey(
+            recipient,
+            data.nostrPubkey,
+            lud.toLowerCase().startsWith('lnurl1') ? lud : ''
+          );
+          return getCachedRecipientNostrPubkey(recipient);
+        } catch (_e) {
+          return null;
+        } finally {
+          if (timer) clearTimeout(timer);
+        }
+      })().finally(() => {
+        inflightLnurlChecks.delete(inflightKey);
+      });
+      inflightLnurlChecks.set(inflightKey, promise);
+    }
+    cached = await promise;
+  }
+
+  if (!cached || !cached.nostrPubkey) return { status: 'unknown' };
+  if (typeof ev.pubkey === 'string' && ev.pubkey.toLowerCase() === cached.nostrPubkey) {
+    return { status: 'valid' };
+  }
+  return { status: 'invalid', reason: 'pubkey_mismatch' };
 }
 
 /**
@@ -424,7 +598,7 @@ export function getLnurlEndpoint(address) {
 
 /**
  * Zapを送信する。NWC があれば支払いまで行い、なければインボイスを返す。
- * @returns {Promise<{ paid: boolean, pr: string, preimage?: string, eventId: string, recipientPubkey: string, senderPubkey: string, amountSats: number, relays: string[] }>}
+ * @returns {Promise<{ paid: boolean, pr: string, preimage?: string, eventId: string, recipientPubkey: string, senderPubkey: string, amountSats: number, relays: string[], nostrPubkey?: string }>}
  */
 export async function sendZap(state, settingsManager, targetEvent, amountSats, comment = '', options = {}) {
   if (state && state.signer === 'read-only') {
@@ -471,6 +645,11 @@ export async function sendZap(state, settingsManager, targetEvent, amountSats, c
   if (!allowsNostrZaps(lnurlData)) {
     throw new Error(t('zap.error.no_zap_support'));
   }
+  rememberRecipientNostrPubkey(
+    recipientPubkey,
+    lnurlData.nostrPubkey,
+    lud.toLowerCase().startsWith('lnurl1') ? lud : ''
+  );
 
   const amountMsat = amountSats * 1000;
   if (lnurlData.minSendable && amountMsat < lnurlData.minSendable) {
@@ -591,7 +770,8 @@ export async function sendZap(state, settingsManager, targetEvent, amountSats, c
     recipientPubkey,
     senderPubkey: userPubkey,
     amountSats,
-    relays: writeRelays
+    relays: writeRelays,
+    nostrPubkey: lnurlData.nostrPubkey.toLowerCase()
   };
 
   rememberZapAmount(amountSats, { asLast: true });

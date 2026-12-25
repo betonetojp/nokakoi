@@ -90,3 +90,28 @@ describe('isRelativeOrLocalEmojiUrl', () => {
     expect(isRelativeOrLocalEmojiUrl('http://example.com/custom.png')).toBe(false);
   });
 });
+
+describe('NIP-30 emoji tag coordinate output', () => {
+  it('emits 4th coordinate only for kind:30030 emoji sets, omitting 10030 addresses', async () => {
+    const { buildEmojiTag } = await import('../../features/emoji/custom-emoji-store.js');
+    const pk = 'a'.repeat(64);
+    const setAddr = `30030:${pk}:faces`;
+    const listAddr = `10030:${pk}:`;
+
+    expect(buildEmojiTag('smile', { url: 'https://example.com/smile.png', address: setAddr }))
+      .toEqual(['emoji', 'smile', 'https://example.com/smile.png', setAddr]);
+    expect(buildEmojiTag('smile', { url: 'https://example.com/smile.png', address: listAddr }))
+      .toEqual(['emoji', 'smile', 'https://example.com/smile.png']);
+
+    registerTextShortcodeVariant('setemoji', { url: 'https://example.com/set.png', address: setAddr });
+    registerTextShortcodeVariant('listemoji', { url: 'https://example.com/list.png', address: listAddr });
+    try {
+      expect(buildReactionEmojiTags(':setemoji:'))
+        .toEqual([['emoji', 'setemoji', 'https://example.com/set.png', setAddr]]);
+      expect(buildReactionEmojiTags(':listemoji:'))
+        .toEqual([['emoji', 'listemoji', 'https://example.com/list.png']]);
+    } finally {
+      clearTextShortcodeRegistry();
+    }
+  });
+});

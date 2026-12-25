@@ -173,4 +173,32 @@ describe('profile-editor save behavior', () => {
       expect(saveBtn.disabled).toBe(false);
     });
   });
+
+  it('preserves existing kind:0 tags such as NIP-30 emoji and NIP-39 i tags when saving', async () => {
+    const existingTags = [
+      ['emoji', 'cat', 'https://example.com/cat.png'],
+      ['i', 'github:alice', 'gist123']
+    ];
+    fetchLatestEventMock.mockResolvedValue({
+      kind: 0,
+      created_at: 100,
+      tags: existingTags,
+      content: JSON.stringify({ name: 'alice' })
+    });
+    publishReplaceableEventMock.mockResolvedValue({ ok: true });
+
+    const state = { profiles: new Map() };
+    await openProfileEditor(state);
+
+    const saveBtn = document.getElementById('profileEditSaveBtn');
+    saveBtn.click();
+    const confirmBtn = document.querySelector('.editor-confirm-dialog button:not(.secondary)');
+    confirmBtn.click();
+
+    await flushMicrotasks();
+    expect(publishReplaceableEventMock).toHaveBeenCalledTimes(1);
+    const draft = publishReplaceableEventMock.mock.calls[0][1];
+    expect(draft.tags).toEqual(existingTags);
+    expect(draft.tags).not.toBe(existingTags);
+  });
 });

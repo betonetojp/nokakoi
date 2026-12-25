@@ -193,8 +193,14 @@ function buildHintEvent(rootId, relayHint) {
 /**
  * 秘密チャンネル e タグを NIP-51 content へ暗号化
  */
-export async function encryptPrivatePublicChatTags(state, privateRefs, encryptionMode = 'nip44') {
-  const muteTags = (privateRefs || []).map((ref) => buildPublicChatETag(ref.rootId, ref.relayHint));
+export async function encryptPrivatePublicChatTags(state, privateRefs, encryptionMode = 'nip44', privateOtherTags = []) {
+  const muteTags = [];
+  if (Array.isArray(privateOtherTags)) {
+    privateOtherTags.forEach((t) => {
+      if (Array.isArray(t) && t.length > 0) muteTags.push([...t]);
+    });
+  }
+  (privateRefs || []).forEach((ref) => muteTags.push(buildPublicChatETag(ref.rootId, ref.relayHint)));
   const plaintext = JSON.stringify(muteTags);
   const myPubkey = (state && state.pubkey) || localStorage.getItem('pubkey');
   if (!myPubkey) throw new Error('No pubkey for encryption');
@@ -282,6 +288,7 @@ export async function loadPublicChatsEditableState(state, pubkey, options = {}) 
       publicItems: [],
       privateItems: [],
       otherTags: [],
+      privateOtherTags: [],
       encryptionMode: 'nip44',
       privateDecryptOk: true,
       privateDecryptAttempted: false,
@@ -293,6 +300,7 @@ export async function loadPublicChatsEditableState(state, pubkey, options = {}) 
     onProgress: options.onProgress,
   });
   const otherTags = [];
+  const privateOtherTags = [];
   const publicItems = [];
   let privateItems = [];
   let encryptionMode = 'nip44';
@@ -317,6 +325,13 @@ export async function loadPublicChatsEditableState(state, pubkey, options = {}) 
     privateDecryptOk = decrypted.ok;
     if (decrypted.encryptionMode) encryptionMode = decrypted.encryptionMode;
     if (decrypted.ok && decrypted.tags.length) {
+      for (const tag of decrypted.tags) {
+        if (!Array.isArray(tag) || tag.length === 0) continue;
+        const isChannelETag = tag[0] === 'e' && typeof tag[1] === 'string' && /^[0-9a-f]{64}$/i.test(tag[1].trim());
+        if (!isChannelETag) {
+          privateOtherTags.push([...tag]);
+        }
+      }
       privateItems = parsePublicChatChannelRefsFromTags(decrypted.tags, { isPrivate: true })
         .map((ref) => ({ ...ref, label: null }));
     }
@@ -327,6 +342,7 @@ export async function loadPublicChatsEditableState(state, pubkey, options = {}) 
     publicItems,
     privateItems,
     otherTags,
+    privateOtherTags,
     encryptionMode,
     privateDecryptOk,
     privateDecryptAttempted,
@@ -343,6 +359,7 @@ export async function publishPublicChatsState(state, editable, options = {}) {
   const publicItems = Array.isArray(editable.publicItems) ? editable.publicItems : [];
   const privateItems = Array.isArray(editable.privateItems) ? editable.privateItems : [];
   const otherTags = Array.isArray(editable.otherTags) ? editable.otherTags : [];
+  const privateOtherTags = Array.isArray(editable.privateOtherTags) ? editable.privateOtherTags : [];
   const encryptionMode = editable.encryptionMode === 'nip04' ? 'nip04' : 'nip44';
 
   const tags = [
@@ -351,8 +368,8 @@ export async function publishPublicChatsState(state, editable, options = {}) {
   ];
 
   let content = '';
-  if (privateItems.length) {
-    content = await encryptPrivatePublicChatTags(state, privateItems, encryptionMode);
+  if (privateItems.length || privateOtherTags.length) {
+    content = await encryptPrivatePublicChatTags(state, privateItems, encryptionMode, privateOtherTags);
   }
 
   const latestEvent = options.latestEvent || editable.event || null;

@@ -11,7 +11,9 @@ vi.mock('../utils/utils.js', () => ({
   awaitAny: vi.fn(),
 }));
 
-import { fetchLatestEvent } from './replaceable-event.js';
+import { fetchLatestEvent, publishDefaultNip65RelayList } from './replaceable-event.js';
+import { signEventWithMode } from '../features/post/actions.js';
+import { awaitAny } from '../utils/utils.js';
 
 describe('fetchLatestEvent', () => {
   it('reports the first event and later newer ones, then resolves the newest', async () => {
@@ -43,6 +45,24 @@ describe('fetchLatestEvent', () => {
     expect(progress.at(-1)).toEqual({ settled: 1, total: 1, done: true });
   });
 
+  it('breaks created_at ties by lexicographically smallest event id (NIP-01)', async () => {
+    let handlers = null;
+    const pool = {
+      subscribeMany(_relays, _filters, cbs) {
+        handlers = cbs;
+        return { close: vi.fn() };
+      },
+    };
+
+    const pending = fetchLatestEvent({ pool, relays: [] }, 10002, 'aa', { timeout: 4000 });
+    handlers.onevent({ id: 'bbbb', created_at: 100 });
+    handlers.onevent({ id: 'aaaa', created_at: 100 });
+    handlers.onevent({ id: 'cccc', created_at: 100 });
+    handlers.oneose();
+
+    await expect(pending).resolves.toMatchObject({ id: 'aaaa' });
+  });
+
   it('adds a #d filter when dTag is given', async () => {
     let capturedFilters = null;
     let handlers = null;
@@ -65,5 +85,56 @@ describe('fetchLatestEvent', () => {
     expect(capturedFilters).toEqual([
       { kinds: [30078], authors: ['aa'], limit: 10, '#d': ['nokakoi/notifications'] },
     ]);
+  });
+});
+
+describe('publishDefaultNip65RelayList', () => {
+  it('omits disabled relays and emits read/write markers per NIP-65', async () => {
+    const relayMod = await import('./relay.js');
+    vi.spyOn(relayMod, 'getWriteRelays').mockReturnValue(['wss://both.example/']);
+    signEventWithMode.mockImplementation(async (_state, draft) => ({
+      ...draft,
+      id: '1'.repeat(64),
+      sig: '2'.repeat(128)
+    }));
+    awaitAny.mockResolvedValue('ok');
+    const published = [];
+    const state = {
+      pubkey: 'a'.repeat(64),
+      relays: [
+        { url: 'wss://disabled.example', read: false, write: false },
+        { url: 'wss://read-only.example', read: true, write: false },
+        { url: 'wss://write-only.example', read: false, write: true },
+        { url: 'wss://both.example', read: true, write: true }
+      ],
+      pool: {
+        publish: vi.fn((_relays, ev) => {
+          published.push(ev);
+          return [Promise.resolve('ok')];
+        })
+      }
+    };
+
+    const res = await publishDefaultNip65RelayList(state);
+    expect(res.ok).toBe(true);
+    expect(published).toHaveLength(1);
+    expect(published[0].kind).toBe(10002);
+    expect(published[0].tags).toEqual([
+      ['r', 'wss://read-only.example/', 'read'],
+      ['r', 'wss://write-only.example/', 'write'],
+      ['r', 'wss://both.example/']
+    ]);
+  });
+
+  it('returns error when all configured relays are disabled', async () => {
+    const state = {
+      pubkey: 'a'.repeat(64),
+      relays: [{ url: 'wss://disabled.example', read: false, write: false }],
+      pool: { publish: vi.fn() }
+    };
+
+    const res = await publishDefaultNip65RelayList(state);
+    expect(res).toEqual({ ok: false, error: 'No enabled relays' });
+    expect(state.pool.publish).not.toHaveBeenCalled();
   });
 });

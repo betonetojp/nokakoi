@@ -8,7 +8,15 @@ import { scheduleCustomEmojiSubscription } from '../../features/emoji/custom-emo
 import { renderFeed, scheduleRender, userKind7Memory, feedLoadState } from '../../features/timeline/feed-renderer.js';
 import { pickChannelRootId, prefetchChannelMetadata } from '../../features/channel/channel.js';
 import { updateUserStatusDom, updateNameDom, loadProfile } from '../../features/profile/profile.js';
-import { applyZapReceiptToZappedState, isIncomingZapReceiptFor, isOutgoingZapReceiptFor } from '../../features/zap/zap.js';
+import {
+  applyZapReceiptToZappedState,
+  isIncomingZapReceiptFor,
+  isOutgoingZapReceiptFor,
+  validateZapReceipt,
+  getCachedRecipientNostrPubkey,
+  getZapReceiptRecipientPubkey,
+  verifyZapReceiptNostrPubkey
+} from '../../features/zap/zap.js';
 import { applyReactionToButton } from '../../ui/renderer.js';
 import { showFeedNotification, sanitizeNotificationBody, ensureNotificationPermission, shouldShowBrowserNotification, normalizeMentionNotificationMode, _notifiedEventIds } from '../../utils/notification.js';
 import { t } from '../../utils/i18n.js';
@@ -623,24 +631,43 @@ export function addToFeed(feedId, ev, keepLatestCount = null, _relay = null) {
       if (typeof updateUserStatusDom === 'function') {
         const dTag = Array.isArray(ev.tags) ? ev.tags.find(t => t[0] === 'd') : null;
         if (dTag && dTag[1] === 'music') {
-          let content = ev.content.trim();
+          const evCreatedAt = Number(ev.created_at) || 0;
+          const evId = typeof ev.id === 'string' ? ev.id : '';
+          const prevStatus = state.userStatuses && typeof state.userStatuses.get === 'function'
+            ? state.userStatuses.get(ev.pubkey)
+            : null;
+          if (prevStatus && prevStatus.timestamp != null) {
+            const prevTs = Number(prevStatus.timestamp) || 0;
+            if (evCreatedAt < prevTs) return;
+            if (evCreatedAt === prevTs && prevStatus.eventId && evId && evId >= prevStatus.eventId) return;
+          }
+
+          let content = (ev.content || '').trim();
           const expTag = ev.tags.find(t => t[0] === 'expiration');
           if (expTag && expTag[1]) {
-             const exp = parseInt(expTag[1]);
-             if (!isNaN(exp) && Date.now() / 1000 > exp) {
-               content = null;
-             }
+            const exp = parseInt(expTag[1], 10);
+            if (!isNaN(exp) && Date.now() / 1000 > exp) {
+              content = null;
+            }
           }
           if (content) {
             state.userStatuses.set(ev.pubkey, {
               content: content,
               loaded: true,
               loading: false,
-              timestamp: ev.created_at,
+              timestamp: evCreatedAt,
+              eventId: evId,
               fetchedAt: Date.now()
             });
           } else {
-             state.userStatuses.set(ev.pubkey, { content: null, loaded: true, loading: false, fetchedAt: Date.now() });
+            state.userStatuses.set(ev.pubkey, {
+              content: null,
+              loaded: true,
+              loading: false,
+              timestamp: evCreatedAt,
+              eventId: evId,
+              fetchedAt: Date.now()
+            });
           }
           updateUserStatusDom(state, ev.pubkey);
         }
@@ -649,6 +676,16 @@ export function addToFeed(feedId, ev, keepLatestCount = null, _relay = null) {
     }
 
     if (ev.kind === 9735) {
+      if (Array.isArray(ev.tags) && typeof validateZapReceipt === 'function') {
+        const cached = (typeof getCachedRecipientNostrPubkey === 'function' && typeof getZapReceiptRecipientPubkey === 'function')
+          ? getCachedRecipientNostrPubkey(getZapReceiptRecipientPubkey(ev))
+          : null;
+        const check = validateZapReceipt(ev, {
+          expectedNostrPubkey: (cached && cached.nostrPubkey) || '',
+          expectedLnurl: (cached && cached.lnurl) || ''
+        });
+        if (!check || !check.valid) return;
+      }
       try { applyZapReceiptToZappedState(state, ev); } catch (e) { }
       let myPub = '';
       try { myPub = localStorage.getItem('pubkey') || ''; } catch (e) { }
@@ -663,6 +700,28 @@ export function addToFeed(feedId, ev, keepLatestCount = null, _relay = null) {
         if (!isIncoming && !isOutgoing) return;
       } else {
         return;
+      }
+
+      if (Array.isArray(ev.tags) && typeof verifyZapReceiptNostrPubkey === 'function') {
+        Promise.resolve(verifyZapReceiptNostrPubkey(state, ev)).then((res) => {
+          if (!res || res.status !== 'invalid') return;
+          const targetFeed = state && state.feeds && state.feeds[feedId];
+          if (!targetFeed || !ev.id) return;
+          let removed = false;
+          if (targetFeed.map && typeof targetFeed.map.delete === 'function') {
+            removed = targetFeed.map.delete(ev.id) || removed;
+          }
+          if (Array.isArray(targetFeed.list)) {
+            const nextList = targetFeed.list.filter(item => item && item.id !== ev.id);
+            if (nextList.length !== targetFeed.list.length) {
+              targetFeed.list = nextList;
+              removed = true;
+            }
+          }
+          if (removed) {
+            scheduleRender(feedId);
+          }
+        }).catch(() => { });
       }
     }
 

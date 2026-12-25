@@ -135,4 +135,30 @@ describe('togglePublicChatMembership leave', () => {
     expect(result).toMatchObject({ ok: true, already: true });
     expect(mocks.publishReplaceableEvent).not.toHaveBeenCalled();
   });
+
+  it('preserves private non-e tags when updating kind:10005 content', async () => {
+    const privateTag = ['a', `39000:${PUBKEY}:group1`];
+    mocks.fetchLatestEvent.mockResolvedValue({
+      id: 'list-priv',
+      created_at: 10,
+      pubkey: PUBKEY,
+      tags: [['e', ROOT_A]],
+      content: JSON.stringify([privateTag, ['e', ROOT_B]]),
+    });
+    mocks.publishReplaceableEvent.mockResolvedValue({ ok: true, event: { id: 'next' } });
+    globalThis.window = globalThis.window || {};
+    const prevNostr = globalThis.window.nostr;
+    globalThis.window.nostr = {
+      nip44: { encrypt: vi.fn(async (_pk, pt) => pt) },
+    };
+    try {
+      const result = await togglePublicChatMembership({ pubkey: PUBKEY }, ROOT_B, { join: false });
+      expect(result.ok).toBe(true);
+      const draft = mocks.publishReplaceableEvent.mock.calls[0][1];
+      expect(JSON.parse(draft.content)).toEqual([privateTag]);
+    } finally {
+      if (prevNostr === undefined) delete globalThis.window.nostr;
+      else globalThis.window.nostr = prevNostr;
+    }
+  });
 });

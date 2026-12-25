@@ -242,7 +242,8 @@ export function buildEmojiTag(textShortcode, variant) {
   const normalized = normalizeVariant(variant);
   if (!normalized) return null;
   const tag = ['emoji', String(textShortcode), normalized.url];
-  if (normalized.address) tag.push(normalized.address);
+  // NIP-30: 第4要素は kind:30030 絵文字セット座標のみ出力する（内部管理用の 10030: は出さない）
+  if (normalized.address && normalized.address.startsWith('30030:')) tag.push(normalized.address);
   return tag;
 }
 

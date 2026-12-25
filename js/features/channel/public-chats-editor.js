@@ -306,6 +306,7 @@ export async function openPublicChatsEditor(state, options = {}) {
   let publicItems = loaded.publicItems.slice();
   let privateItems = loaded.privateItems.slice();
   let otherTags = loaded.otherTags.slice();
+  let privateOtherTags = Array.isArray(loaded.privateOtherTags) ? loaded.privateOtherTags.map((tg) => [...tg]) : [];
   let encryptionMode = loaded.encryptionMode || 'nip44';
   let latestEvent = loaded.event;
   let activeTab = 'current';
@@ -408,6 +409,7 @@ export async function openPublicChatsEditor(state, options = {}) {
           publicItems: publicItems.map((i) => ({ ...i })),
           privateItems: privateItems.map((i) => ({ ...i })),
           otherTags: otherTags.map((tg) => [...tg]),
+          privateOtherTags: privateOtherTags.map((tg) => [...tg]),
           encryptionMode,
         });
         saveSnapshots(snapshots);
@@ -629,6 +631,7 @@ export async function openPublicChatsEditor(state, options = {}) {
         publicItems = (snap.publicItems || []).map((i) => ({ ...i }));
         privateItems = (snap.privateItems || []).map((i) => ({ ...i }));
         otherTags = (snap.otherTags || []).map((tg) => [...tg]);
+        privateOtherTags = (snap.privateOtherTags || []).map((tg) => [...tg]);
         if (snap.encryptionMode) encryptionMode = snap.encryptionMode;
         if (statusEl) {
           statusEl.textContent = t('editor.snapshot.loaded_msg') || '編集画面に読み込みました';
@@ -681,6 +684,7 @@ export async function openPublicChatsEditor(state, options = {}) {
           publicItems,
           privateItems,
           otherTags,
+          privateOtherTags,
           encryptionMode,
         }, { latestEvent });
 

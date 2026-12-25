@@ -1,4 +1,5 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { finalizeEvent, generateSecretKey, getPublicKey } from 'nostr-tools';
 import {
   getLnurlEndpoint,
   buildZapCallbackUrl,
@@ -11,6 +12,9 @@ import {
   buildZapPaymentTarget,
   toLightningUri,
   zapReceiptMatchesPayment,
+  validateZapReceipt,
+  verifyZapReceiptNostrPubkey,
+  clearZapVerificationCacheForTests,
   applyZapReceiptToZappedState,
   isIncomingZapReceiptFor,
   isOutgoingZapReceiptFor,
@@ -314,6 +318,150 @@ describe('Zap Service Helpers', () => {
       expect(state.zappedEventIds.size).toBe(1000);
       expect(state.zappedEventIds.has('note0')).toBe(false);
       expect(state.zappedEventIds.has('note1000')).toBe(true);
+    });
+  });
+
+  describe('NIP-57 validation and verification', () => {
+    const validBolt11 = 'lnbc20n1p4fkgxdsp58sl34v267l3lpmpnusw0kdjyf4qk70x0rvu2qdqskl7mt7qqtkjspp585uluk7emqh22wcagfe5cv8pnh48hav7dnq6l4n23wv4d2v86tpshp5x7t4jwuwyhcxhw7793eu0u7tkn9qwwwz5ammtrv25t8ph2uazmmsxq9z0rgqcqpnrzjq2zdkresdzshu007ddeudy0x7uu4cek0tggr9jmjsrmu9tdna8dyyrn0vsqqw5cqqqqqqqpjqqqqp9sqy';
+    const recipient = 'eadef7c9066f48df0f96f7a07778bc024c0f7f7332e98d6cad0d550b2ed2623a';
+    const serverPubkey = '1'.repeat(64);
+    const otherPubkey = '2'.repeat(64);
+
+    beforeEach(() => {
+      clearZapVerificationCacheForTests();
+    });
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it('prefers valid bolt11 amount over conflicting receipt and description amounts', () => {
+      const ev = {
+        kind: 9735,
+        tags: [
+          ['amount', '99000'],
+          ['description', JSON.stringify({ kind: 9734, tags: [['amount', '50000']] })],
+          ['bolt11', validBolt11]
+        ]
+      };
+      expect(getZapReceiptAmountSats(ev)).toBe(2);
+    });
+
+    it('validates zap receipt signature, kind, recipient, pubkey, and bolt11 amount', () => {
+      const sk = generateSecretKey();
+      const senderPk = getPublicKey(sk);
+      const validReq = finalizeEvent({
+        kind: 9734,
+        created_at: 1700000000,
+        content: 'nice',
+        tags: [['p', recipient], ['amount', '2000']]
+      }, sk);
+
+      const validReceipt = {
+        kind: 9735,
+        pubkey: serverPubkey,
+        tags: [
+          ['p', recipient],
+          ['bolt11', validBolt11],
+          ['description', JSON.stringify(validReq)]
+        ]
+      };
+      expect(validateZapReceipt(validReceipt, { expectedNostrPubkey: serverPubkey }).valid).toBe(true);
+      expect(validateZapReceipt(validReceipt, { expectedNostrPubkey: otherPubkey })).toEqual({
+        valid: false,
+        reason: 'pubkey_mismatch'
+      });
+
+      const mismatchAmountReceipt = {
+        ...validReceipt,
+        tags: [
+          ['p', recipient],
+          ['bolt11', validBolt11],
+          ['description', JSON.stringify(finalizeEvent({
+            kind: 9734,
+            created_at: 1700000000,
+            content: '',
+            tags: [['p', recipient], ['amount', '50000']]
+          }, sk))]
+        ]
+      };
+      expect(validateZapReceipt(mismatchAmountReceipt)).toEqual({
+        valid: false,
+        reason: 'amount_mismatch'
+      });
+
+      expect(validateZapReceipt({
+        kind: 9735,
+        pubkey: serverPubkey,
+        tags: [
+          ['p', recipient],
+          ['description', JSON.stringify({ kind: 1, tags: [['p', recipient]] })]
+        ]
+      })).toEqual({
+        valid: false,
+        reason: 'invalid_zap_request_kind'
+      });
+
+      expect(validateZapReceipt({
+        kind: 9735,
+        pubkey: serverPubkey,
+        tags: [
+          ['p', recipient],
+          ['description', JSON.stringify({ kind: 9734, tags: [['p', otherPubkey]] })]
+        ]
+      })).toEqual({
+        valid: false,
+        reason: 'recipient_mismatch'
+      });
+
+      expect(validateZapReceipt({
+        kind: 9735,
+        pubkey: serverPubkey,
+        tags: [
+          ['p', recipient],
+          ['description', JSON.stringify({ ...validReq, content: 'tampered' })]
+        ]
+      })).toEqual({
+        valid: false,
+        reason: 'invalid_zap_request_signature'
+      });
+
+      expect(zapReceiptMatchesPayment({
+        kind: 9735,
+        pubkey: otherPubkey,
+        tags: [['p', recipient], ['P', senderPk], ['e', 'note1']]
+      }, {
+        senderPubkey: senderPk,
+        eventId: 'note1',
+        nostrPubkey: serverPubkey
+      })).toBe(false);
+    });
+
+    it('verifies receipt pubkey against LNURL nostrPubkey and returns valid, invalid, or unknown', async () => {
+      const state = {
+        profiles: new Map([[recipient, { lud16: 'alice@example.com' }]])
+      };
+      const receipt = {
+        kind: 9735,
+        pubkey: serverPubkey,
+        tags: [['p', recipient]]
+      };
+
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ allowsNostr: true, nostrPubkey: serverPubkey })
+      });
+      expect(await verifyZapReceiptNostrPubkey(state, receipt)).toEqual({ status: 'valid' });
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+
+      expect(await verifyZapReceiptNostrPubkey(state, { ...receipt, pubkey: otherPubkey })).toEqual({
+        status: 'invalid',
+        reason: 'pubkey_mismatch'
+      });
+
+      clearZapVerificationCacheForTests();
+      fetchSpy.mockRejectedValueOnce(new Error('CORS error'));
+      expect(await verifyZapReceiptNostrPubkey(state, receipt)).toEqual({ status: 'unknown' });
     });
   });
 });

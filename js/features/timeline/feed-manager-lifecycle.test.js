@@ -73,7 +73,11 @@ vi.mock('./feed-filters.js', () => ({
 vi.mock('../zap/zap.js', () => ({
   applyZapReceiptToZappedState: vi.fn(),
   isIncomingZapReceiptFor: mocks.isIncomingZapReceiptFor,
-  isOutgoingZapReceiptFor: mocks.isOutgoingZapReceiptFor
+  isOutgoingZapReceiptFor: mocks.isOutgoingZapReceiptFor,
+  validateZapReceipt: vi.fn(() => ({ valid: true })),
+  getCachedRecipientNostrPubkey: vi.fn(() => null),
+  getZapReceiptRecipientPubkey: vi.fn(() => ''),
+  verifyZapReceiptNostrPubkey: vi.fn(async () => ({ status: 'unknown' }))
 }));
 
 import { clearFeed } from '../../core/state.js';
@@ -645,5 +649,66 @@ describe('feed manager startup lifecycle', () => {
     vi.advanceTimersByTime(60_000);
     expect(mentionsHistCalls()).toHaveLength(0);
     delete feedLoadState.mentions;
+  });
+
+  it('keeps newer kind:30315 music status and prevents older events from resurrecting an expired status', () => {
+    const state = createStartupState();
+    state.userStatuses = new Map();
+    initFeedManager(state, startupSettings());
+    const nowSec = Math.floor(Date.now() / 1000);
+    const pk = 'a'.repeat(64);
+
+    addToFeed('home', {
+      id: 'b'.repeat(64),
+      kind: 30315,
+      pubkey: pk,
+      created_at: nowSec,
+      content: 'Current song',
+      tags: [['d', 'music']]
+    });
+    expect(state.userStatuses.get(pk)).toMatchObject({ content: 'Current song', timestamp: nowSec });
+
+    // Older event must not overwrite newer
+    addToFeed('home', {
+      id: 'a'.repeat(64),
+      kind: 30315,
+      pubkey: pk,
+      created_at: nowSec - 10,
+      content: 'Old song',
+      tags: [['d', 'music']]
+    });
+    expect(state.userStatuses.get(pk)).toMatchObject({ content: 'Current song', timestamp: nowSec });
+
+    // Same timestamp: lexicographically smaller id wins (NIP-01)
+    addToFeed('home', {
+      id: 'a'.repeat(64),
+      kind: 30315,
+      pubkey: pk,
+      created_at: nowSec,
+      content: 'Tie-break song',
+      tags: [['d', 'music']]
+    });
+    expect(state.userStatuses.get(pk)).toMatchObject({ content: 'Tie-break song', timestamp: nowSec, eventId: 'a'.repeat(64) });
+
+    // Newer expired event clears content while keeping timestamp so older events cannot resurrect it
+    addToFeed('home', {
+      id: 'c'.repeat(64),
+      kind: 30315,
+      pubkey: pk,
+      created_at: nowSec + 10,
+      content: 'Expired song',
+      tags: [['d', 'music'], ['expiration', String(nowSec - 1)]]
+    });
+    expect(state.userStatuses.get(pk)).toMatchObject({ content: null, timestamp: nowSec + 10 });
+
+    addToFeed('home', {
+      id: '0'.repeat(64),
+      kind: 30315,
+      pubkey: pk,
+      created_at: nowSec + 5,
+      content: 'Resurrect attempt',
+      tags: [['d', 'music']]
+    });
+    expect(state.userStatuses.get(pk)).toMatchObject({ content: null, timestamp: nowSec + 10 });
   });
 });

@@ -178,11 +178,16 @@ export async function openProfileEditor(state) {
 
           if (statusEl) statusEl.textContent = t('editor.common.publishing') || 'Publishing...';
 
-          // e. ドラフトイベントの構築
+          // e. ドラフトイベントの構築（NIP-30 emoji / NIP-39 i 等の既存 tags を保持）
+          const preservedTags = (latestEvent && Array.isArray(latestEvent.tags))
+            ? latestEvent.tags
+              .filter(tag => Array.isArray(tag) && tag.length > 0)
+              .map(tag => [...tag])
+            : [];
           const draft = {
             kind: 0,
             created_at: Math.floor(Date.now() / 1000),
-            tags: [],
+            tags: preservedTags,
             content: JSON.stringify(merged),
             pubkey: pubkey
           };

@@ -74,6 +74,18 @@ export async function fetchLatestEvent(state, kind, pubkey, options = {}) {
       // kind:30078 のようなパラメータ化可能なイベントでは d タグで絞る
       if (options.dTag) filter['#d'] = [options.dTag];
 
+      const isNewerReplaceableEvent = (candidate, current) => {
+        if (!current) return true;
+        const cTs = Number(candidate?.created_at) || 0;
+        const curTs = Number(current?.created_at) || 0;
+        if (cTs !== curTs) return cTs > curTs;
+        // NIP-01: created_at 同値時は辞書順で最小の id を採用
+        const cId = typeof candidate?.id === 'string' ? candidate.id : '';
+        const curId = typeof current?.id === 'string' ? current.id : '';
+        if (cId && curId && cId !== curId) return cId < curId;
+        return false;
+      };
+
       for (const relay of readRelays) {
         const sub = state.pool.subscribeMany(
           [relay],
@@ -82,9 +94,7 @@ export async function fetchLatestEvent(state, kind, pubkey, options = {}) {
             onevent(event) {
               if (!event) return;
               events.push(event);
-              const created = event.created_at || 0;
-              const best = latestEvent ? (latestEvent.created_at || 0) : -1;
-              if (latestEvent && created <= best) return;
+              if (!isNewerReplaceableEvent(event, latestEvent)) return;
               latestEvent = event;
               if (!onEvent) return;
               try {
@@ -110,7 +120,7 @@ export async function fetchLatestEvent(state, kind, pubkey, options = {}) {
         if (events.length === 0) return null;
         latestEvent = events[0];
         for (const ev of events) {
-          if (ev.created_at > latestEvent.created_at) {
+          if (isNewerReplaceableEvent(ev, latestEvent)) {
             latestEvent = ev;
           }
         }
@@ -270,13 +280,16 @@ export async function publishDefaultNip65RelayList(state) {
           write = !!r.write;
         }
         const normUrl = normalizeNip65RelayUrl(rawUrl);
-        if (normUrl) {
+        if (normUrl && (read || write)) {
           const modeTag = ['r', normUrl];
           if (read && !write) modeTag.push('read');
           else if (!read && write) modeTag.push('write');
           tags.push(modeTag);
         }
       });
+      if (tags.length === 0) {
+        return { ok: false, error: 'No enabled relays' };
+      }
     } else {
       tags.push(['r', 'wss://nos.lol/']);
       tags.push(['r', 'wss://relay-jp.nostr.wirednet.jp/']);

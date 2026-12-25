@@ -300,6 +300,7 @@ async function parseMuteEvent(ev, state) {
   let encryptionMode = 'nip44'; // 新規時は nip44 優先
   let privateUsers = new Set();
   let privateWords = new Set();
+  const privateNonMuteTags = [];
   let canEditPrivate = !isReadOnly;
   let decryptedSuccess = false;
 
@@ -308,7 +309,7 @@ async function parseMuteEvent(ev, state) {
     try {
       const parsed = JSON.parse(content);
       if (parsed && typeof parsed === 'object') {
-        extractMuteObj(parsed, privateUsers, privateWords);
+        extractMuteObj(parsed, privateUsers, privateWords, privateNonMuteTags);
         decryptedSuccess = true;
       }
     } catch (e) {
@@ -338,7 +339,7 @@ async function parseMuteEvent(ev, state) {
             if (decrypted && typeof decrypted.then === 'function') decrypted = await decrypted;
             if (decrypted) {
               const parsed = typeof decrypted === 'string' ? JSON.parse(decrypted) : decrypted;
-              extractMuteObj(parsed, privateUsers, privateWords);
+              extractMuteObj(parsed, privateUsers, privateWords, privateNonMuteTags);
               decryptedSuccess = true;
             }
           } catch (e) { }
@@ -348,7 +349,7 @@ async function parseMuteEvent(ev, state) {
             const decrypted = await nip07Nip44Decrypt(targetPubkey, content);
             if (decrypted) {
               const parsed = typeof decrypted === 'string' ? JSON.parse(decrypted) : decrypted;
-              extractMuteObj(parsed, privateUsers, privateWords);
+              extractMuteObj(parsed, privateUsers, privateWords, privateNonMuteTags);
               decryptedSuccess = true;
             }
           } catch (e) { }
@@ -358,7 +359,7 @@ async function parseMuteEvent(ev, state) {
             const decrypted = await state.nip46.client.nip44Decrypt(targetPubkey, content);
             if (decrypted) {
               const parsed = typeof decrypted === 'string' ? JSON.parse(decrypted) : decrypted;
-              extractMuteObj(parsed, privateUsers, privateWords);
+              extractMuteObj(parsed, privateUsers, privateWords, privateNonMuteTags);
               decryptedSuccess = true;
             }
           } catch (e) { }
@@ -373,7 +374,7 @@ async function parseMuteEvent(ev, state) {
             if (decrypted && typeof decrypted.then === 'function') decrypted = await decrypted;
             if (decrypted) {
               const parsed = typeof decrypted === 'string' ? JSON.parse(decrypted) : decrypted;
-              extractMuteObj(parsed, privateUsers, privateWords);
+              extractMuteObj(parsed, privateUsers, privateWords, privateNonMuteTags);
               decryptedSuccess = true;
               encryptionMode = 'nip04';
             }
@@ -384,7 +385,7 @@ async function parseMuteEvent(ev, state) {
             const decrypted = await nip07Nip04Decrypt(myPubkey, content);
             if (decrypted) {
               const parsed = typeof decrypted === 'string' ? JSON.parse(decrypted) : decrypted;
-              extractMuteObj(parsed, privateUsers, privateWords);
+              extractMuteObj(parsed, privateUsers, privateWords, privateNonMuteTags);
               decryptedSuccess = true;
               encryptionMode = 'nip04';
             }
@@ -395,7 +396,7 @@ async function parseMuteEvent(ev, state) {
             const decrypted = await state.nip46.client.nip04Decrypt(myPubkey, content);
             if (decrypted) {
               const parsed = typeof decrypted === 'string' ? JSON.parse(decrypted) : decrypted;
-              extractMuteObj(parsed, privateUsers, privateWords);
+              extractMuteObj(parsed, privateUsers, privateWords, privateNonMuteTags);
               decryptedSuccess = true;
               encryptionMode = 'nip04';
             }
@@ -409,7 +410,7 @@ async function parseMuteEvent(ev, state) {
           const decrypted = await nip07Nip44Decrypt(myPubkey, content);
           if (decrypted) {
             const parsed = typeof decrypted === 'string' ? JSON.parse(decrypted) : decrypted;
-            extractMuteObj(parsed, privateUsers, privateWords);
+            extractMuteObj(parsed, privateUsers, privateWords, privateNonMuteTags);
             decryptedSuccess = true;
             encryptionMode = 'nip44';
           }
@@ -428,6 +429,7 @@ async function parseMuteEvent(ev, state) {
     publicWords: Array.from(publicWords),
     privateUsers: Array.from(privateUsers),
     privateWords: Array.from(privateWords),
+    privateNonMuteTags,
     nonMuteTags,
     content,
     encryptionMode,
@@ -435,14 +437,15 @@ async function parseMuteEvent(ev, state) {
   };
 }
 
-function extractMuteObj(parsed, usersSet, wordsSet) {
+export function extractMuteObj(parsed, usersSet, wordsSet, otherTags = null) {
   if (!parsed) return;
 
   if (Array.isArray(parsed)) {
     for (const item of parsed) {
       if (Array.isArray(item)) {
         if (item[0] === 'p' && item[1]) usersSet.add(item[1]);
-        if (item[0] === 'word' && item[1]) wordsSet.add(item[1]);
+        else if (item[0] === 'word' && item[1]) wordsSet.add(item[1]);
+        else if (Array.isArray(otherTags) && item.length > 0) otherTags.push([...item]);
       }
     }
   } else if (typeof parsed === 'object') {
@@ -457,13 +460,23 @@ function extractMuteObj(parsed, usersSet, wordsSet) {
   }
 }
 
+export function buildPrivateMuteTags(privateUsers, privateWords, privateNonMuteTags = []) {
+  const muteTags = [];
+  if (Array.isArray(privateNonMuteTags)) {
+    privateNonMuteTags.forEach(t => {
+      if (Array.isArray(t) && t.length > 0) muteTags.push([...t]);
+    });
+  }
+  privateUsers.forEach(pk => muteTags.push(['p', pk]));
+  privateWords.forEach(w => muteTags.push(['word', w]));
+  return muteTags;
+}
+
 /**
  * ミュートデータの暗号化
  */
-async function encryptPrivateMutes(state, privateUsers, privateWords, encryptionMode) {
-  const muteTags = [];
-  privateUsers.forEach(pk => muteTags.push(['p', pk]));
-  privateWords.forEach(w => muteTags.push(['word', w]));
+async function encryptPrivateMutes(state, privateUsers, privateWords, encryptionMode, privateNonMuteTags = []) {
+  const muteTags = buildPrivateMuteTags(privateUsers, privateWords, privateNonMuteTags);
 
   const plaintext = JSON.stringify(muteTags);
   const myPubkey = state.pubkey || localStorage.getItem('pubkey');
@@ -677,7 +690,7 @@ export async function toggleMuteUser(state, targetPubkey, buttonEl) {
     // 暗号化 content 構築
     if (parsed.canEditPrivate) {
       try {
-        newContent = await encryptPrivateMutes(state, privUsers, new Set(parsed.privateWords), parsed.encryptionMode);
+        newContent = await encryptPrivateMutes(state, privUsers, new Set(parsed.privateWords), parsed.encryptionMode, parsed.privateNonMuteTags);
       } catch (e) {
         console.warn('[MuteEditor] 暗号化失敗、公開リストにフォールバック:', e);
         if (!currentlyMuted) {
@@ -1474,7 +1487,7 @@ export async function openMuteEditor(state) {
 
       if (parsed.canEditPrivate) {
         try {
-          newContent = await encryptPrivateMutes(state, finalPrivUsers, finalPrivWords, selectedEncryptionMode);
+          newContent = await encryptPrivateMutes(state, finalPrivUsers, finalPrivWords, selectedEncryptionMode, parsed.privateNonMuteTags);
         } catch (e) {
           console.warn('[MuteEditor] 保存時の暗号化失敗:', e);
         }

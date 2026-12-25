@@ -139,7 +139,21 @@ function addHashtagTags(draft) {
 }
 
 /**
- * 本文中の nostr:nevent1... / nostr:note1... から q タグを追加 (NIP-18)
+ * アドレス可能イベント (kind 30000-39999) の座標文字列 kind:pubkey:d-tag を返す
+ */
+function getAddressableCoordinate(ev) {
+  if (!ev || typeof ev !== 'object') return null;
+  const kind = Number(ev.kind);
+  if (!Number.isInteger(kind) || kind < 30000 || kind >= 40000) return null;
+  const pubkey = ensureHexPubkey(ev.pubkey);
+  if (!pubkey) return null;
+  const dTag = Array.isArray(ev.tags) ? ev.tags.find(t => Array.isArray(t) && t[0] === 'd') : null;
+  const identifier = (dTag && dTag[1] != null) ? String(dTag[1]) : '';
+  return `${kind}:${pubkey}:${identifier}`;
+}
+
+/**
+ * 本文中の nostr:nevent1... / nostr:note1... / nostr:naddr1... から q タグを追加 (NIP-18)
  */
 function addQuoteTags(draft) {
   if (!draft || !draft.content) return;
@@ -149,14 +163,15 @@ function addQuoteTags(draft) {
     const nip19 = getNip19();
     if (!nip19 || typeof nip19.decode !== 'function') return;
 
-    const regex = /nostr:(nevent1[a-z0-9]+|note1[a-z0-9]+)/gi;
+    const regex = /nostr:(nevent1[a-z0-9]+|note1[a-z0-9]+|naddr1[a-z0-9]+)/gi;
     let match;
-    const foundIds = new Set();
+    const foundRefs = new Set();
 
     while ((match = regex.exec(draft.content)) !== null) {
       try {
         const decoded = nip19.decode(match[1]);
         let eventId = null;
+        let coord = null;
         let relayHint = '';
         let author = '';
 
@@ -168,10 +183,30 @@ function addQuoteTags(draft) {
           if (decoded.data.author) author = String(decoded.data.author);
         } else if (decoded && decoded.type === 'note') {
           eventId = typeof decoded.data === 'string' ? decoded.data : (decoded.data && decoded.data.id) || null;
+        } else if (decoded && decoded.type === 'naddr' && decoded.data) {
+          const kindNum = Number(decoded.data.kind);
+          const pk = ensureHexPubkey(decoded.data.pubkey);
+          const identifier = decoded.data.identifier != null ? String(decoded.data.identifier) : '';
+          if (Number.isInteger(kindNum) && kindNum >= 0 && pk) {
+            coord = `${kindNum}:${pk}:${identifier}`;
+            if (Array.isArray(decoded.data.relays) && decoded.data.relays[0]) {
+              relayHint = String(decoded.data.relays[0]);
+            }
+          }
         }
 
-        if (!eventId || !/^[0-9a-f]{64}$/i.test(eventId) || foundIds.has(eventId)) continue;
-        foundIds.add(eventId);
+        if (coord) {
+          if (foundRefs.has(coord)) continue;
+          foundRefs.add(coord);
+          if (!draft.tags) draft.tags = [];
+          const alreadyExists = draft.tags.some(t => Array.isArray(t) && t[0] === 'q' && t[1] === coord);
+          if (alreadyExists) continue;
+          draft.tags.push(relayHint ? ['q', coord, relayHint] : ['q', coord]);
+          continue;
+        }
+
+        if (!eventId || !/^[0-9a-f]{64}$/i.test(eventId) || foundRefs.has(eventId)) continue;
+        foundRefs.add(eventId);
 
         if (!draft.tags) draft.tags = [];
         const alreadyExists = draft.tags.some(t => Array.isArray(t) && t[0] === 'q' && t[1] === eventId);
@@ -640,7 +675,15 @@ export async function reactToEvent(state, targetEv, sym = '+') {
     }
 
     const targetRelayHint = getBestRelayHint(effectiveState, targetEv);
-    const tags = [['e', targetEv.id, targetRelayHint], ['p', targetEv.pubkey, targetRelayHint]];
+    const targetPubkey = ensureHexPubkey(targetEv.pubkey) || targetEv.pubkey || '';
+    const tags = [
+      targetPubkey ? ['e', targetEv.id, targetRelayHint, targetPubkey] : ['e', targetEv.id, targetRelayHint],
+      ['p', targetEv.pubkey, targetRelayHint]
+    ];
+    const targetCoord = getAddressableCoordinate(targetEv);
+    if (targetCoord) {
+      tags.push(['a', targetCoord, targetRelayHint]);
+    }
 
     // 対象イベントの kind を表す 'k' タグを追加（取得不可時は付与しない）
     try {
@@ -992,12 +1035,15 @@ export async function replyToEvent(state, targetEv, text, options = {}) {
     } else if (quoteMode) {
       // 引用モード時は alwaysUseComment や対象 kind (1111 / 42 等) に関わらず NIP-18 の kind:1 引用ポストとして送信
       let targetRelayHint = '';
+      const targetCoord = getAddressableCoordinate(targetEv);
       try {
         const { getBestRelayHint } = await import('../../core/relay.js');
         targetRelayHint = getBestRelayHint(effectiveState, targetEv) || '';
-        tags = [['q', targetEv.id, targetRelayHint, targetEv.pubkey]];
-      } catch (e) {
-        tags = [['q', targetEv.id, '', targetEv.pubkey || '']];
+      } catch (e) { }
+      if (targetCoord) {
+        tags = [targetRelayHint ? ['q', targetCoord, targetRelayHint] : ['q', targetCoord]];
+      } else {
+        tags = [['q', targetEv.id, targetRelayHint, targetEv.pubkey || '']];
       }
 
       if (options && options.includedPubkeys) {
@@ -1020,23 +1066,37 @@ export async function replyToEvent(state, targetEv, text, options = {}) {
         const targetRelayHint = getBestRelayHint(effectiveState, targetEv);
 
         let rootId = null;
+        let rootAddr = null;
         let rootKind = null;
         let rootPubkey = null;
         let rootRelayHint = '';
 
         if (Array.isArray(targetEv.tags)) {
-          // 1. NIP-22 E タグ
+          const KTag = targetEv.tags.find(t => Array.isArray(t) && t[0] === 'K' && t[1]);
+          const PTag = targetEv.tags.find(t => Array.isArray(t) && t[0] === 'P' && t[1]);
+          // 1. NIP-22 A / E タグ
+          const ATag = targetEv.tags.find(t => Array.isArray(t) && t[0] === 'A' && t[1]);
           const ETag = targetEv.tags.find(t => Array.isArray(t) && t[0] === 'E' && t[1]);
-          if (ETag) {
+          if (ATag) {
+            rootAddr = ATag[1];
+            if (ATag[2]) rootRelayHint = normalizeRelayUrl(ATag[2]);
+            if (KTag) rootKind = KTag[1];
+            if (PTag) rootPubkey = PTag[1];
+            const parts = String(rootAddr).split(':');
+            if (parts.length >= 3) {
+              if (!rootKind && parts[0]) rootKind = parts[0];
+              if (!rootPubkey && parts[1]) rootPubkey = ensureHexPubkey(parts[1]) || parts[1];
+            }
+          } else if (ETag) {
             rootId = ETag[1];
             if (ETag[2]) rootRelayHint = normalizeRelayUrl(ETag[2]);
             if (ETag[3]) rootPubkey = ETag[3];
-            const KTag = targetEv.tags.find(t => Array.isArray(t) && t[0] === 'K' && t[1]);
+            else if (PTag) rootPubkey = PTag[1];
             if (KTag) rootKind = KTag[1];
           } else {
             // 2. NIP-10 e タグ (mention タグを除外して root を解決)
             const isMentionETag = (t) => Array.isArray(t) && (t[3] === 'mention' || t[4] === 'mention' || t[2] === 'mention');
-            const rootETag = targetEv.tags.find(t => Array.isArray(t) && t[0] === 'e' && t[1] && (t[3] === 'root' || t[4] === 'root'));
+            const rootETag = targetEv.tags.find(t => Array.isArray(t) && t[0] === 'e' && t[1] && (t[2] === 'root' || t[3] === 'root' || t[4] === 'root'));
             if (rootETag) {
               rootId = rootETag[1];
               if (rootETag[2] && rootETag[2] !== 'root') rootRelayHint = normalizeRelayUrl(rootETag[2]);
@@ -1063,24 +1123,44 @@ export async function replyToEvent(state, targetEv, text, options = {}) {
           // includedPubkeys 未指定時は従来どおり通知。指定時はトグル ON のものだけ。
           return !incSet || incSet.has(pk);
         };
+        const targetCoord = getAddressableCoordinate(targetEv);
 
-        if (rootId && rootId !== targetEv.id) {
+        if (rootAddr || (rootId && rootId !== targetEv.id)) {
           // 親がルートとは別
-          const rootEv = findEventById(effectiveState, rootId);
-          if (rootEv) {
-            if (!rootKind) rootKind = String(rootEv.kind);
-            if (!rootPubkey) rootPubkey = rootEv.pubkey;
-            if (!rootRelayHint) rootRelayHint = getBestRelayHint(effectiveState, rootEv);
+          if (rootId && !rootAddr) {
+            const rootEv = findEventById(effectiveState, rootId);
+            if (rootEv) {
+              if (!rootKind) rootKind = String(rootEv.kind);
+              if (!rootPubkey) rootPubkey = rootEv.pubkey;
+              if (!rootRelayHint) rootRelayHint = getBestRelayHint(effectiveState, rootEv);
+            }
+          }
+          if (!rootKind && Number(targetEv.kind) === 1) {
+            rootKind = '1';
           }
 
           const effectiveRootRelayHint = rootRelayHint || targetRelayHint;
-          tags.push(['E', rootId, effectiveRootRelayHint, rootPubkey || '']);
+          if (rootAddr) {
+            tags.push(['A', rootAddr, effectiveRootRelayHint]);
+          } else {
+            tags.push(['E', rootId, effectiveRootRelayHint, rootPubkey || '']);
+          }
           if (rootKind) tags.push(['K', String(rootKind)]);
-          // ルート作者の P は通知トグル ON のときだけ（返信先本人は下の p で常時通知）
-          if (rootPubkey && rootPubkey !== targetEv.pubkey && shouldNotify(rootPubkey)) {
+          // ルート作者の P は通知トグル ON のときだけ（返信先本人と同一なら NIP-22 に従い保持）
+          if (rootPubkey && (rootPubkey === targetEv.pubkey || shouldNotify(rootPubkey))) {
             tags.push(['P', rootPubkey, effectiveRootRelayHint]);
           }
 
+          if (targetCoord) tags.push(['a', targetCoord, targetRelayHint]);
+          tags.push(['e', targetEv.id, targetRelayHint, targetEv.pubkey]);
+          tags.push(['k', String(targetEv.kind)]);
+          tags.push(['p', targetEv.pubkey, targetRelayHint]);
+        } else if (targetCoord) {
+          // 親自体がアドレス可能イベントのルート
+          tags.push(['A', targetCoord, targetRelayHint]);
+          tags.push(['K', String(targetEv.kind)]);
+          tags.push(['P', targetEv.pubkey, targetRelayHint]);
+          tags.push(['a', targetCoord, targetRelayHint]);
           tags.push(['e', targetEv.id, targetRelayHint, targetEv.pubkey]);
           tags.push(['k', String(targetEv.kind)]);
           tags.push(['p', targetEv.pubkey, targetRelayHint]);
@@ -1341,9 +1421,13 @@ export async function repostEvent(state, targetEv) {
       ['p', targetEv.pubkey, targetRelayHint]
     ];
 
-    // kind:16（Generic Repost）では 'k' タグが必須
+    // kind:16（Generic Repost）では 'k' タグが必須。アドレス可能イベントは 'a' タグも付与
     if (repostKind === 16) {
       tags.push(['k', String(targetEv.kind)]);
+      const targetCoord = getAddressableCoordinate(targetEv);
+      if (targetCoord) {
+        tags.push(['a', targetCoord, targetRelayHint]);
+      }
     }
 
     try {

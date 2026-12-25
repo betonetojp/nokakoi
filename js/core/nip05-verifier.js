@@ -4,6 +4,13 @@
  */
 
 const nip05Cache = new Map();
+const LOCAL_PART_RE = /^[a-z0-9._-]+$/;
+const DOMAIN_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
+const HEX64_RE = /^[0-9a-f]{64}$/i;
+
+export function clearNip05CacheForTests() {
+  nip05Cache.clear();
+}
 
 /**
  * NIP-05 アドレスを parse して { name, domain } を返す
@@ -15,16 +22,20 @@ export function parseNip05(nip05Str) {
   const trimmed = nip05Str.trim().toLowerCase();
   if (!trimmed) return null;
 
+  let name = '_';
+  let domain = trimmed;
   if (trimmed.includes('@')) {
     const parts = trimmed.split('@');
     if (parts.length !== 2) return null;
-    const name = parts[0].trim();
-    const domain = parts[1].trim();
+    name = parts[0].trim();
+    domain = parts[1].trim();
     if (!name || !domain) return null;
-    return { name, domain };
-  } else {
-    return { name: '_', domain: trimmed };
   }
+
+  // NIP-05: <local-part> は a-z0-9-_. のみ、<domain> は不正なパス/クエリ等を拒否
+  if (!LOCAL_PART_RE.test(name)) return null;
+  if (domain.length > 253 || !DOMAIN_RE.test(domain)) return null;
+  return { name, domain };
 }
 
 /**
@@ -64,12 +75,24 @@ export async function verifyNip05(nip05Str, pubkey) {
     const timeoutId = setTimeout(() => controller.abort(), 5000);
 
     const url = `https://${parsed.domain}/.well-known/nostr.json?name=${encodeURIComponent(parsed.name)}`;
-    const res = await fetch(url, {
-      method: 'GET',
-      headers: { 'Accept': 'application/json' },
-      signal: controller.signal
-    });
-    clearTimeout(timeoutId);
+    let res;
+    try {
+      res = await fetch(url, {
+        method: 'GET',
+        headers: { 'Accept': 'application/json' },
+        redirect: 'error',
+        signal: controller.signal
+      });
+    } finally {
+      clearTimeout(timeoutId);
+    }
+
+    // NIP-05 Security Constraints: リダイレクト応答は必ず無視（失敗扱い）
+    if (res.redirected || (res.status >= 300 && res.status < 400)) {
+      const result = { valid: false, error: 'redirect_not_allowed' };
+      nip05Cache.set(cacheKey, result);
+      return result;
+    }
 
     if (!res.ok) {
       const result = { valid: false, error: `HTTP ${res.status}` };
@@ -78,9 +101,11 @@ export async function verifyNip05(nip05Str, pubkey) {
     }
 
     const data = await res.json();
-    if (data && data.names && typeof data.names === 'object') {
+    if (data && data.names && typeof data.names === 'object'
+      && Object.prototype.hasOwnProperty.call(data.names, parsed.name)) {
       const expectedPubkey = data.names[parsed.name];
-      if (expectedPubkey && String(expectedPubkey).toLowerCase() === String(pubkey).toLowerCase()) {
+      if (typeof expectedPubkey === 'string' && HEX64_RE.test(expectedPubkey)
+        && expectedPubkey.toLowerCase() === String(pubkey).toLowerCase()) {
         const result = { valid: true };
         nip05Cache.set(cacheKey, result);
         return result;
@@ -91,7 +116,7 @@ export async function verifyNip05(nip05Str, pubkey) {
     nip05Cache.set(cacheKey, result);
     return result;
   } catch (err) {
-    const result = { valid: false, error: err.name === 'AbortError' ? 'timeout' : 'fetch_error' };
+    const result = { valid: false, error: err && err.name === 'AbortError' ? 'timeout' : 'fetch_error' };
     nip05Cache.set(cacheKey, result);
     return result;
   }
