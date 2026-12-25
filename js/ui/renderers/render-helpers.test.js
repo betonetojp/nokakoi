@@ -176,6 +176,40 @@ describe('render-helpers pickETag functions', () => {
     });
   });
 
+  describe('kind: 7 (NIP-25 reactions)', () => {
+    it('picks the last e tag as the reaction target, ignoring root/reply markers', () => {
+      const ev = {
+        kind: 7,
+        content: '🤙',
+        tags: [
+          ['e', 'a7559d42996d669f7c3953c739b2bcc51622429ddc6e96d94398f3e7dc04bb99', 'wss://relay-jp.nostr.wirednet.jp/', 'root', '21ac29561b5de90cdc21995fc0707525cd78c8a52d87721ab681d3d609d1e2df'],
+          ['e', '85ccab30a2706a5d57528f660fdd40cf48b401363f026706c9e11bced8c09e90', 'wss://relay-jp.nostr.wirednet.jp/', 'reply', '908aecabefa8964640cc868d00d0b1d92fbe7436599f0b3749de37f62215c8eb'],
+          ['p', '908aecabefa8964640cc868d00d0b1d92fbe7436599f0b3749de37f62215c8eb', 'wss://relay-jp.nostr.wirednet.jp/'],
+          ['e', '93b39a3bfa1cd87ab96f3e42577278d0ea8955cd5b9f793ce04cc671b6d23fe3', 'wss://relay-jp.nostr.wirednet.jp', '21ac29561b5de90cdc21995fc0707525cd78c8a52d87721ab681d3d609d1e2df'],
+          ['p', '21ac29561b5de90cdc21995fc0707525cd78c8a52d87721ab681d3d609d1e2df', 'wss://relay-jp.nostr.wirednet.jp']
+        ]
+      };
+      expect(pickETagEventId(ev)).toBe('93b39a3bfa1cd87ab96f3e42577278d0ea8955cd5b9f793ce04cc671b6d23fe3');
+      expect(pickETagWithHint(ev)).toEqual({
+        eventId: '93b39a3bfa1cd87ab96f3e42577278d0ea8955cd5b9f793ce04cc671b6d23fe3',
+        relayHint: 'wss://relay-jp.nostr.wirednet.jp',
+        pubkey: '21ac29561b5de90cdc21995fc0707525cd78c8a52d87721ab681d3d609d1e2df'
+      });
+    });
+
+    it('picks the only e tag for a plain reaction', () => {
+      const ev = {
+        kind: 7,
+        content: '+',
+        tags: [
+          ['e', 'targetId123', 'wss://yabu.me/'],
+          ['p', 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa']
+        ]
+      };
+      expect(pickETagEventId(ev)).toBe('targetId123');
+    });
+  });
+
   describe('kind: 42 (NIP-28 channel messages)', () => {
     it('returns null for top-level channel message with root tag', () => {
       const ev = {

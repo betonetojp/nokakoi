@@ -74,7 +74,14 @@ export function pickETagWithHint(ev) {
   const parsed = ev.tags.map(parseETagEntry).filter(Boolean);
   if (parsed.length === 0) return { eventId: null, relayHint: '', pubkey: '' };
 
-  if (ev.kind === 7 || ev.kind === 9735) {
+  if (ev.kind === 7) {
+    // NIP-25: リアクション対象は最後の e タグ（root/reply マーカーがあっても対象は末尾）
+    const lowerETags = parsed.filter(t => t.tagName === 'e');
+    const last = lowerETags[lowerETags.length - 1] || parsed[parsed.length - 1];
+    return { eventId: last.eventId, relayHint: last.relayHint, pubkey: last.pubkey };
+  }
+
+  if (ev.kind === 9735) {
     const replyMarked = parsed.filter(t => t.marker === 'reply').pop();
     if (replyMarked) {
       return { eventId: replyMarked.eventId, relayHint: replyMarked.relayHint, pubkey: replyMarked.pubkey };
