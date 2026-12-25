@@ -42,6 +42,50 @@
   min-height: 80px;
 }
 
+.editor-birthday-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.editor-birthday-part {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.88rem;
+  color: var(--muted);
+}
+
+.editor-field .editor-birthday-input {
+  width: 72px;
+  padding: 0.4rem 0.5rem;
+}
+
+.editor-field .editor-birthday-input[data-birthday-part="year"] {
+  width: 88px;
+}
+
+.editor-field-checkbox {
+  flex-direction: row;
+  align-items: center;
+}
+
+.editor-field .editor-checkbox-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  font-weight: normal;
+}
+
+.editor-field .editor-checkbox-input {
+  width: auto;
+  padding: 0;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
 .editor-status {
   padding: 0.5rem;
   font-size: 0.9rem;

@@ -10,7 +10,7 @@ import { renderEvent } from '../../ui/renderer.js';
 import { showJsonModal } from '../../ui/modals/json-modal.js';
 import { t, applyTranslations } from '../../utils/i18n.js';
 import { EVENTS_TIMEOUT, EVENTS_FETCH_LIMIT, EVENTS_MAX } from '../../config/constants.js';
-import { getProfileLightningAddress } from './profile.js';
+import { getProfileLightningAddress, renderProfileEmojiText } from './profile.js';
 import { showZapModal } from '../../ui/modals/zap-modal.js';
 import { sendZap } from '../zap/zap.js';
 
@@ -23,6 +23,120 @@ function disconnectProfileMoreObserver() {
     try { currentProfileMoreObserver.disconnect(); } catch (e) { }
     currentProfileMoreObserver = null;
   }
+}
+
+/**
+ * NIP-24: birthday オブジェクト ({ year?, month?, day? }) を表示用文字列に整形
+ */
+export function formatProfileBirthday(birthday) {
+  if (!birthday || typeof birthday !== 'object' || Array.isArray(birthday)) return '';
+  const parsePart = (val, min, max) => {
+    if (val === null || val === undefined || val === '') return null;
+    const n = Number(val);
+    if (!Number.isInteger(n) || n < min || n > max) return null;
+    return n;
+  };
+  const year = parsePart(birthday.year, 1, 9999);
+  const month = parsePart(birthday.month, 1, 12);
+  const day = parsePart(birthday.day, 1, 31);
+  const pad2 = (n) => String(n).padStart(2, '0');
+  if (year && month && day) return `${year}/${pad2(month)}/${pad2(day)}`;
+  if (month && day) return `${pad2(month)}/${pad2(day)}`;
+  if (year && month) return `${year}/${pad2(month)}`;
+  if (year) return String(year);
+  if (month) return pad2(month);
+  return '';
+}
+
+/**
+ * NIP-39: i タグ ["i", "platform:identity", "proof"] をパースし安全なURLを組み立てる
+ */
+export function parseNip39IdentityTag(tag) {
+  if (!Array.isArray(tag) || tag[0] !== 'i' || typeof tag[1] !== 'string') return null;
+  const raw = tag[1].trim();
+  const colonIdx = raw.indexOf(':');
+  if (colonIdx <= 0) return null;
+  const platform = raw.slice(0, colonIdx).trim().toLowerCase();
+  const identity = raw.slice(colonIdx + 1).trim();
+  if (!platform || !identity) return null;
+  const proof = typeof tag[2] === 'string' ? tag[2].trim() : '';
+
+  const safeUrl = (candidate) => {
+    if (!candidate) return '';
+    return sanitizeUrlCandidate(candidate) || '';
+  };
+
+  let profileUrl = '';
+  let proofUrl = '';
+  switch (platform) {
+    case 'github':
+      profileUrl = safeUrl(`https://github.com/${encodeURIComponent(identity)}`);
+      if (proof) proofUrl = safeUrl(`https://gist.github.com/${encodeURIComponent(identity)}/${encodeURIComponent(proof)}`);
+      break;
+    case 'twitter':
+      profileUrl = safeUrl(`https://x.com/${encodeURIComponent(identity)}`);
+      if (proof) proofUrl = safeUrl(`https://x.com/${encodeURIComponent(identity)}/status/${encodeURIComponent(proof)}`);
+      break;
+    case 'mastodon':
+      if (/^[a-z0-9.-]+\/@[^\s/?#]+$/i.test(identity)) {
+        profileUrl = safeUrl(`https://${identity}`);
+        if (proof) proofUrl = safeUrl(`https://${identity}/${encodeURIComponent(proof)}`);
+      }
+      break;
+    case 'bluesky':
+      profileUrl = safeUrl(`https://bsky.app/profile/${encodeURIComponent(identity)}`);
+      if (proof) proofUrl = safeUrl(`https://bsky.app/profile/${encodeURIComponent(identity)}/post/${encodeURIComponent(proof)}`);
+      break;
+    case 'telegram':
+      if (proof && /^[a-zA-Z0-9_/-]+$/.test(proof)) {
+        proofUrl = safeUrl(`https://t.me/${proof}`);
+      }
+      break;
+    case 'discord':
+      if (proof && /^[0-9/]+$/.test(proof)) {
+        proofUrl = safeUrl(`https://discord.com/channels/${proof}`);
+      }
+      break;
+    default:
+      break;
+  }
+
+  return { platform, identity, proof, profileUrl, proofUrl };
+}
+
+/**
+ * NIP-65: kind:10002 イベントの r タグをパースして重複統合した配列を返す
+ */
+export function parseNip65RelayList(ev) {
+  if (!ev || !Array.isArray(ev.tags)) return [];
+  const merged = new Map();
+  for (const tag of ev.tags) {
+    if (!Array.isArray(tag) || tag[0] !== 'r' || typeof tag[1] !== 'string') continue;
+    const rawUrl = tag[1].trim();
+    if (!/^wss?:\/\//i.test(rawUrl)) continue;
+    const marker = typeof tag[2] === 'string' ? tag[2].trim().toLowerCase() : '';
+    let read = false;
+    let write = false;
+    if (marker === '') {
+      read = true;
+      write = true;
+    } else if (marker === 'read') {
+      read = true;
+    } else if (marker === 'write') {
+      write = true;
+    } else {
+      continue;
+    }
+    const key = rawUrl.replace(/\/+$/, '').toLowerCase();
+    const prev = merged.get(key);
+    if (prev) {
+      prev.read = prev.read || read;
+      prev.write = prev.write || write;
+    } else {
+      merged.set(key, { url: rawUrl, read, write });
+    }
+  }
+  return Array.from(merged.values());
 }
 
 /**
@@ -87,6 +201,10 @@ export function showProfileModal(state, pubkey, nip19, settings, settingsManager
   const bannerContainerEl = $('#profileBannerContainer');
   const statsEl = $('#profileStats');
   const followStatusEl = $('#profileFollowStatus');
+  const userStatusEl = $('#profileUserStatus');
+  const relaysDetailsEl = $('#profileRelaysDetails');
+  const relaysEl = $('#profileRelays');
+  const relaysSummaryEl = $('#profileRelaysSummary');
 
   const modalSessionId = ++currentModalSessionId;
   currentModalPubkey = pubkey;
@@ -97,8 +215,77 @@ export function showProfileModal(state, pubkey, nip19, settings, settingsManager
   // アコーディオンの初期状態（常に閉じた状態にする）
   if (aboutDetailsEl) aboutDetailsEl.open = false;
   if (metadataDetailsEl) metadataDetailsEl.open = false;
+  if (relaysDetailsEl) relaysDetailsEl.open = false;
+  if (relaysEl) relaysEl.innerHTML = '';
+  if (relaysSummaryEl) relaysSummaryEl.textContent = t('profile.relays') || 'リレー一覧';
+
+  // NIP-38 音楽ステータス表示（追加通信なし）
+  if (userStatusEl) {
+    const lowerPk = typeof pubkey === 'string' ? pubkey.toLowerCase() : '';
+    const us = (state && state.userStatuses && typeof state.userStatuses.get === 'function')
+      ? (state.userStatuses.get(pubkey) || (lowerPk ? state.userStatuses.get(lowerPk) : null))
+      : null;
+    if (us && us.content) {
+      userStatusEl.textContent = '♫ ' + us.content;
+      userStatusEl.title = us.content;
+      userStatusEl.classList.remove('d-none');
+    } else {
+      userStatusEl.textContent = '';
+      userStatusEl.removeAttribute('title');
+      userStatusEl.classList.add('d-none');
+    }
+  }
+
+  const getProfileFetchRelays = () => {
+    const userRelays = (state && getReadRelays(state.relays)) || [];
+    const fetchRelays = [...userRelays];
+    for (const idx of profileIndexerRelays) {
+      if (idx && !fetchRelays.includes(idx)) fetchRelays.push(idx);
+    }
+    return fetchRelays;
+  };
+
+  const pickLatestReplaceable = (events, kind, author) => {
+    const list = (Array.isArray(events) ? events : []).filter(ev => ev && Number(ev.kind) === kind && (!author || ev.pubkey === author));
+    if (list.length === 0) return null;
+    list.sort((a, b) => {
+      const diff = (Number(b.created_at) || 0) - (Number(a.created_at) || 0);
+      if (diff !== 0) return diff;
+      const aId = typeof a.id === 'string' ? a.id : '';
+      const bId = typeof b.id === 'string' ? b.id : '';
+      if (aId && bId && aId !== bId) return aId < bId ? -1 : 1;
+      return 0;
+    });
+    return list[0];
+  };
+
+  const fetchLatestAuthorEvent = async (kind, relaysOverride = null) => {
+    if (!state) return null;
+    const fetchRelays = Array.isArray(relaysOverride) ? relaysOverride : getProfileFetchRelays();
+    if (!fetchRelays.length) return null;
+    if (!state.pool) {
+      const SimplePool = getSimplePool();
+      relayConnect(state, SimplePool, () => { });
+    }
+    if (!state.pool) return null;
+    if (typeof state.pool.querySync === 'function') {
+      try {
+        const events = await state.pool.querySync(fetchRelays, { kinds: [kind], authors: [pubkey], limit: 10 }, { maxWait: 2500 });
+        const picked = pickLatestReplaceable(events, kind, pubkey);
+        if (picked) return picked;
+      } catch (_e) { }
+    }
+    if (typeof state.pool.get === 'function') {
+      try {
+        const ev = await state.pool.get(fetchRelays, { kinds: [kind], authors: [pubkey], limit: 1 });
+        if (ev && Number(ev.kind) === kind) return ev;
+      } catch (_e) { }
+    }
+    return null;
+  };
 
   let cachedTargetKind3 = null;
+  let cachedKind0Event = null;
 
   // フォロー状態確認およびフォロー中件数取得（非同期）
   if (state) {
@@ -184,36 +371,46 @@ export function showProfileModal(state, pubkey, nip19, settings, settingsManager
   const profileFeedKindSet = new Set(profileFeedKinds);
 
 
-  if (displayNameEl) {
-    const displayName = (profile && profile.display_name) || (profile && profile.name) || 'Unknown';
-    let html = '';
-    try {
-      const pet = (state && state.followPetnames && state.followPetnames.get && state.followPetnames.get(pubkey)) || '';
-      if (pet && String(pet).trim()) {
-        html += '<span class="petname"><span class="icon petname-badge" role="img" aria-label="Badge"></span>' + escapeHtml(String(pet).trim()) + '</span>';
-      }
-    } catch (e) { }
-    html += '<span class="profile-display-name-text" title="' + escapeHtml(displayName) + '">' + escapeHtml(displayName) + '</span>';
-    try {
-      displayNameEl.innerHTML = html;
-    } catch (e) {
-      displayNameEl.textContent = displayName;
-    }
-  }
+  let verifiedNip05Value = null;
+  let verifiedNip05Result = null;
 
-  if (usernameEl) {
-    // モーダルではnameがあれば必ず表示
-    const name = (profile && profile.name) || '';
-    if (name) {
-      usernameEl.textContent = '@' + name;
-      usernameEl.title = name;
-      usernameEl.classList.remove('d-none');
-    } else {
-      usernameEl.textContent = '';
-      usernameEl.removeAttribute('title');
-      usernameEl.classList.add('d-none');
+  const renderProfileHeader = (prof, tags) => {
+    const safeTags = Array.isArray(tags) ? tags : [];
+    if (displayNameEl) {
+      const displayName = (prof && prof.display_name) || (prof && prof.name) || 'Unknown';
+      let html = '';
+      try {
+        const pet = (state && state.followPetnames && state.followPetnames.get && state.followPetnames.get(pubkey)) || '';
+        if (pet && String(pet).trim()) {
+          html += '<span class="petname"><span class="icon petname-badge" role="img" aria-label="Badge"></span>' + escapeHtml(String(pet).trim()) + '</span>';
+        }
+      } catch (e) { }
+      html += '<span class="profile-display-name-text" title="' + escapeHtml(displayName) + '">' + renderProfileEmojiText(displayName, safeTags) + '</span>';
+      if (prof && prof.bot === true) {
+        html += '<span class="profile-bot-badge" title="' + escapeHtml(t('profile.bot_badge_title')) + '">' + escapeHtml(t('profile.bot_badge')) + '</span>';
+      }
+      try {
+        displayNameEl.innerHTML = html;
+      } catch (e) {
+        displayNameEl.textContent = displayName;
+      }
     }
-  }
+
+    if (usernameEl) {
+      // モーダルではnameがあれば必ず表示
+      const name = (prof && prof.name) || '';
+      if (name) {
+        usernameEl.innerHTML = '@' + renderProfileEmojiText(name, safeTags);
+        usernameEl.title = name;
+        usernameEl.classList.remove('d-none');
+      } else {
+        usernameEl.textContent = '';
+        usernameEl.removeAttribute('title');
+        usernameEl.classList.add('d-none');
+      }
+    }
+  };
+  renderProfileHeader(profile, (profile && profile._tags) || []);
 
   if (npubEl) {
     if (nip19 && nip19.npubEncode) {
@@ -355,212 +552,404 @@ export function showProfileModal(state, pubkey, nip19, settings, settingsManager
     }
   }
 
-  if (aboutEl) {
-    const about = (profile && profile.about) || '';
-    if (about && about.trim()) {
-      import('../../utils/url-parser.js').then(({ linkifyText, setupMediaLinkHandlers }) => {
-        const linkifiedHtml = linkifyText(about, [], { inlineMedia: false });
-        aboutEl.innerHTML = linkifiedHtml;
-        setupMediaLinkHandlers(aboutEl);
+  let aboutRenderVersion = 0;
 
-        // nostr:npub, nostr:nprofile リンクの名前置換と自動ロードの適用
-        import('./profile.js').then(({ updateNameDom }) => {
-          const npubLinks = aboutEl.querySelectorAll('.nostr-npub[data-pubkey]');
-          npubLinks.forEach(link => {
-            const targetPk = link.getAttribute('data-pubkey');
-            if (targetPk) {
-              updateNameDom(state, targetPk, nip19);
-            }
-          });
-        });
-      }).catch(() => {
-        aboutEl.textContent = about;
-      });
-      if (aboutDetailsEl) aboutDetailsEl.classList.remove('d-none');
+  const applyNip05Badge = (el, res) => {
+    if (!el || !el.isConnected) return;
+    if (res && res.valid) {
+      el.className = 'nip05-status valid';
+      el.textContent = '✓ ' + (t('profile.nip05.valid') || '検証済み');
+      el.title = t('profile.nip05.valid') || '検証済み';
     } else {
-      aboutEl.textContent = '';
-      if (aboutDetailsEl) aboutDetailsEl.classList.add('d-none');
+      el.className = 'nip05-status invalid';
+      el.replaceChildren(
+        createIconEl('warn', { className: 'icon icon-sm icon-inline' }),
+        document.createTextNode(t('profile.nip05.invalid') || '不明')
+      );
+      el.title = t('profile.nip05.invalid') || '不明';
     }
-  }
+  };
 
-  // kind:0 メタデータ項目の描画（NIP-05, Lightning Address, Website 等）
-  if (metadataEl && metadataDetailsEl) {
-    metadataEl.innerHTML = '';
-    const metadataItems = [];
+  const renderProfileContent = (prof, tags) => {
+    const safeTags = Array.isArray(tags) ? tags : [];
+    renderProfileHeader(prof, safeTags);
 
-    if (profile) {
-      if (profile.nip05 && String(profile.nip05).trim()) {
-        const strVal = String(profile.nip05).trim();
-        const displayVal = strVal.startsWith('_@') ? strVal.slice(2) : strVal;
-        const checkingText = t('profile.nip05.checking') || '検証中...';
-        metadataItems.push({
-          label: t('profile.nip05') || 'NIP-05',
-          html: `<span class="nip05-val" title="${escapeHtml(strVal)}">${escapeHtml(displayVal)}</span><span class="nip05-status checking" title="${escapeHtml(checkingText)}">${renderIconHtml('hourglass', { className: 'icon icon-sm icon-inline' })}${escapeHtml(checkingText)}</span>`,
-          rawVal: strVal,
-          isNip05: true
-        });
-      }
-      const lud = getProfileLightningAddress(profile);
-      if (lud) {
-        metadataItems.push({
-          label: t('profile.lightning') || 'Lightning',
-          html: escapeHtml(lud),
-          rawVal: lud,
-          hasZapBtn: true
-        });
-      }
-      if (profile.website && String(profile.website).trim()) {
-        const urlStr = String(profile.website).trim();
-        const safeUrl = sanitizeUrlCandidate(urlStr);
-        if (safeUrl) {
-          metadataItems.push({
-            label: t('profile.website') || 'Website',
-            html: `<a href="${safeUrl}" target="_blank" rel="noopener noreferrer">${escapeHtml(urlStr)}</a>`,
-            rawVal: urlStr
-          });
-        } else {
-          metadataItems.push({
-            label: t('profile.website') || 'Website',
-            html: escapeHtml(urlStr),
-            rawVal: urlStr
-          });
-        }
-      }
+    if (aboutEl) {
+      const about = (prof && prof.about) || '';
+      const renderVersion = ++aboutRenderVersion;
+      if (about && about.trim()) {
+        import('../../utils/url-parser.js').then(({ linkifyText, setupMediaLinkHandlers, fitCustomEmoji, updateNostrNoteLinks }) => {
+          if (renderVersion !== aboutRenderVersion || currentModalPubkey !== pubkey) return;
+          const linkifiedHtml = linkifyText(about, safeTags, { inlineMedia: false });
+          aboutEl.innerHTML = linkifiedHtml;
+          if (typeof setupMediaLinkHandlers === 'function') setupMediaLinkHandlers(aboutEl);
+          if (typeof fitCustomEmoji === 'function') {
+            try { fitCustomEmoji(aboutEl, 22); } catch (_e) { }
+          }
 
-      // その他のカスタムフィールド（内部管理用キーおよび既出キーを除外）
-      const knownKeys = new Set(['name', 'display_name', 'displayName', 'picture', 'banner', 'about', 'nip05', 'lud16', 'lud06', 'website', 'loaded', 'loading', 'fromCache', 'lastAttempt', 'cachedAt', 'created_at', 'pubkey']);
-      for (const [key, val] of Object.entries(profile)) {
-        if (knownKeys.has(key)) continue;
-        if (val === null || val === undefined || val === '') continue;
-        if (typeof val === 'object') continue;
-
-        const valStr = String(val).trim();
-        if (!valStr) continue;
-
-        const safeUrl = (valStr.startsWith('http://') || valStr.startsWith('https://')) ? sanitizeUrlCandidate(valStr) : null;
-        const valHtml = safeUrl
-          ? `<a href="${safeUrl}" target="_blank" rel="noopener noreferrer">${escapeHtml(valStr)}</a>`
-          : escapeHtml(valStr);
-
-        metadataItems.push({
-          label: escapeHtml(key),
-          html: valHtml,
-          rawVal: valStr
-        });
-      }
-    }
-
-    if (metadataItems.length > 0) {
-      metadataItems.forEach(item => {
-        const itemDiv = document.createElement('div');
-        itemDiv.className = 'profile-metadata-item';
-
-        const labelSpan = document.createElement('span');
-        labelSpan.className = 'profile-metadata-label';
-        labelSpan.textContent = item.label + ':';
-
-        const valSpan = document.createElement('span');
-        valSpan.className = 'profile-metadata-value';
-        valSpan.innerHTML = item.html;
-
-        itemDiv.appendChild(labelSpan);
-        itemDiv.appendChild(valSpan);
-
-        if (item.hasZapBtn && item.rawVal) {
-          const zapWrap = document.createElement('div');
-          zapWrap.className = 'event-actions-react';
-          const zapBtn = document.createElement('button');
-          zapBtn.type = 'button';
-          zapBtn.className = 'btn-zap';
-          zapBtn.title = t('zap.button.title') || 'Zapを送信';
-          zapBtn.setAttribute('aria-label', zapBtn.title);
-          const zapIcon = document.createElement('img');
-          zapIcon.src = 'icon/zap.png';
-          zapIcon.alt = '';
-          zapIcon.className = 'icon-btn';
-          zapBtn.appendChild(zapIcon);
-          zapBtn.onclick = function (e) {
-            e.stopPropagation();
-            const recipientName = (profile && (profile.display_name || profile.name)) || pubkey.slice(0, 8) + '...';
-            showZapModal(recipientName, item.rawVal, async function (amount, comment, opts) {
-              return sendZap(state, settingsManager, { pubkey: pubkey }, amount, comment, opts);
-            });
-          };
-          zapWrap.appendChild(zapBtn);
-          itemDiv.appendChild(zapWrap);
-        }
-
-        metadataEl.appendChild(itemDiv);
-      });
-      metadataDetailsEl.classList.remove('d-none');
-
-      // NIP-05 の非同期検証処理を実行
-      if (profile && profile.nip05) {
-        const nip05StatusEl = metadataEl.querySelector('.nip05-status');
-        if (nip05StatusEl) {
-          import('../../core/nip05-verifier.js').then(({ verifyNip05 }) => {
-            verifyNip05(profile.nip05, pubkey).then(res => {
-              if (!nip05StatusEl.isConnected) return;
-              if (res.valid) {
-                nip05StatusEl.className = 'nip05-status valid';
-                nip05StatusEl.textContent = '✓ ' + (t('profile.nip05.valid') || '検証済み');
-                nip05StatusEl.title = t('profile.nip05.valid') || '検証済み';
-              } else {
-                nip05StatusEl.className = 'nip05-status invalid';
-                nip05StatusEl.replaceChildren(
-                  createIconEl('warn', { className: 'icon icon-sm icon-inline' }),
-                  document.createTextNode(t('profile.nip05.invalid') || '不明')
-                );
-                nip05StatusEl.title = t('profile.nip05.invalid') || '不明';
+          // nostr:npub, nostr:nprofile リンクの名前置換と自動ロードの適用
+          import('./profile.js').then(({ updateNameDom }) => {
+            if (renderVersion !== aboutRenderVersion || currentModalPubkey !== pubkey) return;
+            const npubLinks = aboutEl.querySelectorAll('.nostr-npub[data-pubkey]');
+            npubLinks.forEach(link => {
+              const targetPk = link.getAttribute('data-pubkey');
+              if (targetPk) {
+                updateNameDom(state, targetPk, nip19);
               }
             });
-          }).catch(e => {
-            console.warn('[ProfileModal] NIP-05 検証実行失敗:', e);
+          }).catch(() => { });
+
+          // about 内の nostr:nevent / note / naddr リンクを展開
+          if (typeof updateNostrNoteLinks === 'function') {
+            import('../../ui/modals/event-modal.js').then(({ showEventModal }) => {
+              if (renderVersion !== aboutRenderVersion || currentModalPubkey !== pubkey) return;
+              updateNostrNoteLinks(aboutEl, showEventModal, state, nip19, reactToEvent, replyToEvent, repostEvent, profileSettings, settingsManager);
+            }).catch(() => { });
+          }
+        }).catch(() => {
+          if (renderVersion === aboutRenderVersion) aboutEl.textContent = about;
+        });
+        if (aboutDetailsEl) aboutDetailsEl.classList.remove('d-none');
+      } else {
+        aboutEl.textContent = '';
+        if (aboutDetailsEl) aboutDetailsEl.classList.add('d-none');
+      }
+    }
+
+    // kind:0 メタデータ項目の描画（NIP-05, Lightning, Website, birthday, NIP-39 i, r, t 等）
+    if (metadataEl && metadataDetailsEl) {
+      metadataEl.innerHTML = '';
+      const metadataItems = [];
+      let websiteNormalized = '';
+      let currentNip05 = '';
+
+      if (prof) {
+        if (prof.nip05 && String(prof.nip05).trim()) {
+          currentNip05 = String(prof.nip05).trim();
+          const displayVal = currentNip05.startsWith('_@') ? currentNip05.slice(2) : currentNip05;
+          const checkingText = t('profile.nip05.checking') || '検証中...';
+          metadataItems.push({
+            label: t('profile.nip05') || 'NIP-05',
+            html: `<span class="nip05-val" title="${escapeHtml(currentNip05)}">${escapeHtml(displayVal)}</span><span class="nip05-status checking" title="${escapeHtml(checkingText)}">${renderIconHtml('hourglass', { className: 'icon icon-sm icon-inline' })}${escapeHtml(checkingText)}</span>`,
+            rawVal: currentNip05,
+            isNip05: true
+          });
+        }
+        const lud = getProfileLightningAddress(prof);
+        if (lud) {
+          metadataItems.push({
+            label: t('profile.lightning') || 'Lightning',
+            html: escapeHtml(lud),
+            rawVal: lud,
+            hasZapBtn: true
+          });
+        }
+        if (prof.website && String(prof.website).trim()) {
+          const urlStr = String(prof.website).trim();
+          const safeUrl = sanitizeUrlCandidate(urlStr);
+          if (safeUrl) {
+            websiteNormalized = safeUrl.replace(/\/+$/, '');
+            metadataItems.push({
+              label: t('profile.website') || 'Website',
+              html: `<a href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(urlStr)}</a>`,
+              rawVal: urlStr
+            });
+          } else {
+            websiteNormalized = urlStr.replace(/\/+$/, '');
+            metadataItems.push({
+              label: t('profile.website') || 'Website',
+              html: escapeHtml(urlStr),
+              rawVal: urlStr
+            });
+          }
+        }
+
+        // NIP-24 birthday
+        const birthdayText = formatProfileBirthday(prof.birthday);
+        if (birthdayText) {
+          metadataItems.push({
+            label: t('profile.birthday') || '誕生日',
+            html: escapeHtml(birthdayText),
+            rawVal: birthdayText
           });
         }
       }
-    } else {
-      metadataDetailsEl.classList.add('d-none');
+
+      // NIP-39 外部アカウント連携 (i タグ)
+      const identities = safeTags.map(parseNip39IdentityTag).filter(Boolean);
+      if (identities.length > 0) {
+        const proofLabel = escapeHtml(t('profile.identity_proof') || '証明');
+        const idHtml = '<div class="profile-identities-list">' + identities.map(item => {
+          const idPart = item.profileUrl
+            ? `<a href="${escapeHtml(item.profileUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(item.identity)}</a>`
+            : `<span>${escapeHtml(item.identity)}</span>`;
+          const proofPart = item.proofUrl
+            ? ` <a class="profile-identity-proof" href="${escapeHtml(item.proofUrl)}" target="_blank" rel="noopener noreferrer">(${proofLabel})</a>`
+            : '';
+          return `<span class="profile-identity-item"><span class="profile-identity-platform">${escapeHtml(item.platform)}:</span> ${idPart}${proofPart}</span>`;
+        }).join('') + '</div>';
+        metadataItems.push({
+          label: t('profile.identities') || '外部アカウント',
+          html: idHtml
+        });
+      }
+
+      // NIP-24 r タグ（追加リンク）
+      const seenLinks = new Set();
+      if (websiteNormalized) seenLinks.add(websiteNormalized);
+      const rLinks = [];
+      for (const tag of safeTags) {
+        if (!Array.isArray(tag) || tag[0] !== 'r' || typeof tag[1] !== 'string') continue;
+        const raw = tag[1].trim();
+        if (!/^https?:\/\//i.test(raw)) continue;
+        const safeUrl = sanitizeUrlCandidate(raw);
+        if (!safeUrl) continue;
+        const norm = safeUrl.replace(/\/+$/, '');
+        if (seenLinks.has(norm)) continue;
+        seenLinks.add(norm);
+        rLinks.push({ raw, safeUrl });
+      }
+      if (rLinks.length > 0) {
+        metadataItems.push({
+          label: t('profile.links') || 'リンク',
+          html: '<div class="profile-links-list">' + rLinks.map(l =>
+            `<a href="${escapeHtml(l.safeUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(l.raw)}</a>`
+          ).join('') + '</div>'
+        });
+      }
+
+      // NIP-24 t タグ（興味タグ）
+      const seenTags = new Set();
+      const tTags = [];
+      for (const tag of safeTags) {
+        if (!Array.isArray(tag) || tag[0] !== 't' || typeof tag[1] !== 'string') continue;
+        const val = tag[1].trim();
+        if (!val) continue;
+        const key = val.toLowerCase();
+        if (seenTags.has(key)) continue;
+        seenTags.add(key);
+        tTags.push(val);
+      }
+      if (tTags.length > 0) {
+        metadataItems.push({
+          label: t('profile.tags') || 'タグ',
+          html: '<div class="profile-tags-list">' + tTags.map(v =>
+            `<span class="profile-tag-chip">#${escapeHtml(v)}</span>`
+          ).join('') + '</div>'
+        });
+      }
+
+      if (prof) {
+        // その他のカスタムフィールド（内部管理用キー・非推奨 username・専用表示済みキーを除外）
+        const knownKeys = new Set([
+          'name', 'display_name', 'displayName', 'username',
+          'picture', 'banner', 'about', 'nip05', 'lud16', 'lud06', 'website',
+          'bot', 'birthday', '_tags',
+          'loaded', 'loading', 'fromCache', 'lastAttempt', 'cachedAt', 'created_at', 'pubkey'
+        ]);
+        for (const [key, val] of Object.entries(prof)) {
+          if (knownKeys.has(key)) continue;
+          if (val === null || val === undefined || val === '') continue;
+          if (typeof val === 'object') continue;
+
+          const valStr = String(val).trim();
+          if (!valStr) continue;
+
+          const safeUrl = (valStr.startsWith('http://') || valStr.startsWith('https://')) ? sanitizeUrlCandidate(valStr) : null;
+          const valHtml = safeUrl
+            ? `<a href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(valStr)}</a>`
+            : escapeHtml(valStr);
+
+          metadataItems.push({
+            label: key,
+            html: valHtml,
+            rawVal: valStr
+          });
+        }
+      }
+
+      if (metadataItems.length > 0) {
+        metadataItems.forEach(item => {
+          const itemDiv = document.createElement('div');
+          itemDiv.className = 'profile-metadata-item';
+
+          const labelSpan = document.createElement('span');
+          labelSpan.className = 'profile-metadata-label';
+          labelSpan.textContent = item.label + ':';
+
+          const valSpan = document.createElement('span');
+          valSpan.className = 'profile-metadata-value';
+          valSpan.innerHTML = item.html;
+
+          itemDiv.appendChild(labelSpan);
+          itemDiv.appendChild(valSpan);
+
+          if (item.hasZapBtn && item.rawVal) {
+            const zapWrap = document.createElement('div');
+            zapWrap.className = 'event-actions-react';
+            const zapBtn = document.createElement('button');
+            zapBtn.type = 'button';
+            zapBtn.className = 'btn-zap';
+            zapBtn.title = t('zap.button.title') || 'Zapを送信';
+            zapBtn.setAttribute('aria-label', zapBtn.title);
+            const zapIcon = document.createElement('img');
+            zapIcon.src = 'icon/zap.png';
+            zapIcon.alt = '';
+            zapIcon.className = 'icon-btn';
+            zapBtn.appendChild(zapIcon);
+            zapBtn.onclick = function (e) {
+              e.stopPropagation();
+              const recipientName = (prof && (prof.display_name || prof.name)) || pubkey.slice(0, 8) + '...';
+              showZapModal(recipientName, item.rawVal, async function (amount, comment, opts) {
+                return sendZap(state, settingsManager, { pubkey: pubkey }, amount, comment, opts);
+              });
+            };
+            zapWrap.appendChild(zapBtn);
+            itemDiv.appendChild(zapWrap);
+          }
+
+          metadataEl.appendChild(itemDiv);
+        });
+        metadataDetailsEl.classList.remove('d-none');
+
+        // NIP-05 の非同期検証処理（同一値ならキャッシュ再利用して再フェッチを避ける）
+        if (currentNip05) {
+          const nip05StatusEl = metadataEl.querySelector('.nip05-status');
+          if (nip05StatusEl) {
+            if (verifiedNip05Value === currentNip05 && verifiedNip05Result !== null) {
+              applyNip05Badge(nip05StatusEl, verifiedNip05Result);
+            } else if (verifiedNip05Value !== currentNip05) {
+              const targetNip05 = currentNip05;
+              verifiedNip05Value = targetNip05;
+              verifiedNip05Result = null;
+              import('../../core/nip05-verifier.js').then(({ verifyNip05 }) => {
+                verifyNip05(targetNip05, pubkey).then(res => {
+                  if (verifiedNip05Value !== targetNip05 || currentModalPubkey !== pubkey) return;
+                  verifiedNip05Result = res;
+                  const activeEl = metadataEl.querySelector('.nip05-status');
+                  applyNip05Badge(activeEl, res);
+                });
+              }).catch(e => {
+                console.warn('[ProfileModal] NIP-05 検証実行失敗:', e);
+              });
+            }
+          }
+        }
+      } else {
+        metadataDetailsEl.classList.add('d-none');
+      }
     }
-  }
 
-  if (pictureEl) {
-    const picture = sanitizeUrlCandidate((profile && profile.picture) || '') || '';
-    if (picture) {
-      pictureEl.src = picture;
-      pictureEl.classList.remove('d-none');
+    if (pictureEl) {
+      const picture = sanitizeUrlCandidate((prof && prof.picture) || '') || '';
+      if (picture) {
+        pictureEl.src = picture;
+        pictureEl.classList.remove('d-none');
 
-      //画像ロードエラー時の処理
-      pictureEl.onerror = function () {
+        // 画像ロードエラー時の処理
+        pictureEl.onerror = function () {
+          pictureEl.classList.add('d-none');
+        };
+      } else {
         pictureEl.classList.add('d-none');
-      };
-    } else {
-      pictureEl.classList.add('d-none');
-      pictureEl.src = '';
+        pictureEl.src = '';
+      }
     }
-  }
 
-  if (bannerEl) {
-    const banner = sanitizeUrlCandidate((profile && profile.banner) || '') || '';
-    // 設定でバナー表示が有効か確認
-    const showBanner = settingsManager.get('showProfileBanner') !== false;
-    if (banner && showBanner) {
-      bannerEl.src = banner;
-      bannerEl.classList.remove('d-none');
-      if (bannerContainerEl) bannerContainerEl.classList.remove('d-none');
+    if (bannerEl) {
+      const banner = sanitizeUrlCandidate((prof && prof.banner) || '') || '';
+      // 設定でバナー表示が有効か確認
+      const showBanner = settingsManager.get('showProfileBanner') !== false;
+      if (banner && showBanner) {
+        bannerEl.src = banner;
+        bannerEl.classList.remove('d-none');
+        if (bannerContainerEl) bannerContainerEl.classList.remove('d-none');
 
-      //画像ロードエラー時の処理
-      bannerEl.onerror = function () {
+        // 画像ロードエラー時の処理
+        bannerEl.onerror = function () {
+          bannerEl.classList.add('d-none');
+          if (bannerContainerEl) bannerContainerEl.classList.add('d-none');
+        };
+      } else {
         bannerEl.classList.add('d-none');
+        bannerEl.src = '';
         if (bannerContainerEl) bannerContainerEl.classList.add('d-none');
-      };
-    } else {
-      bannerEl.classList.add('d-none');
-      bannerEl.src = '';
-      if (bannerContainerEl) bannerContainerEl.classList.add('d-none');
+      }
     }
+  };
+
+  renderProfileContent(profile, (profile && profile._tags) || []);
+
+  // 遅延ロードの NIP-65 リレー一覧アコーディオン（開いたときだけ kind:10002 を取得）
+  if (relaysDetailsEl && relaysEl) {
+    let relaysLoaded = false;
+    let relaysLoading = false;
+    relaysDetailsEl.ontoggle = async () => {
+      if (!relaysDetailsEl.open || relaysLoaded || relaysLoading || !isCurrentSession()) return;
+      relaysLoading = true;
+      relaysEl.innerHTML = `<div class="muted">${escapeHtml(t('loading') || 'Loading...')}</div>`;
+      try {
+        const ev = await fetchLatestAuthorEvent(10002);
+        if (!isCurrentSession() || currentModalPubkey !== targetPubkey) return;
+        relaysLoaded = true;
+        relaysLoading = false;
+        const relaysList = parseNip65RelayList(ev);
+        if (relaysList.length === 0) {
+          relaysEl.innerHTML = `<div class="muted">${escapeHtml(t('profile.relays.empty') || 'リレー情報 (kind:10002) が見つかりませんでした。')}</div>`;
+          return;
+        }
+        if (relaysSummaryEl) {
+          relaysSummaryEl.textContent = t('profile.relays_count', { n: relaysList.length }) || `リレー一覧 (${relaysList.length})`;
+        }
+        const ul = document.createElement('ul');
+        ul.className = 'profile-relays-list';
+        relaysList.forEach(item => {
+          const li = document.createElement('li');
+          li.className = 'profile-relay-item';
+          const urlSpan = document.createElement('span');
+          urlSpan.className = 'profile-relay-url';
+          urlSpan.textContent = item.url;
+          const badgesWrap = document.createElement('span');
+          badgesWrap.className = 'profile-relay-badges';
+          if (item.read) {
+            const readBadge = document.createElement('span');
+            readBadge.className = 'profile-relay-badge read';
+            readBadge.textContent = t('profile.relays.read') || 'Read';
+            badgesWrap.appendChild(readBadge);
+          }
+          if (item.write) {
+            const writeBadge = document.createElement('span');
+            writeBadge.className = 'profile-relay-badge write';
+            writeBadge.textContent = t('profile.relays.write') || 'Write';
+            badgesWrap.appendChild(writeBadge);
+          }
+          li.appendChild(urlSpan);
+          li.appendChild(badgesWrap);
+          ul.appendChild(li);
+        });
+        relaysEl.innerHTML = '';
+        relaysEl.appendChild(ul);
+        if (ev) {
+          const footer = document.createElement('div');
+          footer.className = 'profile-relays-footer';
+          const kBtn = document.createElement('button');
+          kBtn.type = 'button';
+          kBtn.className = 'btn-json btn-kind';
+          kBtn.title = t('showJson') || 'JSONを表示';
+          kBtn.textContent = (t('kind') || 'k') + ':10002';
+          kBtn.onclick = () => showJsonModal(ev);
+          footer.appendChild(kBtn);
+          relaysEl.appendChild(footer);
+        }
+      } catch (_e) {
+        if (!isCurrentSession() || currentModalPubkey !== targetPubkey) return;
+        relaysLoading = false;
+        relaysEl.innerHTML = `<div class="muted">${escapeHtml(t('profile.relays.empty') || 'リレー情報 (kind:10002) が見つかりませんでした。')}</div>`;
+      }
+    };
   }
 
+  let timeSpanEl = null;
   if (statsEl) {
     // 現状は未使用（フォロワー数など追加予定）
     statsEl.innerHTML = '';
@@ -568,7 +957,8 @@ export function showProfileModal(state, pubkey, nip19, settings, settingsManager
       // タイムラインの kind ボタンと同様に kind:0 JSON ボタンを追加
       const timeSpan = document.createElement('span');
       timeSpan.className = 'profile-kind-time muted profile-time-span';
-      timeSpan.textContent = '';
+      timeSpan.textContent = (profile && profile.created_at) ? fmtTime(profile.created_at) : '';
+      timeSpanEl = timeSpan;
 
       const jsonBtn = document.createElement('button');
       jsonBtn.type = 'button';
@@ -578,22 +968,26 @@ export function showProfileModal(state, pubkey, nip19, settings, settingsManager
       jsonBtn.textContent = t('kind') + ':0';
       jsonBtn.onclick = async function () {
         try {
-          // この pubkey の最新 kind:0 イベント取得を試行
-          const SimplePool = getSimplePool();
-          if (!state.pool) relayConnect(state, SimplePool, () => { });
-          const relays = getReadRelays(state.relays) || [];
-          let ev = null;
-          try {
-            if (state.pool && relays && relays.length > 0) {
-              ev = await state.pool.get(relays, { kinds: [0], authors: [pubkey], limit: 1 });
-            }
-          } catch (e) { ev = null; }
-          if (ev) { showJsonModal(ev); return; }
+          if (cachedKind0Event) {
+            showJsonModal(cachedKind0Event);
+            return;
+          }
+          const ev = await fetchLatestAuthorEvent(0);
+          if (ev) {
+            cachedKind0Event = ev;
+            showJsonModal(ev);
+            return;
+          }
 
           // フォールバック: キャッシュされたプロフィール情報から擬似JSONを表示
           const prof = state.profiles.get(pubkey) || null;
           if (prof) {
-            const fake = { kind: 0, pubkey: pubkey, content: JSON.stringify(prof), tags: [] };
+            const fake = {
+              kind: 0,
+              pubkey: pubkey,
+              content: JSON.stringify(prof),
+              tags: Array.isArray(prof._tags) ? prof._tags : []
+            };
             showJsonModal(fake);
             return;
           }
@@ -609,34 +1003,58 @@ export function showProfileModal(state, pubkey, nip19, settings, settingsManager
       // 時刻とボタンを追加
       statsEl.appendChild(timeSpan);
       statsEl.appendChild(jsonBtn);
+    } catch (e) { }
+  }
 
-      // created_at 表示のため最新 kind:0 を非同期取得
-      (async () => {
-        try {
-          const SimplePool = getSimplePool();
-          if (!state.pool) relayConnect(state, SimplePool, () => { });
-          const relays = getReadRelays(state.relays) || [];
-          let ev = null;
-          try {
-            if (state.pool && relays && relays.length > 0) {
-              ev = await state.pool.get(relays, { kinds: [0], authors: [pubkey], limit: 1 });
-            }
-          } catch (e) { ev = null; }
-          if (!isCurrentSession()) return;
-          if (ev && ev.created_at) {
-            timeSpan.textContent = fmtTime(ev.created_at);
-          } else {
-            // イベントがなければ空表示、あればプロフィールのキャッシュ時刻を利用
-            const prof = state.profiles.get(pubkey) || null;
-            if (prof && prof.created_at) {
-              timeSpan.textContent = fmtTime(prof.created_at);
+  // 最新 kind:0 を非同期取得し、created_at だけでなく本文・メタデータ・tags も再描画する
+  if (state) {
+    (async () => {
+      try {
+        const ev = await fetchLatestAuthorEvent(0);
+        if (!isCurrentSession() || currentModalPubkey !== targetPubkey) return;
+        if (ev) {
+          cachedKind0Event = ev;
+          if (timeSpanEl && ev.created_at) {
+            timeSpanEl.textContent = fmtTime(ev.created_at);
+          }
+          let parsed = null;
+          if (ev.content) {
+            try {
+              const obj = JSON.parse(ev.content);
+              if (obj && typeof obj === 'object' && !Array.isArray(obj)) {
+                parsed = obj;
+              }
+            } catch (_e) { }
+          }
+          if (parsed) {
+            const clonedTags = Array.isArray(ev.tags)
+              ? ev.tags.filter(tag => Array.isArray(tag) && tag.length > 0).map(tag => [...tag])
+              : [];
+            const evCreated = Number(ev.created_at) || 0;
+            const existing = state.profiles.get(pubkey) || null;
+            const existingCreated = existing ? (Number(existing.created_at) || 0) : -1;
+            const refreshed = Object.assign({}, parsed, {
+              created_at: evCreated,
+              _tags: clonedTags,
+              loaded: true,
+              loading: false,
+              fromCache: false,
+              lastAttempt: Date.now()
+            });
+            const shouldOverwrite = !existing || existing.fromCache || evCreated > existingCreated || (evCreated === existingCreated && !Array.isArray(existing._tags));
+            if (shouldOverwrite) {
+              state.profiles.set(pubkey, refreshed);
+              renderProfileContent(refreshed, clonedTags);
             } else {
-              timeSpan.textContent = '';
+              renderProfileContent(existing, Array.isArray(existing._tags) ? existing._tags : clonedTags);
             }
           }
-        } catch (e) { /* 無視 */ }
-      })();
-    } catch (e) { }
+        } else if (timeSpanEl) {
+          const prof = state.profiles.get(pubkey) || null;
+          timeSpanEl.textContent = (prof && prof.created_at) ? fmtTime(prof.created_at) : '';
+        }
+      } catch (_e) { /* 無視 */ }
+    })();
   }
 
   // モーダル表示

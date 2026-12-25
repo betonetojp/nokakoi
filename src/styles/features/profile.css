@@ -418,6 +418,152 @@
   font-size: 0.9em;
   color: var(--muted);
 }
+
+.profile-bot-badge {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 6px;
+  font-size: 0.65em;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  vertical-align: middle;
+  color: var(--accent);
+  background: var(--accent-muted);
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+  border-radius: var(--radius-pill);
+}
+
+.profile-inline-emoji {
+  height: 1.15em;
+  width: auto;
+  vertical-align: -0.18em;
+  object-fit: contain;
+}
+
+.profile-user-status {
+  margin-top: 4px;
+  font-size: 0.85em;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.profile-identities-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.profile-identity-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--accent) 5%, transparent);
+  font-size: 0.92em;
+}
+
+.profile-identity-platform {
+  color: var(--muted);
+  font-weight: 600;
+  text-transform: lowercase;
+}
+
+.profile-identity-proof {
+  font-size: 0.88em;
+  color: var(--muted);
+}
+
+.profile-links-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.profile-tags-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.profile-tag-chip {
+  display: inline-block;
+  padding: 1px 7px;
+  font-size: 0.9em;
+  color: var(--muted);
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+}
+
+#profileRelays {
+  padding: 8px 10px;
+  font-size: 0.86em;
+}
+
+.profile-relays-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.profile-relay-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.profile-relay-url {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+  font-size: 0.92em;
+  color: var(--text);
+  word-break: break-all;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.profile-relay-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.profile-relay-badge {
+  display: inline-block;
+  padding: 1px 6px;
+  font-size: 0.78em;
+  font-weight: 600;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  color: var(--muted);
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+}
+
+.profile-relay-badge.read {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 40%, transparent);
+}
+
+.profile-relay-badge.write {
+  color: var(--success);
+  border-color: color-mix(in srgb, var(--success) 40%, transparent);
+}
+
+.profile-relays-footer {
+  margin-top: 8px;
+  display: flex;
+  justify-content: flex-end;
+}
 #profileEvents {
   margin-top: 24px;
 }

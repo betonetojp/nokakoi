@@ -8,6 +8,7 @@ import { t } from '../../utils/i18n.js';
 import { getNip19 } from '../../core/nostr-compat.js';
 import { showConfirmModal } from '../../ui/modals/modals.js';
 import { renderIconHtml, showToast } from '../../utils/utils.js';
+import { extractEmojiTagsFromText } from '../emoji/custom-emoji-store.js';
 
 // 編集対象フィールド定義
 const PROFILE_FIELDS = [
@@ -20,6 +21,82 @@ const PROFILE_FIELDS = [
   { key: 'lud16', i18n: 'editor.profile.lud16', type: 'text' },
   { key: 'website', i18n: 'editor.profile.website', type: 'url' },
 ];
+
+/**
+ * NIP-24: 誕生日の年・月・日フォーム値を検証してオブジェクトまたは null に変換
+ */
+export function parseBirthdayFields({ year = '', month = '', day = '' } = {}) {
+  const yRaw = String(year ?? '').trim();
+  const mRaw = String(month ?? '').trim();
+  const dRaw = String(day ?? '').trim();
+  if (!yRaw && !mRaw && !dRaw) {
+    return { ok: true, value: null };
+  }
+  const parseIntStrict = (raw, min, max) => {
+    if (!raw) return { ok: true, val: null };
+    if (!/^\d+$/.test(raw)) return { ok: false, val: null };
+    const n = Number(raw);
+    if (!Number.isInteger(n) || n < min || n > max) return { ok: false, val: null };
+    return { ok: true, val: n };
+  };
+  const yRes = parseIntStrict(yRaw, 1, 9999);
+  const mRes = parseIntStrict(mRaw, 1, 12);
+  const dRes = parseIntStrict(dRaw, 1, 31);
+  if (!yRes.ok || !mRes.ok || !dRes.ok) {
+    return { ok: false, error: 'invalid_birthday' };
+  }
+  if (mRes.val !== null && dRes.val !== null) {
+    let maxDay = 31;
+    if (mRes.val === 2) {
+      if (yRes.val !== null) {
+        const isLeap = (yRes.val % 4 === 0 && yRes.val % 100 !== 0) || (yRes.val % 400 === 0);
+        maxDay = isLeap ? 29 : 28;
+      } else {
+        maxDay = 29;
+      }
+    } else if ([4, 6, 9, 11].includes(mRes.val)) {
+      maxDay = 30;
+    }
+    if (dRes.val > maxDay) {
+      return { ok: false, error: 'invalid_birthday' };
+    }
+  }
+  const value = {};
+  if (yRes.val !== null) value.year = yRes.val;
+  if (mRes.val !== null) value.month = mRes.val;
+  if (dRes.val !== null) value.day = dRes.val;
+  return { ok: true, value };
+}
+
+/**
+ * 既存の kind:0 tags を保持しつつ、display_name / name / about 内の :shortcode: に対応する NIP-30 emoji タグを補完
+ */
+export function mergeProfileEmojiTags(existingTags, profileObj, emojiMap) {
+  const merged = Array.isArray(existingTags)
+    ? existingTags.filter(tag => Array.isArray(tag) && tag.length > 0).map(tag => [...tag])
+    : [];
+  const existingShortcodes = new Set(
+    merged
+      .filter(tag => tag[0] === 'emoji' && tag[1])
+      .map(tag => String(tag[1]))
+  );
+  const combinedText = [
+    profileObj && profileObj.display_name,
+    profileObj && profileObj.name,
+    profileObj && profileObj.about
+  ].filter(Boolean).join(' ');
+  if (!combinedText) return merged;
+
+  const extracted = extractEmojiTagsFromText(combinedText, emojiMap);
+  for (const tag of extracted) {
+    if (!Array.isArray(tag) || tag[0] !== 'emoji' || !tag[1]) continue;
+    const code = String(tag[1]);
+    if (existingShortcodes.has(code)) continue;
+    merged.push(tag);
+    existingShortcodes.add(code);
+  }
+  return merged;
+}
 
 /**
  * プロフィール編集モーダルを開く
@@ -98,6 +175,7 @@ export async function openProfileEditor(state) {
     if (contentEl) {
       contentEl.addEventListener('pointerdown', noteFormEdit, true);
       contentEl.addEventListener('input', noteFormEdit, true);
+      contentEl.addEventListener('change', noteFormEdit, true);
     }
 
     function editorStillOpen() {
@@ -152,13 +230,12 @@ export async function openProfileEditor(state) {
         isSaving = true;
         newSaveBtn.disabled = true;
         try {
-          if (statusEl) statusEl.textContent = t('editor.common.publishing') || 'Publishing...';
-
           // b. base object をコピーして、編集されたフィールドをマージ (未知のフィールドを維持)
           const merged = { ...baseObject };
 
           inputs.forEach(input => {
             const key = input.dataset.key;
+            if (!key) return;
             const val = input.value.trim();
 
             if (val === '') {
@@ -169,6 +246,39 @@ export async function openProfileEditor(state) {
             }
           });
 
+          // NIP-24 birthday 検証と反映
+          const yearInput = contentEl ? contentEl.querySelector('[data-birthday-part="year"]') : null;
+          const monthInput = contentEl ? contentEl.querySelector('[data-birthday-part="month"]') : null;
+          const dayInput = contentEl ? contentEl.querySelector('[data-birthday-part="day"]') : null;
+          if (yearInput || monthInput || dayInput) {
+            const parsedBirthday = parseBirthdayFields({
+              year: yearInput ? yearInput.value : '',
+              month: monthInput ? monthInput.value : '',
+              day: dayInput ? dayInput.value : ''
+            });
+            if (!parsedBirthday.ok) {
+              const invalidMsg = t('editor.profile.birthday_invalid') || 'Invalid birthday';
+              if (statusEl) statusEl.textContent = invalidMsg;
+              try { showToast(invalidMsg, { type: 'error', duration: 5000 }); } catch (_e) { }
+              return;
+            }
+            if (parsedBirthday.value) {
+              merged.birthday = parsedBirthday.value;
+            } else {
+              delete merged.birthday;
+            }
+          }
+
+          // NIP-24 bot フラグ
+          const botCheckbox = contentEl ? contentEl.querySelector('.editor-checkbox-input[data-key="bot"]') : null;
+          if (botCheckbox) {
+            if (botCheckbox.checked) {
+              merged.bot = true;
+            } else {
+              delete merged.bot;
+            }
+          }
+
           // d. 確認ダイアログの表示
           const confirmed = await showConfirmDialog(modal, !latestEvent);
           if (!confirmed) {
@@ -178,12 +288,11 @@ export async function openProfileEditor(state) {
 
           if (statusEl) statusEl.textContent = t('editor.common.publishing') || 'Publishing...';
 
-          // e. ドラフトイベントの構築（NIP-30 emoji / NIP-39 i 等の既存 tags を保持）
-          const preservedTags = (latestEvent && Array.isArray(latestEvent.tags))
-            ? latestEvent.tags
-              .filter(tag => Array.isArray(tag) && tag.length > 0)
-              .map(tag => [...tag])
-            : [];
+          // e. ドラフトイベントの構築（既存 tags を保持しつつ NIP-30 emoji タグを補完）
+          const preservedTags = mergeProfileEmojiTags(
+            latestEvent && latestEvent.tags,
+            merged
+          );
           const draft = {
             kind: 0,
             created_at: Math.floor(Date.now() / 1000),
@@ -199,6 +308,8 @@ export async function openProfileEditor(state) {
             // g. 成功時の処理：状態の更新とDOMの更新
             const profileStateObj = {
               ...merged,
+              created_at: (res.event && Number(res.event.created_at)) || draft.created_at,
+              _tags: preservedTags,
               loaded: true,
               loading: false,
               fromCache: false,
@@ -310,6 +421,21 @@ export async function openProfileEditor(state) {
               currentObj[inp.dataset.key] = inp.value.trim();
             }
           });
+          const yInp = currentSec.querySelector('[data-birthday-part="year"]');
+          const mInp = currentSec.querySelector('[data-birthday-part="month"]');
+          const dInp = currentSec.querySelector('[data-birthday-part="day"]');
+          const bRes = parseBirthdayFields({
+            year: yInp ? yInp.value : '',
+            month: mInp ? mInp.value : '',
+            day: dInp ? dInp.value : ''
+          });
+          if (bRes.ok && bRes.value) {
+            currentObj.birthday = bRes.value;
+          }
+          const botInp = currentSec.querySelector('.editor-checkbox-input[data-key="bot"]');
+          if (botInp && botInp.checked) {
+            currentObj.bot = true;
+          }
           createProfileSnapshot(pubkey, currentObj);
           if (statusEl) statusEl.textContent = t('editor.snapshot.saved_msg') || 'バックアップを保存しました';
           activeTab = 'saved';
@@ -346,13 +472,75 @@ export async function openProfileEditor(state) {
           form.appendChild(fieldDiv);
         });
 
+        // NIP-24 birthday (年 / 月 / 日 すべて任意)
+        const birthdayFieldDiv = document.createElement('div');
+        birthdayFieldDiv.className = 'editor-field';
+        const birthdayLabel = document.createElement('label');
+        birthdayLabel.textContent = t('editor.profile.birthday') || '誕生日 (NIP-24)';
+        birthdayFieldDiv.appendChild(birthdayLabel);
+        const birthdayRow = document.createElement('div');
+        birthdayRow.className = 'editor-birthday-row';
+        const existingBirthday = (baseObject.birthday && typeof baseObject.birthday === 'object' && !Array.isArray(baseObject.birthday))
+          ? baseObject.birthday
+          : {};
+        [
+          { part: 'year', labelKey: 'editor.profile.birthday_year', placeholder: 'YYYY', min: '1', max: '9999' },
+          { part: 'month', labelKey: 'editor.profile.birthday_month', placeholder: 'MM', min: '1', max: '12' },
+          { part: 'day', labelKey: 'editor.profile.birthday_day', placeholder: 'DD', min: '1', max: '31' }
+        ].forEach(({ part, labelKey, placeholder, min, max }) => {
+          const wrap = document.createElement('label');
+          wrap.className = 'editor-birthday-part';
+          const inp = document.createElement('input');
+          inp.type = 'number';
+          inp.inputMode = 'numeric';
+          inp.className = 'editor-birthday-input';
+          inp.dataset.birthdayPart = part;
+          inp.placeholder = placeholder;
+          inp.min = min;
+          inp.max = max;
+          if (existingBirthday[part] !== undefined && existingBirthday[part] !== null && existingBirthday[part] !== '') {
+            inp.value = String(existingBirthday[part]);
+          }
+          const unitSpan = document.createElement('span');
+          unitSpan.textContent = t(labelKey) || part;
+          wrap.appendChild(inp);
+          wrap.appendChild(unitSpan);
+          birthdayRow.appendChild(wrap);
+        });
+        birthdayFieldDiv.appendChild(birthdayRow);
+        form.appendChild(birthdayFieldDiv);
+
+        // NIP-24 bot チェックボックス
+        const botFieldDiv = document.createElement('div');
+        botFieldDiv.className = 'editor-field editor-field-checkbox';
+        const botLabel = document.createElement('label');
+        botLabel.className = 'editor-checkbox-label';
+        const botInput = document.createElement('input');
+        botInput.type = 'checkbox';
+        botInput.className = 'editor-checkbox-input';
+        botInput.dataset.key = 'bot';
+        botInput.checked = baseObject.bot === true;
+        const botText = document.createElement('span');
+        botText.textContent = t('editor.profile.bot') || 'Botアカウントとしてマークする (NIP-24)';
+        botLabel.appendChild(botInput);
+        botLabel.appendChild(botText);
+        botFieldDiv.appendChild(botLabel);
+        form.appendChild(botFieldDiv);
+
         currentSec.appendChild(form);
         formRendered = true;
         if (newSaveBtn && !isSaving) newSaveBtn.disabled = false;
       } else if (savedSec && activeTab === 'saved' && snapContainer) {
         renderProfileSnapshotsUI(snapContainer, pubkey, (restoredData) => {
           if (!restoredData) return;
-          baseObject = { ...baseObject, ...restoredData };
+          const next = { ...baseObject, ...restoredData };
+          if (!Object.prototype.hasOwnProperty.call(restoredData, 'birthday')) {
+            delete next.birthday;
+          }
+          if (!Object.prototype.hasOwnProperty.call(restoredData, 'bot')) {
+            delete next.bot;
+          }
+          baseObject = next;
           activeTab = 'current';
           renderProfileEditorStructure();
           if (statusEl) statusEl.textContent = t('editor.snapshot.loaded_msg') || '編集画面に読み込みました。内容確認後、保存で反映・発行できます。';

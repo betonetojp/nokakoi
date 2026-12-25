@@ -136,7 +136,25 @@ const BUILTIN_FALLBACKS = {
   'protected.badge.label': '保護イベント (NIP-70)',
   'protected.badge.title': '保護イベント (NIP-70): 作成者以外による別リレーへの再配信を想定していません',
   'protected.repost_notice': '※ この投稿は保護イベント (NIP-70) です。限定リレー外では元投稿が表示されない場合があります。',
-  'protected.quote_notice': '保護イベント (NIP-70) を引用中: 限定リレー外では元投稿が表示されない場合があります'
+  'protected.quote_notice': '保護イベント (NIP-70) を引用中: 限定リレー外では元投稿が表示されない場合があります',
+  'profile.birthday': '誕生日',
+  'profile.bot_badge': 'BOT',
+  'profile.bot_badge_title': '自動化されたアカウント (NIP-24 bot)',
+  'profile.identities': '外部アカウント',
+  'profile.identity_proof': '証明',
+  'profile.links': 'リンク',
+  'profile.tags': 'タグ',
+  'profile.relays': 'リレー一覧',
+  'profile.relays_count': 'リレー一覧 ({n})',
+  'profile.relays.empty': 'リレー情報 (kind:10002) が見つかりませんでした。',
+  'profile.relays.read': 'Read',
+  'profile.relays.write': 'Write',
+  'editor.profile.birthday': '誕生日 (NIP-24)',
+  'editor.profile.birthday_year': '年',
+  'editor.profile.birthday_month': '月',
+  'editor.profile.birthday_day': '日',
+  'editor.profile.birthday_invalid': '誕生日の入力が正しくありません（年: 1〜9999、月: 1〜12、日: 有効な日付）',
+  'editor.profile.bot': 'Botアカウントとしてマークする (NIP-24)'
 };
 
 export function t(key, params) {

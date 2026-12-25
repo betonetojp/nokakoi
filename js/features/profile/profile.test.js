@@ -19,7 +19,7 @@ vi.mock('../../ui/renderers/render-helpers.js', () => ({
   updateEventMuteDom: vi.fn()
 }));
 
-import { updateAvatarDom, updateNameDom, updateZapButtonDom, getProfileLightningAddress } from './profile.js';
+import { updateAvatarDom, updateNameDom, updateZapButtonDom, getProfileLightningAddress, loadProfile, renderProfileEmojiText } from './profile.js';
 
 describe('updateAvatarDom and updateNameDom', () => {
   beforeEach(() => {
@@ -433,6 +433,29 @@ describe('profile cache optimization', () => {
     const creatorAvatar = document.querySelector('.channel-info-creator-avatar');
     expect(creatorAvatar.tagName).toBe('IMG');
     expect(creatorAvatar.src).toBe('https://example.com/alice.png');
+  });
+
+  it('stores _tags and created_at in loadProfile and breaks created_at ties by smallest id (NIP-01)', async () => {
+    const pk = 'c'.repeat(64);
+    const state = {
+      profiles: new Map(),
+      pool: {
+        querySync: vi.fn(async () => ([
+          { id: 'bbbb', kind: 0, pubkey: pk, created_at: 200, tags: [['t', 'second']], content: JSON.stringify({ name: 'Second' }) },
+          { id: 'aaaa', kind: 0, pubkey: pk, created_at: 200, tags: [['emoji', 'hi', 'https://example.com/hi.png']], content: JSON.stringify({ name: 'First :hi:' }) }
+        ]))
+      }
+    };
+
+    const loaded = await loadProfile(state, pk);
+    expect(loaded.name).toBe('First :hi:');
+    expect(loaded.created_at).toBe(200);
+    expect(loaded._tags).toEqual([['emoji', 'hi', 'https://example.com/hi.png']]);
+
+    const html = renderProfileEmojiText('Hello :hi:', loaded._tags);
+    expect(html).toContain('<img class="custom-emoji profile-inline-emoji" src="https://example.com/hi.png"');
+    localStorage.setItem('showCustomEmoji', '0');
+    expect(renderProfileEmojiText('Hello :hi:', loaded._tags)).toBe('Hello :hi:');
   });
 });
 

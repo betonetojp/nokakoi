@@ -296,7 +296,14 @@ export async function loadProfile(state, pubkey) {
       };
       const pickLatestKind0 = (list) => (Array.isArray(list) ? list : [])
         .filter((event) => event && event.kind === 0 && event.pubkey === pubkey)
-        .sort((a, b) => Number(b.created_at || 0) - Number(a.created_at || 0))[0] || null;
+        .sort((a, b) => {
+          const diff = Number(b.created_at || 0) - Number(a.created_at || 0);
+          if (diff !== 0) return diff;
+          const aId = typeof a.id === 'string' ? a.id : '';
+          const bId = typeof b.id === 'string' ? b.id : '';
+          if (aId && bId && aId !== bId) return aId < bId ? -1 : 1;
+          return 0;
+        })[0] || null;
       const primaryRelays = profileIndexerRelays.slice(0, 1);
       const fallbackRelays = profileIndexerRelays.slice(1);
       const PRIMARY_INDEXER_MAX_WAIT_MS = 800;
@@ -318,6 +325,10 @@ export async function loadProfile(state, pubkey) {
         try {
           const meta = JSON.parse(ev.content);
           const profile = Object.assign({}, meta, {
+            created_at: Number(ev.created_at) || 0,
+            _tags: Array.isArray(ev.tags)
+              ? ev.tags.filter(tag => Array.isArray(tag) && tag.length > 0).map(tag => [...tag])
+              : [],
             loaded: true,
             loading: false,
             fromCache: false,
@@ -434,6 +445,52 @@ export function displayName(state, pubkey, nip19) {
     }
   }
   return name || npubShort(pubkey, nip19);
+}
+
+const PROFILE_EMOJI_RE = /:([A-Za-z0-9_-]+):/g;
+
+/**
+ * NIP-30: kind:0 の emoji タグに基づき文字列内の :shortcode: を安全に <img> 化する
+ */
+export function renderProfileEmojiText(text, tags) {
+  const str = text == null ? '' : String(text);
+  if (!str) return '';
+  let showCustomEmoji = true;
+  try {
+    if (typeof window !== 'undefined' && window.localStorage && window.localStorage.getItem('showCustomEmoji') === '0') {
+      showCustomEmoji = false;
+    }
+  } catch (_e) {}
+  if (!showCustomEmoji || !Array.isArray(tags) || tags.length === 0) {
+    return escapeHtml(str);
+  }
+  const emojiMap = new Map();
+  for (const tag of tags) {
+    if (!Array.isArray(tag) || tag[0] !== 'emoji' || !tag[1] || !tag[2]) continue;
+    const code = String(tag[1]);
+    const safeUrl = sanitizeUrlCandidate(String(tag[2]));
+    if (code && safeUrl && !emojiMap.has(code)) {
+      emojiMap.set(code, safeUrl);
+    }
+  }
+  if (emojiMap.size === 0) {
+    return escapeHtml(str);
+  }
+  let out = '';
+  let lastIndex = 0;
+  PROFILE_EMOJI_RE.lastIndex = 0;
+  let match;
+  while ((match = PROFILE_EMOJI_RE.exec(str)) !== null) {
+    const code = match[1];
+    const safeUrl = emojiMap.get(code);
+    if (!safeUrl) continue;
+    out += escapeHtml(str.slice(lastIndex, match.index));
+    const escapedCode = escapeHtml(code);
+    out += `<img class="custom-emoji profile-inline-emoji" src="${escapeHtml(safeUrl)}" alt=":${escapedCode}:" title=":${escapedCode}:" loading="lazy">`;
+    lastIndex = match.index + match[0].length;
+  }
+  out += escapeHtml(str.slice(lastIndex));
+  return out;
 }
 
 /**
@@ -582,6 +639,7 @@ export function updateNameDom(state, pubkey, nip19) {
     const profileModal = document.getElementById('profileModal');
     if (profileModal && !profileModal.hidden && pkFilter(profileModal)) {
       const prof = lookupProfile(state, pubkey);
+      const modalTags = prof && Array.isArray(prof._tags) ? prof._tags : [];
       const modalDisplayNameEl = document.getElementById('profileDisplayName');
       if (modalDisplayNameEl && prof) {
         const dName = prof.display_name || prof.name || 'Unknown';
@@ -591,15 +649,18 @@ export function updateNameDom(state, pubkey, nip19) {
           if (pet && String(pet).trim()) {
             html += '<span class="petname"><span class="icon petname-badge" role="img" aria-label="Badge"></span>' + escapeHtml(String(pet).trim()) + '</span>';
           }
-        } catch (_e) { }
-        html += '<span class="profile-display-name-text" title="' + escapeHtml(dName) + '">' + escapeHtml(dName) + '</span>';
+        } catch (_e) {}
+        html += '<span class="profile-display-name-text" title="' + escapeHtml(dName) + '">' + renderProfileEmojiText(dName, modalTags) + '</span>';
+        if (prof.bot === true) {
+          html += '<span class="profile-bot-badge" title="' + escapeHtml(t('profile.bot_badge_title')) + '">' + escapeHtml(t('profile.bot_badge')) + '</span>';
+        }
         modalDisplayNameEl.innerHTML = html;
       }
       const modalUsernameEl = document.getElementById('profileUsername');
       if (modalUsernameEl && prof) {
         const uName = prof.name || '';
         if (uName) {
-          modalUsernameEl.textContent = '@' + uName;
+          modalUsernameEl.innerHTML = '@' + renderProfileEmojiText(uName, modalTags);
           modalUsernameEl.title = uName;
           modalUsernameEl.classList.remove('d-none');
         } else {

@@ -48,7 +48,9 @@ vi.mock('../../ui/modals/modals.js', () => ({
   showAlertModal: vi.fn()
 }));
 
-import { openProfileEditor } from './profile-editor.js';
+import { setCustomEmojis, resetAppContextForTests } from '../../core/app-context.js';
+import { addCustomEmojiVariant } from '../emoji/custom-emoji-store.js';
+import { openProfileEditor, parseBirthdayFields, mergeProfileEmojiTags } from './profile-editor.js';
 
 function flushMicrotasks() {
   return new Promise((resolve) => setTimeout(resolve, 0));
@@ -200,5 +202,116 @@ describe('profile-editor save behavior', () => {
     const draft = publishReplaceableEventMock.mock.calls[0][1];
     expect(draft.tags).toEqual(existingTags);
     expect(draft.tags).not.toBe(existingTags);
+  });
+
+  it('validates birthday fields and merges NIP-30 emoji tags without removing existing tags', () => {
+    expect(parseBirthdayFields({ year: '', month: '', day: '' })).toEqual({ ok: true, value: null });
+    expect(parseBirthdayFields({ year: '2000', month: '02', day: '29' })).toEqual({ ok: true, value: { year: 2000, month: 2, day: 29 } });
+    expect(parseBirthdayFields({ year: '2001', month: '2', day: '29' })).toEqual({ ok: false, error: 'invalid_birthday' });
+    expect(parseBirthdayFields({ month: '12', day: '25' })).toEqual({ ok: true, value: { month: 12, day: 25 } });
+    expect(parseBirthdayFields({ month: '13', day: '1' })).toEqual({ ok: false, error: 'invalid_birthday' });
+
+    const emojiMap = new Map();
+    addCustomEmojiVariant(emojiMap, 'blobcat', 'https://example.com/blobcat.png');
+    addCustomEmojiVariant(emojiMap, 'cat', 'https://example.com/new-cat.png');
+    const existing = [
+      ['emoji', 'cat', 'https://example.com/existing-cat.png'],
+      ['i', 'github:alice', 'gist123']
+    ];
+    const merged = mergeProfileEmojiTags(existing, { display_name: 'Alice :cat:', about: 'hi :blobcat:' }, emojiMap);
+    expect(merged).toEqual([
+      ['emoji', 'cat', 'https://example.com/existing-cat.png'],
+      ['i', 'github:alice', 'gist123'],
+      ['emoji', 'blobcat', 'https://example.com/blobcat.png']
+    ]);
+  });
+
+  it('saves birthday and bot flag, rejects invalid birthday, clears fields when empty, and auto-adds NIP-30 emoji tags', async () => {
+    resetAppContextForTests();
+    const emojiMap = new Map();
+    addCustomEmojiVariant(emojiMap, 'wave', 'https://example.com/wave.png');
+    setCustomEmojis(emojiMap);
+
+    fetchLatestEventMock.mockResolvedValue({
+      kind: 0,
+      created_at: 100,
+      tags: [['emoji', 'cat', 'https://example.com/cat.png'], ['i', 'github:alice', 'gist1']],
+      content: JSON.stringify({
+        display_name: 'Alice :wave:',
+        name: 'alice',
+        birthday: { year: 1990, month: 5, day: 10 },
+        bot: false
+      })
+    });
+    publishReplaceableEventMock.mockResolvedValue({ ok: true });
+
+    const state = { profiles: new Map() };
+    await openProfileEditor(state);
+
+    const yearInput = document.querySelector('[data-birthday-part="year"]');
+    const monthInput = document.querySelector('[data-birthday-part="month"]');
+    const dayInput = document.querySelector('[data-birthday-part="day"]');
+    const botCheckbox = document.querySelector('.editor-checkbox-input[data-key="bot"]');
+    const saveBtn = document.getElementById('profileEditSaveBtn');
+
+    expect(yearInput.value).toBe('1990');
+    expect(monthInput.value).toBe('5');
+    expect(dayInput.value).toBe('10');
+    expect(botCheckbox.checked).toBe(false);
+
+    // Invalid month aborts without publishing
+    monthInput.value = '13';
+    saveBtn.click();
+    await flushMicrotasks();
+    expect(publishReplaceableEventMock).not.toHaveBeenCalled();
+    expect(showToastMock).toHaveBeenCalledWith(
+      'editor.profile.birthday_invalid',
+      expect.objectContaining({ type: 'error' })
+    );
+
+    // Valid partial birthday + bot: true + auto-added :wave: emoji tag
+    yearInput.value = '';
+    monthInput.value = '12';
+    dayInput.value = '25';
+    botCheckbox.checked = true;
+    saveBtn.click();
+    document.querySelector('.editor-confirm-dialog button:not(.secondary)').click();
+    await flushMicrotasks();
+
+    expect(publishReplaceableEventMock).toHaveBeenCalledTimes(1);
+    const draft1 = publishReplaceableEventMock.mock.calls[0][1];
+    expect(JSON.parse(draft1.content)).toMatchObject({
+      display_name: 'Alice :wave:',
+      birthday: { month: 12, day: 25 },
+      bot: true
+    });
+    expect(draft1.tags).toEqual([
+      ['emoji', 'cat', 'https://example.com/cat.png'],
+      ['i', 'github:alice', 'gist1'],
+      ['emoji', 'wave', 'https://example.com/wave.png']
+    ]);
+    expect(state.profiles.get('b'.repeat(64))._tags).toEqual(draft1.tags);
+
+    // Wait for dynamic imports and finally() block to re-enable saveBtn
+    await vi.waitFor(() => {
+      expect(saveBtn.disabled).toBe(false);
+    });
+
+    // Clearing birthday and unchecking bot removes both keys
+    publishReplaceableEventMock.mockClear();
+    yearInput.value = '';
+    monthInput.value = '';
+    dayInput.value = '';
+    botCheckbox.checked = false;
+    saveBtn.click();
+    document.querySelector('.editor-confirm-dialog button:not(.secondary)').click();
+    await flushMicrotasks();
+
+    const draft2 = publishReplaceableEventMock.mock.calls[0][1];
+    const parsed2 = JSON.parse(draft2.content);
+    expect(parsed2.birthday).toBeUndefined();
+    expect(parsed2.bot).toBeUndefined();
+
+    resetAppContextForTests();
   });
 });
