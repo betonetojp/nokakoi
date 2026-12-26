@@ -11,6 +11,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 
 const BG = [0xff, 0xea, 0xf5]; // ブランドピンク (#ffeaf5)
+const BETA_BG = [0x00, 0x00, 0x00]; // ベータ用 黒 (#000000)。本番と一目で区別するため
 
 const SPLASH_SIZES = [
   [1290, 2796],
@@ -152,14 +153,14 @@ export function encodePngRgb(width, height, rgb) {
 
 // --- 合成 ---
 
-// アイコン (RGBA) を size×size に縮小し、ピンク地の width×height キャンバス
+// アイコン (RGBA) を size×size に縮小し、bg 地の width×height キャンバス
 // 中央へ alpha 合成した RGB バッファを返す
-function compose(icon, width, height, iconSize) {
+function compose(icon, width, height, iconSize, bg = BG) {
   const rgb = Buffer.alloc(width * height * 3);
   for (let i = 0; i < width * height; i++) {
-    rgb[i * 3] = BG[0];
-    rgb[i * 3 + 1] = BG[1];
-    rgb[i * 3 + 2] = BG[2];
+    rgb[i * 3] = bg[0];
+    rgb[i * 3 + 1] = bg[1];
+    rgb[i * 3 + 2] = bg[2];
   }
   const originX = Math.round((width - iconSize) / 2);
   const originY = Math.round((height - iconSize) / 2);
@@ -191,7 +192,7 @@ function compose(icon, width, height, iconSize) {
           icon.pixels[(y1 * icon.width + x0) * 4 + 3] * (1 - fx) +
           icon.pixels[(y1 * icon.width + x1) * 4 + 3] * fx;
         const alpha = (alphaTop * (1 - fy) + alphaBottom * fy) / 255;
-        rgb[dst + ch] = Math.round(color * alpha + BG[ch] * (1 - alpha));
+        rgb[dst + ch] = Math.round(color * alpha + bg[ch] * (1 - alpha));
       }
     }
   }
@@ -217,6 +218,34 @@ export async function generatePwaAssets(rootDir) {
     assets.set(
       `splash/apple-splash-${width}x${height}.png`,
       encodePngRgb(width, height, compose(icon, width, height, iconSize))
+    );
+  }
+
+  // ベータ用 (黒地)。同じビルドが本番へ取り込まれるため、両環境分を
+  // 生成しておき、ベータ (github.io) でだけ js/boot/beta-pwa.js が
+  // manifest / apple-touch-icon / 起動画面の参照先をこちらへ差し替える。
+  // 本番では参照されないので見た目に影響しない。
+  assets.set(
+    'icon/nokakoi-beta-192.png',
+    encodePngRgb(192, 192, compose(icon, 192, 192, 192, BETA_BG))
+  );
+  assets.set(
+    'icon/nokakoi-beta-512.png',
+    encodePngRgb(512, 512, compose(icon, 512, 512, 512, BETA_BG))
+  );
+  assets.set(
+    'icon/nokakoi-beta-maskable-512.png',
+    encodePngRgb(512, 512, compose(icon, 512, 512, 512, BETA_BG))
+  );
+  assets.set(
+    'icon/apple-touch-icon-beta.png',
+    encodePngRgb(180, 180, compose(icon, 180, 180, 180, BETA_BG))
+  );
+  for (const [width, height] of SPLASH_SIZES) {
+    const iconSize = Math.round(Math.min(width, height) / 3);
+    assets.set(
+      `splash-beta/apple-splash-${width}x${height}.png`,
+      encodePngRgb(width, height, compose(icon, width, height, iconSize, BETA_BG))
     );
   }
   return assets;

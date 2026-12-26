@@ -1,0 +1,61 @@
+import { describe, expect, it } from 'vitest';
+import { applyBetaPwaAssets } from './beta-pwa.js';
+
+function fakeLink(href) {
+  return {
+    attrs: { href },
+    getAttribute(name) { return this.attrs[name] ?? null; },
+    setAttribute(name, value) { this.attrs[name] = value; }
+  };
+}
+
+function fakeDoc() {
+  const links = {
+    manifest: fakeLink('manifest.json'),
+    touch: fakeLink('icon/apple-touch-icon.png'),
+    splash: [fakeLink('splash/apple-splash-1170x2532.png')],
+    icons: [fakeLink('icon/nokakoi.png'), fakeLink('icon/nokakoi.png')]
+  };
+  return {
+    title: 'nokakoi',
+    links,
+    querySelector(selector) {
+      if (selector === 'link[rel="manifest"]') return links.manifest;
+      if (selector === 'link[rel="apple-touch-icon"]') return links.touch;
+      return null;
+    },
+    querySelectorAll(selector) {
+      if (selector === 'link[rel="apple-touch-startup-image"]') return links.splash;
+      if (selector.includes('rel="icon"')) return links.icons;
+      return [];
+    }
+  };
+}
+
+describe('applyBetaPwaAssets', () => {
+  it('ベータ (github.io) では manifest / アイコン / 起動画面を黒地版へ差し替える', () => {
+    const doc = fakeDoc();
+    expect(applyBetaPwaAssets(doc, 'betonetojp.github.io')).toBe(true);
+    expect(doc.links.manifest.attrs.href).toBe('manifest-beta.json');
+    expect(doc.links.touch.attrs.href).toBe('icon/apple-touch-icon-beta.png');
+    expect(doc.links.splash[0].attrs.href).toBe('splash-beta/apple-splash-1170x2532.png');
+    expect(doc.links.icons[0].attrs.href).toBe('icon/nokakoi-beta-192.png');
+    expect(doc.title).toBe('nokakoi β');
+  });
+
+  it('本番 (nokakoi.com) では何も変えない', () => {
+    const doc = fakeDoc();
+    expect(applyBetaPwaAssets(doc, 'nokakoi.com')).toBe(false);
+    expect(doc.links.manifest.attrs.href).toBe('manifest.json');
+    expect(doc.links.touch.attrs.href).toBe('icon/apple-touch-icon.png');
+    expect(doc.links.splash[0].attrs.href).toBe('splash/apple-splash-1170x2532.png');
+    expect(doc.links.icons[0].attrs.href).toBe('icon/nokakoi.png');
+    expect(doc.title).toBe('nokakoi');
+  });
+
+  it('ローカル開発でも何も変えない', () => {
+    const doc = fakeDoc();
+    expect(applyBetaPwaAssets(doc, 'localhost')).toBe(false);
+    expect(doc.links.manifest.attrs.href).toBe('manifest.json');
+  });
+});
