@@ -79,6 +79,11 @@ import {
 } from './urouro-lottery.js';
 import {
   UROURO_ITEMS,
+  UROURO_ITEM_PAGE_SIZE,
+  UROURO_ZUKAN_SORTS,
+  sortZukanItems,
+  paginateItems,
+  categoryItemPages,
   UROURO_EQUIPMENT_KIND,
   UROURO_EQUIPMENT_D_TAG,
   UROURO_EQUIPMENT_LEGACY_D_TAG,
@@ -293,6 +298,15 @@ const FALLBACK_TEXT = {
   'urouro.shop.nextPage': '次のお店ページ',
   'urouro.zukan': '図鑑',
   'urouro.zukanUnknown': '？？？',
+  'urouro.itemCategory.head': 'あたま',
+  'urouro.itemCategory.hand': 'て',
+  'urouro.itemCategory.companion': 'おとも',
+  'urouro.zukanSort.added': '追加順',
+  'urouro.zukanSort.category': 'カテゴリ順',
+  'urouro.zukanSort.name': '名前順',
+  'urouro.zukanSort.rarity': 'レア度順',
+  'urouro.itemPage.prev': '前のページ',
+  'urouro.itemPage.next': '次のページ',
   'urouro.rarity.common': '★',
   'urouro.rarity.rare': '★★',
   'urouro.rarity.super': '★★★',
@@ -611,6 +625,7 @@ const UROURO_SHOP_PAGES = [
 // 新しいお店アイテムを足したらここにも id を足す。
 const UROURO_SHOP_NEW_ITEM_IDS = ['faceFrameCircle'];
 const UROURO_SHOP_SEEN_KEY = 'urouro-shop-seen-new';
+const UROURO_ZUKAN_SORT_KEY = 'urouro-zukan-sort';
 
 const UROURO_HISTORY_HEIGHT_KEY = 'urouro-history-height';
 const UROURO_HISTORY_MIN_HEIGHT = 96;
@@ -1786,6 +1801,57 @@ class UrouroController {
     itemBoxHeader.appendChild(itemBoxClose);
     const itemBoxGrid = document.createElement('div');
     itemBoxGrid.className = 'urouro-item-box-grid';
+    // カバン・図鑑のページめくり（お店と同じ横スワイプ判定）。
+    // めくれた直後の click は装備の誤爆になるので1回だけ握りつぶす
+    let gridTouchStart = null;
+    itemBoxGrid.addEventListener('touchstart', (e) => {
+      const t = e.changedTouches && e.changedTouches[0];
+      gridTouchStart = t ? { x: t.screenX, y: t.screenY, at: Date.now() } : null;
+    }, { passive: true });
+    itemBoxGrid.addEventListener('touchend', (e) => {
+      const t = e.changedTouches && e.changedTouches[0];
+      const start = gridTouchStart;
+      gridTouchStart = null;
+      if (!t || !start || Date.now() - start.at > 800) return;
+      const dx = t.screenX - start.x;
+      const dy = t.screenY - start.y;
+      if (Math.abs(dx) < 40 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+      const before = this._itemBoxPageIndex || 0;
+      this._setItemBoxPage(before + (dx < 0 ? 1 : -1));
+      if ((this._itemBoxPageIndex || 0) !== before) {
+        this._gridSwipeSuppressClickUntil = Date.now() + 400;
+      }
+    }, { passive: true });
+    itemBoxGrid.addEventListener('touchcancel', () => { gridTouchStart = null; }, { passive: true });
+    itemBoxGrid.addEventListener('click', (e) => {
+      if (this._gridSwipeSuppressClickUntil && Date.now() < this._gridSwipeSuppressClickUntil) {
+        this._gridSwipeSuppressClickUntil = 0;
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    }, true);
+    const itemPager = document.createElement('div');
+    itemPager.className = 'urouro-item-pager';
+    const zukanSortBtn = document.createElement('button');
+    zukanSortBtn.type = 'button';
+    zukanSortBtn.className = 'urouro-zukan-sort-btn';
+    zukanSortBtn.addEventListener('click', () => this._cycleZukanSort());
+    const itemPrevBtn = document.createElement('button');
+    itemPrevBtn.type = 'button';
+    itemPrevBtn.className = 'urouro-shop-pager-btn';
+    itemPrevBtn.textContent = '‹';
+    itemPrevBtn.addEventListener('click', () => this._setItemBoxPage((this._itemBoxPageIndex || 0) - 1));
+    const itemPageLabel = document.createElement('span');
+    itemPageLabel.className = 'urouro-item-page-label';
+    const itemNextBtn = document.createElement('button');
+    itemNextBtn.type = 'button';
+    itemNextBtn.className = 'urouro-shop-pager-btn';
+    itemNextBtn.textContent = '›';
+    itemNextBtn.addEventListener('click', () => this._setItemBoxPage((this._itemBoxPageIndex || 0) + 1));
+    itemPager.appendChild(zukanSortBtn);
+    itemPager.appendChild(itemPrevBtn);
+    itemPager.appendChild(itemPageLabel);
+    itemPager.appendChild(itemNextBtn);
     const itemBoxEmpty = document.createElement('p');
     itemBoxEmpty.className = 'urouro-item-box-empty';
     const itemBoxShop = document.createElement('div');
@@ -1870,6 +1936,7 @@ class UrouroController {
     itemBox.appendChild(itemBoxHeader);
     itemBox.appendChild(itemBoxTabs);
     itemBox.appendChild(itemBoxGrid);
+    itemBox.appendChild(itemPager);
     itemBox.appendChild(itemBoxEmpty);
     itemBox.appendChild(itemBoxShop);
     itemBox.appendChild(itemBoxBalanceRow);
@@ -2330,6 +2397,11 @@ class UrouroController {
     this.itemBoxEl = itemBox;
     this.itemBoxTitle = itemBoxTitle;
     this.itemBoxGrid = itemBoxGrid;
+    this.itemPagerEl = itemPager;
+    this.zukanSortBtn = zukanSortBtn;
+    this.itemPrevBtn = itemPrevBtn;
+    this.itemNextBtn = itemNextBtn;
+    this.itemPageLabelEl = itemPageLabel;
     this.itemBoxEmpty = itemBoxEmpty;
     this.itemBoxShop = itemBoxShop;
     this.uroBalanceEl = uroBalanceEl;
@@ -4624,7 +4696,10 @@ class UrouroController {
                 ? tr('urouro.items.investTab')
                 : tr('urouro.itemBox');
         tab.addEventListener('click', () => {
-          if (this._itemBoxMode !== mode) this._countPanelOpen(mode);
+          if (this._itemBoxMode !== mode) {
+            this._countPanelOpen(mode);
+            this._itemBoxPageIndex = 0;
+          }
           this._itemBoxMode = mode;
           this._renderItemBox();
         });
@@ -4706,6 +4781,7 @@ class UrouroController {
     this.itemBoxGrid.replaceChildren();
     this.itemBoxGrid.classList.toggle('is-achievements', achMode);
     this.itemBoxGrid.classList.toggle('is-invest', investMode);
+    if (this.itemPagerEl) this.itemPagerEl.hidden = achMode || badgeMode || investMode;
     if (achMode) {
       this._renderAchievements();
       return;
@@ -4718,8 +4794,60 @@ class UrouroController {
       this._renderInvestment();
       return;
     }
-    if (!zukan) this._renderFaceFrameCells();
-    for (const item of items) {
+    // カバンは部位カテゴリページ（顔枠はあたまの末尾）。
+    // 図鑑は並び順で切り替え: カテゴリ順は同じページ分け、それ以外は9個ずつ
+    const sortMode = zukan ? this._zukanSortMode() : 'category';
+    let pages;
+    if (sortMode === 'category') {
+      const entries = items.map(item => ({ slot: item.slot, item }));
+      if (!zukan) {
+        for (const frame of UROURO_FACE_FRAMES) {
+          if (frame.id === 'square') continue;
+          if (sanitizeFaceFrame(this._equipment.faceFrame).owned.includes(frame.id)) {
+            entries.push({ slot: 'head', faceFrame: frame.id });
+          }
+        }
+      }
+      pages = categoryItemPages(entries).map(page => ({
+        label: zukan
+          ? `${tr(`urouro.itemCategory.${page.slot}`)} ${UROURO_ITEMS.filter(i => i.slot === page.slot && owned.has(i.id)).length} / ${UROURO_ITEMS.filter(i => i.slot === page.slot).length}`
+          : tr(`urouro.itemCategory.${page.slot}`),
+        entries: page.entries
+      }));
+    } else {
+      const lang = this._speechFallbackLang().startsWith('en') ? 'en' : 'ja';
+      const sorted = sortZukanItems(items, sortMode, item => tr(`urouro.item.${item.id}`), lang);
+      pages = paginateItems(sorted.map(item => ({ slot: item.slot, item })))
+        .map(entries => ({ label: '', entries }));
+    }
+    this._itemBoxPageCount = pages.length;
+    this._itemBoxPageIndex = Math.max(0, Math.min(pages.length - 1, this._itemBoxPageIndex || 0));
+    const page = pages[this._itemBoxPageIndex];
+    if (this.itemPagerEl) {
+      this.itemPagerEl.hidden = pages.length === 0;
+      if (this.zukanSortBtn) {
+        this.zukanSortBtn.hidden = !zukan;
+        this.zukanSortBtn.textContent = tr(`urouro.zukanSort.${sortMode}`);
+      }
+      if (this.itemPrevBtn) {
+        this.itemPrevBtn.disabled = this._itemBoxPageIndex <= 0;
+        this.itemPrevBtn.setAttribute('aria-label', tr('urouro.itemPage.prev'));
+      }
+      if (this.itemNextBtn) {
+        this.itemNextBtn.disabled = this._itemBoxPageIndex >= pages.length - 1;
+        this.itemNextBtn.setAttribute('aria-label', tr('urouro.itemPage.next'));
+      }
+      if (this.itemPageLabelEl && page) {
+        this.itemPageLabelEl.textContent = page.label
+          ? `${page.label}　${this._itemBoxPageIndex + 1} / ${pages.length}`
+          : `${this._itemBoxPageIndex + 1} / ${pages.length}`;
+      }
+    }
+    const pageEntries = page ? page.entries : [];
+    if (!zukan) {
+      this._renderFaceFrameCells(pageEntries.filter(e => e.faceFrame).map(e => e.faceFrame));
+    }
+    for (const item of pageEntries.filter(e => e.item).map(e => e.item)) {
       const isOwned = owned.has(item.id);
       const isEquipped = this._equipment.equipped[item.slot] === item.id;
       const btn = document.createElement('button');
@@ -4755,14 +4883,48 @@ class UrouroController {
       btn.addEventListener('click', () => this._equipFromBox(item.id));
       this.itemBoxGrid.appendChild(btn);
     }
+    // 空き枠は薄いプレースホルダで埋めて、ページをめくっても高さが跳ねないようにする
+    for (let i = pageEntries.length; i < UROURO_ITEM_PAGE_SIZE; i++) {
+      const cell = document.createElement('div');
+      cell.className = 'urouro-item-box-item is-empty-slot';
+      cell.setAttribute('aria-hidden', 'true');
+      this.itemBoxGrid.appendChild(cell);
+    }
+  }
+
+  /** 図鑑の並び順（localStorageに保存。既定は追加順） */
+  _zukanSortMode() {
+    if (!this._zukanSort) {
+      let saved = '';
+      try { saved = localStorage.getItem(UROURO_ZUKAN_SORT_KEY) || ''; } catch (_e) { }
+      this._zukanSort = UROURO_ZUKAN_SORTS.includes(saved) ? saved : 'added';
+    }
+    return this._zukanSort;
+  }
+
+  _cycleZukanSort() {
+    const next = UROURO_ZUKAN_SORTS[
+      (UROURO_ZUKAN_SORTS.indexOf(this._zukanSortMode()) + 1) % UROURO_ZUKAN_SORTS.length
+    ];
+    this._zukanSort = next;
+    try { localStorage.setItem(UROURO_ZUKAN_SORT_KEY, next); } catch (_e) { }
+    this._itemBoxPageIndex = 0;
+    this._renderItemBox();
+  }
+
+  _setItemBoxPage(index) {
+    const count = this._itemBoxPageCount || 1;
+    this._itemBoxPageIndex = Math.max(0, Math.min(count - 1, index));
+    this._renderItemBox();
   }
 
   /** 装備アイテム側の顔枠セル。買った形だけ並び、外すとデフォルトの四角になる */
-  _renderFaceFrameCells() {
+  _renderFaceFrameCells(frameIds = null) {
     const faceFrame = sanitizeFaceFrame(this._equipment.faceFrame);
     if (faceFrame.owned.length === 0) return;
     for (const frame of UROURO_FACE_FRAMES) {
       if (frame.id === 'square' || !faceFrame.owned.includes(frame.id)) continue;
+      if (frameIds && !frameIds.includes(frame.id)) continue;
       const isEquipped = faceFrame.current === frame.id;
       const btn = document.createElement('button');
       btn.type = 'button';

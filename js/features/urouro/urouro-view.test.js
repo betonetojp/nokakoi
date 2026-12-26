@@ -4156,6 +4156,39 @@ it('resizes history overlay by dragging its top handle within min/max', () => {
     // もう一度押すとまる顔に戻る
     frameCellsAfter[0].click();
     expect(view._equipment.faceFrame.current).toBe('circle');
+    // カバンは部位カテゴリページ（顔枠はあたまページの末尾）。空き枠で9枠固定
+    const pageLabel = () => container.querySelector('.urouro-item-page-label').textContent;
+    expect(pageLabel()).toContain('あたま');
+    expect(container.querySelectorAll('.urouro-item-box-grid .urouro-item-box-item')).toHaveLength(9);
+    // 図鑑は並び順を切り替えられる（追加順→カテゴリ順→名前順→レア度順）
+    container.querySelector('.urouro-item-box-tab[data-mode="zukan"]').click();
+    const sortBtn = container.querySelector('.urouro-zukan-sort-btn');
+    expect(sortBtn.hidden).toBe(false);
+    expect(sortBtn.textContent).toBe('追加順');
+    expect(pageLabel()).toContain('1 / 4');
+    sortBtn.click();
+    expect(sortBtn.textContent).toBe('カテゴリ順');
+    expect(pageLabel()).toContain('あたま');
+    expect(localStorage.getItem('urouro-zukan-sort')).toBe('category');
+    // グリッドの横スワイプでページめくり（左で次）
+    const gridEl = container.querySelector('.urouro-item-box-grid');
+    for (const [type, x, y] of [['touchstart', 250, 100], ['touchend', 170, 108]]) {
+      const ev = new Event(type, { bubbles: true, cancelable: true });
+      Object.defineProperty(ev, 'changedTouches', { value: [{ screenX: x, screenY: y }] });
+      gridEl.dispatchEvent(ev);
+    }
+    expect(pageLabel()).toContain('て');
+    sortBtn.click();
+    expect(sortBtn.textContent).toBe('名前順');
+    expect(pageLabel()).toContain('1 / 4');
+    const firstName = container.querySelector('.urouro-item-box-name').textContent;
+    expect(['いぬ', '？？？']).toContain(firstName);
+    sortBtn.click();
+    expect(sortBtn.textContent).toBe('レア度順');
+    sortBtn.click();
+    expect(sortBtn.textContent).toBe('追加順');
+    container.querySelector('.urouro-item-box-tab[data-mode="items"]').click();
+    expect(container.querySelector('.urouro-zukan-sort-btn').hidden).toBe(true);
     bagBtn.click();
     expect(bagBtn.classList.contains('is-active')).toBe(false);
     expect(bagBtn.getAttribute('aria-pressed')).toBe('false');

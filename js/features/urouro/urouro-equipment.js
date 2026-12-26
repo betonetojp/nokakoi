@@ -113,44 +113,86 @@ export function activeSeasonalEvents(date = new Date()) {
 // render: 装備時の位置微調整（dx, dy は px、size は font-size、rotate は deg）
 export const UROURO_ITEMS = [
   // --- 頭 ---
-  { id: 'straw-hat', slot: 'head', emoji: '👒', rarity: 'common', render: { dx: 0, dy: 0, size: 34, rotate: -6 } },
-  { id: 'cap', slot: 'head', emoji: '🧢', rarity: 'common', render: { dx: 2, dy: 2, size: 30, rotate: 4 } },
-  { id: 'sakura', slot: 'head', emoji: '🌸', rarity: 'common', render: { dx: 14, dy: 4, size: 22, rotate: 0 } },
-  { id: 'star-hairpin', slot: 'head', emoji: '⭐', rarity: 'super', render: { dx: -14, dy: 2, size: 22, rotate: -12 } },
-  { id: 'top-hat', slot: 'head', emoji: '🎩', rarity: 'rare', render: { dx: 0, dy: -2, size: 32, rotate: -4 } },
-  { id: 'crown', slot: 'head', emoji: '👑', rarity: 'legendary', render: { dx: 0, dy: 0, size: 32, rotate: 0 } },
+  { id: 'straw-hat', yomi: 'むぎわらぼうし', slot: 'head', emoji: '👒', rarity: 'common', render: { dx: 0, dy: 0, size: 34, rotate: -6 } },
+  { id: 'cap', yomi: 'きゃっぷ', slot: 'head', emoji: '🧢', rarity: 'common', render: { dx: 2, dy: 2, size: 30, rotate: 4 } },
+  { id: 'sakura', yomi: 'さくらのかみかざり', slot: 'head', emoji: '🌸', rarity: 'common', render: { dx: 14, dy: 4, size: 22, rotate: 0 } },
+  { id: 'star-hairpin', yomi: 'ほしのかみかざり', slot: 'head', emoji: '⭐', rarity: 'super', render: { dx: -14, dy: 2, size: 22, rotate: -12 } },
+  { id: 'top-hat', yomi: 'しるくはっと', slot: 'head', emoji: '🎩', rarity: 'rare', render: { dx: 0, dy: -2, size: 32, rotate: -4 } },
+  { id: 'crown', yomi: 'おうかん', slot: 'head', emoji: '👑', rarity: 'legendary', render: { dx: 0, dy: 0, size: 32, rotate: 0 } },
   // --- 手持ち ---
-  { id: 'balloon', slot: 'hand', emoji: '🎈', rarity: 'common', render: { dx: 0, dy: -16, size: 30, rotate: 0 } },
-  { id: 'flag', slot: 'hand', emoji: '🚩', rarity: 'common', render: { dx: 0, dy: -6, size: 28, rotate: 0 } },
-  { id: 'umbrella', slot: 'hand', emoji: '☂️', rarity: 'common', render: { dx: 0, dy: -4, size: 30, rotate: -24 } },
-  { id: 'lantern', slot: 'hand', emoji: '🏮', rarity: 'super', render: { dx: 0, dy: -2, size: 30, rotate: 0 } },
-  { id: 'microphone', slot: 'hand', emoji: '🎤', rarity: 'super', render: { dx: 0, dy: 0, size: 26, rotate: -10 } },
-  { id: 'teddy', slot: 'hand', emoji: '🧸', rarity: 'super', render: { dx: 0, dy: 0, size: 28, rotate: 0 } },
+  { id: 'balloon', yomi: 'ふうせん', slot: 'hand', emoji: '🎈', rarity: 'common', render: { dx: 0, dy: -16, size: 30, rotate: 0 } },
+  { id: 'flag', yomi: 'はた', slot: 'hand', emoji: '🚩', rarity: 'common', render: { dx: 0, dy: -6, size: 28, rotate: 0 } },
+  { id: 'umbrella', yomi: 'かさ', slot: 'hand', emoji: '☂️', rarity: 'common', render: { dx: 0, dy: -4, size: 30, rotate: -24 } },
+  { id: 'lantern', yomi: 'らんたん', slot: 'hand', emoji: '🏮', rarity: 'super', render: { dx: 0, dy: -2, size: 30, rotate: 0 } },
+  { id: 'microphone', yomi: 'まいく', slot: 'hand', emoji: '🎤', rarity: 'super', render: { dx: 0, dy: 0, size: 26, rotate: -10 } },
+  { id: 'teddy', yomi: 'ちいさいくま', slot: 'hand', emoji: '🧸', rarity: 'super', render: { dx: 0, dy: 0, size: 28, rotate: 0 } },
   // --- お供（1匹だけ連れて歩ける） ---
-  { id: 'cat', slot: 'companion', emoji: '🐈', rarity: 'epic', render: { size: 27, face: 'left' } },
-  { id: 'dog', slot: 'companion', emoji: '🐕', rarity: 'epic', render: { size: 27, face: 'left' } },
-  { id: 'bird', slot: 'companion', emoji: '🐦', rarity: 'epic', render: { size: 23, face: 'left' } },
-  { id: 'owl', slot: 'companion', emoji: '🦉', rarity: 'epic', render: { size: 25, face: 'front' } },
+  { id: 'cat', yomi: 'ねこ', slot: 'companion', emoji: '🐈', rarity: 'epic', render: { size: 27, face: 'left' } },
+  { id: 'dog', yomi: 'いぬ', slot: 'companion', emoji: '🐕', rarity: 'epic', render: { size: 27, face: 'left' } },
+  { id: 'bird', yomi: 'ことり', slot: 'companion', emoji: '🐦', rarity: 'epic', render: { size: 23, face: 'left' } },
+  { id: 'owl', yomi: 'ふくろう', slot: 'companion', emoji: '🦉', rarity: 'epic', render: { size: 25, face: 'front' } },
   // かたつむりは Windows/Android が左向き、Apple 系だけ右向き（実機確認済み）
-  { id: 'snail', slot: 'companion', emoji: '🐌', rarity: 'epic', render: { size: 25, face: 'left', faceApple: 'right' } },
+  { id: 'snail', yomi: 'かたつむり', slot: 'companion', emoji: '🐌', rarity: 'epic', render: { size: 25, face: 'left', faceApple: 'right' } },
   // --- クリスマス限定（12/20〜12/25） ---
-  { id: 'reindeer-hat', slot: 'head', emoji: '🦌', rarity: 'rare', event: 'christmas', render: { dx: 0, dy: -2, size: 28, rotate: 0 } },
-  { id: 'christmas-tree', slot: 'hand', emoji: '🎄', rarity: 'common', event: 'christmas', render: { dx: 0, dy: -8, size: 30, rotate: 0 } },
-  { id: 'present', slot: 'hand', emoji: '🎁', rarity: 'common', event: 'christmas', render: { dx: 0, dy: 0, size: 28, rotate: 0 } },
-  { id: 'bell', slot: 'hand', emoji: '🔔', rarity: 'rare', event: 'christmas', render: { dx: 0, dy: 0, size: 26, rotate: 10 } },
-  { id: 'snowman', slot: 'companion', emoji: '⛄', rarity: 'epic', event: 'christmas', render: { size: 27, face: 'front' } },
+  { id: 'reindeer-hat', yomi: 'となかいぼうし', slot: 'head', emoji: '🦌', rarity: 'rare', event: 'christmas', render: { dx: 0, dy: -2, size: 28, rotate: 0 } },
+  { id: 'christmas-tree', yomi: 'くりすますつりー', slot: 'hand', emoji: '🎄', rarity: 'common', event: 'christmas', render: { dx: 0, dy: -8, size: 30, rotate: 0 } },
+  { id: 'present', yomi: 'ぷれぜんと', slot: 'hand', emoji: '🎁', rarity: 'common', event: 'christmas', render: { dx: 0, dy: 0, size: 28, rotate: 0 } },
+  { id: 'bell', yomi: 'べる', slot: 'hand', emoji: '🔔', rarity: 'rare', event: 'christmas', render: { dx: 0, dy: 0, size: 26, rotate: 10 } },
+  { id: 'snowman', yomi: 'ゆきだるま', slot: 'companion', emoji: '⛄', rarity: 'epic', event: 'christmas', render: { size: 27, face: 'front' } },
   // --- 正月限定（12/26〜1/7）。クリスマスと同型: 頭rare／手持ちcommon×2／手持ちrare／お供epic ---
-  { id: 'kagami-mochi', slot: 'head', emoji: '🍊', rarity: 'rare', event: 'newyear', render: { dx: 0, dy: -2, size: 28, rotate: 0 } },
-  { id: 'hagoita', slot: 'hand', emoji: '🏸', rarity: 'common', event: 'newyear', render: { dx: 0, dy: -4, size: 28, rotate: -10 } },
-  { id: 'fukubukuro', slot: 'hand', emoji: '🛍️', rarity: 'common', event: 'newyear', render: { dx: 0, dy: 0, size: 28, rotate: 0 } },
-  { id: 'hamaya', slot: 'hand', emoji: '🏹', rarity: 'rare', event: 'newyear', render: { dx: 0, dy: 0, size: 28, rotate: 0 } },
-  { id: 'sheep', slot: 'companion', emoji: '🐑', rarity: 'epic', event: 'newyear', render: { size: 27, face: 'left' } },
+  { id: 'kagami-mochi', yomi: 'かがみもち', slot: 'head', emoji: '🍊', rarity: 'rare', event: 'newyear', render: { dx: 0, dy: -2, size: 28, rotate: 0 } },
+  { id: 'hagoita', yomi: 'はごいた', slot: 'hand', emoji: '🏸', rarity: 'common', event: 'newyear', render: { dx: 0, dy: -4, size: 28, rotate: -10 } },
+  { id: 'fukubukuro', yomi: 'ふくぶくろ', slot: 'hand', emoji: '🛍️', rarity: 'common', event: 'newyear', render: { dx: 0, dy: 0, size: 28, rotate: 0 } },
+  { id: 'hamaya', yomi: 'はまや', slot: 'hand', emoji: '🏹', rarity: 'rare', event: 'newyear', render: { dx: 0, dy: 0, size: 28, rotate: 0 } },
+  { id: 'sheep', yomi: 'ひつじ', slot: 'companion', emoji: '🐑', rarity: 'epic', event: 'newyear', render: { size: 27, face: 'left' } },
   // --- 年末宝くじの景品（ドロップには出ない。描画は券の形＋色分け） ---
-  { id: 'lottery-gold', slot: 'hand', emoji: '🎫', rarity: 'legendary', lottery: true, draw: 'ticket-gold', render: { dx: 0, dy: 0, size: 30, rotate: -8 } },
-  { id: 'lottery-silver', slot: 'hand', emoji: '🎫', rarity: 'epic', lottery: true, draw: 'ticket-silver', render: { dx: 0, dy: 0, size: 30, rotate: -8 } },
-  { id: 'lottery-bronze', slot: 'hand', emoji: '🎫', rarity: 'super', lottery: true, draw: 'ticket-bronze', render: { dx: 0, dy: 0, size: 30, rotate: -8 } },
-  { id: 'lottery-hazure', slot: 'hand', emoji: '🎫', rarity: 'common', lottery: true, draw: 'ticket-hazure', render: { dx: 0, dy: 0, size: 30, rotate: -8 } }
+  { id: 'lottery-gold', yomi: 'きんのうろくじ', slot: 'hand', emoji: '🎫', rarity: 'legendary', lottery: true, draw: 'ticket-gold', render: { dx: 0, dy: 0, size: 30, rotate: -8 } },
+  { id: 'lottery-silver', yomi: 'ぎんのうろくじ', slot: 'hand', emoji: '🎫', rarity: 'epic', lottery: true, draw: 'ticket-silver', render: { dx: 0, dy: 0, size: 30, rotate: -8 } },
+  { id: 'lottery-bronze', yomi: 'どうのうろくじ', slot: 'hand', emoji: '🎫', rarity: 'super', lottery: true, draw: 'ticket-bronze', render: { dx: 0, dy: 0, size: 30, rotate: -8 } },
+  { id: 'lottery-hazure', yomi: 'はずれうろくじ', slot: 'hand', emoji: '🎫', rarity: 'common', lottery: true, draw: 'ticket-hazure', render: { dx: 0, dy: 0, size: 30, rotate: -8 } }
 ];
+
+
+// --- カバン・図鑑のページ分けと並び順 ---
+export const UROURO_ITEM_PAGE_SIZE = 9;
+export const UROURO_ITEM_CATEGORIES = ['head', 'hand', 'companion'];
+export const UROURO_ZUKAN_SORTS = ['added', 'category', 'name', 'rarity'];
+const UROURO_RARITY_RANK = { common: 0, rare: 1, super: 2, epic: 3, legendary: 4 };
+
+/** 図鑑の並び替え。added=カタログ（追加）順、category=部位順（部位内は追加順）、
+ *  name=名前順（日本語は読み仮名の50音順、英語は英名順）、rarity=レア度の高い順 */
+export function sortZukanItems(items, mode, nameOf, lang = 'ja') {
+  const list = [...items];
+  if (mode === 'category') {
+    return list.sort((a, b) =>
+      UROURO_ITEM_CATEGORIES.indexOf(a.slot) - UROURO_ITEM_CATEGORIES.indexOf(b.slot));
+  }
+  if (mode === 'name') {
+    const key = lang === 'en' ? (item) => nameOf(item) : (item) => item.yomi || nameOf(item);
+    return list.sort((a, b) => key(a).localeCompare(key(b), lang === 'en' ? 'en' : 'ja'));
+  }
+  if (mode === 'rarity') {
+    return list.sort((a, b) => (UROURO_RARITY_RANK[b.rarity] || 0) - (UROURO_RARITY_RANK[a.rarity] || 0));
+  }
+  return list;
+}
+
+/** 9枠ずつのページに割る（空なら空配列） */
+export function paginateItems(entries, size = UROURO_ITEM_PAGE_SIZE) {
+  const pages = [];
+  for (let i = 0; i < entries.length; i += size) pages.push(entries.slice(i, i + size));
+  return pages;
+}
+
+/** 部位カテゴリごとのページ。entries は slot を持つこと。空カテゴリは出さない */
+export function categoryItemPages(entries) {
+  const pages = [];
+  for (const slot of UROURO_ITEM_CATEGORIES) {
+    const inSlot = entries.filter(e => e.slot === slot);
+    for (const chunk of paginateItems(inSlot)) pages.push({ slot, entries: chunk });
+  }
+  return pages;
+}
 
 const ITEM_BY_ID = new Map(UROURO_ITEMS.map(item => [item.id, item]));
 

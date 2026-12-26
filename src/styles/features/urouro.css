@@ -1189,9 +1189,9 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   container-type: inline-size;
   width: min(340px, calc(100% - 20px));
   /* 下部のアクション／投稿ボタン（下74px帯）には被らないよう、上端54pxから
-     ボタン帯＋余白10pxを引いた高さまで伸ばす。画面が低いときも重ならない
+     ボタン上端（下66px）＋余白4px（上の隙間2pxの2倍）を引いた高さまで伸ばす。画面が低いときも重ならない
      （2026-12-21 べったん指摘: 72%上限では短く、低い画面でボタンと重なった） */
-  max-height: min(calc(100% - 54px - 84px), 560px);
+  max-height: min(calc(100% - 54px - 70px), 720px);
   display: flex;
   flex-direction: column;
   padding: 12px;
@@ -1305,6 +1305,49 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
     font-size: 8px;
     padding: 0 4px;
   }
+}
+
+/* カバン・図鑑のページめくり行（図鑑では並び順ボタンも並ぶ） */
+.urouro-item-pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 8px;
+  flex-shrink: 0;
+}
+.urouro-item-pager[hidden] {
+  display: none;
+}
+.urouro-item-page-label {
+  min-width: 110px;
+  text-align: center;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #475569;
+  white-space: nowrap;
+}
+.urouro-zukan-sort-btn {
+  margin-right: auto;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(203, 213, 225, 0.9);
+  background: #f8fafc;
+  color: #475569;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.urouro-zukan-sort-btn[hidden] {
+  display: none;
+}
+/* ページの空き枠（高さ固定用の薄いプレースホルダ） */
+.urouro-item-box-item.is-empty-slot {
+  border-style: dashed;
+  background: transparent;
+  min-height: 74px;
+  cursor: default;
 }
 
 .urouro-item-box-empty {
@@ -2880,8 +2923,8 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   right: 10px;
   top: 54px;
   width: min(300px, calc(100% - 20px));
-  /* 他のパネルと共通: 下部のボタン帯（74px）＋余白10pxには被らない高さまで */
-  max-height: min(calc(100% - 54px - 84px), 560px);
+  /* 他のパネルと共通: 下部ボタン上端（下66px）＋余白4px（上の隙間2pxの2倍）には被らない高さまで */
+  max-height: min(calc(100% - 54px - 70px), 720px);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -3060,7 +3103,7 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   top: 54px;
   width: min(300px, calc(100% - 20px));
   /* もちものパネルと同じく、下部のボタン帯には被らない高さまで */
-  max-height: min(calc(100% - 54px - 84px), 560px);
+  max-height: min(calc(100% - 54px - 70px), 720px);
   display: flex;
   flex-direction: column;
   padding: 10px 12px;
@@ -3506,8 +3549,8 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   /* 他のパネルと共通: ボタン（上8px・高さ44px）のすぐ下54pxから */
   top: 54px;
   width: min(420px, calc(100% - 20px));
-  /* 他のパネルと共通: 下部のボタン帯（74px）＋余白10pxには被らない高さまで */
-  max-height: min(calc(100% - 54px - 84px), 560px);
+  /* 他のパネルと共通: 下部ボタン上端（下66px）＋余白4px（上の隙間2pxの2倍）には被らない高さまで */
+  max-height: min(calc(100% - 54px - 70px), 720px);
   display: flex;
   flex-direction: column;
   padding: 10px 12px;
