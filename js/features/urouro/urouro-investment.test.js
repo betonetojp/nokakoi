@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   INVEST_MAX_STAKE,
+  investmentChartSeries,
   investmentEntry,
   investmentHistory,
   investmentMarketFor,
@@ -22,6 +23,16 @@ import { jstDateKey, uroBalance } from './urouro-equipment.js';
 const NOW = Date.UTC(2026, 11, 22, 3, 0, 0);
 const TODAY = '2026-12-22';
 const YESTERDAY = '2026-12-21';
+
+describe('investmentChartSeries', () => {
+  it('ends yesterday and never includes today', () => {
+    const series = investmentChartSeries('2026-12-26', 30);
+    expect(series).toHaveLength(30);
+    expect(series[series.length - 1].dateKey).toBe('2026-12-25');
+    expect(series.some((point) => point.dateKey === '2026-12-26')).toBe(false);
+    expect(series[series.length - 1].index).toBeGreaterThan(0);
+  });
+});
 
 describe('investmentMarketFor', () => {
   it('is deterministic for the same date and differs across dates', () => {

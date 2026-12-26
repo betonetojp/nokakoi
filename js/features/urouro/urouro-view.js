@@ -46,6 +46,7 @@ import {
   INVEST_STAKE_CHOICES,
   investmentEntry,
   investmentHistory,
+  investmentChartSeries,
   investmentMarketFor,
   investmentMonthlyTotals,
   investmentStats,
@@ -408,6 +409,7 @@ const FALLBACK_TEXT = {
   'urouro.plazaPost.reward': '広場投稿ボーナス',
   'urouro.items.investTab': '投資',
   'urouro.invest.title': 'ウーロ投資',
+  'urouro.invest.chart': 'ウーロ相場（14日・昨日まで）',
   'urouro.invest.balance': '残高 {balance}ウーロ',
   'urouro.invest.escrowNote': '（{stake}ウーロ預け中）',
   'urouro.invest.yesterday': '昨日の結果（{date}）',
@@ -5154,6 +5156,36 @@ class UrouroController {
         grid.appendChild(el('div', 'urouro-invest-note', tr('urouro.lottery.none')));
       }
       return;
+    }
+
+    // 相場の簡易グラフ（昨日まで14日、高さは小さく）
+    const chartSeries = investmentChartSeries(todayKey, 14);
+    if (chartSeries.length > 1) {
+      const chartBox = el('div', 'urouro-invest-chart');
+      chartBox.appendChild(el('span', 'urouro-invest-chart-label', tr('urouro.invest.chart')));
+      const values = chartSeries.map((point) => point.index);
+      const min = Math.min(...values);
+      const max = Math.max(...values);
+      const span = Math.max(1, max - min);
+      const points = chartSeries.map((point, i) => {
+        const x = (i / (chartSeries.length - 1)) * 100;
+        const y = 34 - ((point.index - min) / span) * 30;
+        return `${x.toFixed(1)},${y.toFixed(1)}`;
+      }).join(' ');
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      svg.setAttribute('viewBox', '0 0 100 38');
+      svg.setAttribute('preserveAspectRatio', 'none');
+      svg.setAttribute('class', 'urouro-invest-chart-svg');
+      svg.setAttribute('aria-hidden', 'true');
+      const line = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
+      line.setAttribute('points', points);
+      line.setAttribute('fill', 'none');
+      line.setAttribute('stroke', 'currentColor');
+      line.setAttribute('stroke-width', '1.6');
+      line.setAttribute('vector-effect', 'non-scaling-stroke');
+      svg.appendChild(line);
+      chartBox.appendChild(svg);
+      grid.appendChild(chartBox);
     }
 
     // 昨日の結果（直近の精算済み）

@@ -1179,6 +1179,7 @@
   "urouro.plazaPost.reward": "広場投稿ボーナス",
   "urouro.items.investTab": "投資",
   "urouro.invest.title": "ウーロ投資",
+  "urouro.invest.chart": "ウーロ相場（14日・昨日まで）",
   "urouro.invest.balance": "残高 {balance}ウーロ",
   "urouro.invest.escrowNote": "（{stake}ウーロ預け中）",
   "urouro.invest.yesterday": "昨日の結果（{date}）",

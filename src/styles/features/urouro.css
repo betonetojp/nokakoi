@@ -2126,6 +2126,23 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   font-size: 0.78rem;
   color: #64748b;
 }
+.urouro-invest-chart {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--accent);
+}
+.urouro-invest-chart-label {
+  flex: 0 0 auto;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #64748b;
+}
+.urouro-invest-chart-svg {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 38px;
+}
 .urouro-invest-result {
   padding: 8px 10px;
   border-radius: 10px;

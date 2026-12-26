@@ -91,6 +91,28 @@ export function investmentMarketFor(dateKey) {
 }
 
 /**
+ * 相場グラフ用: 今日を除く直近 days 日の指数（開始100）。
+ * 今日の結果は注文前に見せないため、系列は昨日まで。
+ */
+export function investmentChartSeries(todayKey, days = 30) {
+  const date = String(todayKey || '');
+  if (!INVEST_DATE_PATTERN.test(date)) return [];
+  const n = Math.max(2, Math.min(90, Math.floor(Number(days) || 30)));
+  const base = Date.parse(`${date}T00:00:00Z`);
+  if (!Number.isFinite(base)) return [];
+  let index = 100;
+  const series = [];
+  for (let i = n; i >= 1; i--) {
+    const key = new Date(base - i * 86400000).toISOString().slice(0, 10);
+    const market = investmentMarketFor(key);
+    if (!market) continue;
+    index *= 1 + market.returnPct / 100;
+    series.push({ dateKey: key, returnPct: market.returnPct, index: Math.round(index * 10) / 10 });
+  }
+  return series;
+}
+
+/**
  * 精算の増減（ウーロ）。賭け金 × 変動率を向きで符号付けし、
  * 四捨五入（0.5 は絶対値の大きい方へ）する。損失は賭け金全額が下限。
  */

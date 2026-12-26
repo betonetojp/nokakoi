@@ -1179,6 +1179,7 @@
   "urouro.plazaPost.reward": "Plaza post bonus",
   "urouro.items.investTab": "Invest",
   "urouro.invest.title": "Uro investment",
+  "urouro.invest.chart": "Uro market (14 days, to yesterday)",
   "urouro.invest.balance": "Balance: {balance} uro",
   "urouro.invest.escrowNote": "({stake} uro held)",
   "urouro.invest.yesterday": "Yesterday ({date})",
