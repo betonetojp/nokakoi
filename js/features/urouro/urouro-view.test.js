@@ -2875,7 +2875,7 @@ describe('urouro-view', () => {
     pauseUrouroView();
   });
 
-  it('pre-renders notifications while panel is closed and updates on new arrivals', () => {
+  it('defers notification panel rendering until opened and clears DOM on pause', () => {
     const myPk = 'a'.repeat(64);
     localStorage.setItem('pubkey', myPk);
     const nowSec = Math.floor(Date.now() / 1000);
@@ -2897,31 +2897,38 @@ describe('urouro-view', () => {
 
     const bell = container.querySelector('.urouro-notif-btn');
     const panel = container.querySelector('.urouro-notif-panel');
-    // 閉じている間に事前描画されている
+    // 閉じている間は描画しない（新着が来ても同様）
     expect(panel.hidden).toBe(true);
-    let rows = panel.querySelectorAll('.urouro-notif-list .event');
-    expect(rows.length).toBe(1);
-    expect(rows[0].dataset.eventId).toBe('n1');
-    const callsAfterPrerender = mocks.renderEvent.mock.calls.length;
+    expect(panel.querySelectorAll('.urouro-notif-list .event').length).toBe(0);
+    expect(mocks.renderEvent).not.toHaveBeenCalled();
 
-    // 新着が来たら閉じたまま事前描画が更新される
     const second = { id: 'n2', pubkey: 'c'.repeat(64), kind: 1, created_at: nowSec - 10, content: 'ふたつめ', tags: [['p', myPk]] };
     state.feeds.mentions.list.unshift(second);
     state.feeds.mentions.map.set(second.id, second);
     window.dispatchEvent(new CustomEvent('nokakoi:followsUpdated'));
-    rows = panel.querySelectorAll('.urouro-notif-list .event');
-    expect(rows.length).toBe(2);
-    expect(rows[0].dataset.eventId).toBe('n2');
+    expect(panel.querySelectorAll('.urouro-notif-list .event').length).toBe(0);
+    expect(mocks.renderEvent).not.toHaveBeenCalled();
 
-    // 開いても描き直さない（事前描画をそのまま見せる）
-    const callsBeforeOpen = mocks.renderEvent.mock.calls.length;
-    expect(callsBeforeOpen).toBeGreaterThan(callsAfterPrerender);
+    // 開いた瞬間にまとめて描画される
     bell.click();
     expect(panel.hidden).toBe(false);
-    expect(mocks.renderEvent.mock.calls.length).toBe(callsBeforeOpen);
-    expect(panel.querySelectorAll('.urouro-notif-list .event').length).toBe(2);
+    const rows = panel.querySelectorAll('.urouro-notif-list .event');
+    expect(rows.length).toBe(2);
+    expect(rows[0].dataset.eventId).toBe('n2');
+    const callsAfterOpen = mocks.renderEvent.mock.calls.length;
+    expect(callsAfterOpen).toBeGreaterThan(0);
 
+    // 閉じて開き直しても変化がなければ再描画しない
+    bell.click();
+    expect(panel.hidden).toBe(true);
+    bell.click();
+    expect(panel.hidden).toBe(false);
+    expect(mocks.renderEvent.mock.calls.length).toBe(callsAfterOpen);
+
+    // pause() で DOM が解放される
     pauseUrouroView();
+    expect(panel.hidden).toBe(true);
+    expect(panel.querySelectorAll('.urouro-notif-list .event').length).toBe(0);
   });
 
   it('hides notification bell when logged out or read-only', () => {
@@ -4447,22 +4454,51 @@ it('resizes history overlay by dragging its top handle within min/max', () => {
     pauseUrouroView();
   });
 
-  it('enforces CSS regressions for sky particles, nested filters, hidden composer, and ptr indicator', () => {
+  it('toggles body.urouro-active on resume and pause', () => {
+    const state = makeState({ pubkey: null });
+    const sm = makeSettingsManager();
+    getAppState.mockReturnValue(state);
+    getSettingsManager.mockReturnValue(sm);
+
+    const container = document.getElementById('feed-urouro');
+    initUrouroView(container, state, sm);
+    expect(document.body.classList.contains('urouro-active')).toBe(false);
+
+    resumeUrouroView();
+    expect(document.body.classList.contains('urouro-active')).toBe(true);
+
+    pauseUrouroView();
+    expect(document.body.classList.contains('urouro-active')).toBe(false);
+  });
+
+  it('enforces CSS regressions for sky canvas, mesh glows, zero drop-shadow, and urouro-active glass-off', () => {
     const urouroCss = readFileSync(join(process.cwd(), 'src/styles/features/urouro.css'), 'utf8');
     const composerCss = readFileSync(join(process.cwd(), 'src/styles/features/composer.css'), 'utf8');
     const ptrCss = readFileSync(join(process.cwd(), 'src/styles/components/pull-to-refresh.css'), 'utf8');
     const topbarCss = readFileSync(join(process.cwd(), 'src/styles/layout/topbar.css'), 'utf8');
+    const tabCss = readFileSync(join(process.cwd(), 'src/styles/layout/tab.css'), 'utf8');
+    const modalCss = readFileSync(join(process.cwd(), 'src/styles/components/modal.css'), 'utf8');
 
-    const skyParticleBlock = urouroCss.match(/\.urouro-sky-particle \{([^}]*)\}/)?.[1] || '';
-    expect(skyParticleBlock).not.toContain('will-change');
-
-    const skyFallBlock = urouroCss.match(/@keyframes urouro-sky-fall \{([\s\S]*?)\n\}/)?.[1] || '';
-    const rainFallBlock = urouroCss.match(/@keyframes urouro-rain-fall \{([\s\S]*?)\n\}/)?.[1] || '';
-    expect(skyFallBlock).not.toMatch(/\btop\s*:/);
-    expect(rainFallBlock).not.toMatch(/\btop\s*:/);
+    expect(urouroCss).toContain('.urouro-sky-canvas');
+    expect(urouroCss).not.toContain('.urouro-sky-particle');
+    expect(urouroCss).not.toContain('@keyframes urouro-sky-fall');
+    expect(urouroCss).not.toContain('@keyframes urouro-rain-fall');
+    expect(urouroCss).not.toContain('drop-shadow(');
 
     const skyIdleBlock = urouroCss.match(/\.urouro-sky-layer\.is-idle \{([^}]*)\}/)?.[1] || '';
     expect(skyIdleBlock).toContain('display: none;');
+
+    const lanternBeforeBlock = urouroCss.match(/\.urouro-stage\[data-sky='night'\] \.urouro-equip\.is-lantern::before \{([^}]*)\}/)?.[1] || '';
+    expect(lanternBeforeBlock).toContain('radial-gradient');
+    expect(lanternBeforeBlock).toContain('urouro-lantern-flicker');
+    expect(lanternBeforeBlock).not.toContain('filter:');
+
+    const starBlock = urouroCss.match(/\.urouro-stage\[data-sky='night'\] \.urouro-equip\.is-star-hairpin \{([^}]*)\}/)?.[1] || '';
+    expect(starBlock).not.toContain('animation:');
+    const starBeforeBlock = urouroCss.match(/\.urouro-stage\[data-sky='night'\] \.urouro-equip\.is-star-hairpin::before \{([^}]*)\}/)?.[1] || '';
+    expect(starBeforeBlock).toContain('radial-gradient');
+    expect(starBeforeBlock).toContain('urouro-star-halo-twinkle');
+    expect(starBeforeBlock).not.toContain('filter:');
 
     const equipSvgBlock = urouroCss.match(/\.urouro-equip svg \{([^}]*)\}/)?.[1] || '';
     expect(equipSvgBlock).not.toContain('filter:');
@@ -4481,8 +4517,13 @@ it('resizes history overlay by dragging its top handle within min/max', () => {
     const composerSecBlock = composerCss.match(/#composer\.composer-floating button\.secondary,\s*#composer\.floating button\.secondary \{([^}]*)\}/)?.[1] || '';
     expect(composerSecBlock).not.toContain('backdrop-filter');
 
+    expect(topbarCss).toContain('body.urouro-active .topbar');
+    expect(tabCss).toContain('body.urouro-active .tabs');
+    expect(composerCss).toContain('body.urouro-active #composer.composer-floating');
     expect(ptrCss).toContain('.ptr-indicator:not(.ptr-pulling):not(.ptr-refreshing)');
     expect(ptrCss).toContain('body.no-glass-effect .ptr-indicator');
+    expect(ptrCss).toContain('body.urouro-active .ptr-indicator');
+    expect(modalCss).toContain('body.urouro-active .modal');
     const ptrBaseBlock = ptrCss.match(/\.ptr-indicator \{([^}]*)\}/)?.[1] || '';
     expect(ptrBaseBlock).not.toContain('backdrop-filter');
   });

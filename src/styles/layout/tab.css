@@ -116,8 +116,9 @@ body.theme-light .tabs {
 .feed.active { display: block; min-height: calc(100vh - 100px); overflow-anchor: none; }
 .feed.active.back-scrolling { overflow-anchor: auto; }
 
-/* すりガラス（半透明）無効化設定時 */
-body.no-glass-effect .tabs {
+/* すりガラス（半透明）無効化設定時・うろうろ表示中 */
+body.no-glass-effect .tabs,
+body.urouro-active .tabs {
   background: var(--bg);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;

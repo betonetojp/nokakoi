@@ -42,7 +42,8 @@ html, body {
   -webkit-backdrop-filter: blur(12px);
 }
 
-body.no-glass-effect .ptr-indicator {
+body.no-glass-effect .ptr-indicator,
+body.urouro-active .ptr-indicator {
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
 }

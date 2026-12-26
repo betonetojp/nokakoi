@@ -678,6 +678,20 @@ export class UrouroRenderer {
     this.skyLayer = document.createElement('div');
     this.skyLayer.className = 'urouro-sky-layer';
     this.skyLayer.setAttribute('aria-hidden', 'true');
+    this.skyCanvas = document.createElement('canvas');
+    this.skyCanvas.className = 'urouro-sky-canvas';
+    this.skyCanvas.setAttribute('aria-hidden', 'true');
+    this.skyCanvas.width = 0;
+    this.skyCanvas.height = 0;
+    this.skyCanvas.hidden = true;
+    this.skyLayer.appendChild(this.skyCanvas);
+    this._skyCtx = typeof this.skyCanvas.getContext === 'function'
+      ? this.skyCanvas.getContext('2d') : null;
+    this._skyCanvasW = 0;
+    this._skyCanvasH = 0;
+    this._skyAlpha = 0;
+    this._skyLastSyncMs = 0;
+    this._skyVisibleCount = 0;
 
     this.fxLayer = document.createElement('div');
     this.fxLayer.className = 'urouro-fx-layer';
@@ -700,7 +714,6 @@ export class UrouroRenderer {
     this._transientFxEls = [];
     this._skySeason = 'none';
     this._skyFalling = false;
-    this._skyFadeTimer = null;
     this._skyParticles = [];
     this.skyLayer.classList.add('is-idle');
     this._crowded = false;
@@ -741,6 +754,25 @@ export class UrouroRenderer {
     this._coinAnchorId = null;
   }
 
+  _resetSkyCanvas() {
+    this._skyAlpha = 0;
+    this._skyLastSyncMs = 0;
+    if (this.skyLayer) {
+      this.skyLayer.classList.remove('is-falling');
+      this.skyLayer.classList.add('is-idle');
+    }
+    if (this.skyCanvas) {
+      if (this._skyCtx && this.skyCanvas.width > 0 && this.skyCanvas.height > 0) {
+        try { this._skyCtx.clearRect(0, 0, this.skyCanvas.width, this.skyCanvas.height); } catch (_e) { }
+      }
+      this.skyCanvas.width = 0;
+      this.skyCanvas.height = 0;
+      this._skyCanvasW = 0;
+      this._skyCanvasH = 0;
+      this.skyCanvas.hidden = true;
+    }
+  }
+
   /** 空の状態を反映する（時刻・季節・間欠の降雪/桜吹雪） */
   setSky({ sky, season, falling }) {
     if (this.stageEl.dataset.sky !== sky) {
@@ -753,64 +785,65 @@ export class UrouroRenderer {
     const hasParticles = season === 'snow' || season === 'sakura' || season === 'rain';
     if (this._skySeason !== season) {
       this._skySeason = season;
-      this.skyLayer.replaceChildren();
       this._skyParticles = [];
       if (hasParticles) {
         const count = season === 'rain' ? 28 : 20;
         for (let i = 0; i < count; i++) {
-          const p = document.createElement('span');
-          p.className = `urouro-sky-particle is-${season}`;
           if (season === 'rain') {
-            p.style.left = `${(Math.random() * 104 - 2).toFixed(1)}%`;
-            p.style.height = `${(11 + Math.random() * 8).toFixed(1)}px`;
-            p.style.animationDuration = `${(0.65 + Math.random() * 0.45).toFixed(2)}s`;
-            p.style.animationDelay = `${(-Math.random() * 1.2).toFixed(2)}s`;
+            this._skyParticles.push({
+              x: Math.random(),
+              y: Math.random(),
+              len: 10 + Math.random() * 7,
+              speed: 1.0 + Math.random() * 0.65
+            });
+          } else if (season === 'snow') {
+            this._skyParticles.push({
+              x: Math.random(),
+              y: Math.random(),
+              size: 2.5 + Math.random() * 2.5,
+              speed: 0.06 + Math.random() * 0.07,
+              swayAmp: 8 + Math.random() * 14,
+              swayFreq: 0.8 + Math.random() * 0.8,
+              phase: Math.random() * Math.PI * 2,
+              sparkle: i % 4 === 0
+            });
           } else {
-            const size = season === 'snow' ? 3 + Math.random() * 4 : 6 + Math.random() * 5;
-            p.style.left = `${(Math.random() * 100).toFixed(1)}%`;
-            p.style.width = `${size.toFixed(1)}px`;
-            p.style.height = `${size.toFixed(1)}px`;
-            p.style.animationDuration = `${(7 + Math.random() * 7).toFixed(1)}s`;
-            p.style.animationDelay = `${(-Math.random() * 14).toFixed(1)}s`;
-            p.style.setProperty('--urouro-sway', `${(10 + Math.random() * 26).toFixed(0)}px`);
+            this._skyParticles.push({
+              x: Math.random(),
+              y: Math.random(),
+              size: 4.5 + Math.random() * 2.5,
+              speed: 0.07 + Math.random() * 0.06,
+              swayAmp: 12 + Math.random() * 16,
+              swayFreq: 1.0 + Math.random() * 0.8,
+              phase: Math.random() * Math.PI * 2,
+              rot: Math.random() * Math.PI * 2,
+              rotSpeed: 1.2 + Math.random() * 1.2
+            });
           }
-          this.skyLayer.appendChild(p);
-          this._skyParticles.push(p);
         }
       }
       this._applySkyParticleCrowd();
     }
-    const isFalling = !!falling && hasParticles;
-    const wasFalling = this._skyFalling;
+    const isFalling = !!falling && hasParticles && !this.reducedMotion;
     this._skyFalling = isFalling;
-    if (this._skyFadeTimer != null) {
-      clearTimeout(this._skyFadeTimer);
-      this._skyFadeTimer = null;
-    }
     if (isFalling) {
       this.skyLayer.classList.remove('is-idle');
       this.skyLayer.classList.add('is-falling');
+      if (this._skyAlpha <= 0) this._skyAlpha = 0.02;
     } else {
       this.skyLayer.classList.remove('is-falling');
-      if (wasFalling && this._skyParticles.length > 0) {
-        this._skyFadeTimer = setTimeout(() => {
-          this._skyFadeTimer = null;
-          if (!this._skyFalling && this.skyLayer) {
-            this.skyLayer.classList.add('is-idle');
-          }
-        }, 8200);
-      } else {
-        this.skyLayer.classList.add('is-idle');
+      if (!hasParticles || this.reducedMotion || this._skyAlpha <= 0) {
+        this._resetSkyCanvas();
       }
     }
   }
 
-  /** 混雑時は空の粒子を間引く（要素は残し、表示だけ切り替える） */
+  /** 混雑時は空の粒子描画数を間引く */
   _applySkyParticleCrowd() {
-    const visible = skyParticleVisibleCount(this._skySeason, this._crowded);
-    this._skyParticles.forEach((p, i) => {
-      writeStyleCached(p, 'display', i < visible ? '' : 'none');
-    });
+    this._skyVisibleCount = Math.min(
+      this._skyParticles.length,
+      skyParticleVisibleCount(this._skySeason, this._crowded)
+    );
   }
 
   /** アクションの漫符（🎵🎶✨💨👋）を頭の上あたりにふわっと出す */
@@ -947,10 +980,7 @@ export class UrouroRenderer {
   }
 
   clear() {
-    if (this._skyFadeTimer != null) {
-      clearTimeout(this._skyFadeTimer);
-      this._skyFadeTimer = null;
-    }
+    this._resetSkyCanvas();
 
     for (const tid of this._fxTimers) {
       clearTimeout(tid);
@@ -1742,7 +1772,6 @@ export class UrouroRenderer {
     if (!engine) return;
     const nowMs = Date.now();
     this._syncFrame = (this._syncFrame || 0) + 1;
-    writeStyleCached(this.skyLayer, '--urouro-sky-h', `${Math.max(1, Math.round(engine.height))}px`);
     this._avatarCount = engine.avatars.size;
     this._maxAvatars = engine.maxAvatars;
     const crowded = isCrowdedPlaza(this._avatarCount, this._maxAvatars);
@@ -1750,6 +1779,7 @@ export class UrouroRenderer {
       this._crowded = crowded;
       this._applySkyParticleCrowd();
     }
+    this._syncSkyCanvas(engine, nowMs);
 
     // 1. 退場済みアバターを DOM から削除
     for (const [pk, entry] of this.avatarEntries.entries()) {
@@ -2280,5 +2310,116 @@ export class UrouroRenderer {
     writeStyleCached(this.coinAnchorEl, 'transform',
       `translate3d(${anchor.x.toFixed(1)}px, ${anchor.y.toFixed(1)}px, 0) translate(-50%, -50%)`);
     writeStyleCached(this.coinAnchorEl, '--anchor-progress', progress.toFixed(3));
+  }
+
+  /** 雨・雪・桜を canvas 1枚で描く（DPR 1.5 上限、晴天時は 0x0 解放して停止） */
+  _syncSkyCanvas(engine, nowMs) {
+    if (this.reducedMotion || this._skyParticles.length === 0 || (!this._skyFalling && this._skyAlpha <= 0)) {
+      if (this.skyCanvas && (!this.skyCanvas.hidden || this.skyCanvas.width > 0 || this.skyCanvas.height > 0)) {
+        this._resetSkyCanvas();
+      }
+      return;
+    }
+
+    const dtSec = this._skyLastSyncMs
+      ? Math.min(0.1, Math.max(0, (nowMs - this._skyLastSyncMs) / 1000))
+      : 0.033;
+    this._skyLastSyncMs = nowMs;
+
+    if (this._skyFalling) {
+      this._skyAlpha = Math.min(1, this._skyAlpha + dtSec / 8);
+    } else {
+      this._skyAlpha = Math.max(0, this._skyAlpha - dtSec / 8);
+      if (this._skyAlpha <= 0) {
+        this._resetSkyCanvas();
+        return;
+      }
+    }
+
+    const w = Math.max(1, Math.round(engine.width));
+    const h = Math.max(1, Math.round(engine.height));
+    const dpr = Math.min(1.5, (typeof window !== 'undefined' && window.devicePixelRatio) || 1);
+    if (this._skyCanvasW !== w || this._skyCanvasH !== h) {
+      this._skyCanvasW = w;
+      this._skyCanvasH = h;
+      this.skyCanvas.width = Math.round(w * dpr);
+      this.skyCanvas.height = Math.round(h * dpr);
+    }
+    this.skyCanvas.hidden = false;
+    this.skyLayer.classList.remove('is-idle');
+
+    const count = Math.min(
+      this._skyParticles.length,
+      this._skyVisibleCount || skyParticleVisibleCount(this._skySeason, this._crowded)
+    );
+    const season = this._skySeason;
+    for (let i = 0; i < count; i++) {
+      const p = this._skyParticles[i];
+      p.y += p.speed * dtSec;
+      if (p.y > 1.05) {
+        p.y -= 1.1;
+        p.x = Math.random();
+      }
+      if (season === 'rain') {
+        p.x -= 0.16 * p.speed * dtSec;
+        if (p.x < -0.05) p.x += 1.1;
+      } else if (season === 'sakura') {
+        p.rot += p.rotSpeed * dtSec;
+      }
+    }
+
+    const ctx = this._skyCtx;
+    if (!ctx) return;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+    ctx.save();
+    ctx.globalAlpha = this._skyAlpha;
+    if (season === 'rain') {
+      ctx.beginPath();
+      for (let i = 0; i < count; i++) {
+        const p = this._skyParticles[i];
+        const px = p.x * w;
+        const py = p.y * h;
+        ctx.moveTo(px, py);
+        ctx.lineTo(px - p.len * 0.22, py + p.len);
+      }
+      ctx.strokeStyle = 'rgba(125, 170, 220, 0.72)';
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+    } else if (season === 'snow') {
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+      const tSec = nowMs * 0.001;
+      for (let i = 0; i < count; i++) {
+        const p = this._skyParticles[i];
+        const px = p.x * w + Math.sin(tSec * p.swayFreq + p.phase) * p.swayAmp;
+        const py = p.y * h;
+        if (p.sparkle) {
+          const rx = Math.round(px);
+          const ry = Math.round(py);
+          const arm = Math.round(p.size + 2);
+          ctx.fillRect(rx - Math.floor(arm / 2), ry, arm, 1.5);
+          ctx.fillRect(rx, ry - Math.floor(arm / 2), 1.5, arm);
+        } else {
+          const sz = Math.round(p.size);
+          ctx.fillRect(Math.round(px), Math.round(py), sz, sz);
+        }
+      }
+    } else if (season === 'sakura') {
+      ctx.fillStyle = 'rgba(249, 183, 205, 0.88)';
+      const tSec = nowMs * 0.001;
+      for (let i = 0; i < count; i++) {
+        const p = this._skyParticles[i];
+        const px = p.x * w + Math.sin(tSec * p.swayFreq + p.phase) * p.swayAmp;
+        const py = p.y * h;
+        ctx.save();
+        ctx.translate(px, py);
+        ctx.rotate(p.rot);
+        ctx.beginPath();
+        ctx.ellipse(0, 0, p.size * 0.65, p.size * 0.35, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+    ctx.restore();
   }
 }

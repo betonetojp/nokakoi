@@ -59,6 +59,8 @@ let _isScrolling = false;
 let _scrollTimeout = null;
 const _pendingFeedRenders = new Set();
 const _allowDuringScrollFeeds = new Set();
+const _deferredInactiveFeeds = new Set();
+const _deferredInactiveForce = new Set();
 
 function flushPendingFeedRendersWhenIdle() {
   if (_pendingFeedRenders.size === 0) return;
@@ -80,6 +82,13 @@ export function flushPendingFeedRender(feedId = null) {
     if (_pendingFeedRenders.has(feedId)) {
       _pendingFeedRenders.delete(feedId);
       try { renderFeed(feedId); } catch (e) { }
+      return;
+    }
+    if (_deferredInactiveFeeds.has(feedId)) {
+      const feedEl = $('#feed-' + feedId);
+      if (feedEl && feedEl.classList.contains('active')) {
+        try { renderFeed(feedId); } catch (e) { }
+      }
     }
     return;
   }
@@ -123,6 +132,16 @@ function initScrollListener() {
 
   window.addEventListener('nokakoi:scrollToTop', () => {
     try { flushPendingFeedRender(); } catch (_e) { }
+  });
+
+  window.addEventListener('tab:changed', (e) => {
+    try {
+      const tabId = e && e.detail ? e.detail.tab : null;
+      if (!tabId || !_deferredInactiveFeeds.has(tabId)) return;
+      const feedEl = $('#feed-' + tabId);
+      if (!feedEl || !feedEl.classList.contains('active')) return;
+      scheduleRender(tabId, 0);
+    } catch (_e) { }
   });
 
   window.addEventListener('scroll', () => {
@@ -171,6 +190,8 @@ let _infiniteScrollObserver = null;
 export function initFeedRenderer(state, options) {
   _state = state;
   _options = options;
+  _deferredInactiveFeeds.clear();
+  _deferredInactiveForce.clear();
   _infiniteScrollObserver = options.getInfiniteScrollObserver ? options.getInfiniteScrollObserver() : null;
   initScrollListener();
   initTimelinePerfMonitor();
@@ -294,6 +315,17 @@ export function scheduleRender(id, delay = 50, options = null) {
   }
 }
 
+function findFirstRenderableEventId(id, list) {
+  for (const ev of (list || [])) {
+    if (!ev || !ev.id) continue;
+    if (id === 'global' && _options?.settingsManager && !shouldDisplayGlobalEvent(ev, _state, _options.settingsManager)) {
+      continue;
+    }
+    return ev.id;
+  }
+  return '';
+}
+
 export function renderFeed(id = 'global', force = false) {
   if (!_state || !_options) {
     console.warn('[FeedRenderer] renderFeed called before initialization');
@@ -316,19 +348,6 @@ export function renderFeed(id = 'global', force = false) {
   // 2026-12-13）。履歴確定まで待つのはうろうろ通知パネルだけ
   // （urouro-view.js 側で制御）。
   const isActiveFeed = el.classList.contains('active');
-  let isBackScrollingActiveFeed = false;
-  if (isActiveFeed) {
-    try {
-      const prevScrollY = window.scrollY;
-      const tabsBar = document.querySelector('.tabs');
-      const tabsBarHeight = tabsBar ? tabsBar.getBoundingClientRect().height : 0;
-      const feedRect = el.getBoundingClientRect();
-      const tabTopPos = Math.max(0, Math.round(feedRect.top + prevScrollY - tabsBarHeight));
-      isBackScrollingActiveFeed = prevScrollY > tabTopPos;
-    } catch (e) { }
-  }
-  captureFeedUiStateFromDom(id, el);
-
 
   const addNotifyDot = () => {
     try {
@@ -342,6 +361,37 @@ export function renderFeed(id = 'global', force = false) {
       }
     } catch (e) { }
   };
+
+  if (!isActiveFeed) {
+    const prevTopId = el.dataset.topEventId || '';
+    const newTopId = findFirstRenderableEventId(id, feed?.list);
+    el.dataset.topEventId = newTopId;
+    if (newTopId && (prevTopId === '' || prevTopId !== newTopId) && window.__nokakoiFeedsReady) {
+      addNotifyDot();
+    }
+    _deferredInactiveFeeds.add(id);
+    if (force) _deferredInactiveForce.add(id);
+    return;
+  }
+
+  _deferredInactiveFeeds.delete(id);
+  if (_deferredInactiveForce.has(id)) {
+    force = true;
+    _deferredInactiveForce.delete(id);
+  }
+
+  let isBackScrollingActiveFeed = false;
+  if (isActiveFeed) {
+    try {
+      const prevScrollY = window.scrollY;
+      const tabsBar = document.querySelector('.tabs');
+      const tabsBarHeight = tabsBar ? tabsBar.getBoundingClientRect().height : 0;
+      const feedRect = el.getBoundingClientRect();
+      const tabTopPos = Math.max(0, Math.round(feedRect.top + prevScrollY - tabsBarHeight));
+      isBackScrollingActiveFeed = prevScrollY > tabTopPos;
+    } catch (e) { }
+  }
+  captureFeedUiStateFromDom(id, el);
 
   const finalizeTopEventMarker = () => {
     const newTopId = eventsToRender.length > 0 ? eventsToRender[0].id : '';

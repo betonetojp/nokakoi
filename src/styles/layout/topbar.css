@@ -13,8 +13,9 @@ body.theme-light .topbar {
   border-bottom-color: color-mix(in srgb, var(--border) 85%, transparent);
   box-shadow: 0 4px 16px color-mix(in srgb, var(--text) 3%, transparent);
 }
-/* 透明効果無効化設定時 */
-body.no-glass-effect .topbar {
+/* 透明効果無効化設定時・うろうろ表示中 */
+body.no-glass-effect .topbar,
+body.urouro-active .topbar {
   background: var(--topbar-bg);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
@@ -103,12 +104,16 @@ body.theme-light .topbar a.secondary:hover {
 }
 body.no-glass-effect .topbar button,
 body.no-glass-effect .topbar .secondary,
-body.no-glass-effect .topbar a.secondary {
+body.no-glass-effect .topbar a.secondary,
+body.urouro-active .topbar button,
+body.urouro-active .topbar .secondary,
+body.urouro-active .topbar a.secondary {
   background: var(--panel);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
-body.no-glass-effect .topbar .secondary {
+body.no-glass-effect .topbar .secondary,
+body.urouro-active .topbar .secondary {
   background: transparent;
 }
 .topbar-link {

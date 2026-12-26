@@ -6734,7 +6734,7 @@ class UrouroController {
     this._syncSpeechUi();
     if (this.historyPanelEl && !this.historyPanelEl.hidden) this._renderHistoryPanel();
     this._notifRenderedKey = null;
-    if (this.notifPanelEl) this._renderNotifPanel();
+    if (this.notifPanelEl && !this.notifPanelEl.hidden) this._renderNotifPanel();
     this._syncJukeboxUi();
     if (this.jukeboxPanelEl && !this.jukeboxPanelEl.hidden) this._renderJukeboxPanel();
     if (this.itemBoxEl && !this.itemBoxEl.hidden) this._renderItemBox();
@@ -7020,12 +7020,7 @@ class UrouroController {
       this.notifBadgeEl.textContent = badgeCount > 99 ? '99+' : String(badgeCount);
     }
     const panelOpen = !!(this.notifPanelEl && !this.notifPanelEl.hidden);
-    if (!panelOpen) {
-      // 閉じている間も手元分をパネル内に事前描画しておき、開いた瞬間に
-      // 表示されるようにする。変化があったときだけ描き直すので常時
-      // コストはかからない。
-      this._prerenderNotifPanel(list);
-    } else if (this.notifListEl) {
+    if (panelOpen && this.notifListEl) {
       // パネルを開いている間に新着が来たら、先頭付近を見ているときだけ追従する
       const topId = list.length ? list[0].id : '';
       // 履歴取得済みになったら取得ボタンを消す（スクロール位置によらない）
@@ -8198,6 +8193,9 @@ class UrouroController {
     this.settingsManager = getSettingsManager() || this.settingsManager;
     const wasActiveWithSub = this.active && (typeof this._unsub === 'function' || this._unsubs.length > 0);
     this.active = true;
+    if (typeof document !== 'undefined' && document.body) {
+      document.body.classList.add('urouro-active');
+    }
     if (!wasActiveWithSub) {
       // タブ切替で戻ってきた入場では、通知バッジの基準を取り直す
       // （離れている間に受信した分は入場時の手元分として数える）
@@ -8245,6 +8243,9 @@ class UrouroController {
   }
 
   pause() {
+    if (typeof document !== 'undefined' && document.body) {
+      document.body.classList.remove('urouro-active');
+    }
     if (isUrouroComposerOpen()) {
       // タブ離脱の自動クローズは、未ログイン案内バーを「閉じた」扱いにしない
       closeComposerForUrouro({ dismissLoginPrompt: false });
@@ -8268,6 +8269,12 @@ class UrouroController {
     if (this.seasonalGuideEl) this.seasonalGuideEl.hidden = true;
     if (this.jukeboxPanelEl) this.jukeboxPanelEl.hidden = true;
     if (this.notifPanelEl) this.notifPanelEl.hidden = true;
+    if (this.notifListEl && this._notifRenderedKey !== null) {
+      this.notifListEl.replaceChildren();
+      this._notifRenderedKey = null;
+      this._notifHistLoadedRendered = null;
+      this._notifPanelTopId = '';
+    }
     if (this.speechPanelEl) this.speechPanelEl.hidden = true;
     this._toggleHistoryPanel(false);
     this._closeActionMenu();

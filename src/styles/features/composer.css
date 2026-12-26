@@ -468,9 +468,11 @@ body.theme-light #composer.floating button.secondary:hover {
 
 
 
-/* すりガラス（半透明）無効化設定時 */
+/* すりガラス（半透明）無効化設定時・うろうろ表示中 */
 body.no-glass-effect #composer.composer-floating,
-body.no-glass-effect #composer.floating {
+body.no-glass-effect #composer.floating,
+body.urouro-active #composer.composer-floating,
+body.urouro-active #composer.floating {
   background: var(--panel-base);
   background: var(--panel);
   -webkit-backdrop-filter: none;
@@ -479,7 +481,9 @@ body.no-glass-effect #composer.floating {
 }
 
 body.no-glass-effect.theme-light #composer.composer-floating,
-body.no-glass-effect.theme-light #composer.floating {
+body.no-glass-effect.theme-light #composer.floating,
+body.urouro-active.theme-light #composer.composer-floating,
+body.urouro-active.theme-light #composer.floating {
   background: var(--panel-base);
   background: var(--panel);
   border-color: var(--border);
@@ -487,27 +491,35 @@ body.no-glass-effect.theme-light #composer.floating {
 }
 
 body.no-glass-effect #composer.composer-floating textarea,
-body.no-glass-effect #composer.floating textarea {
+body.no-glass-effect #composer.floating textarea,
+body.urouro-active #composer.composer-floating textarea,
+body.urouro-active #composer.floating textarea {
   background: var(--panel);
   border: 1px solid var(--border);
 }
 
 body.no-glass-effect #composer.composer-floating textarea:focus,
-body.no-glass-effect #composer.floating textarea:focus {
+body.no-glass-effect #composer.floating textarea:focus,
+body.urouro-active #composer.composer-floating textarea:focus,
+body.urouro-active #composer.floating textarea:focus {
   background: var(--panel);
   border-color: var(--accent);
   box-shadow: 0 0 0 3px var(--accent-focus);
 }
 
 body.no-glass-effect #composer.composer-floating button.secondary,
-body.no-glass-effect #composer.floating button.secondary {
+body.no-glass-effect #composer.floating button.secondary,
+body.urouro-active #composer.composer-floating button.secondary,
+body.urouro-active #composer.floating button.secondary {
   background: var(--panel);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
 
 body.no-glass-effect #composer.composer-floating button.secondary:hover,
-body.no-glass-effect #composer.floating button.secondary:hover {
+body.no-glass-effect #composer.floating button.secondary:hover,
+body.urouro-active #composer.composer-floating button.secondary:hover,
+body.urouro-active #composer.floating button.secondary:hover {
   background: var(--panel-hover);
 }
 

@@ -24,6 +24,12 @@
   -webkit-user-select: none;
   user-select: none;
 }
+body.no-glass-effect .modal,
+body.urouro-active .modal {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background: rgba(0, 0, 0, 0.62);
+}
 .modal[hidden] { display: none; }
 .modal:not([hidden]) {
   display: flex;

@@ -339,15 +339,14 @@ describe('UrouroRenderer write skipping', () => {
   it('thins sky particles when the plaza gets crowded', () => {
     const renderer = makeRenderer();
     renderer.setSky({ sky: 'night', season: 'snow', falling: true });
-    const countVisible = () => renderer._skyParticles
-      .filter(p => p.style.display !== 'none').length;
-    expect(countVisible()).toBe(20);
+    expect(renderer.skyCanvas.tagName).toBe('CANVAS');
+    expect(renderer._skyVisibleCount).toBe(20);
     const avatars = Array.from({ length: 16 }, (_, i) =>
       makeAvatar(String(i).padStart(64, '0')));
     renderer.sync(makeEngine(avatars));
-    expect(countVisible()).toBe(12);
+    expect(renderer._skyVisibleCount).toBe(12);
     renderer.sync(makeEngine(avatars.slice(0, 3)));
-    expect(countVisible()).toBe(20);
+    expect(renderer._skyVisibleCount).toBe(20);
   });
 
   it('renders custom emoji in the avatar name label, including late-arriving tags', () => {
@@ -383,35 +382,50 @@ describe('UrouroRenderer write skipping', () => {
     expect(entry.nameTextEl.textContent).toContain('べったん');
   });
 
-  it('keeps sky layer idle when not falling, fades out for 8.2s after falling stops, and syncs --urouro-sky-h', () => {
+  it('keeps sky canvas idle when not falling, ramps alpha over 8s, and releases bitmap when cleared', () => {
     const renderer = makeRenderer();
+    const engine = makeEngine([]);
+    engine.height = 512;
+
     expect(renderer.skyLayer.classList.contains('is-idle')).toBe(true);
+    expect(renderer.skyCanvas.hidden).toBe(true);
+    expect(renderer.skyCanvas.width).toBe(0);
 
     renderer.setSky({ sky: 'day', season: 'snow', falling: false });
+    renderer.sync(engine);
     expect(renderer.skyLayer.classList.contains('is-idle')).toBe(true);
     expect(renderer.skyLayer.classList.contains('is-falling')).toBe(false);
+    expect(renderer.skyCanvas.hidden).toBe(true);
+    expect(renderer.skyCanvas.width).toBe(0);
 
     renderer.setSky({ sky: 'day', season: 'snow', falling: true });
+    renderer.sync(engine);
     expect(renderer.skyLayer.classList.contains('is-idle')).toBe(false);
     expect(renderer.skyLayer.classList.contains('is-falling')).toBe(true);
+    expect(renderer.skyCanvas.hidden).toBe(false);
+    expect(renderer.skyCanvas.width).toBeGreaterThan(0);
+    expect(renderer._skyAlpha).toBeGreaterThan(0);
 
+    // 晴れに戻した直後はフェードアウト中（canvas 維持）
     renderer.setSky({ sky: 'day', season: 'snow', falling: false });
     expect(renderer.skyLayer.classList.contains('is-falling')).toBe(false);
     expect(renderer.skyLayer.classList.contains('is-idle')).toBe(false);
 
-    vi.advanceTimersByTime(8199);
-    expect(renderer.skyLayer.classList.contains('is-idle')).toBe(false);
-    vi.advanceTimersByTime(1);
+    // 100ms 刻みで同期を進めると alpha が 0 に落ちて 0x0 解放 & is-idle に戻る
+    const startMs = Date.now();
+    for (let i = 1; i <= 10; i++) {
+      vi.setSystemTime(new Date(startMs + i * 100));
+      renderer.sync(engine);
+    }
+    expect(renderer._skyAlpha).toBe(0);
     expect(renderer.skyLayer.classList.contains('is-idle')).toBe(true);
+    expect(renderer.skyCanvas.hidden).toBe(true);
+    expect(renderer.skyCanvas.width).toBe(0);
+    expect(renderer.skyCanvas.height).toBe(0);
 
-    // 晴天→非季節への切替は即座に idle
+    // 非季節への切替も即座に idle
     renderer.setSky({ sky: 'day', season: 'none', falling: false });
     expect(renderer.skyLayer.classList.contains('is-idle')).toBe(true);
-
-    const engine = makeEngine([]);
-    engine.height = 512.4;
-    renderer.sync(engine);
-    expect(renderer.skyLayer.style.getPropertyValue('--urouro-sky-h')).toBe('512px');
   });
 
   it('uses 2D transforms on child layers/footprints and quantizes avatar zIndex to 8px buckets', () => {

@@ -389,4 +389,50 @@ describe('scroll-time load more rendering', () => {
     expect(feedEl.textContent).not.toContain('channel.no_messages');
     expect(Array.from(feedEl.querySelectorAll('.event')).map(n => n.dataset.eventId)).toEqual(['bitchat-ev-1']);
   });
+
+  it('defers DOM rendering for inactive feeds while updating topEventId and notify dot, then renders on tab:changed', () => {
+    document.body.innerHTML = `
+      <div class="tabs"><button class="tab" data-tab="home"></button></div>
+      <div id="feed-home" class="feed"></div>
+    `;
+    window.__nokakoiFeedsReady = true;
+    try {
+      const state = {
+        relays: [],
+        feeds: {
+          home: {
+            list: [{ id: 'home-1', kind: 1, created_at: 3000, content: 'hidden post' }],
+            map: new Map()
+          }
+        }
+      };
+      initFeedRenderer(state, {
+        nip19: null,
+        settingsManager: { get: () => false },
+        getRenderSettingsWithUiState: () => ({}),
+        ensureFeedUiState: () => ({}),
+        findEventById: () => null,
+        setupInfiniteScrollObserver: vi.fn(),
+        getInfiniteScrollObserver: () => mockObserver
+      });
+
+      const homeFeedEl = document.getElementById('feed-home');
+      const homeTabEl = document.querySelector('.tab[data-tab="home"]');
+      feedLoadState.home = { histLoaded: true };
+
+      renderFeed('home', false);
+      expect(homeFeedEl.querySelectorAll('.event').length).toBe(0);
+      expect(homeFeedEl.dataset.topEventId).toBe('home-1');
+      expect(homeTabEl.classList.contains('has-new-dot')).toBe(true);
+
+      // タブをアクティブにして tab:changed を飛ばすと遅延分が描画される
+      homeFeedEl.classList.add('active');
+      window.dispatchEvent(new CustomEvent('tab:changed', { detail: { tab: 'home' } }));
+      vi.advanceTimersByTime(10);
+      expect(Array.from(homeFeedEl.querySelectorAll('.event')).map(n => n.dataset.eventId)).toEqual(['home-1']);
+    } finally {
+      delete window.__nokakoiFeedsReady;
+      delete feedLoadState.home;
+    }
+  });
 });

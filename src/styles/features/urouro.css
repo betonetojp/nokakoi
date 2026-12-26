@@ -661,27 +661,22 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
 .urouro-sky-layer {
   z-index: 3;
   overflow: hidden;
-  opacity: 0;
-  transition: opacity 8s ease;
-  --urouro-sky-h: 100vh;
-}
-
-.urouro-sky-layer.is-falling {
-  opacity: 1;
-}
-
-@starting-style {
-  .urouro-sky-layer.is-falling {
-    opacity: 0;
-  }
 }
 
 .urouro-sky-layer.is-idle {
   display: none;
 }
 
-.urouro-sky-layer.is-idle .urouro-sky-particle {
-  animation-play-state: paused;
+.urouro-sky-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.urouro-sky-canvas[hidden] {
+  display: none;
 }
 
 .urouro-fx-layer {
@@ -706,37 +701,6 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   100% { opacity: 0; }
 }
 
-/* 季節の粒子（雪・桜）。間欠で降る */
-.urouro-sky-particle {
-  position: absolute;
-  top: 0;
-  animation-name: urouro-sky-fall;
-  animation-timing-function: linear;
-  animation-iteration-count: infinite;
-}
-
-.urouro-sky-particle.is-snow {
-  border-radius: 50%;
-  background: radial-gradient(circle, rgba(255, 255, 255, 0.95) 55%, rgba(186, 210, 240, 0.45) 100%);
-}
-
-.urouro-sky-particle.is-sakura {
-  border-radius: 90% 0 90% 0;
-  background: rgba(249, 183, 205, 0.85);
-}
-
-.urouro-sky-particle.is-rain {
-  width: 1.6px;
-  border-radius: 999px;
-  background: linear-gradient(180deg, rgba(125, 170, 220, 0), rgba(125, 170, 220, 0.75));
-  animation-name: urouro-rain-fall;
-}
-
-@keyframes urouro-rain-fall {
-  0% { transform: translate3d(0, -28px, 0) rotate(11deg); }
-  100% { transform: translate3d(-64px, calc(var(--urouro-sky-h, 100vh) + 28px), 0) rotate(11deg); }
-}
-
 /* 雨・雪のときは空が少し曇る */
 .urouro-stage[data-weather='rain'] {
   --urouro-sky-top: #d7e1ec;
@@ -752,14 +716,6 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   --urouro-sky-top: #1d2238;
   --urouro-sky-bottom: #2c3252;
   --urouro-sky-star-opacity: 0;
-}
-
-@keyframes urouro-sky-fall {
-  0% { transform: translate3d(0, -24px, 0) rotate(0deg); }
-  25% { transform: translate3d(var(--urouro-sway, 18px), calc(var(--urouro-sky-h, 100vh) * 0.25), 0) rotate(90deg); }
-  50% { transform: translate3d(0, calc(var(--urouro-sky-h, 100vh) * 0.5), 0) rotate(180deg); }
-  75% { transform: translate3d(calc(var(--urouro-sway, 18px) * -1), calc(var(--urouro-sky-h, 100vh) * 0.75), 0) rotate(270deg); }
-  100% { transform: translate3d(0, calc(var(--urouro-sky-h, 100vh) + 24px), 0) rotate(360deg); }
 }
 
 /* --- 装備ドロップ（地面できらめく。近づくと拾える） --- */
@@ -802,9 +758,7 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   font-size: 28px;
   line-height: 1;
   transform: translate(-50%, -88%);
-  filter:
-    drop-shadow(0 0 3px rgba(255, 255, 255, 0.95))
-    drop-shadow(0 3px 4px rgba(71, 85, 105, 0.35));
+  text-shadow: 0 0 2px rgba(255, 255, 255, 0.9), 0 2px 0 rgba(71, 85, 105, 0.28);
   animation: urouro-drop-bob 1.8s ease-in-out infinite;
 }
 
@@ -1065,7 +1019,7 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   line-height: 1;
   pointer-events: none;
   z-index: 3;
-  filter: drop-shadow(0 1px 2px rgba(71, 85, 105, 0.35));
+  text-shadow: 0 2px 0 rgba(71, 85, 105, 0.25);
 }
 
 .urouro-equip.is-head {
@@ -1108,7 +1062,7 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   line-height: 1;
   pointer-events: none;
   z-index: 2;
-  filter: drop-shadow(0 1px 2px rgba(71, 85, 105, 0.35));
+  text-shadow: 0 2px 0 rgba(71, 85, 105, 0.25);
 }
 
 /* お供の地面影。本体と同じメッシュ影で、ぼかしフィルタは使わない */
@@ -1127,26 +1081,78 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
 
 .urouro-companion-shadow[hidden] { display: none; }
 
-/* ランタンは夜だけ光る */
+/* ランタンは夜だけ光る（ぼかしフィルタを使わず、透明グラデ光輪のopacityゆらぎで表現） */
 .urouro-stage[data-sky='night'] .urouro-equip.is-lantern {
-  filter:
-    drop-shadow(0 0 10px rgba(251, 191, 36, 0.95))
-    drop-shadow(0 0 22px rgba(245, 158, 11, 0.55));
+  text-shadow: 0 0 2px rgba(254, 240, 138, 0.85);
+}
+.urouro-stage[data-sky='night'] .urouro-equip.is-lantern::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 68px;
+  height: 68px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    rgba(254, 240, 138, 0.72) 0%,
+    rgba(251, 191, 36, 0.42) 38%,
+    rgba(245, 158, 11, 0.14) 68%,
+    rgba(245, 158, 11, 0) 100%
+  );
+  pointer-events: none;
+  z-index: -1;
+  animation: urouro-lantern-flicker 5.4s ease-in-out infinite;
+}
+/* ろうそくの炎が時々ふっと揺れるような不規則なゆらぎ */
+@keyframes urouro-lantern-flicker {
+  0%, 24% { opacity: 0.96; }
+  28% { opacity: 0.66; }
+  31% { opacity: 0.94; }
+  35% { opacity: 0.78; }
+  40%, 67% { opacity: 0.98; }
+  71% { opacity: 0.62; }
+  75% { opacity: 0.92; }
+  79% { opacity: 0.82; }
+  84%, 100% { opacity: 0.96; }
 }
 
-/* 星の髪飾りは夜にきらっと光る */
+/* 星の髪飾りは夜に光輪だけきらっと揺らぐ（星絵文字自体は明滅させない） */
 .urouro-stage[data-sky='night'] .urouro-equip.is-star-hairpin {
-  filter:
-    drop-shadow(0 0 6px rgba(253, 224, 71, 0.95))
-    drop-shadow(0 0 14px rgba(250, 204, 21, 0.55));
-  animation: urouro-star-twinkle 2.8s ease-in-out infinite;
+  text-shadow: 0 0 2px rgba(254, 240, 138, 0.85);
 }
-@keyframes urouro-star-twinkle {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.72; }
+.urouro-stage[data-sky='night'] .urouro-equip.is-star-hairpin::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 42px;
+  height: 42px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    rgba(254, 249, 195, 0.78) 0%,
+    rgba(253, 224, 71, 0.36) 44%,
+    rgba(250, 204, 21, 0) 100%
+  );
+  pointer-events: none;
+  z-index: -1;
+  animation: urouro-star-halo-twinkle 3.7s ease-in-out infinite;
+}
+@keyframes urouro-star-halo-twinkle {
+  0%, 100% { opacity: 0.92; }
+  28% { opacity: 0.4; }
+  46% { opacity: 0.88; }
+  69% { opacity: 0.52; }
+  85% { opacity: 1; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .urouro-stage[data-sky='night'] .urouro-equip.is-star-hairpin { animation: none; }
+  .urouro-stage[data-sky='night'] .urouro-equip.is-lantern::before,
+  .urouro-stage[data-sky='night'] .urouro-equip.is-star-hairpin::before {
+    animation: none;
+  }
 }
 
 /* 拾った瞬間のアイテム名 */
@@ -1682,12 +1688,12 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   left: 0;
   top: 0;
   transform: translate(-50%, -50%);
-  filter: drop-shadow(0 4px 8px rgba(71, 85, 105, 0.18));
 }
 
 .urouro-projectile-emoji {
   font-size: 22px;
   line-height: 1;
+  text-shadow: 0 2px 0 rgba(71, 85, 105, 0.2);
 }
 
 /* --- 飛んでいく雪玉 --- */
@@ -1826,7 +1832,6 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   width: 34px;
   height: 34px;
   animation: urouro-drop-bob 1.8s ease-in-out infinite;
-  filter: drop-shadow(0 3px 4px rgba(71, 85, 105, 0.35));
 }
 
 .urouro-item-box-shop {
@@ -1931,7 +1936,6 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
 .urouro-plaza-balance .urouro-uro-coin {
   width: 24px;
   height: 24px;
-  filter: drop-shadow(0 1px 2px rgba(71, 85, 105, 0.35));
 }
 
 /* ドロップ率アップ中のヒント演出: コインがたまにきらっと輝く */
@@ -1957,7 +1961,7 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
 @media (prefers-reduced-motion: reduce) {
   .urouro-plaza-balance.is-boosted .urouro-uro-coin {
     animation: none;
-    filter: drop-shadow(0 0 5px rgba(251, 191, 36, 0.8)) brightness(1.15);
+    opacity: 1;
   }
 }
 
@@ -2140,9 +2144,6 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   width: 38px;
   height: auto;
   display: block;
-  filter:
-    drop-shadow(0 0 3px rgba(255, 255, 255, 0.95))
-    drop-shadow(0 3px 4px rgba(71, 85, 105, 0.35));
 }
 .urouro-item-box-emoji svg {
   width: 40px;
@@ -2436,7 +2437,6 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   transform: translateX(-50%);
   font-size: 40px;
   line-height: 1;
-  filter: drop-shadow(0 0 10px rgba(249, 115, 22, 0.75));
   animation: urouro-bonfire-flicker 0.9s ease-in-out infinite;
   transform-origin: 50% 100%;
 }
@@ -2742,7 +2742,7 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   border: none;
   cursor: pointer;
   z-index: 2;
-  filter: drop-shadow(0 2px 3px rgb(0 0 0 / 25%));
+  text-shadow: 0 2px 0 rgba(71, 85, 105, 0.25);
 }
 .urouro-seasonal-guide {
   position: absolute;
@@ -3176,7 +3176,6 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   border-radius: 999px;
   pointer-events: none;
   background: linear-gradient(90deg, rgba(255, 255, 255, 0), rgba(255, 247, 214, 0.95));
-  filter: drop-shadow(0 0 6px rgba(253, 224, 171, 0.9));
   transform-origin: 100% 50%;
   animation: urouro-shooting-star-fly 1.25s ease-out forwards;
 }
