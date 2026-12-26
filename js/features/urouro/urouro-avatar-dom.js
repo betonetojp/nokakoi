@@ -1194,7 +1194,7 @@ export class UrouroRenderer {
     faceOutline.setAttribute('class', 'urouro-face-outline');
     faceOutline.setAttribute('viewBox', '0 0 44 44');
     faceOutline.setAttribute('aria-hidden', 'true');
-    faceOutline.hidden = true;
+    faceOutline.setAttribute('hidden', '');
     const faceOutlineDefs = document.createElementNS('http://www.w3.org/2000/svg', 'defs');
     const faceOutlineClip = document.createElementNS('http://www.w3.org/2000/svg', 'clipPath');
     const clipId = `urouro-face-edge-${Math.random().toString(36).slice(2, 9)}`;
@@ -1407,7 +1407,9 @@ export class UrouroRenderer {
       entry.faceEl.className = `urouro-face is-${faceFrame}`;
       if (entry.faceOutlineEl && entry.faceOutlinePathEl) {
         const outlinePath = FACE_FRAME_OUTLINE_PATHS[faceFrame];
-        entry.faceOutlineEl.hidden = !outlinePath;
+        // SVG要素は hidden プロパティが属性に反映されないので属性で切り替える
+        if (outlinePath) entry.faceOutlineEl.removeAttribute('hidden');
+        else entry.faceOutlineEl.setAttribute('hidden', '');
         if (outlinePath) {
           entry.faceOutlinePathEl.setAttribute('d', outlinePath);
           if (entry.faceOutlineEdgeEl) entry.faceOutlineEdgeEl.setAttribute('d', outlinePath);

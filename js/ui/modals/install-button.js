@@ -1,8 +1,10 @@
 // ============================================================================
 // インストールボタン (Web Install API: navigator.install)
 // ============================================================================
-// デスクトップ版 Chrome / Edge 158 以降でのみ navigator.install が存在する。
-// Android / Safari / Firefox では未対応のため、ボタンは表示されず、
+// デスクトップ版 Chrome / Edge 158 以降は navigator.install、
+// Android Chrome は beforeinstallprompt を捕まえてボタンから出す。
+// バナーを無視しても、捕まえたイベントで後からインストールできる。
+// Safari / Firefox では未対応のため、ボタンは表示されず、
 // 既存の案内 (ブラウザメニューからのインストール等) がそのまま残る。
 // manifest には安定した id が必要 (public/manifest.json の "id": "./")。
 
@@ -29,11 +31,19 @@ export function setupInstallButton({
 } = {}) {
   if (!button) return () => {};
   let installed = false;
+  let deferredPrompt = null;
 
   const updateVisibility = () => {
     button.hidden = installed
-      || !isInstallSupported(nav)
+      || (!isInstallSupported(nav) && !deferredPrompt)
       || isStandaloneDisplay(win);
+  };
+
+  const onBeforeInstallPrompt = (e) => {
+    // バナーを出さず、案内所のボタンからいつでも出せるように保持する
+    if (e && typeof e.preventDefault === 'function') e.preventDefault();
+    deferredPrompt = e;
+    updateVisibility();
   };
 
   const onAppInstalled = () => {
@@ -42,7 +52,21 @@ export function setupInstallButton({
   };
 
   const onClick = async () => {
-    if (!isInstallSupported(nav) || button.disabled) return;
+    if (button.disabled) return;
+    if (deferredPrompt) {
+      const promptEvent = deferredPrompt;
+      deferredPrompt = null;
+      button.disabled = true;
+      try {
+        await promptEvent.prompt();
+        const choice = promptEvent.userChoice ? await promptEvent.userChoice : null;
+        if (choice && choice.outcome === 'accepted') installed = true;
+      } catch (e) { /* キャンセル等。イベントは消費済み */ }
+      button.disabled = false;
+      updateVisibility();
+      return;
+    }
+    if (!isInstallSupported(nav)) return;
     button.disabled = true;
     try {
       // 引数なし = 現在のページのアプリをインストールする。
@@ -64,6 +88,7 @@ export function setupInstallButton({
   button.addEventListener('click', onClick);
   if (win && typeof win.addEventListener === 'function') {
     win.addEventListener('appinstalled', onAppInstalled);
+    win.addEventListener('beforeinstallprompt', onBeforeInstallPrompt);
   }
   updateVisibility();
 
@@ -71,6 +96,7 @@ export function setupInstallButton({
     button.removeEventListener('click', onClick);
     if (win && typeof win.removeEventListener === 'function') {
       win.removeEventListener('appinstalled', onAppInstalled);
+      win.removeEventListener('beforeinstallprompt', onBeforeInstallPrompt);
     }
   };
 }

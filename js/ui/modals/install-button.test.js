@@ -19,7 +19,7 @@ function makeWin({ standalone = false } = {}) {
     navigator: {},
     addEventListener: vi.fn((type, fn) => { listeners[type] = fn; }),
     removeEventListener: vi.fn(),
-    fire: (type) => listeners[type] && listeners[type](),
+    fire: (type, ev) => listeners[type] && listeners[type](ev),
   };
 }
 
@@ -93,5 +93,22 @@ describe('install button (Web Install API)', () => {
     expect(button.hidden).toBe(false);
     win.fire('appinstalled');
     expect(button.hidden).toBe(true);
+  });
+});
+
+describe('install button (Android beforeinstallprompt)', () => {
+  it('shows the button after beforeinstallprompt and prompts on click', async () => {
+    const button = makeButton();
+    const win = makeWin();
+    setupInstallButton({ button, nav: {}, win });
+    expect(button.hidden).toBe(true);
+    const prompt = vi.fn().mockResolvedValue(undefined);
+    const ev = { preventDefault: vi.fn(), prompt, userChoice: Promise.resolve({ outcome: 'accepted' }) };
+    win.fire('beforeinstallprompt', ev);
+    expect(ev.preventDefault).toHaveBeenCalled();
+    expect(button.hidden).toBe(false);
+    button.click();
+    await vi.waitFor(() => expect(button.hidden).toBe(true));
+    expect(prompt).toHaveBeenCalledTimes(1);
   });
 });
