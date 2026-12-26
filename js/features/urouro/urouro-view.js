@@ -7116,7 +7116,7 @@ class UrouroController {
       // タブ切替でタブバーが上端に来るようスクロールするので、文書座標ではなく
       // 現在の表示位置（rect.top）基準で下端をウィンドウ下端に合わせる
       const maxH = Math.max(240, window.innerHeight - 100);
-      const minH = Math.min(MIN_DROP_STAGE_HEIGHT, maxH);
+      const minH = Math.min(420, maxH);
       const target = Math.max(minH, Math.min(maxH, Math.round(window.innerHeight - rect.top - 10)));
       if (Math.abs(target - rect.height) > 1) {
         this.stageEl.style.height = `${target}px`;
