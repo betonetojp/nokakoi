@@ -4865,10 +4865,12 @@ class UrouroController {
       }
     }
     const pageEntries = page ? page.entries : [];
-    if (!zukan) {
-      this._renderFaceFrameCells(pageEntries.filter(e => e.faceFrame).map(e => e.faceFrame));
-    }
-    for (const item of pageEntries.filter(e => e.item).map(e => e.item)) {
+    for (const entry of pageEntries) {
+      if (entry.faceFrame) {
+        if (!zukan) this._renderFaceFrameCells([entry.faceFrame]);
+        continue;
+      }
+      const item = entry.item;
       const isOwned = owned.has(item.id);
       const isEquipped = this._equipment.equipped[item.slot] === item.id;
       const btn = document.createElement('button');

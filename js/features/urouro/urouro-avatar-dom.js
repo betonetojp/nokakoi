@@ -18,6 +18,12 @@ const ICON_TOKEN_RE = /(\uE000(?:camera|link)\uE000|:[a-zA-Z0-9_+-]+:)/g;
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
+// 星・ハート顔枠の縁取り線（44px正方形に合わせた形。CSSのclip-pathと同じ）
+const FACE_FRAME_OUTLINE_PATHS = {
+  star: 'M19.7 4.4 Q22.0 1.1 24.3 4.4 L26.5 7.6 Q30.3 12.8 36.4 14.8 L40.2 15.9 Q44.0 17.1 41.6 20.3 L39.3 23.4 Q35.3 28.5 35.5 35.0 L35.5 38.9 Q35.6 42.9 31.8 41.6 L28.1 40.4 Q22.0 38.3 15.9 40.4 L12.2 41.6 Q8.4 42.9 8.5 38.9 L8.5 35.0 Q8.7 28.5 4.7 23.4 L2.4 20.3 Q0.0 17.1 3.8 15.9 L7.6 14.8 Q13.7 12.8 17.5 7.6 Z',
+  heart: 'M22.0 41.9 Q19.9 41.9 17.8 39.8 Q2.1 27.2 1.0 16.8 Q0.0 4.7 11.0 3.1 Q18.9 2.1 22.0 10.0 Q25.1 2.1 33.0 3.1 Q44.0 4.7 43.0 16.8 Q41.9 27.2 26.2 39.8 Q24.1 41.9 22.0 41.9 Z'
+};
+
 // 絵文字の向きが機種で違うもの用（かたつむりは Apple 系だけ右向き）
 const IS_APPLE = typeof navigator !== 'undefined'
   && /iPhone|iPad|iPod|Macintosh/i.test(navigator.userAgent || '');
@@ -1180,7 +1186,23 @@ export class UrouroRenderer {
     bodyBox.className = 'urouro-body';
     bodyBox.appendChild(bodyParts.svg);
 
-    bodyWrap.appendChild(face);
+    const faceWrap = document.createElement('span');
+    faceWrap.className = 'urouro-face-wrap';
+    faceWrap.style.setProperty('--urouro-plate-edge', av.palette.bodyStroke);
+    faceWrap.appendChild(face);
+    const faceOutline = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    faceOutline.setAttribute('class', 'urouro-face-outline');
+    faceOutline.setAttribute('viewBox', '0 0 44 44');
+    faceOutline.setAttribute('aria-hidden', 'true');
+    faceOutline.hidden = true;
+    const faceOutlineEdge = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    faceOutlineEdge.setAttribute('class', 'urouro-face-outline-edge');
+    faceOutlineEdge.setAttribute('transform', 'translate(0 2.5)');
+    faceOutline.appendChild(faceOutlineEdge);
+    const faceOutlinePath = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    faceOutline.appendChild(faceOutlinePath);
+    faceWrap.appendChild(faceOutline);
+    bodyWrap.appendChild(faceWrap);
     bodyWrap.appendChild(bodyBox);
 
     // 装備オーバーレイ（絵文字）。体の揺れに付いてくるよう bodyWrap の中
@@ -1258,6 +1280,10 @@ export class UrouroRenderer {
       bodyWrap,
       faceImg,
       faceEl: face,
+      faceWrapEl: faceWrap,
+      faceOutlineEl: faceOutline,
+      faceOutlinePathEl: faceOutlinePath,
+      faceOutlineEdgeEl: faceOutlineEdge,
       fallbackEl,
       nameEl,
       nameTextEl,
@@ -1366,6 +1392,14 @@ export class UrouroRenderer {
     if (entry.faceEl && entry.lastFaceFrame !== faceFrame) {
       entry.lastFaceFrame = faceFrame;
       entry.faceEl.className = `urouro-face is-${faceFrame}`;
+      if (entry.faceOutlineEl && entry.faceOutlinePathEl) {
+        const outlinePath = FACE_FRAME_OUTLINE_PATHS[faceFrame];
+        entry.faceOutlineEl.hidden = !outlinePath;
+        if (outlinePath) {
+          entry.faceOutlinePathEl.setAttribute('d', outlinePath);
+          if (entry.faceOutlineEdgeEl) entry.faceOutlineEdgeEl.setAttribute('d', outlinePath);
+        }
+      }
     }
     const equipped = av.equipment || {};
     const weather = this.stageEl.dataset.weather || 'clear';

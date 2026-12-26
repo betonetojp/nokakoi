@@ -1486,6 +1486,31 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   border-radius: 50%;
 }
 
+/* 星・ハートは clip-path で白い縁が切れるので、SVGの線で縁取りする */
+.urouro-face-wrap {
+  position: relative;
+  display: block;
+}
+.urouro-face-outline {
+  position: absolute;
+  inset: 0;
+  width: 44px;
+  height: 44px;
+  pointer-events: none;
+  z-index: 3;
+  overflow: visible;
+}
+.urouro-face-outline path {
+  fill: none;
+  stroke: #ffffff;
+  stroke-width: 3;
+  stroke-linejoin: round;
+}
+/* 四角・丸の下辺の厚み（体塗装色）と同じものを、少し下にずらして描く */
+.urouro-face-outline path.urouro-face-outline-edge {
+  stroke: var(--urouro-plate-edge, #cbd5e1);
+}
+
 /* 星形: 正五角形の辺を少しへこませ、頂点は丸めた形（44px固定） */
 .urouro-face.is-star {
   border: 0;
