@@ -631,6 +631,19 @@ describe('urouro-view', () => {
     // 同じ内容のままでは注文ボタンが押せない
     expect(container.querySelector('.urouro-invest-order').disabled).toBe(true);
 
+    // 投資タブは投資／うろくじの2ページ。ページャでめくれる
+    const pageLabel = () => container.querySelector('.urouro-item-page-label').textContent;
+    expect(pageLabel()).toContain('ウーロ投資');
+    expect(container.querySelector('.urouro-lottery-box')).toBeNull();
+    const pagerBtns = container.querySelectorAll('.urouro-item-pager .urouro-shop-pager-btn');
+    pagerBtns[1].click();
+    expect(pageLabel()).toContain('うろくじ抽選');
+    expect(container.querySelector('.urouro-invest-order')).toBeNull();
+    expect(container.querySelector('.urouro-lottery-box')).not.toBeNull();
+    container.querySelectorAll('.urouro-item-pager .urouro-shop-pager-btn')[0].click();
+    expect(pageLabel()).toContain('ウーロ投資');
+    expect(container.querySelector('.urouro-invest-order')).not.toBeNull();
+
     pauseUrouroView();
   });
 
@@ -693,6 +706,8 @@ describe('urouro-view', () => {
 
     container.querySelector('.urouro-bag-btn').click();
     container.querySelector('.urouro-item-box-tab[data-mode="invest"]').click();
+    // うろくじは2ページ目
+    container.querySelectorAll('.urouro-item-pager .urouro-shop-pager-btn')[1].click();
     expect(container.querySelector('.urouro-lottery-head')?.textContent).toContain('年末ジャンボうろくじ');
     const chips = [...container.querySelectorAll('.urouro-lottery-ticket')];
     expect(chips).toHaveLength(2);
@@ -828,6 +843,8 @@ describe('urouro-view', () => {
     // 投資タブで12月の結果を見返せる
     container.querySelector('.urouro-bag-btn').click();
     container.querySelector('.urouro-item-box-tab[data-mode="invest"]').click();
+    // うろくじは2ページ目
+    container.querySelectorAll('.urouro-item-pager .urouro-shop-pager-btn')[1].click();
     expect(container.querySelector('.urouro-lottery-head')?.textContent).toContain('うろくじ抽選');
     const historyRows = [...container.querySelectorAll('.urouro-lottery-history-row')];
     expect(historyRows).toHaveLength(1);

@@ -4781,7 +4781,7 @@ class UrouroController {
     this.itemBoxGrid.replaceChildren();
     this.itemBoxGrid.classList.toggle('is-achievements', achMode);
     this.itemBoxGrid.classList.toggle('is-invest', investMode);
-    if (this.itemPagerEl) this.itemPagerEl.hidden = achMode || badgeMode || investMode;
+    if (this.itemPagerEl) this.itemPagerEl.hidden = achMode || badgeMode;
     if (achMode) {
       this._renderAchievements();
       return;
@@ -5080,8 +5080,37 @@ class UrouroController {
    * 選択状態は this._investSelection に持つ（再描画で消えない）。
    * 注文済みの日は現在の注文を選択状態の初期値にする。
    */
+  /** カバン・図鑑・投資で共通のページャ表示 */
+  _renderItemPager(label, count, index, sortMode = null) {
+    if (!this.itemPagerEl) return;
+    this.itemPagerEl.hidden = count === 0;
+    if (this.zukanSortBtn) {
+      this.zukanSortBtn.hidden = !sortMode;
+      if (sortMode) this.zukanSortBtn.textContent = tr(`urouro.zukanSort.${sortMode}`);
+    }
+    if (this.itemPrevBtn) {
+      this.itemPrevBtn.disabled = index <= 0;
+      this.itemPrevBtn.setAttribute('aria-label', tr('urouro.itemPage.prev'));
+    }
+    if (this.itemNextBtn) {
+      this.itemNextBtn.disabled = index >= count - 1;
+      this.itemNextBtn.setAttribute('aria-label', tr('urouro.itemPage.next'));
+    }
+    if (this.itemPageLabelEl) {
+      this.itemPageLabelEl.textContent = label
+        ? `${label}　${index + 1} / ${count}`
+        : `${index + 1} / ${count}`;
+    }
+  }
+
   _renderInvestment() {
     const grid = this.itemBoxGrid;
+    // 1ページ目=投資、2ページ目=うろくじ（カバンと同じページャ・横スワイプ）
+    this._itemBoxPageCount = 2;
+    this._itemBoxPageIndex = Math.max(0, Math.min(1, this._itemBoxPageIndex || 0));
+    const lotteryPage = this._itemBoxPageIndex === 1;
+    this._renderItemPager(
+      lotteryPage ? tr('urouro.lottery.title') : tr('urouro.invest.title'), 2, this._itemBoxPageIndex);
     const now = Date.now();
     const todayKey = jstDateKey(now);
     const market = investmentMarketFor(todayKey);
@@ -5117,6 +5146,15 @@ class UrouroController {
         tr('urouro.invest.escrowNote', { stake: todayOrder.escrow })));
     }
     grid.appendChild(balanceRow);
+
+    if (lotteryPage) {
+      const before = grid.childElementCount;
+      this._renderLotterySection(grid, el);
+      if (grid.childElementCount === before) {
+        grid.appendChild(el('div', 'urouro-invest-note', tr('urouro.lottery.none')));
+      }
+      return;
+    }
 
     // 昨日の結果（直近の精算済み）
     const history = investmentHistory(this._equipment.investment, 7);
@@ -5249,9 +5287,6 @@ class UrouroController {
     }
 
     grid.appendChild(el('div', 'urouro-invest-note', tr('urouro.invest.howto')));
-
-    // うろくじ（対象期間と発表後の受け取り期間だけ出す）
-    this._renderLotterySection(grid, el);
 
     // 履歴と集計
     this._refreshRecords();
