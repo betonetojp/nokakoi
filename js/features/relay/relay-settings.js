@@ -197,6 +197,18 @@ export function renderRelayList(relays, state = null) {
     container.appendChild(item);
   });
 
+  // 自分のリレーが多いときだけ、柔らかい案内を1行（自動削除・警告はしない）
+  if (relays.length >= 5) {
+    const hint = document.createElement('p');
+    hint.className = 'relay-count-hint';
+    const key = 'relay.count.hint';
+    const translated = t(key);
+    hint.textContent = translated !== key
+      ? translated
+      : 'リレーは2〜4本くらいがおすすめだよ（NIP-65）。多いと、古いスマホでは広場の復帰時などに重くなることがあるよ';
+    container.appendChild(hint);
+  }
+
   try {
     if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
       window.dispatchEvent(new CustomEvent('nokakoi:settings-summary-dirty'));

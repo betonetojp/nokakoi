@@ -1257,6 +1257,7 @@ export class UrouroRenderer {
       charBtn,
       bodyWrap,
       faceImg,
+      faceEl: face,
       fallbackEl,
       nameEl,
       nameTextEl,
@@ -1278,7 +1279,8 @@ export class UrouroRenderer {
       armOutline,
       companionOffset: { x: 0, y: 0 },
       lastCompanionId: '',
-      lastEquipKey: ''
+      lastEquipKey: '',
+      lastFaceFrame: ''
     };
 
     bubble.addEventListener('click', (e) => {
@@ -1360,6 +1362,11 @@ export class UrouroRenderer {
 
   /** 装備オーバーレイの同期（絵文字・位置はカタログの render 指定） */
   _syncEquipment(entry, av) {
+    const faceFrame = av.faceFrame || 'square';
+    if (entry.faceEl && entry.lastFaceFrame !== faceFrame) {
+      entry.lastFaceFrame = faceFrame;
+      entry.faceEl.className = `urouro-face is-${faceFrame}`;
+    }
     const equipped = av.equipment || {};
     const weather = this.stageEl.dataset.weather || 'clear';
     const umbrellaOpen = equipped.hand === 'umbrella' && (weather === 'rain' || weather === 'snow');

@@ -66,7 +66,7 @@ vi.mock('../../core/relay/relay-connection.js', () => ({
   getRelayFromPool: vi.fn(() => null)
 }));
 
-import { setupRelaySettingsUI } from './relay-settings.js';
+import { setupRelaySettingsUI, renderRelayList } from './relay-settings.js';
 
 describe('relay-settings publish kind:10002', () => {
   beforeEach(() => {
@@ -132,5 +132,17 @@ describe('relay-settings publish kind:10002', () => {
       'NIP-65 リレーリストを上書き発行しました！',
       expect.objectContaining({ type: 'success' })
     );
+  });
+  it('shows the relay count hint only with 5 or more relays', () => {
+    const mk = (n) => Array.from({ length: n }, (_, i) => ({
+      url: `wss://relay${i}.example`, read: true, write: true
+    }));
+    renderRelayList(mk(4));
+    expect(document.querySelector('.relay-count-hint')).toBeNull();
+    renderRelayList(mk(5));
+    const hint = document.querySelector('.relay-count-hint');
+    expect(hint).not.toBeNull();
+    expect(hint.textContent).toContain('2〜4本');
+    expect(hint.textContent).toContain('NIP-65');
   });
 });

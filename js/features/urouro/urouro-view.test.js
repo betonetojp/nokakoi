@@ -85,6 +85,17 @@ vi.mock('../profile/profile.js', () => ({
         ? `<img class="custom-emoji profile-inline-emoji" src="${map.get(code)}" alt=":${code}:">`
         : m);
   }),
+  renderDisplayNameHtml: vi.fn((state, pubkey, text) => {
+    const prof = state && state.profiles ? state.profiles.get(pubkey) : null;
+    const tags = prof && Array.isArray(prof._tags) ? prof._tags : [];
+    const map = new Map(tags.filter(tag => Array.isArray(tag) && tag[0] === 'emoji' && tag[1] && tag[2])
+      .map(tag => [String(tag[1]), String(tag[2])]));
+    return String(text ?? '')
+      .replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+      .replace(/:([A-Za-z0-9_+-]+):/g, (m, code) => map.has(code)
+        ? `<img class="custom-emoji profile-inline-emoji" src="${map.get(code)}" alt=":${code}:">`
+        : m);
+  }),
   truncateNameWithEmoji: vi.fn((name) => String(name ?? '')),
   nameFromMeta: vi.fn((meta) => (meta && (meta.display_name || meta.name)) || ''),
   npubShort: vi.fn((pk) => `npub1${String(pk || '').slice(0, 6)}…`),

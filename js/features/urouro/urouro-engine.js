@@ -6,7 +6,7 @@ import { pickETagWithHint } from '../../ui/renderers/render-helpers.js';
 import { getGraphemeClusterEnd, resolveReactionCustomEmoji } from '../../utils/utils.js';
 import { sanitizeUrlCandidate } from '../../utils/sanitize-url.js';
 import { extractMatchWords, findSharedWordTarget } from './urouro-words.js';
-import { pickDropItem, sanitizeEquipped, URO_COIN_DROP_ID, jstDateKey, activeSeasonalEventsJst, omikujiResultFor } from './urouro-equipment.js';
+import { pickDropItem, sanitizeEquipped, sanitizeFaceFrame, URO_COIN_DROP_ID, jstDateKey, activeSeasonalEventsJst, omikujiResultFor } from './urouro-equipment.js';
 import { LOTTERY_DROP_ID } from './urouro-lottery.js';
 import {
   UROURO_ACTION_KIND as UROURO_ACTION_KIND_ENV,
@@ -731,6 +731,7 @@ export class UrouroEngine {
     this._runBouncePairs = new Map();
     this.selfPubkey = '';
     this.equipmentByPubkey = new Map();
+    this.faceFrameByPubkey = new Map();
     this._dropContext = { sky: 'day', season: 'rain', falling: false };
     this._ownedItemIds = new Set();
     this._equippedItemIds = new Set();
@@ -781,6 +782,20 @@ export class UrouroEngine {
     }
     const av = this.avatars.get(pk);
     if (av) av.equipment = clean;
+  }
+
+  /** アバターの顔枠の形を設定する（出現前でも保持する） */
+  setAvatarFaceFrame(pubkey, shape) {
+    const pk = normalizePubkey(pubkey);
+    if (!pk) return;
+    const clean = sanitizeFaceFrame({ owned: [shape], current: shape }).current;
+    this.faceFrameByPubkey.delete(pk);
+    this.faceFrameByPubkey.set(pk, clean);
+    while (this.faceFrameByPubkey.size > 300) {
+      this.faceFrameByPubkey.delete(this.faceFrameByPubkey.keys().next().value);
+    }
+    const av = this.avatars.get(pk);
+    if (av) av.faceFrame = clean;
   }
 
   /**
@@ -1207,6 +1222,7 @@ export class UrouroEngine {
       orbiters: [],
       orbitSpin: this.random() * Math.PI * 2,
       equipment: this.equipmentByPubkey.get(pubkey) || {},
+      faceFrame: this.faceFrameByPubkey.get(pubkey) || 'square',
       action: null,
       pendingDanceAt: 0,
       // クロス環境の合図: 直近アクションの起源とβマークの期限。
@@ -1306,6 +1322,8 @@ export class UrouroEngine {
           if (tag && tag[1]) equipped[slot] = String(tag[1]);
         }
         options.equipment = equipped;
+        const faceTag = ev.tags.find(t => Array.isArray(t) && t[0] === 'face');
+        if (faceTag && faceTag[1]) options.faceFrame = String(faceTag[1]);
       }
       if (action === 'highfive' && Array.isArray(ev.tags)) {
         const tag = ev.tags.find(t => Array.isArray(t) && t[0] === 'p');
@@ -1428,6 +1446,7 @@ export class UrouroEngine {
     // こちらの装備表示を上書きしない
     if (action === 'equip' && options.equipment && !cross) {
       this.setAvatarEquipment(pk, options.equipment);
+      if (options.faceFrame) this.setAvatarFaceFrame(pk, options.faceFrame);
     }
     // 実績の知らせとジュークボックスは環境内だけ。相手環境の分は
     // こちらの広場に持ち込まない（動き自体は下で描かれる）

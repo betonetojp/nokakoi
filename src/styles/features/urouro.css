@@ -1439,6 +1439,10 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   z-index: 2;
 }
 
+.urouro-face.is-circle {
+  border-radius: 50%;
+}
+
 .urouro-face-img {
   width: 100%;
   height: 100%;

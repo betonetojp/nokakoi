@@ -7,7 +7,8 @@ import { getAppState, getSettingsManager } from '../../core/app-context.js';
 import { getNip19, getVerifyEvent } from '../../core/nostr-compat.js';
 import { cacheEvent } from '../../core/state.js';
 import { isReadOnlyAccount } from '../../core/account-manager.js';
-import { loadProfile, nameFromMeta, npubShort, isPetnameDisplayEnabled } from '../profile/profile.js';
+import { loadProfile, nameFromMeta, npubShort, isPetnameDisplayEnabled, renderDisplayNameHtml } from '../profile/profile.js';
+import { escapeHtml } from '../../utils/helpers/dom-helpers.js';
 import { evaluateMuteState } from '../../ui/renderers/render-helpers.js';
 import { shouldDisplayGlobalEvent } from '../timeline/lang-filter.js';
 import { resolveGlobalRelays, getRenderSettingsWithUiState, setupSingleFeed, isFeedHistLoaded } from '../timeline/feed-manager.js';
@@ -86,6 +87,8 @@ import {
   getUrouroItem,
   sanitizeEquipped,
   sanitizeOwned,
+  sanitizeFaceFrame,
+  getUrouroFaceFrame,
   sanitizeAchievements,
   sanitizeCounters,
   mergeCounters,
@@ -283,6 +286,10 @@ const FALLBACK_TEXT = {
   'urouro.shop.firework': '花火',
   'urouro.shop.bonfire': '焚き火',
   'urouro.shop.fireworkPrice': '{price}ウーロ',
+  'urouro.shop.faceFrameCircle': 'まるい顔枠',
+  'urouro.shop.faceFrameToCircle': 'まるい顔にする',
+  'urouro.shop.faceFrameToSquare': '四角い顔に戻す',
+  'urouro.shop.faceFrameOwned': '買い切り・所持済み',
   'urouro.zukan': '図鑑',
   'urouro.zukanUnknown': '？？？',
   'urouro.rarity.common': '★',
@@ -429,11 +436,13 @@ const FALLBACK_TEXT = {
   'urouro.lottery.howto': '毎月の投資でうろくじが付くよ（賭け金10=1枚、30=2枚、100=3枚）。広場でもまれに落ちてるよ（1日1枚まで）。当選発表は月末の夜21時だよ',
   'urouro.lottery.howtoJumbo': '12月の投資で年末ジャンボうろくじが付くよ（賭け金10=1枚、30=2枚、100=3枚）。広場でもまれに落ちてるよ（1日1枚まで）。当選発表は大みそかの夜21時だよ',
   'urouro.lottery.count': 'うろくじ {count}枚',
+  'urouro.lottery.count.one': 'うろくじ {count}枚',
   'urouro.lottery.none': 'まだうろくじがないよ。投資すると付くよ',
   'urouro.lottery.announceWait': '発表は月末の夜だよ。お楽しみに',
   'urouro.lottery.announceWaitJumbo': '発表は大みそかの夜だよ。お楽しみに',
   'urouro.lottery.historyWinners': '1等: {first}／2等: {second}／3等: {third}',
   'urouro.lottery.got': 'うろくじを{count}枚もらったよ🎫',
+  'urouro.lottery.got.one': 'うろくじを{count}枚もらったよ🎫',
   'urouro.lottery.gotDrop': 'うろくじを拾ったよ🎫 {number}',
   'urouro.lottery.srcInvest': '投資',
   'urouro.lottery.srcDrop': '拾いもの',
@@ -497,6 +506,7 @@ const FALLBACK_TEXT = {
   'urouro.smallStageDropsPaused': '広場が小さい間はアイテムは落ちてこないよ',
   'urouro.coinEvent.name': 'ウーロコインシャワー',
   'urouro.coinEvent.count': '{count}まい',
+  'urouro.coinEvent.count.one': '{count}まい',
   'urouro.coinEvent.hint': 'アンカー⚓をタップ！',
   'urouro.coinEvent.anchor': 'アンカーへ移動',
   'urouro.coinEvent.result': '{count}まい拾ったよ！',
@@ -721,6 +731,13 @@ export function buildSignNewsBody(base, seasonLine) {
 }
 
 function tr(key, params) {
+  // 英語の単複: count が 1 のときは <key>.one があればそちらを使う
+  if (params && params.count === 1) {
+    const oneKey = `${key}.one`;
+    const oneVal = t(oneKey, params);
+    if (oneVal && oneVal !== oneKey) return oneVal;
+    if (FALLBACK_TEXT[oneKey]) key = oneKey;
+  }
   const val = t(key, params);
   if (val && val !== key) return val;
   let fallback = FALLBACK_TEXT[key] || key;
@@ -815,7 +832,7 @@ class UrouroController {
     this._lastPersonSoundAt = new Map();
     this._lastBackfillAt = 0;
     // 装備ドロップ: 自分の所持・装備（ローカル保存）と、他人の装備キャッシュ
-    this._equipment = { equipped: {}, owned: [], uro: { earned: 0, spent: 0 }, achievements: [], counters: {}, coinEvents: { results: {} }, coinPractice: {}, plazaPostReward: {}, investment: {}, lottery: { months: {} }, visitDays: [], weekdayMedal: { cycles: 0, since: '2027-01-04' }, investmentMonthly: {}, lotteryCumulative: { months: {} }, updatedAt: 0 };
+    this._equipment = { equipped: {}, owned: [], uro: { earned: 0, spent: 0 }, achievements: [], counters: {}, coinEvents: { results: {} }, coinPractice: {}, plazaPostReward: {}, investment: {}, lottery: { months: {} }, visitDays: [], weekdayMedal: { cycles: 0, since: '2027-01-04' }, investmentMonthly: {}, lotteryCumulative: { months: {} }, faceFrame: { owned: [], current: 'square' }, updatedAt: 0 };
     // おかえりブースト: 入場時に一度だけ判定し、セッション内フラグに固定する
     this._returnBoostUntil = 0;
     this._returnBoostJudgedFor = '';
@@ -1037,6 +1054,7 @@ class UrouroController {
           weekdayMedal: merged.weekdayMedal,
           investmentMonthly: merged.investmentMonthly,
           lotteryCumulative: merged.lotteryCumulative,
+          faceFrame: merged.faceFrame,
           updatedAt: merged.updatedAt
         };
         if (JSON.stringify(next) === JSON.stringify(this._equipment)) return;
@@ -1769,9 +1787,14 @@ class UrouroController {
     bonfireBtn.type = 'button';
     bonfireBtn.className = 'urouro-shop-firework';
     bonfireBtn.addEventListener('click', () => this._buyShopItem(URO_BONFIRE_PRICE, 'bonfire'));
+    const faceFrameBtn = document.createElement('button');
+    faceFrameBtn.type = 'button';
+    faceFrameBtn.className = 'urouro-shop-firework urouro-shop-face-frame';
+    faceFrameBtn.addEventListener('click', () => this._buyOrToggleFaceFrame('circle'));
     itemBoxShop.appendChild(crackerBtn);
     itemBoxShop.appendChild(fireworkBtn);
     itemBoxShop.appendChild(bonfireBtn);
+    itemBoxShop.appendChild(faceFrameBtn);
     // 残高はアイテムとは分けて最下行に固定
     const itemBoxBalanceRow = document.createElement('div');
     itemBoxBalanceRow.className = 'urouro-item-box-balance';
@@ -2242,6 +2265,7 @@ class UrouroController {
     this.crackerBtn = crackerBtn;
     this.fireworkBtn = fireworkBtn;
     this.bonfireBtn = bonfireBtn;
+    this.faceFrameBtn = faceFrameBtn;
     this.itemBoxTabs = itemBoxTabs;
 
     const openGlobalSelector = () => {
@@ -2770,7 +2794,7 @@ class UrouroController {
         clearTimeout(this._returnBoostTimer);
         this._returnBoostTimer = null;
       }
-      this._equipment = { equipped: {}, owned: [], uro: { earned: 0, spent: 0 }, achievements: [], counters: {}, coinEvents: { results: {} }, coinPractice: {}, plazaPostReward: {}, investment: {}, lottery: { months: {} }, visitDays: [], weekdayMedal: { cycles: 0, since: '2027-01-04' }, investmentMonthly: {}, lotteryCumulative: { months: {} }, updatedAt: 0 };
+      this._equipment = { equipped: {}, owned: [], uro: { earned: 0, spent: 0 }, achievements: [], counters: {}, coinEvents: { results: {} }, coinPractice: {}, plazaPostReward: {}, investment: {}, lottery: { months: {} }, visitDays: [], weekdayMedal: { cycles: 0, since: '2027-01-04' }, investmentMonthly: {}, lotteryCumulative: { months: {} }, faceFrame: { owned: [], current: 'square' }, updatedAt: 0 };
       if (pk) {
         try {
           const raw = localStorage.getItem(urouroEquipmentStorageKey(pk));
@@ -2798,6 +2822,7 @@ class UrouroController {
                 parsed && parsed.lotteryCumulative,
                 parsed && parsed.lottery
               ),
+              faceFrame: sanitizeFaceFrame(parsed && parsed.faceFrame),
               updatedAt: Number(parsed && parsed.updatedAt) || 0
             };
           }
@@ -2856,6 +2881,7 @@ class UrouroController {
   _applyOwnEquipment() {
     if (this.engine && this._equipmentPubkey) {
       this.engine.setAvatarEquipment(this._equipmentPubkey, this._equipment.equipped);
+      this.engine.setAvatarFaceFrame(this._equipmentPubkey, sanitizeFaceFrame(this._equipment.faceFrame).current);
       this.engine.setOwnedItems(this._equipment.owned, this._equipment.equipped);
     }
     this._updateUroBalanceUi(uroBalance(this._equipment.uro));
@@ -3978,6 +4004,31 @@ class UrouroController {
     this._performAction(action);
   }
 
+  /** 顔枠の買い切り購入／付け替え（所持済みなら現在の形を切り替える） */
+  _buyOrToggleFaceFrame(frameId) {
+    if (!this._equipmentPubkey || this._isReadOnly()) return;
+    const frame = getUrouroFaceFrame(frameId);
+    if (!frame || frame.id === 'square') return;
+    const faceFrame = sanitizeFaceFrame(this._equipment.faceFrame);
+    if (!faceFrame.owned.includes(frame.id)) {
+      const uro = sanitizeUro(this._equipment.uro);
+      if (uro.earned - uro.spent < frame.price) return;
+      this._equipment.uro = { earned: uro.earned, spent: uro.spent + frame.price };
+      faceFrame.owned.push(frame.id);
+      faceFrame.current = frame.id;
+    } else {
+      faceFrame.current = faceFrame.current === frame.id ? 'square' : frame.id;
+    }
+    this._equipment.faceFrame = faceFrame;
+    this._equipment.updatedAt = Date.now();
+    this._saveOwnEquipment();
+    this._applyOwnEquipment();
+    this._scheduleEquipmentPublish();
+    this._sendEquipAction();
+    this._renderItemBox();
+    this._syncUiAfterStep();
+  }
+
 
 
   // ---- 実績帳（端末ローカル。位置も記録も自分の画面のもの） ----
@@ -4434,6 +4485,29 @@ class UrouroController {
       btn.appendChild(priceEl);
       btn.appendChild(nameEl);
       btn.disabled = balance < price || this._isReadOnly();
+    }
+    if (this.faceFrameBtn) {
+      const frame = getUrouroFaceFrame('circle');
+      const faceFrame = sanitizeFaceFrame(this._equipment.faceFrame);
+      const ownedFrame = faceFrame.owned.includes('circle');
+      const price = frame ? frame.price : 1000;
+      this.faceFrameBtn.replaceChildren();
+      const priceEl = document.createElement('span');
+      priceEl.className = 'urouro-shop-price';
+      priceEl.textContent = ownedFrame
+        ? tr('urouro.shop.faceFrameOwned')
+        : tr('urouro.shop.fireworkPrice', { price });
+      const nameEl = document.createElement('span');
+      nameEl.className = 'urouro-shop-name';
+      nameEl.textContent = !ownedFrame
+        ? tr('urouro.shop.faceFrameCircle')
+        : faceFrame.current === 'circle'
+          ? tr('urouro.shop.faceFrameToSquare')
+          : tr('urouro.shop.faceFrameToCircle');
+      this.faceFrameBtn.appendChild(priceEl);
+      this.faceFrameBtn.appendChild(nameEl);
+      this.faceFrameBtn.disabled = this._isReadOnly() || (!ownedFrame && balance < price);
+      this.faceFrameBtn.setAttribute('aria-pressed', faceFrame.current === 'circle' ? 'true' : 'false');
     }
     this.itemBoxGrid.replaceChildren();
     this.itemBoxGrid.classList.toggle('is-achievements', achMode);
@@ -5533,6 +5607,7 @@ class UrouroController {
     const equipped = this._equipment.equipped || {};
     const tags = ['head', 'hand', 'companion']
       .map(slot => [slot, equipped[slot] || '']);
+    tags.push(['face', sanitizeFaceFrame(this._equipment.faceFrame).current]);
     this._performAction('equip', tags);
   }
 
@@ -5956,11 +6031,11 @@ class UrouroController {
       if (current) {
         const reqName = current.by
           ? this._resolveProfile(current.by).name.replace(/^📛 /, '') : '';
-        const titleLine = `♪ ${this._jukeboxTitleWithAuthor(current)}`;
+        const titleLine = `♪ ${this._jukeboxTitleWithAuthorHtml(current)}`;
         // リクエスト者は作者と重なっても常に出す（誰が流したかが分かるように）
         const showRequest = !!reqName;
-        this.jukeboxNowLabelEl.textContent = showRequest
-          ? `${titleLine}\n${tr('urouro.jukebox.requestBy', { name: reqName })}`
+        this.jukeboxNowLabelEl.innerHTML = showRequest
+          ? `${titleLine}\n${this._jukeboxRequestByHtml(current.by, reqName)}`
           : titleLine;
       } else {
         this.jukeboxNowLabelEl.textContent = '';
@@ -5971,7 +6046,7 @@ class UrouroController {
     const active = typeof document !== 'undefined' ? document.activeElement : null;
     if (active && active.classList && active.classList.contains('urouro-jukebox-input')) {
       const nowEl = this.jukeboxPanelEl.querySelector('.urouro-jukebox-now');
-      if (nowEl) nowEl.textContent = this._jukeboxNowText();
+      if (nowEl) nowEl.innerHTML = this._jukeboxNowHtml();
       return;
     }
     this._renderJukeboxPanel();
@@ -6021,6 +6096,45 @@ class UrouroController {
       : `♪ ${title}`;
   }
 
+  // 表示名のカスタム絵文字を描画する（曲名など外部文字列は escapeHtml 済みで渡す）
+  _jukeboxNameHtml(pubkey, name) {
+    if (!name) return '';
+    return renderDisplayNameHtml(this.state, pubkey, name);
+  }
+
+  _jukeboxTitleWithAuthorHtml(entry) {
+    const title = entry.title || entry.naddr || '';
+    const authorName = this._jukeboxAuthorName(entry);
+    if (!authorName) return escapeHtml(title);
+    return `${escapeHtml(title)} by ${this._jukeboxNameHtml(this._jukeboxAuthorPubkey(entry), authorName)}`;
+  }
+
+  _jukeboxRequestByHtml(pubkey, name) {
+    // 文言の {name} 部分だけ絵文字描画に差し替える
+    const marker = '\u0001name\u0001';
+    return escapeHtml(tr('urouro.jukebox.requestBy', { name: marker }))
+      .split(marker).join(this._jukeboxNameHtml(pubkey, name));
+  }
+
+  _jukeboxNowPlayingHtml(entry, pubkey, name) {
+    const marker = '\u0001name\u0001';
+    const titleMarker = '\u0001title\u0001';
+    return escapeHtml(tr('urouro.jukebox.nowPlaying', { title: titleMarker, name: marker }))
+      .split(titleMarker).join(this._jukeboxTitleWithAuthorHtml(entry))
+      .split(marker).join(this._jukeboxNameHtml(pubkey, name));
+  }
+
+  _jukeboxNowHtml() {
+    const current = this._jukeboxCurrent;
+    if (!current) return '';
+    const name = current.by
+      ? this._resolveProfile(current.by).name.replace(/^📛 /, '')
+      : '';
+    return name
+      ? this._jukeboxNowPlayingHtml(current, current.by, name)
+      : `♪ ${this._jukeboxTitleWithAuthorHtml(current)}`;
+  }
+
   _renderJukeboxPanel() {
     const panel = this.jukeboxPanelEl;
     if (!panel) return;
@@ -6038,7 +6152,7 @@ class UrouroController {
       nowRow.className = 'urouro-jukebox-now-row';
       const now = document.createElement('span');
       now.className = 'urouro-jukebox-now';
-      now.textContent = this._jukeboxNowText();
+      now.innerHTML = this._jukeboxNowHtml();
       const stopBtn = document.createElement('button');
       stopBtn.type = 'button';
       stopBtn.className = 'urouro-jukebox-stop';
@@ -6056,10 +6170,9 @@ class UrouroController {
         q.className = 'urouro-jukebox-queue';
         const name = entry.by
           ? this._resolveProfile(entry.by).name.replace(/^📛 /, '') : '';
-        const title = this._jukeboxTitleWithAuthor(entry);
-        q.textContent = name
-          ? tr('urouro.jukebox.nowPlaying', { title, name })
-          : `♪ ${title}`;
+        q.innerHTML = name
+          ? this._jukeboxNowPlayingHtml(entry, entry.by, name)
+          : `♪ ${this._jukeboxTitleWithAuthorHtml(entry)}`;
         panel.appendChild(q);
       }
       if (this._jukeboxQueue.length > 3) {
@@ -6267,9 +6380,11 @@ class UrouroController {
       play.className = 'urouro-jukebox-row-title';
       const sharer = !isSaved && item.by
         ? this._resolveProfile(item.by).name.replace(/^📛 /, '') : '';
-      play.textContent = sharer
-        ? `${item.title || item.naddr}（${sharer}）`
-        : (item.title || item.naddr);
+      if (sharer) {
+        play.innerHTML = `${escapeHtml(item.title || item.naddr)}（${this._jukeboxNameHtml(item.by, sharer)}）`;
+      } else {
+        play.textContent = item.title || item.naddr;
+      }
       play.title = item.naddr;
       play.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -6434,7 +6549,8 @@ class UrouroController {
           visitDays: this._equipment.visitDays,
           weekdayMedal: this._equipment.weekdayMedal,
           investmentMonthly: this._equipment.investmentMonthly,
-          lotteryCumulative: this._equipment.lotteryCumulative
+          lotteryCumulative: this._equipment.lotteryCumulative,
+          faceFrame: this._equipment.faceFrame
         }),
         pubkey: pk
       });
@@ -6495,7 +6611,7 @@ class UrouroController {
         if (responded) {
           // 無反応だった取得はキャッシュしない（空装備を10分固定しない）
           this._equipmentCache.delete(pk);
-          this._equipmentCache.set(pk, { equipped, fetchedAt: now });
+          this._equipmentCache.set(pk, { equipped, faceFrame: remote ? remote.faceFrame : null, fetchedAt: now });
           while (this._equipmentCache.size > 300) {
             this._equipmentCache.delete(this._equipmentCache.keys().next().value);
           }
@@ -6525,6 +6641,7 @@ class UrouroController {
               weekdayMedal: merged.weekdayMedal,
               investmentMonthly: merged.investmentMonthly,
               lotteryCumulative: merged.lotteryCumulative,
+              faceFrame: merged.faceFrame,
               updatedAt: merged.updatedAt
             };
             if (merged.weekdayMedal.cycles > medalCyclesBefore) this._showWeekdayMedalToast();
@@ -6543,6 +6660,7 @@ class UrouroController {
           if (responded) this._settleInvestments();
         } else if (this.engine) {
           this.engine.setAvatarEquipment(pk, equipped);
+          if (remote) this.engine.setAvatarFaceFrame(pk, remote.faceFrame.current);
         }
       }
       this._syncUiAfterStep();

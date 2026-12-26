@@ -143,3 +143,10 @@ body.theme-light .relay-status-dot--restricted {
   background: var(--muted);
   opacity: 0.45;
 }
+
+.relay-count-hint {
+  margin: 8px 2px 4px;
+  font-size: 0.85em;
+  line-height: 1.5;
+  opacity: 0.75;
+}

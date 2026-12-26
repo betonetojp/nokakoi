@@ -11,6 +11,8 @@ import {
   pickDropItem,
   sanitizeEquipped,
   sanitizeOwned,
+  sanitizeFaceFrame,
+  mergeFaceFrame,
   sanitizeUro,
   sanitizeCounters,
   mergeCounters,
@@ -117,7 +119,7 @@ describe('urouro-equipment', () => {
         equipped: { head: 'cap' }, owned: ['cap', 'flag'],
         uro: { earned: 0, spent: 0 }, achievements: ['plaza-post'], counters: {},
         coinEvents: { results: {} }, coinPractice: {}, plazaPostReward: {}, investment: {}, lottery: { months: {} },
-        visitDays: [], weekdayMedal: { cycles: 0, since: '2027-01-04' }, investmentMonthly: {}, lotteryCumulative: { months: {} }
+        visitDays: [], weekdayMedal: { cycles: 0, since: '2027-01-04' }, investmentMonthly: {}, lotteryCumulative: { months: {} }, faceFrame: { owned: [], current: 'square' }
       });
     // v:1（ownedなし）は装備中を所持として読む
     expect(parseEquipmentState('{"v":1,"equipped":{"hand":"umbrella"}}'))
@@ -125,13 +127,39 @@ describe('urouro-equipment', () => {
         equipped: { hand: 'umbrella' }, owned: ['umbrella'],
         uro: { earned: 0, spent: 0 }, achievements: [], counters: {},
         coinEvents: { results: {} }, coinPractice: {}, plazaPostReward: {}, investment: {}, lottery: { months: {} },
-        visitDays: [], weekdayMedal: { cycles: 0, since: '2027-01-04' }, investmentMonthly: {}, lotteryCumulative: { months: {} }
+        visitDays: [], weekdayMedal: { cycles: 0, since: '2027-01-04' }, investmentMonthly: {}, lotteryCumulative: { months: {} }, faceFrame: { owned: [], current: 'square' }
       });
     // 実績フラグは和集合で統合される
     const merged = mergeEquipmentState(
       { achievements: ['plaza-post'] }, { achievements: ['plaza-react'] }, 1000, 2000
     );
     expect(new Set(merged.achievements)).toEqual(new Set(['plaza-post', 'plaza-react']));
+    expect(merged.differsFromRemote).toBe(true);
+  });
+
+  it('round-trips and merges face frames (owned union, current from newer)', () => {
+    expect(sanitizeFaceFrame({ owned: ['circle', 'circle', 'nope'], current: 'circle' }))
+      .toEqual({ owned: ['circle'], current: 'circle' });
+    // 未所持の形は current にできない
+    expect(sanitizeFaceFrame({ owned: [], current: 'circle' }))
+      .toEqual({ owned: [], current: 'square' });
+    expect(sanitizeFaceFrame(null)).toEqual({ owned: [], current: 'square' });
+    const content = buildEquipmentContent({}, [], null, [], null, null, null, null, null, null,
+      { faceFrame: { owned: ['circle'], current: 'circle' } });
+    expect(parseEquipmentState(content).faceFrame).toEqual({ owned: ['circle'], current: 'circle' });
+    // 旧版 content（faceFrame なし）は既定で読む
+    expect(parseEquipmentState('{"v":10,"equipped":{}}').faceFrame)
+      .toEqual({ owned: [], current: 'square' });
+    expect(mergeFaceFrame(
+      { owned: ['circle'], current: 'circle' }, { owned: [], current: 'square' }, 3000, 2000
+    )).toEqual({ owned: ['circle'], current: 'circle' });
+    expect(mergeFaceFrame(
+      { owned: ['circle'], current: 'circle' }, { owned: [], current: 'square' }, 1000, 2000
+    )).toEqual({ owned: ['circle'], current: 'square' });
+    const merged = mergeEquipmentState(
+      { faceFrame: { owned: ['circle'], current: 'circle' } }, {}, 3000, 2000
+    );
+    expect(merged.faceFrame).toEqual({ owned: ['circle'], current: 'circle' });
     expect(merged.differsFromRemote).toBe(true);
   });
 
@@ -804,7 +832,7 @@ describe('urouro-equipment', () => {
     const content = buildEquipmentContent(
       {}, [], null, [], null, { results: {} }, { '2026-12-21': { best: 14, total: 25 } }
     );
-    expect(JSON.parse(content).v).toBe(10);
+    expect(JSON.parse(content).v).toBe(11);
     expect(JSON.parse(content).coinPractice).toEqual({ '2026-12-21': { best: 14, total: 25 } });
     expect(parseEquipmentState(content).coinPractice)
       .toEqual({ '2026-12-21': { best: 14, total: 25 } });
@@ -894,7 +922,7 @@ describe('urouro-equipment', () => {
     const content = buildEquipmentContent(
       {}, [], null, [], null, null, null, { '2026-12-21': 5 }
     );
-    expect(JSON.parse(content).v).toBe(10);
+    expect(JSON.parse(content).v).toBe(11);
     expect(parseEquipmentState(content).plazaPostReward).toEqual({ '2026-12-21': 5 });
     // 記録の無い旧contentも読める
     const legacy = JSON.stringify({ v: 6, equipped: {}, owned: [] });
@@ -921,7 +949,7 @@ describe('urouro-equipment', () => {
     const content = buildEquipmentContent(
       {}, [], null, [], null, null, null, null, { '2026-12-21': record }
     );
-    expect(JSON.parse(content).v).toBe(10);
+    expect(JSON.parse(content).v).toBe(11);
     expect(parseEquipmentState(content).investment).toEqual({ '2026-12-21': record });
     // 投資記録の無い旧content（v:7）も読める
     const legacy = JSON.stringify({ v: 7, equipped: {}, owned: [] });
@@ -957,7 +985,7 @@ describe('urouro-equipment', () => {
     const content = buildEquipmentContent(
       {}, [], null, [], null, null, null, null, null, lottery
     );
-    expect(JSON.parse(content).v).toBe(10);
+    expect(JSON.parse(content).v).toBe(11);
     expect(parseEquipmentState(content).lottery).toEqual(lottery);
     // 宝くじの無い旧content（v:8）も読める
     const legacy = JSON.stringify({ v: 8, equipped: {}, owned: [] });
@@ -1088,7 +1116,7 @@ describe('urouro-equipment', () => {
     const content = buildEquipmentContent(
       {}, [], null, [], null, null, null, null, null, null, records
     );
-    expect(JSON.parse(content).v).toBe(10);
+    expect(JSON.parse(content).v).toBe(11);
     const parsed = parseEquipmentState(content);
     expect(parsed.visitDays).toEqual(records.visitDays);
     expect(parsed.weekdayMedal).toEqual(records.weekdayMedal);

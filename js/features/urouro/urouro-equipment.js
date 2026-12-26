@@ -44,6 +44,46 @@ export function urouroAchievementsStorageKey(pubkey) {
 }
 export const UROURO_EQUIPMENT_SLOTS = ['head', 'hand', 'companion'];
 
+// 顔枠（買い切りで付け替えできる見た目）。square は既定で全員所持扱い。
+// 形を増やすときはここに足す（価格・描画クラス is-<id> を対応させる）。
+export const UROURO_FACE_FRAMES = [
+  { id: 'square', price: 0 },
+  { id: 'circle', price: 1000 }
+];
+export const UROURO_FACE_FRAME_DEFAULT = 'square';
+
+export function getUrouroFaceFrame(frameId) {
+  return UROURO_FACE_FRAMES.find(f => f.id === String(frameId || '')) || null;
+}
+
+/** 顔枠状態を検証する。current は所持している形（square は常に可）だけ */
+export function sanitizeFaceFrame(input) {
+  const owned = [];
+  if (input && Array.isArray(input.owned)) {
+    for (const id of input.owned) {
+      const frame = getUrouroFaceFrame(id);
+      if (frame && frame.id !== UROURO_FACE_FRAME_DEFAULT && !owned.includes(frame.id)) {
+        owned.push(frame.id);
+      }
+    }
+  }
+  const wanted = input && typeof input.current === 'string' ? input.current : '';
+  const current = wanted === UROURO_FACE_FRAME_DEFAULT || owned.includes(wanted)
+    ? wanted
+    : UROURO_FACE_FRAME_DEFAULT;
+  return { owned, current };
+}
+
+/** 顔枠を端末間で統合する。所持は和集合、現在の形は新しい方 */
+export function mergeFaceFrame(local, remote, localAt = 0, remoteAt = 0) {
+  const l = sanitizeFaceFrame(local);
+  const r = sanitizeFaceFrame(remote);
+  const owned = [...l.owned];
+  for (const id of r.owned) if (!owned.includes(id)) owned.push(id);
+  const wanted = remoteAt > localAt ? r.current : l.current;
+  return sanitizeFaceFrame({ owned, current: wanted });
+}
+
 // 季節イベント: 期間中だけ限定アイテムがドロップする。逃すと次は1年後。
 // from / to は [月, 日]（両端含む）。年をまたぐ期間（正月など）も書ける。
 export const UROURO_SEASONAL_EVENTS = [
@@ -992,7 +1032,8 @@ export function parseEquipmentState(content) {
       visitDays,
       weekdayMedal: normalizeWeekdayMedal(visitDays, parsed.weekdayMedal),
       investmentMonthly: refreshInvestmentMonthly(parsed.investmentMonthly, investment),
-      lotteryCumulative: refreshLotteryCumulative(parsed.lotteryCumulative, lottery)
+      lotteryCumulative: refreshLotteryCumulative(parsed.lotteryCumulative, lottery),
+      faceFrame: sanitizeFaceFrame(parsed.faceFrame)
     };
   } catch (_e) {
     return null;
@@ -1017,8 +1058,9 @@ export function buildEquipmentContent(equipped, owned = [], uro = null, achievem
   return JSON.stringify({
     // v:8 で投資記録（investment）、v:9 で年末宝くじ（lottery）、
     // v:10 で記録パック（visitDays / weekdayMedal / investmentMonthly /
-    // lotteryCumulative）を追加。旧版は未知フィールドを無視して読む
-    v: 10,
+    // lotteryCumulative）、v:11 で顔枠（faceFrame）を追加。
+    // 旧版は未知フィールドを無視して読む
+    v: 11,
     equipped: cleanEquipped,
     owned: cleanOwned,
     uro: sanitizeUro(uro),
@@ -1032,7 +1074,8 @@ export function buildEquipmentContent(equipped, owned = [], uro = null, achievem
     visitDays: cleanVisitDays,
     weekdayMedal: normalizeWeekdayMedal(cleanVisitDays, records && records.weekdayMedal),
     investmentMonthly: refreshInvestmentMonthly(records && records.investmentMonthly, cleanInvestment),
-    lotteryCumulative: refreshLotteryCumulative(records && records.lotteryCumulative, cleanLottery)
+    lotteryCumulative: refreshLotteryCumulative(records && records.lotteryCumulative, cleanLottery),
+    faceFrame: sanitizeFaceFrame(records && records.faceFrame)
   });
 }
 
@@ -1115,6 +1158,9 @@ export function mergeEquipmentState(local, remote, localAt = 0, remoteAt = 0) {
   );
   const lotteryCumulativeDiffer = JSON.stringify(lotteryCumulative)
     !== JSON.stringify(remoteLotteryCumulative);
+  const faceFrame = mergeFaceFrame(local && local.faceFrame, remote && remote.faceFrame, localAt, remoteAt);
+  const remoteFaceFrame = sanitizeFaceFrame(remote && remote.faceFrame);
+  const faceFrameDiffer = JSON.stringify(faceFrame) !== JSON.stringify(remoteFaceFrame);
   const differsFromRemote = owned.length !== remoteOwned.length
     || owned.some(id => !remoteOwned.includes(id))
     || JSON.stringify(equipped) !== JSON.stringify(remoteEquipped)
@@ -1131,7 +1177,8 @@ export function mergeEquipmentState(local, remote, localAt = 0, remoteAt = 0) {
     || visitDaysDiffer
     || weekdayMedalDiffer
     || investmentMonthlyDiffer
-    || lotteryCumulativeDiffer;
+    || lotteryCumulativeDiffer
+    || faceFrameDiffer;
   return {
     equipped,
     owned,
@@ -1147,6 +1194,7 @@ export function mergeEquipmentState(local, remote, localAt = 0, remoteAt = 0) {
     weekdayMedal,
     investmentMonthly,
     lotteryCumulative,
+    faceFrame,
     updatedAt: Math.max(localAt || 0, remoteAt || 0),
     differsFromRemote
   };
