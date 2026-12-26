@@ -1,18 +1,14 @@
-  <!-- 情報ハブ (クッションモーダル) -->
+  <!-- 案内所 (旧・情報ハブ。名前は i18n の infohub.title で差し替え可能) -->
   <div id="infoHubModal" class="modal" role="dialog" aria-modal="true" hidden>
     <div class="modal-body panel">
       <div class="modal-header-row">
-        <h2 class="modal-title info-hub-modal-title"><img src="icon/nokakoi-mono.png" alt="" class="icon info-hub-brand-icon" aria-hidden="true"><span data-i18n="infohub.title">nokakoi 情報ハブ</span></h2>
+        <h2 class="modal-title info-hub-modal-title"><img src="icon/nokakoi-mono.png" alt="" class="icon info-hub-brand-icon" aria-hidden="true"><span data-i18n="infohub.title">nokakoi案内所</span></h2>
         <button id="infoHubClose" class="secondary modal-close" type="button" data-i18n-aria-label="close">✕</button>
       </div>
 
       <div class="info-hub-content mt-12">
-        <p class="muted info-hub-summary">
-          <span data-i18n="infohub.version">バージョン：</span><span id="infoHubVersion"></span>
-        </p>
-
         <div class="info-hub-section mb-16">
-          <h3 class="muted info-hub-section-title"><img src="icon/book.png" alt="" class="icon" aria-hidden="true"><span data-i18n="infohub.docs_section">ドキュメント & ガイド</span></h3>
+          <h3 class="muted info-hub-section-title"><img src="icon/bulb.png" alt="" class="icon" aria-hidden="true"><span data-i18n="infohub.trouble_section">困ったとき</span></h3>
           <ul class="info-hub-links">
             <li>
               <a href="https://nokakoi.com/docs/login-guide.html" target="_blank" rel="noopener" class="info-hub-link">
@@ -23,18 +19,6 @@
             <li>
               <a href="https://nokakoi.com/docs/passkey-guide.html" target="_blank" rel="noopener" class="info-hub-link">
                 <img src="icon/key.png" alt="" class="icon" aria-hidden="true"> <strong data-i18n="infohub.passkey_guide">パスキー設定ガイド</strong>
-                <span class="muted info-hub-link-origin">nokakoi.com ↗</span>
-              </a>
-            </li>
-            <li>
-              <a href="https://nokakoi.com/docs/nip46-guide.html" target="_blank" rel="noopener" class="info-hub-link">
-                <img src="icon/globe.png" alt="" class="icon" aria-hidden="true"> <strong data-i18n="infohub.nip46_guide">NIP-46 連携ガイド</strong>
-                <span class="muted info-hub-link-origin">nokakoi.com ↗</span>
-              </a>
-            </li>
-            <li>
-              <a href="https://nokakoi.com/docs/keyboard-guide.html" target="_blank" rel="noopener" class="info-hub-link">
-                <img src="icon/keyboard.png" alt="" class="icon" aria-hidden="true"> <strong data-i18n="infohub.keyboard_guide">キーボード操作ガイド</strong>
                 <span class="muted info-hub-link-origin">nokakoi.com ↗</span>
               </a>
             </li>
@@ -51,8 +35,32 @@
               </a>
             </li>
             <li>
-              <a href="https://nokakoi.com/docs/relays/" target="_blank" rel="noopener" class="info-hub-link">
-                <img src="icon/health.png" alt="" class="icon" aria-hidden="true"> <strong data-i18n="infohub.relay_health">リレー健康診断</strong>
+              <a href="https://nokakoi.com/docs/nip46-guide.html" target="_blank" rel="noopener" class="info-hub-link">
+                <img src="icon/globe.png" alt="" class="icon" aria-hidden="true"> <strong data-i18n="infohub.nip46_guide">NIP-46 連携ガイド</strong>
+                <span class="muted info-hub-link-origin">nokakoi.com ↗</span>
+              </a>
+            </li>
+            <li>
+              <a href="https://nokakoi.com/docs/blitz-nwc-guide.html" target="_blank" rel="noopener" class="info-hub-link">
+                <img src="icon/zap.png" alt="" class="icon" aria-hidden="true"> <strong data-i18n="infohub.nwc_guide">Blitz NWCガイド</strong>
+                <span class="muted info-hub-link-origin">nokakoi.com ↗</span>
+              </a>
+            </li>
+            <li>
+              <a href="https://nokakoi.com/docs/keyboard-guide.html" target="_blank" rel="noopener" class="info-hub-link">
+                <img src="icon/keyboard.png" alt="" class="icon" aria-hidden="true"> <strong data-i18n="infohub.keyboard_guide">キーボード操作ガイド</strong>
+                <span class="muted info-hub-link-origin">nokakoi.com ↗</span>
+              </a>
+            </li>
+          </ul>
+        </div>
+
+        <div class="info-hub-section mb-16">
+          <h3 class="muted info-hub-section-title"><img src="icon/music.png" alt="" class="icon" aria-hidden="true"><span data-i18n="infohub.play_section">あそぶ・つくる</span></h3>
+          <ul class="info-hub-links">
+            <li>
+              <a href="https://nokakoi.com/docs/urouro/guide.html" target="_blank" rel="noopener" class="info-hub-link">
+                <img src="icon/location.png" alt="" class="icon" aria-hidden="true"> <strong data-i18n="infohub.urouro_guide">うろうろ遊び方</strong>
                 <span class="muted info-hub-link-origin">nokakoi.com ↗</span>
               </a>
             </li>
@@ -68,15 +76,45 @@
                 <span class="muted info-hub-link-origin">nokakoi.com ↗</span>
               </a>
             </li>
+            <li>
+              <a href="https://nokakoi.com/app/gyouza/" target="_blank" rel="noopener" class="info-hub-link">
+                <img src="icon/gyoza.png" alt="" class="icon" aria-hidden="true"> <strong data-i18n="infohub.gyouza_tool">セクシー餃子ツール</strong>
+                <span class="muted info-hub-link-origin">nokakoi.com ↗</span>
+              </a>
+            </li>
+            <li>
+              <a href="https://nokakoi.com/docs/diary/betamyu.html" target="_blank" rel="noopener" class="info-hub-link">
+                <img src="icon/book.png" alt="" class="icon" aria-hidden="true"> <strong data-i18n="infohub.betamyu_diary">べたみゅのにっき</strong>
+                <span class="muted info-hub-link-origin">nokakoi.com ↗</span>
+              </a>
+            </li>
           </ul>
         </div>
 
         <div class="info-hub-section mb-16">
-          <h3 class="muted info-hub-section-title"><img src="icon/gyoza.png" alt="" class="icon" aria-hidden="true"><span data-i18n="infohub.family_section">ファミリーツール & 開発</span></h3>
+          <h3 class="muted info-hub-section-title"><img src="icon/nokakoi-mono.png" alt="" class="icon" aria-hidden="true"><span data-i18n="infohub.app_section">このアプリ</span></h3>
+          <p class="muted info-hub-summary">
+            <span data-i18n="infohub.version">バージョン：</span><span id="infoHubVersion"></span>
+          </p>
+          <div class="info-hub-actions-section">
+            <button id="installAppFromInfoHubBtn" type="button" class="secondary" hidden>
+              <img src="icon/box.png" alt="" class="icon" aria-hidden="true"> <strong data-i18n="infohub.install_button">アプリをインストール</strong>
+            </button>
+            <button id="openShortcutHelpFromInfoHubBtn" type="button" class="secondary">
+              <img src="icon/keyboard.png" alt="" class="icon" aria-hidden="true"> <strong data-i18n="infohub.shortcut_help_button">ショートカット一覧 (?)</strong>
+            </button>
+            <button id="fullReloadFromInfoHubBtn" type="button" class="secondary">
+              <img src="icon/reload.png" alt="" class="icon" aria-hidden="true"> <strong data-i18n="infohub.reload_button">アプリを再読み込み</strong>
+            </button>
+          </div>
+        </div>
+
+        <div class="info-hub-section mb-16">
+          <h3 class="muted info-hub-section-title"><img src="icon/wrench.png" alt="" class="icon" aria-hidden="true"><span data-i18n="infohub.dev_section">開発まわり</span></h3>
           <ul class="info-hub-links">
             <li>
-              <a href="https://nokakoi.com/app/gyouza/" target="_blank" rel="noopener" class="info-hub-link">
-                <img src="icon/gyoza.png" alt="" class="icon" aria-hidden="true"> <strong data-i18n="infohub.gyouza_tool">セクシー餃子ツール</strong>
+              <a href="https://nokakoi.com/docs/relays/" target="_blank" rel="noopener" class="info-hub-link">
+                <img src="icon/health.png" alt="" class="icon" aria-hidden="true"> <strong data-i18n="infohub.relay_health">リレー健康診断</strong>
                 <span class="muted info-hub-link-origin">nokakoi.com ↗</span>
               </a>
             </li>
@@ -94,17 +132,7 @@
             </li>
           </ul>
         </div>
-
         <div class="info-hub-section info-hub-actions-section pt-12">
-          <button id="installAppFromInfoHubBtn" type="button" class="secondary" hidden>
-            <img src="icon/box.png" alt="" class="icon" aria-hidden="true"> <strong data-i18n="infohub.install_button">アプリをインストール</strong>
-          </button>
-          <button id="openShortcutHelpFromInfoHubBtn" type="button" class="secondary">
-            <img src="icon/keyboard.png" alt="" class="icon" aria-hidden="true"> <strong data-i18n="infohub.shortcut_help_button">ショートカット一覧 (?)</strong>
-          </button>
-          <button id="fullReloadFromInfoHubBtn" type="button" class="secondary">
-            <img src="icon/reload.png" alt="" class="icon" aria-hidden="true"> <strong data-i18n="infohub.reload_button">アプリを再読み込み</strong>
-          </button>
           <button id="openDebugFromInfoHubBtn" type="button" class="secondary">
             <img src="icon/wrench.png" alt="" class="icon" aria-hidden="true"> <strong data-i18n="infohub.debug_button">デバッグ情報を表示</strong>
           </button>
