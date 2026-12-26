@@ -1839,12 +1839,99 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
 }
 
 .urouro-item-box-shop {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
   margin-top: 12px;
   padding-top: 10px;
   border-top: 1px solid rgba(226, 232, 240, 0.95);
+}
+
+/* お店は1ページ3枠固定で左右に切り替える（高さ固定） */
+.urouro-shop-page {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.urouro-shop-pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 6px;
+  min-height: 22px;
+}
+
+.urouro-shop-pager[hidden] {
+  display: none;
+}
+
+.urouro-shop-pager-btn {
+  width: 28px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: #92400e;
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.urouro-shop-pager-btn:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+.urouro-shop-dots {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.urouro-shop-dot {
+  position: relative;
+  width: 8px;
+  height: 8px;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: rgba(180, 83, 9, 0.3);
+  cursor: pointer;
+}
+
+.urouro-shop-dot.is-current {
+  background: rgba(180, 83, 9, 0.9);
+}
+
+.urouro-shop-dot-new {
+  position: absolute;
+  left: 50%;
+  bottom: 10px;
+  transform: translateX(-50%);
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #ef4444;
+  color: #fff;
+  font-size: 0.58rem;
+  font-weight: 700;
+  line-height: 1.5;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.urouro-shop-new {
+  position: absolute;
+  top: -7px;
+  right: -4px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #ef4444;
+  color: #fff;
+  font-size: 0.58rem;
+  font-weight: 700;
+  line-height: 1.5;
+  white-space: nowrap;
+  pointer-events: none;
 }
 
 /* 残高はアイテムとは分けて最下行に固定 */
@@ -2299,6 +2386,7 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
 }
 
 .urouro-shop-firework {
+  position: relative;
   flex: 1;
   min-width: 0;
   display: flex;
@@ -2343,7 +2431,7 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   }
 }
 @container (max-width: 262px) {
-  .urouro-item-box-shop {
+  .urouro-shop-page {
     gap: 6px;
   }
   .urouro-shop-firework {
@@ -3936,4 +4024,18 @@ body.famicom-mode .urouro-notif-panel .event {
   .urouro-jukebox-panel input.urouro-jukebox-input {
     font-size: 16px;
   }
+}
+
+/* 装備アイテム側の顔枠プレビュー（四角／まる） */
+.urouro-face-frame-preview {
+  display: block;
+  width: 30px;
+  height: 30px;
+  margin: 2px 0;
+  border-radius: 9px;
+  border: 2px solid #94a3b8;
+  background: linear-gradient(180deg, #f8fafc, #e2e8f0);
+}
+.urouro-face-frame-preview.is-circle {
+  border-radius: 50%;
 }

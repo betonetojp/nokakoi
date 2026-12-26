@@ -89,6 +89,7 @@ import {
   sanitizeOwned,
   sanitizeFaceFrame,
   getUrouroFaceFrame,
+  UROURO_FACE_FRAMES,
   sanitizeAchievements,
   sanitizeCounters,
   mergeCounters,
@@ -287,9 +288,9 @@ const FALLBACK_TEXT = {
   'urouro.shop.bonfire': '焚き火',
   'urouro.shop.fireworkPrice': '{price}ウーロ',
   'urouro.shop.faceFrameCircle': 'まる顔枠',
-  'urouro.shop.faceFrameToCircle': 'まる顔に',
-  'urouro.shop.faceFrameToSquare': '四角顔に',
   'urouro.shop.faceFrameOwned': '所持済み',
+  'urouro.shop.prevPage': '前のお店ページ',
+  'urouro.shop.nextPage': '次のお店ページ',
   'urouro.zukan': '図鑑',
   'urouro.zukanUnknown': '？？？',
   'urouro.rarity.common': '★',
@@ -595,6 +596,22 @@ const EQUIPMENT_PUBLISH_BATCH_MS = 60_000;
 // 下端はアクション／投稿ボタンに被らない 74px 固定、上端はアイコン行
 // （top:8px + 44px）と曲名表示（top:52px、2行まで）・残高行に
 // 被らないよう 96px の余裕を残す。最小は数行分。
+
+// お店ページ構成（1ページ3枠固定・高さ固定で装備スクロール欄を圧迫しない）。
+// 上位アイテム（クラッカー・花火・焚き火の上位）は consumables の次のページに
+// 3枠固定で置き、さらに上位もページを足していく。未実装の上位ページは
+// items が空のまま置いても表示されない（空ページは出さない）。
+// 顔枠は上位ページの後のページ。
+const UROURO_SHOP_PAGES = [
+  { id: 'consumables', items: ['cracker', 'firework', 'bonfire'] },
+  // { id: 'consumables-2', items: [] }, // 上位アイテム実装時にここへ3枠
+  { id: 'face-frames', items: ['faceFrameCircle'] }
+];
+// 新着アイテム。ページを見るまで New! を出し、見たら localStorage に既読を残す。
+// 新しいお店アイテムを足したらここにも id を足す。
+const UROURO_SHOP_NEW_ITEM_IDS = ['faceFrameCircle'];
+const UROURO_SHOP_SEEN_KEY = 'urouro-shop-seen-new';
+
 const UROURO_HISTORY_HEIGHT_KEY = 'urouro-history-height';
 const UROURO_HISTORY_MIN_HEIGHT = 96;
 const UROURO_HISTORY_BOTTOM = 74;
@@ -1790,11 +1807,32 @@ class UrouroController {
     const faceFrameBtn = document.createElement('button');
     faceFrameBtn.type = 'button';
     faceFrameBtn.className = 'urouro-shop-firework urouro-shop-face-frame';
-    faceFrameBtn.addEventListener('click', () => this._buyOrToggleFaceFrame('circle'));
-    itemBoxShop.appendChild(crackerBtn);
-    itemBoxShop.appendChild(fireworkBtn);
-    itemBoxShop.appendChild(bonfireBtn);
-    itemBoxShop.appendChild(faceFrameBtn);
+    faceFrameBtn.addEventListener('click', () => this._buyFaceFrame('circle'));
+    const shopPage = document.createElement('div');
+    shopPage.className = 'urouro-shop-page';
+    shopPage.appendChild(crackerBtn);
+    shopPage.appendChild(fireworkBtn);
+    shopPage.appendChild(bonfireBtn);
+    shopPage.appendChild(faceFrameBtn);
+    const shopPager = document.createElement('div');
+    shopPager.className = 'urouro-shop-pager';
+    const shopPrevBtn = document.createElement('button');
+    shopPrevBtn.type = 'button';
+    shopPrevBtn.className = 'urouro-shop-pager-btn';
+    shopPrevBtn.textContent = '‹';
+    shopPrevBtn.addEventListener('click', () => this._setShopPage((this._shopPageIndex || 0) - 1));
+    const shopDots = document.createElement('div');
+    shopDots.className = 'urouro-shop-dots';
+    const shopNextBtn = document.createElement('button');
+    shopNextBtn.type = 'button';
+    shopNextBtn.className = 'urouro-shop-pager-btn';
+    shopNextBtn.textContent = '›';
+    shopNextBtn.addEventListener('click', () => this._setShopPage((this._shopPageIndex || 0) + 1));
+    shopPager.appendChild(shopPrevBtn);
+    shopPager.appendChild(shopDots);
+    shopPager.appendChild(shopNextBtn);
+    itemBoxShop.appendChild(shopPage);
+    itemBoxShop.appendChild(shopPager);
     // 残高はアイテムとは分けて最下行に固定
     const itemBoxBalanceRow = document.createElement('div');
     itemBoxBalanceRow.className = 'urouro-item-box-balance';
@@ -2266,6 +2304,18 @@ class UrouroController {
     this.fireworkBtn = fireworkBtn;
     this.bonfireBtn = bonfireBtn;
     this.faceFrameBtn = faceFrameBtn;
+    this.shopPageEl = shopPage;
+    this.shopPagerEl = shopPager;
+    this.shopPrevBtn = shopPrevBtn;
+    this.shopNextBtn = shopNextBtn;
+    this.shopDotsEl = shopDots;
+    this._shopButtons = {
+      cracker: crackerBtn,
+      firework: fireworkBtn,
+      bonfire: bonfireBtn,
+      faceFrameCircle: faceFrameBtn
+    };
+    if (this._shopPageIndex === undefined) this._shopPageIndex = 0;
     this.itemBoxTabs = itemBoxTabs;
 
     const openGlobalSelector = () => {
@@ -3981,6 +4031,99 @@ class UrouroController {
     later(60_000, () => feed(betaPk, 20778, 'wave'));
   }
 
+  /** お店の表示ページ（空ページ＝未実装の上位ページは出さない） */
+  _shopPages() {
+    return UROURO_SHOP_PAGES.filter(page => page.items.length > 0);
+  }
+
+  /** 新着の既読集合（localStorage）。初回読込時に未読の新着をセッション用に控える */
+  _shopSeenNewIds() {
+    if (!this._shopSeenNew) {
+      let seen = [];
+      try { seen = JSON.parse(localStorage.getItem(UROURO_SHOP_SEEN_KEY) || '[]'); } catch (_e) { seen = []; }
+      this._shopSeenNew = new Set(Array.isArray(seen) ? seen.filter(id => typeof id === 'string') : []);
+      // そのページを見るまでは New! を消さない。見た直後もこのセッション中は
+      // アイテム側の New! を残し、次に開いたときから消える
+      this._shopNewThisSession = new Set(
+        UROURO_SHOP_NEW_ITEM_IDS.filter(id => !this._shopSeenNew.has(id))
+      );
+    }
+    return this._shopSeenNew;
+  }
+
+  _appendShopNewChip(btn, shopItemId) {
+    this._shopSeenNewIds();
+    if (!this._shopNewThisSession || !this._shopNewThisSession.has(shopItemId)) return;
+    const chip = document.createElement('span');
+    chip.className = 'urouro-shop-new';
+    chip.textContent = 'New!';
+    btn.appendChild(chip);
+  }
+
+  _setShopPage(index) {
+    const pages = this._shopPages();
+    this._shopPageIndex = Math.max(0, Math.min(pages.length - 1, index));
+    this._renderItemBox();
+  }
+
+  /** お店ページ切り替えの描画（表示中ページの3枠だけ出し、他は隠す） */
+  _renderShopPager() {
+    if (!this.shopPageEl || !this._shopButtons) return;
+    const pages = this._shopPages();
+    if (this._shopPageIndex === undefined) this._shopPageIndex = 0;
+    this._shopPageIndex = Math.max(0, Math.min(pages.length - 1, this._shopPageIndex));
+    const current = pages[this._shopPageIndex];
+    const seen = this._shopSeenNewIds();
+    // パネルを開いてアイテムタブでそのページを見たら既読にする
+    const viewing = this.itemBoxEl && !this.itemBoxEl.hidden
+      && this.itemBoxShop && !this.itemBoxShop.hidden;
+    if (viewing) {
+      let changed = false;
+      for (const id of current.items) {
+        if (UROURO_SHOP_NEW_ITEM_IDS.includes(id) && !seen.has(id)) {
+          seen.add(id);
+          changed = true;
+        }
+      }
+      if (changed) {
+        try { localStorage.setItem(UROURO_SHOP_SEEN_KEY, JSON.stringify([...seen])); } catch (_e) { }
+      }
+    }
+    for (const [id, btn] of Object.entries(this._shopButtons)) {
+      btn.hidden = !current.items.includes(id);
+    }
+    if (this.shopPagerEl) this.shopPagerEl.hidden = pages.length <= 1;
+    if (this.shopPrevBtn) {
+      this.shopPrevBtn.disabled = this._shopPageIndex <= 0;
+      this.shopPrevBtn.setAttribute('aria-label', tr('urouro.shop.prevPage'));
+    }
+    if (this.shopNextBtn) {
+      this.shopNextBtn.disabled = this._shopPageIndex >= pages.length - 1;
+      this.shopNextBtn.setAttribute('aria-label', tr('urouro.shop.nextPage'));
+    }
+    if (this.shopDotsEl) {
+      this.shopDotsEl.replaceChildren();
+      pages.forEach((page, i) => {
+        const dot = document.createElement('button');
+        dot.type = 'button';
+        dot.className = `urouro-shop-dot${i === this._shopPageIndex ? ' is-current' : ''}`;
+        dot.setAttribute('aria-label', `${i + 1} / ${pages.length}`);
+        dot.setAttribute('aria-current', i === this._shopPageIndex ? 'true' : 'false');
+        dot.addEventListener('click', () => this._setShopPage(i));
+        const hasUnseenNew = page.items.some(
+          id => UROURO_SHOP_NEW_ITEM_IDS.includes(id) && !seen.has(id)
+        );
+        if (hasUnseenNew) {
+          const chip = document.createElement('span');
+          chip.className = 'urouro-shop-dot-new';
+          chip.textContent = 'New!';
+          dot.appendChild(chip);
+        }
+        this.shopDotsEl.appendChild(dot);
+      });
+    }
+  }
+
   /** ウーロで消費アイテムを買って使う（周りにも見える） */
   _buyShopItem(price, action) {
     if (!this._equipmentPubkey || this._isReadOnly() || !UROURO_ACTIONS[action]) return;
@@ -4004,21 +4147,36 @@ class UrouroController {
     this._performAction(action);
   }
 
-  /** 顔枠の買い切り購入／付け替え（所持済みなら現在の形を切り替える） */
-  _buyOrToggleFaceFrame(frameId) {
+  /** 顔枠の買い切り購入（お店側。買ったらその形を装備する） */
+  _buyFaceFrame(frameId) {
     if (!this._equipmentPubkey || this._isReadOnly()) return;
     const frame = getUrouroFaceFrame(frameId);
     if (!frame || frame.id === 'square') return;
     const faceFrame = sanitizeFaceFrame(this._equipment.faceFrame);
-    if (!faceFrame.owned.includes(frame.id)) {
-      const uro = sanitizeUro(this._equipment.uro);
-      if (uro.earned - uro.spent < frame.price) return;
-      this._equipment.uro = { earned: uro.earned, spent: uro.spent + frame.price };
-      faceFrame.owned.push(frame.id);
-      faceFrame.current = frame.id;
-    } else {
-      faceFrame.current = faceFrame.current === frame.id ? 'square' : frame.id;
-    }
+    if (faceFrame.owned.includes(frame.id)) return;
+    const uro = sanitizeUro(this._equipment.uro);
+    if (uro.earned - uro.spent < frame.price) return;
+    this._equipment.uro = { earned: uro.earned, spent: uro.spent + frame.price };
+    faceFrame.owned.push(frame.id);
+    faceFrame.current = frame.id;
+    this._equipment.faceFrame = faceFrame;
+    this._equipment.updatedAt = Date.now();
+    this._saveOwnEquipment();
+    this._applyOwnEquipment();
+    this._scheduleEquipmentPublish();
+    this._sendEquipAction();
+    this._renderItemBox();
+    this._syncUiAfterStep();
+  }
+
+  /** 顔枠の付け替え（装備アイテム側。外したらデフォルトの四角になる） */
+  _equipFaceFrame(frameId) {
+    if (!this._equipmentPubkey || this._isReadOnly()) return;
+    const frame = getUrouroFaceFrame(frameId);
+    if (!frame || frame.id === 'square') return;
+    const faceFrame = sanitizeFaceFrame(this._equipment.faceFrame);
+    if (!faceFrame.owned.includes(frame.id)) return;
+    faceFrame.current = faceFrame.current === frame.id ? 'square' : frame.id;
     this._equipment.faceFrame = faceFrame;
     this._equipment.updatedAt = Date.now();
     this._saveOwnEquipment();
@@ -4461,7 +4619,8 @@ class UrouroController {
         ? this._handBadges
         : { badges: [], unaccepted: [] };
       // バッジタブはメダル風が常に出るため、空表示はグリッド内の案内に任せる
-      this.itemBoxEmpty.hidden = zukan || achMode || badgeMode || investMode || items.length > 0;
+      this.itemBoxEmpty.hidden = zukan || achMode || badgeMode || investMode || items.length > 0
+        || sanitizeFaceFrame(this._equipment.faceFrame).owned.length > 0;
       this.itemBoxEmpty.textContent = tr('urouro.itemBoxEmpty');
     }
     // お店はアイテムタブだけ（図鑑・実績タブの下には出さない）
@@ -4469,10 +4628,10 @@ class UrouroController {
     const balance = uroBalance(this._equipment.uro);
     this._updateUroBalanceUi(balance);
     // 価格を上の段に置く2段表示（スマホ幅ではみ出さないように）
-    for (const [btn, price, label] of [
-      [this.crackerBtn, URO_CRACKER_PRICE, tr('urouro.shop.cracker')],
-      [this.fireworkBtn, URO_FIREWORK_PRICE, tr('urouro.shop.firework')],
-      [this.bonfireBtn, URO_BONFIRE_PRICE, tr('urouro.shop.bonfire')]
+    for (const [btn, price, label, shopItemId] of [
+      [this.crackerBtn, URO_CRACKER_PRICE, tr('urouro.shop.cracker'), 'cracker'],
+      [this.fireworkBtn, URO_FIREWORK_PRICE, tr('urouro.shop.firework'), 'firework'],
+      [this.bonfireBtn, URO_BONFIRE_PRICE, tr('urouro.shop.bonfire'), 'bonfire']
     ]) {
       if (!btn) continue;
       btn.replaceChildren();
@@ -4484,6 +4643,7 @@ class UrouroController {
       nameEl.textContent = label;
       btn.appendChild(priceEl);
       btn.appendChild(nameEl);
+      this._appendShopNewChip(btn, shopItemId);
       btn.disabled = balance < price || this._isReadOnly();
     }
     if (this.faceFrameBtn) {
@@ -4499,16 +4659,14 @@ class UrouroController {
         : tr('urouro.shop.fireworkPrice', { price });
       const nameEl = document.createElement('span');
       nameEl.className = 'urouro-shop-name';
-      nameEl.textContent = !ownedFrame
-        ? tr('urouro.shop.faceFrameCircle')
-        : faceFrame.current === 'circle'
-          ? tr('urouro.shop.faceFrameToSquare')
-          : tr('urouro.shop.faceFrameToCircle');
+      nameEl.textContent = tr('urouro.shop.faceFrameCircle');
       this.faceFrameBtn.appendChild(priceEl);
       this.faceFrameBtn.appendChild(nameEl);
-      this.faceFrameBtn.disabled = this._isReadOnly() || (!ownedFrame && balance < price);
-      this.faceFrameBtn.setAttribute('aria-pressed', faceFrame.current === 'circle' ? 'true' : 'false');
+      this._appendShopNewChip(this.faceFrameBtn, 'faceFrameCircle');
+      // 付け替えは装備アイテム側。お店は購入専用で、所持済みは押せない
+      this.faceFrameBtn.disabled = this._isReadOnly() || ownedFrame || balance < price;
     }
+    this._renderShopPager();
     this.itemBoxGrid.replaceChildren();
     this.itemBoxGrid.classList.toggle('is-achievements', achMode);
     this.itemBoxGrid.classList.toggle('is-invest', investMode);
@@ -4524,6 +4682,7 @@ class UrouroController {
       this._renderInvestment();
       return;
     }
+    if (!zukan) this._renderFaceFrameCells();
     for (const item of items) {
       const isOwned = owned.has(item.id);
       const isEquipped = this._equipment.equipped[item.slot] === item.id;
@@ -4558,6 +4717,36 @@ class UrouroController {
         btn.appendChild(badge);
       }
       btn.addEventListener('click', () => this._equipFromBox(item.id));
+      this.itemBoxGrid.appendChild(btn);
+    }
+  }
+
+  /** 装備アイテム側の顔枠セル。買った形だけ並び、外すとデフォルトの四角になる */
+  _renderFaceFrameCells() {
+    const faceFrame = sanitizeFaceFrame(this._equipment.faceFrame);
+    if (faceFrame.owned.length === 0) return;
+    for (const frame of UROURO_FACE_FRAMES) {
+      if (frame.id === 'square' || !faceFrame.owned.includes(frame.id)) continue;
+      const isEquipped = faceFrame.current === frame.id;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `urouro-item-box-item urouro-face-frame-cell${isEquipped ? ' is-equipped' : ''}`;
+      btn.dataset.faceFrame = frame.id;
+      btn.setAttribute('aria-pressed', isEquipped ? 'true' : 'false');
+      const preview = document.createElement('span');
+      preview.className = `urouro-face-frame-preview is-${frame.id}`;
+      const name = document.createElement('span');
+      name.className = 'urouro-item-box-name';
+      name.textContent = tr('urouro.shop.faceFrameCircle');
+      btn.appendChild(preview);
+      btn.appendChild(name);
+      if (isEquipped) {
+        const badge = document.createElement('span');
+        badge.className = 'urouro-item-box-badge';
+        badge.textContent = tr('urouro.equipped');
+        btn.appendChild(badge);
+      }
+      btn.addEventListener('click', () => this._equipFaceFrame(frame.id));
       this.itemBoxGrid.appendChild(btn);
     }
   }
