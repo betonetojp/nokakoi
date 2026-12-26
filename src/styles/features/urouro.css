@@ -1491,6 +1491,9 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   position: relative;
   display: block;
 }
+.urouro-face-outline[hidden] {
+  display: none;
+}
 .urouro-face-outline {
   position: absolute;
   inset: 0;
