@@ -116,6 +116,13 @@ describe('anchor schedule', () => {
     expect(anchors.length).toBeGreaterThanOrEqual(9);
     expect(anchors.length).toBeLessThanOrEqual(13);
     expect(anchors).toEqual(coinAnchorSchedule('coin-42', 40_000));
+    // 下辺のボタン周辺（下端の左右・下の隅）には出ない
+    for (let i = 0; i < 200; i++) {
+      for (const a of coinAnchorSchedule(`coin-${i}`, 40_000)) {
+        if (a.ry === 1) { expect(a.rx).toBeGreaterThanOrEqual(0.28); expect(a.rx).toBeLessThanOrEqual(0.60); }
+        if (a.rx === 0 || a.rx === 1) { expect(a.ry).toBeGreaterThanOrEqual(0.06); expect(a.ry).toBeLessThanOrEqual(0.80); }
+      }
+    }
     let prevSpawn = null;
     for (const anchor of anchors) {
       // 外周（どれか1辺が 0 か 1）
