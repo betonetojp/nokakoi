@@ -15,8 +15,9 @@ export const RELAY_PROBE_CONCURRENCY = 6;
  *           registerSocket?: (ws: WebSocket) => void,
  *           unregisterSocket?: (ws: WebSocket) => void }} [options]
  * @returns {Promise<'ok'|'restricted'|'ng'>}
- *   EVENT / EOSE は 'ok'、AUTH / CLOSED は 'restricted'（認証・制限ありで応答あり）、
- *   接続エラー・タイムアウト・不正URL は 'ng'。
+ *   EVENT / EOSE（subId一致）は AUTH 受信後でも 'ok'、
+ *   CLOSED（subId一致）または AUTH 受信後に EVENT / EOSE なく切断・タイムアウトは 'restricted'、
+ *   接続エラー・AUTH なしのタイムアウト・不正URL は 'ng'。
  */
 export function probeRelay(url, options = {}) {
   const timeoutMs = options.timeoutMs ?? RELAY_PROBE_TIMEOUT_MS;
@@ -27,6 +28,7 @@ export function probeRelay(url, options = {}) {
 
   return new Promise((resolve) => {
     let settled = false;
+    let sawAuth = false;
     let ws = null;
     const subId = 'probe-' + Math.random().toString(36).slice(2, 10);
     const finish = (status) => {
@@ -42,7 +44,7 @@ export function probeRelay(url, options = {}) {
       try { if (ws) ws.close(); } catch (e) { }
       resolve(status);
     };
-    const timer = setTimeout(() => finish('ng'), timeoutMs);
+    const timer = setTimeout(() => finish(sawAuth ? 'restricted' : 'ng'), timeoutMs);
     try {
       ws = new WebSocketImpl(trimmed);
     } catch (e) {
@@ -63,14 +65,14 @@ export function probeRelay(url, options = {}) {
       try {
         const msg = JSON.parse(event.data);
         if (!Array.isArray(msg)) return;
-        // EVENT / EOSE は購読への応答、AUTH / CLOSED は認証・制限付きでの応答
+        // 公開リレーでも接続直後に任意の AUTH を送ることがあるため、AUTH は記録だけして REQ 応答を待つ
         if ((msg[0] === 'EVENT' || msg[0] === 'EOSE') && msg[1] === subId) finish('ok');
-        else if (msg[0] === 'AUTH') finish('restricted');
+        else if (msg[0] === 'AUTH') sawAuth = true;
         else if (msg[0] === 'CLOSED' && msg[1] === subId) finish('restricted');
       } catch (e) { }
     };
     ws.onerror = () => finish('ng');
-    ws.onclose = () => finish('ng');
+    ws.onclose = () => finish(sawAuth ? 'restricted' : 'ng');
   });
 }
 

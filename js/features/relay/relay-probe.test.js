@@ -53,25 +53,73 @@ describe('probeRelay', () => {
     expect(ws2.closed).toBe(true);
   });
 
-  it('AUTH / CLOSED（subId一致）は restricted とみなす', async () => {
+  it('AUTH の後に EVENT / EOSE が返れば ok とみなす（任意 AUTH 対応）', async () => {
     reset();
-    const p1 = probeRelay('wss://auth.example/', { WebSocketImpl: FakeWebSocket });
+    const p1 = probeRelay('wss://optional-auth-event.example/', { WebSocketImpl: FakeWebSocket });
     const ws1 = FakeWebSocket.instances[0];
     ws1.open();
+    const req1 = JSON.parse(ws1.sent[0]);
     ws1.message(['AUTH', 'challenge']);
-    await expect(p1).resolves.toBe('restricted');
+    expect(ws1.closed).toBe(false);
+    ws1.message(['EVENT', req1[1], {}]);
+    await expect(p1).resolves.toBe('ok');
     expect(ws1.closed).toBe(true);
 
-    const p2 = probeRelay('wss://closed.example/', { WebSocketImpl: FakeWebSocket });
+    const p2 = probeRelay('wss://optional-auth-eose.example/', { WebSocketImpl: FakeWebSocket });
     const ws2 = FakeWebSocket.instances[1];
     ws2.open();
     const req2 = JSON.parse(ws2.sent[0]);
-    // 別 subId の CLOSED は無視する
-    ws2.message(['CLOSED', 'other-sub', 'auth-required: login']);
+    ws2.message(['AUTH', 'challenge']);
     expect(ws2.closed).toBe(false);
-    ws2.message(['CLOSED', req2[1], 'auth-required: login']);
-    await expect(p2).resolves.toBe('restricted');
+    ws2.message(['EOSE', req2[1]]);
+    await expect(p2).resolves.toBe('ok');
     expect(ws2.closed).toBe(true);
+  });
+
+  it('CLOSED（subId一致）または AUTH 後に応答なく切断・タイムアウトした場合は restricted とみなす', async () => {
+    reset();
+    const p1 = probeRelay('wss://auth-closed.example/', { WebSocketImpl: FakeWebSocket });
+    const ws1 = FakeWebSocket.instances[0];
+    ws1.open();
+    const req1 = JSON.parse(ws1.sent[0]);
+    ws1.message(['AUTH', 'challenge']);
+    expect(ws1.closed).toBe(false);
+    ws1.message(['CLOSED', req1[1], 'auth-required: login']);
+    await expect(p1).resolves.toBe('restricted');
+    expect(ws1.closed).toBe(true);
+
+    const p2 = probeRelay('wss://auth-close.example/', { WebSocketImpl: FakeWebSocket });
+    const ws2 = FakeWebSocket.instances[1];
+    ws2.open();
+    ws2.message(['AUTH', 'challenge']);
+    expect(ws2.closed).toBe(false);
+    ws2.close();
+    await expect(p2).resolves.toBe('restricted');
+
+    vi.useFakeTimers();
+    try {
+      const p3 = probeRelay('wss://auth-timeout.example/', { WebSocketImpl: FakeWebSocket, timeoutMs: 1000 });
+      const ws3 = FakeWebSocket.instances[2];
+      ws3.open();
+      ws3.message(['AUTH', 'challenge']);
+      expect(ws3.closed).toBe(false);
+      vi.advanceTimersByTime(1000);
+      await expect(p3).resolves.toBe('restricted');
+      expect(ws3.closed).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+
+    const p4 = probeRelay('wss://closed.example/', { WebSocketImpl: FakeWebSocket });
+    const ws4 = FakeWebSocket.instances[3];
+    ws4.open();
+    const req4 = JSON.parse(ws4.sent[0]);
+    // 別 subId の CLOSED は無視する
+    ws4.message(['CLOSED', 'other-sub', 'auth-required: login']);
+    expect(ws4.closed).toBe(false);
+    ws4.message(['CLOSED', req4[1], 'auth-required: login']);
+    await expect(p4).resolves.toBe('restricted');
+    expect(ws4.closed).toBe(true);
   });
 
   it('エラー・タイムアウト・不正URLは ng', async () => {
