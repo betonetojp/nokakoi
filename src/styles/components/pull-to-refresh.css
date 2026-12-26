@@ -28,10 +28,23 @@ html, body {
   pointer-events: none;
   opacity: 0;
   transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease-out;
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
   user-select: none;
   -webkit-user-select: none;
+}
+
+.ptr-indicator:not(.ptr-pulling):not(.ptr-refreshing) {
+  display: none;
+}
+
+.ptr-indicator.ptr-pulling,
+.ptr-indicator.ptr-refreshing {
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+body.no-glass-effect .ptr-indicator {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 
 body.theme-light .ptr-indicator {

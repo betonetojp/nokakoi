@@ -73,8 +73,6 @@ body.no-glass-effect .topbar {
   color: var(--text);
   transition: all 0.2s;
   white-space: nowrap;
-  -webkit-backdrop-filter: blur(4px);
-  backdrop-filter: blur(4px);
 }
 .topbar button.primary:hover,
 .topbar button:not(.secondary):hover {

@@ -2737,4 +2737,31 @@ describe('UrouroEngine coin event', () => {
       expect(bumps).toEqual([pkBeta]);
     });
   });
+
+  it('re-aims a leaving avatar outside the stage when the stage expands', () => {
+    const baseSec = Math.floor(BASE_MS / 1000);
+    const engine = new UrouroEngine({ width: 400, height: 300, now: BASE_MS, random: makeDeterministicRandom() });
+    const pk = 'f'.repeat(64);
+    engine.handleEvent({ id: 'leave-resize', pubkey: pk, kind: 1, created_at: baseSec, content: 'ばいばい', tags: [] }, BASE_MS);
+    const av = engine.avatars.get(pk);
+    av.x = 390;
+    av.y = 150;
+    engine._startLeaving(av);
+    expect(av.state).toBe('leaving');
+    expect(av.targetX).toBeGreaterThan(400);
+
+    // ステージ幅が拡大され、元の targetX がステージ内側に入るケース
+    // (390, 150) は 860×600 では上端がいちばん近いので上端外へ向き直る
+    engine.setStageSize(860, 600);
+    const outsideExpandedStage = av.targetX < 0 || av.targetX > 860 || av.targetY < 0 || av.targetY > 600;
+    expect(outsideExpandedStage).toBe(true);
+
+    // 十分にステップを進めると退場完了して avatars から削除される
+    let now = BASE_MS;
+    for (let i = 0; i < 400 && engine.avatars.has(pk); i++) {
+      now += 50;
+      engine.step(50, now);
+    }
+    expect(engine.avatars.has(pk)).toBe(false);
+  });
 });

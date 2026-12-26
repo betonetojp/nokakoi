@@ -697,8 +697,12 @@ export class UrouroRenderer {
     this.footprintEls = [];
     this.symbolEls = [];
     this._fxTimers = new Set();
+    this._transientFxEls = [];
     this._skySeason = 'none';
+    this._skyFalling = false;
+    this._skyFadeTimer = null;
     this._skyParticles = [];
+    this.skyLayer.classList.add('is-idle');
     this._crowded = false;
     this._avatarCount = 0;
 
@@ -746,11 +750,12 @@ export class UrouroRenderer {
     if (this.stageEl.dataset.weather !== weather) {
       this.stageEl.dataset.weather = weather;
     }
+    const hasParticles = season === 'snow' || season === 'sakura' || season === 'rain';
     if (this._skySeason !== season) {
       this._skySeason = season;
       this.skyLayer.replaceChildren();
       this._skyParticles = [];
-      if (season === 'snow' || season === 'sakura' || season === 'rain') {
+      if (hasParticles) {
         const count = season === 'rain' ? 28 : 20;
         for (let i = 0; i < count; i++) {
           const p = document.createElement('span');
@@ -775,7 +780,29 @@ export class UrouroRenderer {
       }
       this._applySkyParticleCrowd();
     }
-    this.skyLayer.classList.toggle('is-falling', !!falling);
+    const isFalling = !!falling && hasParticles;
+    const wasFalling = this._skyFalling;
+    this._skyFalling = isFalling;
+    if (this._skyFadeTimer != null) {
+      clearTimeout(this._skyFadeTimer);
+      this._skyFadeTimer = null;
+    }
+    if (isFalling) {
+      this.skyLayer.classList.remove('is-idle');
+      this.skyLayer.classList.add('is-falling');
+    } else {
+      this.skyLayer.classList.remove('is-falling');
+      if (wasFalling && this._skyParticles.length > 0) {
+        this._skyFadeTimer = setTimeout(() => {
+          this._skyFadeTimer = null;
+          if (!this._skyFalling && this.skyLayer) {
+            this.skyLayer.classList.add('is-idle');
+          }
+        }, 8200);
+      } else {
+        this.skyLayer.classList.add('is-idle');
+      }
+    }
   }
 
   /** 混雑時は空の粒子を間引く（要素は残し、表示だけ切り替える） */
@@ -896,7 +923,7 @@ export class UrouroRenderer {
     const fy = av.y + 2 + Math.sin(perp) * 2 * side;
     const el = document.createElement('div');
     el.className = 'urouro-footprint';
-    el.style.transform = `translate3d(${fx.toFixed(1)}px, ${fy.toFixed(1)}px, 0) translate(-50%, -50%) rotate(${(angle * 180 / Math.PI + 90).toFixed(0)}deg)`;
+    el.style.transform = `translate(${fx.toFixed(1)}px, ${fy.toFixed(1)}px) translate(-50%, -50%) rotate(${(angle * 180 / Math.PI + 90).toFixed(0)}deg)`;
     el.addEventListener('animationend', () => {
       try { el.remove(); } catch (_e) { }
       const idx = this.footprintEls.indexOf(el);
@@ -920,10 +947,22 @@ export class UrouroRenderer {
   }
 
   clear() {
+    if (this._skyFadeTimer != null) {
+      clearTimeout(this._skyFadeTimer);
+      this._skyFadeTimer = null;
+    }
+
     for (const tid of this._fxTimers) {
       clearTimeout(tid);
     }
     this._fxTimers.clear();
+
+    if (Array.isArray(this._transientFxEls)) {
+      for (const el of this._transientFxEls) {
+        try { el.remove(); } catch (_e) { }
+      }
+      this._transientFxEls = [];
+    }
 
     for (const entry of this.avatarEntries.values()) {
       try { entry.root.remove(); } catch (_e) { }
@@ -964,6 +1003,15 @@ export class UrouroRenderer {
       try { el.remove(); } catch (_e) { }
     }
     this.symbolEls = [];
+
+    if (this.coinCanvas) {
+      this.coinCanvas.width = 0;
+      this.coinCanvas.height = 0;
+      this._coinCanvasW = 0;
+      this._coinCanvasH = 0;
+      this._coinDrawn = false;
+      this.coinCanvas.hidden = true;
+    }
 
     if (this.fxLayer && typeof this.fxLayer.replaceChildren === 'function') {
       try { this.fxLayer.replaceChildren(); } catch (_e) { }
@@ -1276,7 +1324,7 @@ export class UrouroRenderer {
       const scale = (0.78 + 0.22 * (depth + 1) / 2) * (0.4 + 0.6 * appear);
       writeStyleCached(el, 'opacity', ((0.7 + 0.3 * (depth + 1) / 2) * fade).toFixed(3));
       writeStyleCached(el, 'zIndex', depth >= 0 ? '2' : '-1');
-      writeStyleCached(el, 'transform', `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-50%, -50%) scale(${scale.toFixed(3)})`);
+      writeStyleCached(el, 'transform', `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%) scale(${scale.toFixed(3)})`);
     });
   }
 
@@ -1506,7 +1554,7 @@ export class UrouroRenderer {
       const dir = tx > world.x ? 1 : -1;
       flip = nativeFace === 'right' ? dir : -dir;
     }
-    writeStyleCached(el, 'transform', `translate3d(${off.x.toFixed(1)}px, ${(off.y + vertical).toFixed(1)}px, 0) translate(-50%, -100%) scaleX(${flip})`);
+    writeStyleCached(el, 'transform', `translate(${off.x.toFixed(1)}px, ${(off.y + vertical).toFixed(1)}px) translate(-50%, -100%) scaleX(${flip})`);
     // 地上・浮遊どちらのお供にも地面影を出す。X はお供に合わせ、
     // Y は浮遊系ならアバターの足元、地上系ならお供の足元の地面に残す。
     // reduced-motion では上下動を影の濃淡・大きさに反映しない。
@@ -1519,7 +1567,7 @@ export class UrouroRenderer {
       const shadow = computeFlyingCompanionShadow(altitude);
       const groundY = (flying ? 0 : off.y) + shadow.groundOffsetY;
       writeStyleCached(shadowEl, 'opacity', shadow.opacity.toFixed(3));
-      writeStyleCached(shadowEl, 'transform', `translate3d(${off.x.toFixed(1)}px, ${groundY.toFixed(1)}px, 0) translate(-50%, -50%) scale(${shadow.scale.toFixed(3)})`);
+      writeStyleCached(shadowEl, 'transform', `translate(${off.x.toFixed(1)}px, ${groundY.toFixed(1)}px) translate(-50%, -50%) scale(${shadow.scale.toFixed(3)})`);
     }
     // 腕: 体の横からお供へ。通常は近いほど下へ撓み、引っ張られ飛行で
     // 緩んでくると上へ膨らむ。浮遊系は引っ張らない
@@ -1564,6 +1612,43 @@ export class UrouroRenderer {
     }
   }
 
+  _attachTransientFx(el, fallbackMs, { matchSelf = false, maxCount = 24 } = {}) {
+    if (!this.fxLayer) return;
+    if (!Array.isArray(this._transientFxEls)) this._transientFxEls = [];
+    let cleaned = false;
+    let tid = null;
+    const cleanup = () => {
+      if (cleaned) return;
+      cleaned = true;
+      if (tid != null) {
+        clearTimeout(tid);
+        this._fxTimers.delete(tid);
+        tid = null;
+      }
+      const idx = this._transientFxEls.indexOf(el);
+      if (idx >= 0) this._transientFxEls.splice(idx, 1);
+      try { el.remove(); } catch (_e) { }
+    };
+    el._fxCleanup = cleanup;
+    el.addEventListener('animationend', (e) => {
+      if (matchSelf && e.target !== el) return;
+      cleanup();
+    });
+    tid = setTimeout(cleanup, fallbackMs);
+    this._fxTimers.add(tid);
+    this.fxLayer.appendChild(el);
+    this._transientFxEls.push(el);
+    while (this._transientFxEls.length > maxCount) {
+      const oldest = this._transientFxEls[0];
+      if (oldest && typeof oldest._fxCleanup === 'function') {
+        oldest._fxCleanup();
+      } else {
+        this._transientFxEls.shift();
+        try { oldest?.remove?.(); } catch (_e) { }
+      }
+    }
+  }
+
   /** 花火を3発、少しずらして打ち上げる */
   _launchFireworks(x, y) {
     const colors = ['#f472b6', '#fbbf24', '#38bdf8', '#a78bfa', '#34d399', '#fb7185'];
@@ -1588,11 +1673,7 @@ export class UrouroRenderer {
           p.style.background = i % 4 === 0 ? '#fff7ed' : color;
           wrap.appendChild(p);
         }
-        wrap.addEventListener('animationend', (e) => {
-          if (e.target !== wrap) return;
-          try { wrap.remove(); } catch (_e) { }
-        });
-        this.fxLayer.appendChild(wrap);
+        this._attachTransientFx(wrap, 2200, { matchSelf: true });
       }, burst * 420);
       this._fxTimers.add(tid);
     }
@@ -1618,11 +1699,7 @@ export class UrouroRenderer {
       p.style.animationDelay = `${(Math.random() * 0.12).toFixed(2)}s`;
       wrap.appendChild(p);
     }
-    wrap.addEventListener('animationend', (e) => {
-      if (e.target !== wrap) return;
-      try { wrap.remove(); } catch (_e) { }
-    });
-    this.fxLayer.appendChild(wrap);
+    this._attachTransientFx(wrap, 2600, { matchSelf: true });
   }
 
   /** 流れ星を空に流す（位置はその場のランダムでよい） */
@@ -1633,10 +1710,7 @@ export class UrouroRenderer {
     const width = this.stageEl ? this.stageEl.clientWidth : 600;
     el.style.left = `${(width * (0.35 + Math.random() * 0.5)).toFixed(0)}px`;
     el.style.top = `${(36 + Math.random() * 70).toFixed(0)}px`;
-    el.addEventListener('animationend', () => {
-      try { el.remove(); } catch (_e) { }
-    });
-    this.fxLayer.appendChild(el);
+    this._attachTransientFx(el, 2200);
   }
 
   /** 拾った瞬間のきらめき＋アイテム名 */
@@ -1668,6 +1742,7 @@ export class UrouroRenderer {
     if (!engine) return;
     const nowMs = Date.now();
     this._syncFrame = (this._syncFrame || 0) + 1;
+    writeStyleCached(this.skyLayer, '--urouro-sky-h', `${Math.max(1, Math.round(engine.height))}px`);
     this._avatarCount = engine.avatars.size;
     this._maxAvatars = engine.maxAvatars;
     const crowded = isCrowdedPlaza(this._avatarCount, this._maxAvatars);
@@ -1706,7 +1781,7 @@ export class UrouroRenderer {
       const scale = 0.72 + 0.28 * av.enterProgress;
       writeStyleCached(entry.root, 'transform', `translate3d(${av.x.toFixed(1)}px, ${av.y.toFixed(1)}px, 0) scale(${scale.toFixed(3)})`);
       writeStyleCached(entry.root, 'opacity', av.opacity.toFixed(3));
-      writeStyleCached(entry.root, 'zIndex', String(Math.round(av.y) + (av.speech ? 25 : 0)));
+      writeStyleCached(entry.root, 'zIndex', String(Math.round(av.y / 8) * 8 + (av.speech ? 25 : 0)));
 
       const speed = Math.hypot(av.vx, av.vy);
       const isWalking = speed > 6;
@@ -1778,7 +1853,7 @@ export class UrouroRenderer {
       this._spawnActionSymbol(av, entry, act, nowMs);
       this._spawnEatSymbol(av, entry, nowMs);
 
-      writeStyleCached(entry.bodyWrap, 'transform', `translate3d(0, ${totalY.toFixed(1)}px, 0) rotate(${(walkTilt + actionTilt).toFixed(2)}deg)`);
+      writeStyleCached(entry.bodyWrap, 'transform', `translateY(${totalY.toFixed(1)}px) rotate(${(walkTilt + actionTilt).toFixed(2)}deg)`);
       entry.bodyOffsetY = totalY;
       entry.bodyTilt = walkTilt + actionTilt;
       // アクション後30秒、名前の背景色が変わる（最後の10秒で戻っていく）
@@ -2097,6 +2172,10 @@ export class UrouroRenderer {
         if (this._coinCtx) {
           this._coinCtx.clearRect(0, 0, this.coinCanvas.width, this.coinCanvas.height);
         }
+        this.coinCanvas.width = 0;
+        this.coinCanvas.height = 0;
+        this._coinCanvasW = 0;
+        this._coinCanvasH = 0;
         this.coinCanvas.hidden = true;
       }
       if (this._coinAnchorId !== null) {

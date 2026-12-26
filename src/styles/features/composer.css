@@ -1,5 +1,7 @@
 #composer[hidden] {
   display: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
 }
 
 #composer.composer-floating,
@@ -62,8 +64,6 @@ body.theme-light #composer.floating textarea:focus {
 #composer.floating button.secondary {
   background: rgba(255, 255, 255, 0.08);
   border: 1px solid var(--border);
-  -webkit-backdrop-filter: blur(4px);
-  backdrop-filter: blur(4px);
 }
 
 #composer.composer-floating button.secondary:hover,

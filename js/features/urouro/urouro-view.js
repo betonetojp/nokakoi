@@ -798,6 +798,9 @@ class UrouroController {
     this._poolRetryCount = 0;
     this._rafId = null;
     this._lastFrameTs = 0;
+    this._rafTicked = false;
+    this._pendingIncomingSync = false;
+    this._pendingProfilesRefresh = false;
     this._resizeObserver = null;
     this._boundListeners = false;
     this._profileFetchInFlight = new Set();
@@ -993,6 +996,7 @@ class UrouroController {
         if (this.engine) this.engine.setBackgroundMode(false);
         this._syncDropLeader();
         this._lastFrameTs = 0;
+        this._rafTicked = false;
         this._startLoop();
         // 離れている間の投稿は購読で拾えないので、しばらく離れていたら
         // 再購読＋直近90秒バックフィルで広場を復元する（他タブの復帰再購読と同趣旨）
@@ -7864,8 +7868,13 @@ class UrouroController {
     const isOld = typeof ev.created_at === 'number' && ev.created_at < Math.floor(nowMs / 1000) - 10;
     const engineEv = isOld ? { ...ev, __backfill: true } : ev;
     if (this._handleEngineEvent(engineEv, nowMs)) {
-      this._requestProfilesForAvatars();
-      this._syncUiAfterStep();
+      if (this._rafId != null && this._rafTicked) {
+        this._pendingProfilesRefresh = true;
+        this._pendingIncomingSync = true;
+      } else {
+        this._requestProfilesForAvatars();
+        this._syncUiAfterStep();
+      }
     }
   }
 
@@ -8124,38 +8133,51 @@ class UrouroController {
         this._rafId = null;
         return;
       }
-      // 電池対策: 30fps に落とす（広場の動きはこれで十分滑らか）。
-      // 混雑時の発熱対策は腕の更新の間引きで行い、fps は落とさない
-      const frameIntervalMs = frameIntervalMsFor(this.engine ? this.engine.avatars.size : 0);
-      if (this._lastFrameTs && ts - this._lastFrameTs < frameIntervalMs) {
-        this._rafId = requestAnimationFrame(tick);
-        return;
-      }
-      const dt = this._lastFrameTs ? Math.min(66, Math.max(0, ts - this._lastFrameTs)) : 33;
-      this._lastFrameTs = ts;
-      this._ensureOwnEquipment();
-      if (!this._lastEquipmentCheckAt || ts - this._lastEquipmentCheckAt >= 1000) {
-        this._lastEquipmentCheckAt = ts;
-        this._requestEquipmentForAvatars();
-      }
-      if (!this._lastNotifCheckAt || ts - this._lastNotifCheckAt >= 1000) {
-        this._lastNotifCheckAt = ts;
-        this._syncNotifUi();
-      }
-      if (this.engine) {
-        this.engine.step(dt, Date.now());
-        this._syncUiAfterStep();
-        // テスト用トリガーは入場順序に依らず拾えるよう、ループでも試みる
-        // （装備同期の単発呼び出しだけだと active 化の順序で取りこぼす）
-        if (!this._coinEventTestDone && (this._coinTestTick = (this._coinTestTick || 0) + 1) % 30 === 0) {
-          this._maybeStartCoinEventTest();
-          this._maybeStartCrossEnvTest();
+      try {
+        this._rafTicked = true;
+        // 電池対策: 30fps に落とす（広場の動きはこれで十分滑らか）。
+        // 混雑時の発熱対策は腕の更新の間引きで行い、fps は落とさない
+        const frameIntervalMs = frameIntervalMsFor(this.engine ? this.engine.avatars.size : 0);
+        if (this._lastFrameTs && ts - this._lastFrameTs < frameIntervalMs) {
+          return;
+        }
+        const dt = this._lastFrameTs ? Math.min(66, Math.max(0, ts - this._lastFrameTs)) : 33;
+        this._lastFrameTs = ts;
+        if (!this._lastEquipmentCheckAt || ts - this._lastEquipmentCheckAt >= 1000) {
+          this._lastEquipmentCheckAt = ts;
+          this._ensureOwnEquipment();
+          this._requestEquipmentForAvatars();
+        }
+        if (!this._lastNotifCheckAt || ts - this._lastNotifCheckAt >= 1000) {
+          this._lastNotifCheckAt = ts;
+          this._syncNotifUi();
+        }
+        if (this.engine) {
+          this.engine.step(dt, Date.now());
+          if (this._pendingProfilesRefresh) {
+            this._pendingProfilesRefresh = false;
+            this._requestProfilesForAvatars();
+          }
+          this._pendingIncomingSync = false;
+          this._syncUiAfterStep();
+          // テスト用トリガーは入場順序に依らず拾えるよう、ループでも試みる
+          // （装備同期の単発呼び出しだけだと active 化の順序で取りこぼす）
+          if (!this._coinEventTestDone && (this._coinTestTick = (this._coinTestTick || 0) + 1) % 30 === 0) {
+            this._maybeStartCoinEventTest();
+            this._maybeStartCrossEnvTest();
+          }
+        }
+      } catch (_e) { } finally {
+        if (this.active) {
+          this._rafId = requestAnimationFrame(tick);
+        } else {
+          this._rafId = null;
         }
       }
-      this._rafId = requestAnimationFrame(tick);
     };
 
     this._lastFrameTs = 0;
+    this._rafTicked = false;
     this._rafId = requestAnimationFrame(tick);
   }
 
@@ -8165,6 +8187,10 @@ class UrouroController {
     }
     this._rafId = null;
     this._lastFrameTs = 0;
+    this._rafTicked = false;
+    this._lastEquipmentCheckAt = 0;
+    this._pendingIncomingSync = false;
+    this._pendingProfilesRefresh = false;
   }
 
   resume() {

@@ -803,7 +803,13 @@ export class UrouroEngine {
       return nMin + ratio * Math.max(1, nMax - nMin);
     };
     for (const av of this.avatars.values()) {
-      if (av.state === 'leaving') continue;
+      if (av.state === 'leaving') {
+        if (av.targetX > 0 && av.targetX < w + LEAVE_OFFSCREEN_MARGIN
+          && av.targetY > 0 && av.targetY < h + LEAVE_OFFSCREEN_MARGIN) {
+          this._startLeaving(av);
+        }
+        continue;
+      }
       if (this.coinEvent) {
         av.x = remap(av.x, oldB.minX, oldB.maxX, b.minX, b.maxX);
         av.y = remap(av.y, oldB.minY, oldB.maxY, b.minY, b.maxY);

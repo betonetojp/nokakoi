@@ -382,4 +382,122 @@ describe('UrouroRenderer write skipping', () => {
     expect(entry.nameTextEl.querySelector('.urouro-petname-badge')).not.toBeNull();
     expect(entry.nameTextEl.textContent).toContain('べったん');
   });
+
+  it('keeps sky layer idle when not falling, fades out for 8.2s after falling stops, and syncs --urouro-sky-h', () => {
+    const renderer = makeRenderer();
+    expect(renderer.skyLayer.classList.contains('is-idle')).toBe(true);
+
+    renderer.setSky({ sky: 'day', season: 'snow', falling: false });
+    expect(renderer.skyLayer.classList.contains('is-idle')).toBe(true);
+    expect(renderer.skyLayer.classList.contains('is-falling')).toBe(false);
+
+    renderer.setSky({ sky: 'day', season: 'snow', falling: true });
+    expect(renderer.skyLayer.classList.contains('is-idle')).toBe(false);
+    expect(renderer.skyLayer.classList.contains('is-falling')).toBe(true);
+
+    renderer.setSky({ sky: 'day', season: 'snow', falling: false });
+    expect(renderer.skyLayer.classList.contains('is-falling')).toBe(false);
+    expect(renderer.skyLayer.classList.contains('is-idle')).toBe(false);
+
+    vi.advanceTimersByTime(8199);
+    expect(renderer.skyLayer.classList.contains('is-idle')).toBe(false);
+    vi.advanceTimersByTime(1);
+    expect(renderer.skyLayer.classList.contains('is-idle')).toBe(true);
+
+    // 晴天→非季節への切替は即座に idle
+    renderer.setSky({ sky: 'day', season: 'none', falling: false });
+    expect(renderer.skyLayer.classList.contains('is-idle')).toBe(true);
+
+    const engine = makeEngine([]);
+    engine.height = 512.4;
+    renderer.sync(engine);
+    expect(renderer.skyLayer.style.getPropertyValue('--urouro-sky-h')).toBe('512px');
+  });
+
+  it('uses 2D transforms on child layers/footprints and quantizes avatar zIndex to 8px buckets', () => {
+    const renderer = makeRenderer();
+    const av = makeAvatar('7'.repeat(64), {
+      x: 100,
+      y: 201,
+      vx: 40,
+      vy: 0,
+      equipment: { companion: 'cat' },
+      orbiters: [{
+        id: 'orb-2d',
+        offset: 0,
+        ageMs: 500,
+        durationMs: 9000,
+        visual: { kind: 'emoji', value: '✨' }
+      }]
+    });
+    const engine = makeEngine([av]);
+    renderer.sync(engine);
+
+    const entry = renderer.avatarEntries.get(av.pubkey);
+    expect(entry.root.style.transform).toContain('translate3d(');
+    expect(entry.bodyWrap.style.transform).not.toContain('translate3d(');
+    expect(entry.bodyWrap.style.transform).toContain('translateY(');
+    expect(entry.companionEl.style.transform).not.toContain('translate3d(');
+    expect(entry.companionShadowEl.style.transform).not.toContain('translate3d(');
+    const orbiterEl = entry.orbiterEls.get('orb-2d');
+    expect(orbiterEl.style.transform).not.toContain('translate3d(');
+    expect(renderer.footprintEls.length).toBeGreaterThan(0);
+    expect(renderer.footprintEls[0].style.transform).not.toContain('translate3d(');
+
+    // 同じ 8px バケット内の移動では zIndex が書き直されない
+    const initialZ = entry.root.style.zIndex;
+    expect(initialZ).toBe(String(Math.round(201 / 8) * 8));
+    av.y = 203;
+    renderer.sync(engine);
+    expect(entry.root.style.zIndex).toBe(initialZ);
+    av.y = 209;
+    renderer.sync(engine);
+    expect(entry.root.style.zIndex).toBe(String(Math.round(209 / 8) * 8));
+  });
+
+  it('cleans up transient FX via fallback timers and caps concurrent elements', () => {
+    const renderer = makeRenderer();
+    renderer._launchFireworks(200, 300);
+    renderer._launchCracker(200, 300);
+    renderer.showShootingStar();
+
+    // 花火の3発遅延を発火させて全要素をDOMに載せる
+    vi.advanceTimersByTime(1000);
+    expect(renderer.fxLayer.querySelectorAll('.urouro-firework').length).toBe(3);
+    expect(renderer.fxLayer.querySelectorAll('.urouro-cracker').length).toBe(1);
+    expect(renderer.fxLayer.querySelectorAll('.urouro-shooting-star').length).toBe(1);
+
+    // animationend が来なくてもフォールバックタイマーで回収される
+    vi.advanceTimersByTime(3000);
+    expect(renderer.fxLayer.querySelectorAll('.urouro-firework').length).toBe(0);
+    expect(renderer.fxLayer.querySelectorAll('.urouro-cracker').length).toBe(0);
+    expect(renderer.fxLayer.querySelectorAll('.urouro-shooting-star').length).toBe(0);
+
+    // 上限（24件）を超えて生成されても古い要素から間引く
+    for (let i = 0; i < 30; i++) {
+      renderer.showShootingStar();
+    }
+    expect(renderer.fxLayer.querySelectorAll('.urouro-shooting-star').length).toBeLessThanOrEqual(24);
+  });
+
+  it('releases coinCanvas bitmap dimensions when coin event and dashes end', () => {
+    const renderer = makeRenderer();
+    const engine = makeEngine([]);
+    engine.getCoinEventState = () => ({
+      active: true,
+      coins: [{ x: 120, y: 140 }],
+      anchor: null
+    });
+
+    renderer.sync(engine);
+    expect(renderer.coinCanvas.hidden).toBe(false);
+    expect(renderer.coinCanvas.width).toBeGreaterThan(0);
+    expect(renderer.coinCanvas.height).toBeGreaterThan(0);
+
+    engine.getCoinEventState = () => ({ active: false, coins: [], anchor: null });
+    renderer.sync(engine);
+    expect(renderer.coinCanvas.hidden).toBe(true);
+    expect(renderer.coinCanvas.width).toBe(0);
+    expect(renderer.coinCanvas.height).toBe(0);
+  });
 });

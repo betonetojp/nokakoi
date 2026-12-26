@@ -4379,6 +4379,113 @@ it('resizes history overlay by dragging its top handle within min/max', () => {
 
     pauseUrouroView();
   });
+
+  it('coalesces incoming events onto the active rAF loop once ticked', () => {
+    const rafCallbacks = [];
+    window.requestAnimationFrame = vi.fn((cb) => {
+      rafCallbacks.push(cb);
+      return rafCallbacks.length;
+    });
+    const state = makeState({ pubkey: null });
+    const sm = makeSettingsManager();
+    getAppState.mockReturnValue(state);
+    getSettingsManager.mockReturnValue(sm);
+
+    const container = document.getElementById('feed-urouro');
+    initUrouroView(container, state, sm);
+    resumeUrouroView();
+    const controller = _getUrouroControllerForTest();
+    const syncSpy = vi.spyOn(controller.renderer, 'sync');
+
+    // 最初の rAF コールバックを1回実行し、ループ稼働済みにする
+    expect(rafCallbacks.length).toBeGreaterThan(0);
+    const tick = rafCallbacks.shift();
+    tick(1000);
+    syncSpy.mockClear();
+
+    const onEvent = mocks.subOnce.mock.calls[0][3];
+    const nowSec = Math.floor(Date.now() / 1000);
+    onEvent({ id: 'coal-1', pubkey: '1'.repeat(64), kind: 1, created_at: nowSec, content: 'one', tags: [] });
+    onEvent({ id: 'coal-2', pubkey: '2'.repeat(64), kind: 1, created_at: nowSec, content: 'two', tags: [] });
+
+    // ループ稼働中はイベントごとに同期されない
+    expect(syncSpy).not.toHaveBeenCalled();
+
+    // 次の rAF ティック（+40ms）でまとめて1回だけ同期される
+    const nextTick = rafCallbacks.shift();
+    nextTick(1040);
+    expect(syncSpy).toHaveBeenCalledTimes(1);
+    expect(container.querySelectorAll('.urouro-avatar').length).toBe(2);
+
+    pauseUrouroView();
+  });
+
+  it('keeps scheduling rAF ticks even if engine.step throws once', () => {
+    const rafCallbacks = [];
+    window.requestAnimationFrame = vi.fn((cb) => {
+      rafCallbacks.push(cb);
+      return rafCallbacks.length;
+    });
+    const state = makeState({ pubkey: null });
+    const sm = makeSettingsManager();
+    getAppState.mockReturnValue(state);
+    getSettingsManager.mockReturnValue(sm);
+
+    const container = document.getElementById('feed-urouro');
+    initUrouroView(container, state, sm);
+    resumeUrouroView();
+    const controller = _getUrouroControllerForTest();
+    const stepSpy = vi.spyOn(controller.engine, 'step').mockImplementationOnce(() => {
+      throw new Error('boom');
+    });
+
+    const tick = rafCallbacks.shift();
+    expect(() => tick(1000)).not.toThrow();
+    expect(stepSpy).toHaveBeenCalledTimes(1);
+    expect(rafCallbacks.length).toBe(1);
+
+    pauseUrouroView();
+  });
+
+  it('enforces CSS regressions for sky particles, nested filters, hidden composer, and ptr indicator', () => {
+    const urouroCss = readFileSync(join(process.cwd(), 'src/styles/features/urouro.css'), 'utf8');
+    const composerCss = readFileSync(join(process.cwd(), 'src/styles/features/composer.css'), 'utf8');
+    const ptrCss = readFileSync(join(process.cwd(), 'src/styles/components/pull-to-refresh.css'), 'utf8');
+    const topbarCss = readFileSync(join(process.cwd(), 'src/styles/layout/topbar.css'), 'utf8');
+
+    const skyParticleBlock = urouroCss.match(/\.urouro-sky-particle \{([^}]*)\}/)?.[1] || '';
+    expect(skyParticleBlock).not.toContain('will-change');
+
+    const skyFallBlock = urouroCss.match(/@keyframes urouro-sky-fall \{([\s\S]*?)\n\}/)?.[1] || '';
+    const rainFallBlock = urouroCss.match(/@keyframes urouro-rain-fall \{([\s\S]*?)\n\}/)?.[1] || '';
+    expect(skyFallBlock).not.toMatch(/\btop\s*:/);
+    expect(rainFallBlock).not.toMatch(/\btop\s*:/);
+
+    const skyIdleBlock = urouroCss.match(/\.urouro-sky-layer\.is-idle \{([^}]*)\}/)?.[1] || '';
+    expect(skyIdleBlock).toContain('display: none;');
+
+    const equipSvgBlock = urouroCss.match(/\.urouro-equip svg \{([^}]*)\}/)?.[1] || '';
+    expect(equipSvgBlock).not.toContain('filter:');
+
+    const urouroHiddenComposer = urouroCss.match(/body:has\(#feed-urouro\.active\):not\(\.urouro-composer-open\) #composer \{([^}]*)\}/)?.[1] || '';
+    expect(urouroHiddenComposer).toContain('backdrop-filter: none !important;');
+    expect(urouroHiddenComposer).toContain('-webkit-backdrop-filter: none !important;');
+
+    const composerHiddenBlock = composerCss.match(/#composer\[hidden\] \{([^}]*)\}/)?.[1] || '';
+    expect(composerHiddenBlock).toContain('backdrop-filter: none !important;');
+    expect(composerHiddenBlock).toContain('-webkit-backdrop-filter: none !important;');
+
+    const topbarBtnBlock = topbarCss.match(/\.topbar button, \.topbar \.secondary, \.topbar a\.secondary \{([^}]*)\}/)?.[1] || '';
+    expect(topbarBtnBlock).not.toContain('backdrop-filter');
+
+    const composerSecBlock = composerCss.match(/#composer\.composer-floating button\.secondary,\s*#composer\.floating button\.secondary \{([^}]*)\}/)?.[1] || '';
+    expect(composerSecBlock).not.toContain('backdrop-filter');
+
+    expect(ptrCss).toContain('.ptr-indicator:not(.ptr-pulling):not(.ptr-refreshing)');
+    expect(ptrCss).toContain('body.no-glass-effect .ptr-indicator');
+    const ptrBaseBlock = ptrCss.match(/\.ptr-indicator \{([^}]*)\}/)?.[1] || '';
+    expect(ptrBaseBlock).not.toContain('backdrop-filter');
+  });
 });
 
 describe('urouro bubble speech button', () => {

@@ -48,11 +48,15 @@ body:has(#feed-urouro.active) .scroll-to-top,
 body.urouro-fullscreen-open .scroll-to-top,
 body.urouro-fullscreen-open:not(.urouro-composer-open) #composer {
   display: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
 }
 
 /* うろうろでは投稿窓は開いたときだけ出す（タブ切替直後に閉じるボタンなしで残らないように） */
 body:has(#feed-urouro.active):not(.urouro-composer-open) #composer {
   display: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
 }
 
 body.urouro-composer-open #composer {
@@ -659,10 +663,25 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   overflow: hidden;
   opacity: 0;
   transition: opacity 8s ease;
+  --urouro-sky-h: 100vh;
 }
 
 .urouro-sky-layer.is-falling {
   opacity: 1;
+}
+
+@starting-style {
+  .urouro-sky-layer.is-falling {
+    opacity: 0;
+  }
+}
+
+.urouro-sky-layer.is-idle {
+  display: none;
+}
+
+.urouro-sky-layer.is-idle .urouro-sky-particle {
+  animation-play-state: paused;
 }
 
 .urouro-fx-layer {
@@ -690,17 +709,15 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
 /* 季節の粒子（雪・桜）。間欠で降る */
 .urouro-sky-particle {
   position: absolute;
-  top: -4%;
+  top: 0;
   animation-name: urouro-sky-fall;
   animation-timing-function: linear;
   animation-iteration-count: infinite;
-  will-change: top, transform;
 }
 
 .urouro-sky-particle.is-snow {
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.92);
-  box-shadow: 0 0 4px rgba(186, 210, 240, 0.8);
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.95) 55%, rgba(186, 210, 240, 0.45) 100%);
 }
 
 .urouro-sky-particle.is-sakura {
@@ -716,8 +733,8 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
 }
 
 @keyframes urouro-rain-fall {
-  0% { top: -6%; transform: translateX(0) rotate(11deg); }
-  100% { top: 104%; transform: translateX(-64px) rotate(11deg); }
+  0% { transform: translate3d(0, -28px, 0) rotate(11deg); }
+  100% { transform: translate3d(-64px, calc(var(--urouro-sky-h, 100vh) + 28px), 0) rotate(11deg); }
 }
 
 /* 雨・雪のときは空が少し曇る */
@@ -738,11 +755,11 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
 }
 
 @keyframes urouro-sky-fall {
-  0% { top: -4%; transform: translateX(0) rotate(0deg); }
-  25% { transform: translateX(var(--urouro-sway, 18px)) rotate(90deg); }
-  50% { transform: translateX(0) rotate(180deg); }
-  75% { transform: translateX(calc(var(--urouro-sway, 18px) * -1)) rotate(270deg); }
-  100% { top: 104%; transform: translateX(0) rotate(360deg); }
+  0% { transform: translate3d(0, -24px, 0) rotate(0deg); }
+  25% { transform: translate3d(var(--urouro-sway, 18px), calc(var(--urouro-sky-h, 100vh) * 0.25), 0) rotate(90deg); }
+  50% { transform: translate3d(0, calc(var(--urouro-sky-h, 100vh) * 0.5), 0) rotate(180deg); }
+  75% { transform: translate3d(calc(var(--urouro-sway, 18px) * -1), calc(var(--urouro-sky-h, 100vh) * 0.75), 0) rotate(270deg); }
+  100% { transform: translate3d(0, calc(var(--urouro-sky-h, 100vh) + 24px), 0) rotate(360deg); }
 }
 
 /* --- 装備ドロップ（地面できらめく。近づくと拾える） --- */
@@ -1106,7 +1123,6 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   background-size: 4px 3px;
   pointer-events: none;
   z-index: 1;
-  will-change: transform, opacity;
 }
 
 .urouro-companion-shadow[hidden] { display: none; }
@@ -1336,7 +1352,6 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   width: 0;
   height: 0;
   pointer-events: auto;
-  will-change: transform, opacity;
   transform-origin: center bottom;
 }
 
@@ -1396,7 +1411,6 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   position: relative;
   z-index: 2;
   transform-origin: center bottom;
-  transition: filter 0.15s ease;
 }
 
 .urouro-character:hover .urouro-body-wrap {
@@ -1720,7 +1734,6 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   left: 0;
   top: 0;
   pointer-events: none;
-  will-change: transform, opacity;
   line-height: 1;
 }
 
@@ -1928,16 +1941,16 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
 
 @keyframes urouro-coin-shine {
   0%, 82%, 100% {
-    filter: drop-shadow(0 1px 2px rgba(71, 85, 105, 0.35)) brightness(1);
     transform: scale(1);
+    opacity: 1;
   }
   88% {
-    filter: drop-shadow(0 0 7px rgba(251, 191, 36, 0.95)) brightness(1.35);
     transform: scale(1.14);
+    opacity: 0.85;
   }
   94% {
-    filter: drop-shadow(0 0 3px rgba(251, 191, 36, 0.6)) brightness(1.12);
     transform: scale(1.05);
+    opacity: 0.96;
   }
 }
 
@@ -2115,7 +2128,6 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   width: 1.5em;
   height: auto;
   display: block;
-  filter: drop-shadow(0 2px 3px rgba(71, 85, 105, 0.35));
 }
 .urouro-drop-ticket {
   position: absolute;
