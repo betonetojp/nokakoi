@@ -156,17 +156,29 @@ describe('NIP-46 client', () => {
     const uri = new URL(client.generateConnectUri());
 
     expect(uri.searchParams.getAll('relay')).toEqual(['wss://relay.example']);
-    expect(uri.searchParams.get('name')).toBe('nokakoi');
+    // ベータ (github.io) では署名アプリ側でも区別できるよう β 付きで名乗る
+    expect(uri.searchParams.get('name')).toBe('nokakoi β');
     expect(uri.searchParams.get('url')).toBe('https://betonetojp.github.io/nokakoi/');
     expect(uri.searchParams.get('image')).toBe('https://betonetojp.github.io/nokakoi/icon/nokakoi-192.png');
     expect(uri.searchParams.get('perms')).toBe(DEFAULT_NIP46_PERMS);
     expect(uri.searchParams.get('secret')).toBe('01'.repeat(16));
     expect(JSON.parse(uri.searchParams.get('metadata'))).toEqual({
-      name: 'nokakoi',
+      name: 'nokakoi β',
       url: 'https://betonetojp.github.io/nokakoi/',
       image: 'https://betonetojp.github.io/nokakoi/icon/nokakoi-192.png',
       description: 'Nostr client'
     });
+    // bunker 経路の connect 第4引数 (optional_client_metadata) も同じ名前
+    expect(JSON.parse(client._buildClientMetadataJson()).name).toBe('nokakoi β');
+  });
+
+  it('uses the plain client name outside the beta hostname', () => {
+    for (const origin of ['https://nokakoi.com', 'http://localhost:5173']) {
+      globalThis.window = { location: { origin, href: `${origin}/app/` } };
+      const client = new Nip46Client({ relays: ['wss://relay.example'] });
+      expect(client.metadata.name).toBe('nokakoi');
+      expect(JSON.parse(client._buildClientMetadataJson()).name).toBe('nokakoi');
+    }
   });
 
   it('establishes nostrconnect session only when initial response result matches secret', async () => {

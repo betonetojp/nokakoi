@@ -38,6 +38,12 @@ export function applyBetaPwaAssets(doc, hostname) {
   // (replaceState の第2引数で読むだけ) ので競合しない。
   if (doc.title === 'nokakoi') doc.title = 'nokakoi β';
 
+  // iOS のホーム画面名は apple-mobile-web-app-title が優先される。
+  // メタが無いと差し替え前の title / manifest 名を掴んで β が切れる
+  // ことがあるため、メタ自体も β 付きへ差し替える。
+  const appTitle = doc.querySelector('meta[name="apple-mobile-web-app-title"]');
+  if (appTitle) appTitle.setAttribute('content', 'nokakoi β');
+
   // ブラウザタブの favicon も黒地にして、タブでも区別できるようにする
   for (const link of doc.querySelectorAll('link[rel="icon"], link[rel="shortcut icon"]')) {
     link.setAttribute('href', 'icon/nokakoi-beta-192.png');

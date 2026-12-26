@@ -14,7 +14,8 @@ function fakeDoc() {
     manifest: fakeLink('manifest.json'),
     touch: fakeLink('icon/apple-touch-icon.png'),
     splash: [fakeLink('splash/apple-splash-1170x2532.png')],
-    icons: [fakeLink('icon/nokakoi.png'), fakeLink('icon/nokakoi.png')]
+    icons: [fakeLink('icon/nokakoi.png'), fakeLink('icon/nokakoi.png')],
+    appTitle: { attrs: { content: 'nokakoi' }, setAttribute(name, value) { this.attrs[name] = value; } }
   };
   return {
     title: 'nokakoi',
@@ -22,6 +23,7 @@ function fakeDoc() {
     querySelector(selector) {
       if (selector === 'link[rel="manifest"]') return links.manifest;
       if (selector === 'link[rel="apple-touch-icon"]') return links.touch;
+      if (selector === 'meta[name="apple-mobile-web-app-title"]') return links.appTitle;
       return null;
     },
     querySelectorAll(selector) {
@@ -41,6 +43,7 @@ describe('applyBetaPwaAssets', () => {
     expect(doc.links.splash[0].attrs.href).toBe('splash-beta/apple-splash-1170x2532.png');
     expect(doc.links.icons[0].attrs.href).toBe('icon/nokakoi-beta-192.png');
     expect(doc.title).toBe('nokakoi β');
+    expect(doc.links.appTitle.attrs.content).toBe('nokakoi β');
   });
 
   it('本番 (nokakoi.com) では何も変えない', () => {
@@ -51,6 +54,7 @@ describe('applyBetaPwaAssets', () => {
     expect(doc.links.splash[0].attrs.href).toBe('splash/apple-splash-1170x2532.png');
     expect(doc.links.icons[0].attrs.href).toBe('icon/nokakoi.png');
     expect(doc.title).toBe('nokakoi');
+    expect(doc.links.appTitle.attrs.content).toBe('nokakoi');
   });
 
   it('ローカル開発でも何も変えない', () => {

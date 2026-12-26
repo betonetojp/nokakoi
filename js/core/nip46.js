@@ -6,6 +6,7 @@ import { getSimplePool, getNip19, getPublicKey as getPublicKeyFn, getFinalizeEve
 import { bytesToHex, hexToBytes, randomBytes } from './crypto.js';
 import { t } from '../utils/i18n.js';
 import { awaitAny } from '../utils/helpers/misc-helpers.js';
+import { isUrouroBetaHostname } from '../features/urouro/urouro-env.js';
 import { qrcode } from 'qrcode-generator';
 
 /**
@@ -67,6 +68,23 @@ function getDefaultClientUrl() {
     } catch (e) { }
   }
   return window.location.origin || '';
+}
+
+function getDefaultClientName() {
+  // ベータ (github.io) では署名アプリの接続一覧でも本番と区別できるよう
+  // β 付きの名前を名乗る。本番・ローカルは従来どおり。
+  // nostrconnect URI の name / metadata と、bunker 経路の connect
+  // 第4引数 (optional_client_metadata) はどちらも this.metadata を
+  // 経由するので、ここ1か所で両経路に効く。
+  let hostname = '';
+  try {
+    const loc = typeof window !== 'undefined' ? window.location : null;
+    hostname = loc?.hostname || '';
+    if (!hostname && (loc?.href || loc?.origin)) {
+      hostname = new URL(loc.href || loc.origin).hostname;
+    }
+  } catch (e) { }
+  return isUrouroBetaHostname(hostname) ? 'nokakoi β' : 'nokakoi';
 }
 
 function getDefaultClientImageUrl() {
@@ -142,7 +160,7 @@ export class Nip46Client {
       const defaultUrl = getDefaultClientUrl();
       const defaultImage = getDefaultClientImageUrl();
       this.metadata = {
-        name: 'nokakoi',
+        name: getDefaultClientName(),
         url: defaultUrl,
         ...(defaultImage ? { image: defaultImage } : {}),
         description: 'Nostr client'
