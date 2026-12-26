@@ -1414,6 +1414,24 @@ describe('UrouroEngine', () => {
     expect(engine.drops.length).toBe(1);
   });
 
+  it('allows drops and coin practice at the iPhone SE display-zoom stage size', () => {
+    // 320×568からコンテナ余白・外枠と上部バーを引いた通常表示の見積もり
+    const engine = new UrouroEngine({
+      width: 286,
+      height: 390,
+      now: BASE_MS,
+      random: makeDeterministicRandom()
+    });
+    const pkSelf = 'a'.repeat(64);
+    engine.setSelfPubkey(pkSelf);
+    engine.handleAction(pkSelf, 'wave', BASE_MS);
+
+    expect(engine.isDropPaused()).toBe(false);
+    engine.step(16, BASE_MS + 21_000);
+    expect(engine.drops.length).toBe(1);
+    expect(engine.startCoinPractice('2026-12-26', BASE_MS + 22_000)).toBe(true);
+  });
+
   it('keeps existing drops unpickable and unexpired while the stage is too short', () => {
     const pickups = [];
     const engine = new UrouroEngine({
@@ -1952,7 +1970,7 @@ describe('UrouroEngine coin event', () => {
   it('delays the start while the stage is too small, then joins when it grows', () => {
     const schedule = nextSchedule(BASE_MS);
     expect(schedule).not.toBeNull();
-    const engine = makeEngine(800, 400); // 高さ420未満 = ドロップ停止中
+    const engine = makeEngine(800, MIN_DROP_STAGE_HEIGHT - 1); // 最小高さ未満 = ドロップ停止中
     engine.step(33, schedule.startMs + 100);
     expect(engine.getCoinEventState(schedule.startMs + 100).active).toBe(false);
     engine.setStageSize(800, 520);
