@@ -82,8 +82,10 @@ export function setupTabSwipe() {
     const target = e.target;
     if (!target) return;
 
-    // モーダル内、カスタム絵文字サジェスト、タブバー、レンジ入力、うろうろ全画面・ツールバーは除外
-    if (target.closest('.modal, .emoji-shortcode-suggest, .tabs, .tabs-scroller, input[type="range"], .urouro-fullscreen, .urouro-toolbar')) {
+    // モーダル内、カスタム絵文字サジェスト、タブバー、レンジ入力、うろうろ全画面・
+    // ツールバー・パネル類は除外（パネル内の横スワイプはページめくり等の
+    // パネル側の操作で、メインタブ切り替えにしない）
+    if (target.closest('.modal, .emoji-shortcode-suggest, .tabs, .tabs-scroller, input[type="range"], .urouro-fullscreen, .urouro-toolbar, .urouro-item-box, .urouro-history-panel, .urouro-jukebox-panel, .urouro-sign-panel, .urouro-notif-panel, .urouro-action-menu, .urouro-speech-panel')) {
       return;
     }
 

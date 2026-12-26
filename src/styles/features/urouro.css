@@ -2837,6 +2837,10 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   z-index: 2;
   text-shadow: 0 2px 0 rgba(71, 85, 105, 0.25);
 }
+/* コインイベント中は飾りをタップの邪魔にしない（タップは地面へ通る） */
+.urouro-stage.is-coin-event .urouro-seasonal-decor {
+  pointer-events: none;
+}
 .urouro-seasonal-guide {
   position: absolute;
   right: 10px;

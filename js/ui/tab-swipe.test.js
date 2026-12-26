@@ -48,6 +48,9 @@ describe('setupTabSwipe', () => {
         </div>
       </div>
       <input type="range" id="testRange" min="0" max="100">
+      <div class="urouro-item-box" id="urouroItemBox">
+        <div class="urouro-item-box-shop"><button type="button" id="shopBtn">お店</button></div>
+      </div>
     `;
 
     cleanup = setupTabSwipe();
@@ -150,6 +153,17 @@ describe('setupTabSwipe', () => {
 
     const tabHome = document.getElementById('tab-home');
     simulateTouchSwipe(tabHome, { startX: 250, startY: 100, endX: 50, endY: 105, durationMs: 150 });
+
+    expect(clickSpy).not.toHaveBeenCalled();
+  });
+
+  it('does NOT switch tab when swiping inside the urouro item box (shop page swipe)', () => {
+    const globalTab = document.getElementById('tab-global');
+    const clickSpy = vi.fn();
+    globalTab.addEventListener('click', clickSpy);
+
+    const shopBtn = document.getElementById('shopBtn');
+    simulateTouchSwipe(shopBtn, { startX: 250, startY: 100, endX: 50, endY: 105, durationMs: 150 });
 
     expect(clickSpy).not.toHaveBeenCalled();
   });

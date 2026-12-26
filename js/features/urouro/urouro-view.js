@@ -1833,6 +1833,36 @@ class UrouroController {
     shopPager.appendChild(shopNextBtn);
     itemBoxShop.appendChild(shopPage);
     itemBoxShop.appendChild(shopPager);
+    // お店の横スワイプでページめくり（ドット・矢印の見た目どおりの操作）。
+    // 縦方向が勝つ動きはスクロールとして無視し、めくれた直後の click は
+    // 購入ボタンへの誤爆になるので1回だけ握りつぶす
+    let shopTouchStart = null;
+    itemBoxShop.addEventListener('touchstart', (e) => {
+      const t = e.changedTouches && e.changedTouches[0];
+      shopTouchStart = t ? { x: t.screenX, y: t.screenY, at: Date.now() } : null;
+    }, { passive: true });
+    itemBoxShop.addEventListener('touchend', (e) => {
+      const t = e.changedTouches && e.changedTouches[0];
+      const start = shopTouchStart;
+      shopTouchStart = null;
+      if (!t || !start || Date.now() - start.at > 800) return;
+      const dx = t.screenX - start.x;
+      const dy = t.screenY - start.y;
+      if (Math.abs(dx) < 40 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+      const before = this._shopPageIndex || 0;
+      this._setShopPage(before + (dx < 0 ? 1 : -1));
+      if ((this._shopPageIndex || 0) !== before) {
+        this._shopSwipeSuppressClickUntil = Date.now() + 400;
+      }
+    }, { passive: true });
+    itemBoxShop.addEventListener('touchcancel', () => { shopTouchStart = null; }, { passive: true });
+    itemBoxShop.addEventListener('click', (e) => {
+      if (this._shopSwipeSuppressClickUntil && Date.now() < this._shopSwipeSuppressClickUntil) {
+        this._shopSwipeSuppressClickUntil = 0;
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    }, true);
     // 残高はアイテムとは分けて最下行に固定
     const itemBoxBalanceRow = document.createElement('div');
     itemBoxBalanceRow.className = 'urouro-item-box-balance';
@@ -2142,6 +2172,10 @@ class UrouroController {
     seasonalDecor.hidden = true;
     seasonalDecor.addEventListener('click', (e) => {
       e.stopPropagation();
+      // コインイベント中は季節の飾り（門松・ツリー）を反応させない。
+      // 収集タップが飾りに当たって案内が開くのを防ぐ（CSS でも
+      // pointer-events を切ってタップを地面へ通す）
+      if (this._isCoinEventActive()) return;
       this._setHighfiveTargeting(false);
       if (this.signPanelEl) this.signPanelEl.hidden = true;
       if (this.jukeboxPanelEl) this.jukeboxPanelEl.hidden = true;
@@ -3856,6 +3890,8 @@ class UrouroController {
   _syncCoinEventHud() {
     if (!this.coinHudEl || !this.engine) return;
     const state = this.engine.getCoinEventState(Date.now());
+    // イベント中は季節の飾りへのタップを地面へ通す（CSS の pointer-events）
+    if (this.stageEl) this.stageEl.classList.toggle('is-coin-event', !!state.active);
     if (!state.active) {
       if (!this.coinHudEl.hidden) this.coinHudEl.hidden = true;
       this._coinHudSig = null;
