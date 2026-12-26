@@ -1486,6 +1486,22 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   border-radius: 50%;
 }
 
+/* 星形: 正五角形の辺を少しへこませ、頂点は丸めた形（44px固定） */
+.urouro-face.is-star {
+  border: 0;
+  border-radius: 0;
+  clip-path: path('M19.7 4.4 Q22.0 1.1 24.3 4.4 L26.5 7.6 Q30.3 12.8 36.4 14.8 L40.2 15.9 Q44.0 17.1 41.6 20.3 L39.3 23.4 Q35.3 28.5 35.5 35.0 L35.5 38.9 Q35.6 42.9 31.8 41.6 L28.1 40.4 Q22.0 38.3 15.9 40.4 L12.2 41.6 Q8.4 42.9 8.5 38.9 L8.5 35.0 Q8.7 28.5 4.7 23.4 L2.4 20.3 Q0.0 17.1 3.8 15.9 L7.6 14.8 Q13.7 12.8 17.5 7.6 Z');
+}
+
+/* ハート形: 下の先と上の谷を丸めた形（44px固定） */
+.urouro-face.is-heart {
+  border: 0;
+  border-radius: 0;
+  clip-path: path('M22.0 41.9 Q19.9 41.9 17.8 39.8 Q2.1 27.2 1.0 16.8 Q0.0 4.7 11.0 3.1 Q18.9 2.1 22.0 10.0 Q25.1 2.1 33.0 3.1 Q44.0 4.7 43.0 16.8 Q41.9 27.2 26.2 39.8 Q24.1 41.9 22.0 41.9 Z');
+}
+
+/* 星・ハートの形は44px正方形いっぱいに描き、アイコンの正方形と合わせて切り抜く */
+
 .urouro-face-img {
   width: 100%;
   height: 100%;
@@ -4102,4 +4118,16 @@ body.famicom-mode .urouro-notif-panel .event {
 }
 .urouro-face-frame-preview.is-circle {
   border-radius: 50%;
+}
+.urouro-face-frame-preview.is-star {
+  border: 0;
+  border-radius: 0;
+  background: #f2c14e;
+  clip-path: path('M13.4 3.0 Q15.0 0.7 16.6 3.0 L18.1 5.1 Q20.6 8.8 24.9 10.1 L27.4 10.8 Q30.0 11.6 28.4 13.8 L26.8 15.9 Q24.1 19.5 24.2 23.9 L24.2 26.5 Q24.3 29.3 21.7 28.4 L19.2 27.5 Q15.0 26.1 10.8 27.5 L8.3 28.4 Q5.7 29.3 5.8 26.5 L5.8 23.9 Q5.9 19.5 3.2 15.9 L1.6 13.8 Q0.0 11.6 2.6 10.8 L5.1 10.1 Q9.4 8.8 11.9 5.1 Z');
+}
+.urouro-face-frame-preview.is-heart {
+  border: 0;
+  border-radius: 0;
+  background: #e2607f;
+  clip-path: path('M15.0 28.6 Q13.6 28.6 12.1 27.1 Q1.4 18.6 0.7 11.4 Q0.0 3.2 7.5 2.1 Q12.9 1.4 15.0 6.8 Q17.1 1.4 22.5 2.1 Q30.0 3.2 29.3 11.4 Q28.6 18.6 17.9 27.1 Q16.4 28.6 15.0 28.6 Z');
 }

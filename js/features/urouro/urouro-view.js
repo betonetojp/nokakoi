@@ -294,6 +294,8 @@ const FALLBACK_TEXT = {
   'urouro.shop.bonfire': '焚き火',
   'urouro.shop.fireworkPrice': '{price}ウーロ',
   'urouro.shop.faceFrameCircle': 'まる顔枠',
+  'urouro.shop.faceFrameStar': 'ほし顔枠',
+  'urouro.shop.faceFrameHeart': 'ハート顔枠',
   'urouro.shop.faceFrameOwned': '所持済み',
   'urouro.shop.prevPage': '前のお店ページ',
   'urouro.shop.nextPage': '次のお店ページ',
@@ -621,11 +623,11 @@ const EQUIPMENT_PUBLISH_BATCH_MS = 60_000;
 const UROURO_SHOP_PAGES = [
   { id: 'consumables', items: ['cracker', 'firework', 'bonfire'] },
   // { id: 'consumables-2', items: [] }, // 上位アイテム実装時にここへ3枠
-  { id: 'face-frames', items: ['faceFrameCircle'] }
+  { id: 'face-frames', items: ['faceFrameHeart', 'faceFrameStar', 'faceFrameCircle'] }
 ];
 // 新着アイテム。ページを見るまで New! を出し、見たら localStorage に既読を残す。
 // 新しいお店アイテムを足したらここにも id を足す。
-const UROURO_SHOP_NEW_ITEM_IDS = ['faceFrameCircle'];
+const UROURO_SHOP_NEW_ITEM_IDS = ['faceFrameCircle', 'faceFrameStar', 'faceFrameHeart'];
 const UROURO_SHOP_SEEN_KEY = 'urouro-shop-seen-new';
 const UROURO_ZUKAN_SORT_KEY = 'urouro-zukan-sort';
 
@@ -1872,16 +1874,23 @@ class UrouroController {
     bonfireBtn.type = 'button';
     bonfireBtn.className = 'urouro-shop-firework';
     bonfireBtn.addEventListener('click', () => this._buyShopItem(URO_BONFIRE_PRICE, 'bonfire'));
-    const faceFrameBtn = document.createElement('button');
-    faceFrameBtn.type = 'button';
-    faceFrameBtn.className = 'urouro-shop-firework urouro-shop-face-frame';
-    faceFrameBtn.addEventListener('click', () => this._buyFaceFrame('circle'));
+    const faceFrameBtns = {};
+    for (const frameId of ['heart', 'star', 'circle']) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'urouro-shop-firework urouro-shop-face-frame';
+      btn.addEventListener('click', () => this._buyFaceFrame(frameId));
+      faceFrameBtns[frameId] = btn;
+    }
+    const faceFrameBtn = faceFrameBtns.circle;
     const shopPage = document.createElement('div');
     shopPage.className = 'urouro-shop-page';
     shopPage.appendChild(crackerBtn);
     shopPage.appendChild(fireworkBtn);
     shopPage.appendChild(bonfireBtn);
-    shopPage.appendChild(faceFrameBtn);
+    shopPage.appendChild(faceFrameBtns.heart);
+    shopPage.appendChild(faceFrameBtns.star);
+    shopPage.appendChild(faceFrameBtns.circle);
     const shopPager = document.createElement('div');
     shopPager.className = 'urouro-shop-pager';
     const shopPrevBtn = document.createElement('button');
@@ -2412,6 +2421,7 @@ class UrouroController {
     this.fireworkBtn = fireworkBtn;
     this.bonfireBtn = bonfireBtn;
     this.faceFrameBtn = faceFrameBtn;
+    this.faceFrameBtns = faceFrameBtns;
     this.shopPageEl = shopPage;
     this.shopPagerEl = shopPager;
     this.shopPrevBtn = shopPrevBtn;
@@ -2421,7 +2431,9 @@ class UrouroController {
       cracker: crackerBtn,
       firework: fireworkBtn,
       bonfire: bonfireBtn,
-      faceFrameCircle: faceFrameBtn
+      faceFrameCircle: faceFrameBtns.circle,
+      faceFrameStar: faceFrameBtns.star,
+      faceFrameHeart: faceFrameBtns.heart
     };
     if (this._shopPageIndex === undefined) this._shopPageIndex = 0;
     this.itemBoxTabs = itemBoxTabs;
@@ -4759,25 +4771,32 @@ class UrouroController {
       this._appendShopNewChip(btn, shopItemId);
       btn.disabled = balance < price || this._isReadOnly();
     }
-    if (this.faceFrameBtn) {
-      const frame = getUrouroFaceFrame('circle');
+    if (this.faceFrameBtns) {
       const faceFrame = sanitizeFaceFrame(this._equipment.faceFrame);
-      const ownedFrame = faceFrame.owned.includes('circle');
-      const price = frame ? frame.price : 1000;
-      this.faceFrameBtn.replaceChildren();
-      const priceEl = document.createElement('span');
-      priceEl.className = 'urouro-shop-price';
-      priceEl.textContent = ownedFrame
-        ? tr('urouro.shop.faceFrameOwned')
-        : tr('urouro.shop.fireworkPrice', { price });
-      const nameEl = document.createElement('span');
-      nameEl.className = 'urouro-shop-name';
-      nameEl.textContent = tr('urouro.shop.faceFrameCircle');
-      this.faceFrameBtn.appendChild(priceEl);
-      this.faceFrameBtn.appendChild(nameEl);
-      this._appendShopNewChip(this.faceFrameBtn, 'faceFrameCircle');
-      // 付け替えは装備アイテム側。お店は購入専用で、所持済みは押せない
-      this.faceFrameBtn.disabled = this._isReadOnly() || ownedFrame || balance < price;
+      const frameNames = {
+        circle: 'urouro.shop.faceFrameCircle',
+        star: 'urouro.shop.faceFrameStar',
+        heart: 'urouro.shop.faceFrameHeart'
+      };
+      for (const [frameId, btn] of Object.entries(this.faceFrameBtns)) {
+        const frame = getUrouroFaceFrame(frameId);
+        const ownedFrame = faceFrame.owned.includes(frameId);
+        const price = frame ? frame.price : 1000;
+        btn.replaceChildren();
+        const priceEl = document.createElement('span');
+        priceEl.className = 'urouro-shop-price';
+        priceEl.textContent = ownedFrame
+          ? tr('urouro.shop.faceFrameOwned')
+          : tr('urouro.shop.fireworkPrice', { price });
+        const nameEl = document.createElement('span');
+        nameEl.className = 'urouro-shop-name';
+        nameEl.textContent = tr(frameNames[frameId]);
+        btn.appendChild(priceEl);
+        btn.appendChild(nameEl);
+        this._appendShopNewChip(btn, `faceFrame${frameId[0].toUpperCase()}${frameId.slice(1)}`);
+        // 付け替えは装備アイテム側。お店は購入専用で、所持済みは押せない
+        btn.disabled = this._isReadOnly() || ownedFrame || balance < price;
+      }
     }
     this._renderShopPager();
     this.itemBoxGrid.replaceChildren();
@@ -4937,7 +4956,7 @@ class UrouroController {
       preview.className = `urouro-face-frame-preview is-${frame.id}`;
       const name = document.createElement('span');
       name.className = 'urouro-item-box-name';
-      name.textContent = tr('urouro.shop.faceFrameCircle');
+      name.textContent = tr(`urouro.shop.faceFrame${frame.id[0].toUpperCase()}${frame.id.slice(1)}`);
       btn.appendChild(preview);
       btn.appendChild(name);
       if (isEquipped) {

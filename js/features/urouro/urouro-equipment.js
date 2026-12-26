@@ -48,6 +48,8 @@ export const UROURO_EQUIPMENT_SLOTS = ['head', 'hand', 'companion'];
 // 形を増やすときはここに足す（価格・描画クラス is-<id> を対応させる）。
 export const UROURO_FACE_FRAMES = [
   { id: 'square', price: 0 },
+  { id: 'heart', price: 300 },
+  { id: 'star', price: 500 },
   { id: 'circle', price: 1000 }
 ];
 export const UROURO_FACE_FRAME_DEFAULT = 'square';

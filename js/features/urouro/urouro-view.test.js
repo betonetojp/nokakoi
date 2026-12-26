@@ -4123,19 +4123,19 @@ it('resizes history overlay by dragging its top handle within min/max', () => {
     expect(shopEl.hidden).toBe(false);
     // お店は1ページ3枠で左右切り替え。1ページ目は消費3種、顔枠は次のページ
     const shopBtns = [...shopEl.querySelectorAll('.urouro-shop-page .urouro-shop-firework')];
-    expect(shopBtns.map(b => b.hidden)).toEqual([false, false, false, true]);
+    expect(shopBtns.map(b => b.hidden)).toEqual([false, false, false, true, true, true]);
     const shopDots = [...shopEl.querySelectorAll('.urouro-shop-dot')];
     expect(shopDots).toHaveLength(2);
     // 新着（まる顔枠）のページには New! が付き、そのページを見るまで消えない
     expect(shopDots[1].querySelector('.urouro-shop-dot-new')?.textContent).toBe('New!');
     shopEl.querySelectorAll('.urouro-shop-pager-btn')[1].click();
-    expect(shopBtns.map(b => b.hidden)).toEqual([true, true, true, false]);
+    expect(shopBtns.map(b => b.hidden)).toEqual([true, true, true, false, false, false]);
     expect(shopBtns[3].querySelector('.urouro-shop-new')?.textContent).toBe('New!');
     expect(JSON.parse(localStorage.getItem('urouro-shop-seen-new'))).toContain('faceFrameCircle');
     const shopDotsAfter = [...shopEl.querySelectorAll('.urouro-shop-dot')];
     expect(shopDotsAfter[1].querySelector('.urouro-shop-dot-new')).toBeNull();
     shopEl.querySelectorAll('.urouro-shop-pager-btn')[0].click();
-    expect(shopBtns.map(b => b.hidden)).toEqual([false, false, false, true]);
+    expect(shopBtns.map(b => b.hidden)).toEqual([false, false, false, true, true, true]);
     // お店の横スワイプでもページがめくれる（左で次・右で前）。
     // 縦方向が勝つ動きはめくらず、めくれた直後の click は購入に化けない
     const shopSwipe = (startX, startY, endX, endY) => {
@@ -4146,13 +4146,13 @@ it('resizes history overlay by dragging its top handle within min/max', () => {
       }
     };
     shopSwipe(250, 100, 170, 108);
-    expect(shopBtns.map(b => b.hidden)).toEqual([true, true, true, false]);
+    expect(shopBtns.map(b => b.hidden)).toEqual([true, true, true, false, false, false]);
     shopBtns[3].click();
     expect(view._equipment.faceFrame.owned).not.toContain('circle');
     shopSwipe(100, 100, 180, 92);
-    expect(shopBtns.map(b => b.hidden)).toEqual([false, false, false, true]);
+    expect(shopBtns.map(b => b.hidden)).toEqual([false, false, false, true, true, true]);
     shopSwipe(250, 100, 200, 190);
-    expect(shopBtns.map(b => b.hidden)).toEqual([false, false, false, true]);
+    expect(shopBtns.map(b => b.hidden)).toEqual([false, false, false, true, true, true]);
     // 顔枠: 買うのはお店、付け替えは装備アイテム側（外すとデフォルトの四角）
     expect(container.querySelectorAll('.urouro-face-frame-cell')).toHaveLength(0);
     view._equipment.faceFrame = { owned: ['circle'], current: 'circle' };
@@ -4162,8 +4162,8 @@ it('resizes history overlay by dragging its top handle within min/max', () => {
     expect(frameCells[0].getAttribute('aria-pressed')).toBe('true');
     expect(frameCells[0].classList.contains('is-equipped')).toBe(true);
     // お店側は所持済み表示で押せない（付け替えボタンではない）
-    expect(shopBtns[3].disabled).toBe(true);
-    expect(shopBtns[3].textContent).toContain('所持済み');
+    expect(shopBtns[5].disabled).toBe(true);
+    expect(shopBtns[5].textContent).toContain('所持済み');
     // 装備側でまる顔を外すとデフォルトの四角になる
     frameCells[0].click();
     expect(view._equipment.faceFrame).toEqual({ owned: ['circle'], current: 'square' });
