@@ -1,6 +1,7 @@
 import { defineConfig } from 'vite';
 import { copyFile, cp, readFile } from 'node:fs/promises';
 import path from 'node:path';
+import { generatePwaAssets } from './scripts/pwa-assets.mjs';
 
 const htmlPartials = {
   'partials/modals-main.html': new URL('./partials/modals-main.html', import.meta.url),
@@ -68,8 +69,23 @@ function githubPages404Plugin() {
   };
 }
 
+
+// maskable アイコン / apple-touch-icon / iOS 起動画面は既存アイコンから
+// ビルド時に生成する (PNG バイナリをリポジトリに置かないため)
+function pwaAssetsPlugin() {
+  return {
+    name: 'nokakoi-pwa-assets',
+    async generateBundle() {
+      const assets = await generatePwaAssets(path.resolve('.'));
+      for (const [fileName, source] of assets) {
+        this.emitFile({ type: 'asset', fileName, source });
+      }
+    }
+  };
+}
+
 export default defineConfig({
-  plugins: [htmlPartialsPlugin(), docsCopyPlugin(), githubPages404Plugin()],
+  plugins: [htmlPartialsPlugin(), docsCopyPlugin(), githubPages404Plugin(), pwaAssetsPlugin()],
   base: './',
   root: '.',
   publicDir: 'public',

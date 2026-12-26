@@ -6,6 +6,7 @@ import { VERSION } from '../../config/version.js';
 import { applyTranslations, t } from '../../utils/i18n.js';
 import { showToast } from '../../utils/utils.js';
 import { getBuildInfo } from '../../core/app-context.js';
+import { setupInstallButton } from './install-button.js';
 
 export function setupInfoHubModal() {
   const brand = document.querySelector('.brand');
@@ -16,6 +17,9 @@ export function setupInfoHubModal() {
   const fullReloadBtn = document.getElementById('fullReloadFromInfoHubBtn');
 
   if (!brand || !infoHubModal) return;
+
+  // 対応ブラウザ (デスクトップ Chrome/Edge 158+) でのみ表示される
+  setupInstallButton({ button: document.getElementById('installAppFromInfoHubBtn') });
 
   // ロゴクリックでクッションモーダル表示
   brand.onclick = function (e) {
