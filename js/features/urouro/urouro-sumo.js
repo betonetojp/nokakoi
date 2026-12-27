@@ -20,7 +20,7 @@
 // ステージをもう一度やり直し、乱入者が勝てばステージ1から始める。
 // NPCが勝って列も空なら筐体は終了する。引き分けは、対人戦なら再戦、
 // NPC戦ならゲームオーバー（列の先頭がステージ1から挑む）。
-// プレイ料は1ウーロ（1ラン分）。
+// プレイ料は初戦2ウーロ、コンティニュー1ウーロ、乱入1ウーロ。
 // 同時に進める試合は広場で1つだけ（ビュー側で担保）。
 // 結果は試合ID＋ターン番号のハッシュで決定的に決まり、観戦者も同じ結果を見る。
 
@@ -41,18 +41,28 @@ export const SUMO_REWARD_WIN = 3;
 export const SUMO_REWARD_LOSE = 0;
 /** NPCステージは勝っても報酬なし。横綱までクリアしたときだけ5ウーロ */
 export const SUMO_REWARD_CLEAR = 5;
-/** プレイ料（1ラン分。筐体開始時と、乱入者が対戦を始める時に徴収） */
+/** プレイ料: 乱入・列からの対戦開始は1ウーロ */
 export const SUMO_PLAY_FEE = 1;
+/** プレイ料: NPC戦の初戦（筐体開始）は2ウーロ */
+export const SUMO_START_FEE = 2;
+/** プレイ料: NPCに負けた後のコンティニュー（同じステージから再戦）は1ウーロ */
+export const SUMO_CONTINUE_FEE = 1;
 /**
  * NPCステージ（弱い順）。readRate は相手の前の手を読み、その手を破る手を
  * 出す確率、idleRate はなにもしない確率。進むほど読みが鋭く、隙が減る。
+ * ただし大関以降は読み率を上げるだけだと「読まれる前提の手」で逆に
+ * 読まれて弱くなる（シミュレーションで横綱の被勝率94%）ため、
+ * 前の手と同じ手（sameRate）と、読み返しを破る手も混ぜる。
+ * 大関: 破る手45%／同じ手35%／読み返し破り20%、
+ * 横綱: 破る手40%／同じ手35%／読み返し破り25%。
+ * 同じ手の連打は依然として弱く、読み返し一辺倒でも勝ち切れない。
  */
 export const SUMO_NPC_STAGES = [
   { rank: '前頭', name: 'うろ丸', readRate: 0, idleRate: 0.25 },
   { rank: '小結', name: 'ころ丸', readRate: 0.15, idleRate: 0.15 },
   { rank: '関脇', name: 'ぼよ丸', readRate: 0.3, idleRate: 0.08 },
-  { rank: '大関', name: 'つよ丸', readRate: 0.45, idleRate: 0.03 },
-  { rank: '横綱', name: 'うろの富士', readRate: 0.6, idleRate: 0 }
+  { rank: '大関', name: 'つよ丸', readRate: 0.45, sameRate: 0.35, idleRate: 0.03 },
+  { rank: '横綱', name: 'うろの富士', readRate: 0.4, sameRate: 0.35, idleRate: 0 }
 ];
 export const SUMO_MAX_STAGE = SUMO_NPC_STAGES.length;
 export function sumoNpcStage(stage) {
@@ -233,14 +243,24 @@ export function sumoRewardFor(state, playerIndex, cleared = false) {
 }
 
 const COUNTER = { tsuppari: 'inasu', gappuri: 'tsuppari', inasu: 'gappuri' };
+// 前の手を破る手を、さらに破る手（読み返し対策）
+const ANTI_COUNTER = { tsuppari: 'gappuri', gappuri: 'inasu', inasu: 'tsuppari' };
 
 /**
  * NPCの手（試合ID＋ターン＋ステージで決定的）。
  * 上位ステージほど相手の前の手（prevHand）を読み、それを破る手を出す。
+ * 大関以降は同じ手・読み返し破りも混ぜ、単調な読み返しで勝ち切れない。
  */
 export function sumoNpcHand(matchId, turn, stage = 1, prevHand = null) {
   const st = sumoNpcStage(stage);
   const h = sumoHash32(`sumo-npc:${matchId}:${turn}:${st.stage}`) % 1000;
+  if (st.sameRate && COUNTER[prevHand]) {
+    if (h < st.idleRate * 1000) return 'idle';
+    const mix = sumoHash32(`sumo-npc-mix:${matchId}:${turn}:${st.stage}`) % 1000 / 1000;
+    if (mix < st.readRate) return COUNTER[prevHand];
+    if (mix < st.readRate + st.sameRate) return prevHand;
+    return ANTI_COUNTER[prevHand];
+  }
   if (COUNTER[prevHand] && h < st.readRate * 1000) return COUNTER[prevHand];
   const rest = h / 1000;
   if (rest < st.idleRate) return 'idle';

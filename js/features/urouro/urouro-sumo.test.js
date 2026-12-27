@@ -17,6 +17,8 @@ import {
   SUMO_NPC_ID,
   SUMO_MAX_STAGE,
   SUMO_PLAY_FEE,
+  SUMO_START_FEE,
+  SUMO_CONTINUE_FEE,
   SUMO_REWARD_CLEAR,
   sumoNpcStage,
   sumoNpcHand,
@@ -331,17 +333,37 @@ describe('urouro-sumo', () => {
   });
 
   it('上位ステージほど前の手を読んで破る手を出す', () => {
-    let read1 = 0; let read5 = 0; let idle1 = 0; let idle5 = 0;
+    let read1 = 0; let read3 = 0; let idle1 = 0; let idle5 = 0;
     for (let turn = 1; turn <= 1000; turn++) {
       if (sumoNpcHand('npc-m', turn, 1, 'tsuppari') === 'inasu') read1 += 1;
-      if (sumoNpcHand('npc-m', turn, 5, 'tsuppari') === 'inasu') read5 += 1;
+      if (sumoNpcHand('npc-m', turn, 3, 'tsuppari') === 'inasu') read3 += 1;
       if (sumoNpcHand('npc-m', turn, 1, null) === 'idle') idle1 += 1;
       if (sumoNpcHand('npc-m', turn, 5, null) === 'idle') idle5 += 1;
     }
-    expect(read5).toBeGreaterThan(read1 + 200);
+    expect(read3).toBeGreaterThan(read1 + 100);
     expect(idle1).toBeGreaterThan(150);
     expect(idle5).toBe(0);
     expect(sumoNpcHand('npc-m', 3, 5, 'gappuri')).toBe(sumoNpcHand('npc-m', 3, 5, 'gappuri'));
+  });
+
+  it('大関・横綱は読み返しを混ぜて単調な読み返しで勝ち切れない', () => {
+    // 前の手つっぱりに対して: 破る手=いなす、同じ手=つっぱり、
+    // 読み返し破り=がっぷり。横綱は40/35/25%前後で混ざる
+    const counts = { inasu: 0, tsuppari: 0, gappuri: 0, idle: 0 };
+    for (let turn = 1; turn <= 4000; turn++) {
+      counts[sumoNpcHand('npc-mix', turn, 5, 'tsuppari')] += 1;
+    }
+    expect(counts.idle).toBe(0);
+    expect(counts.inasu).toBeGreaterThan(1400);
+    expect(counts.inasu).toBeLessThan(1800);
+    expect(counts.tsuppari).toBeGreaterThan(1200);
+    expect(counts.tsuppari).toBeLessThan(1600);
+    expect(counts.gappuri).toBeGreaterThan(800);
+    expect(counts.gappuri).toBeLessThan(1200);
+    // 料金は初戦2・コンティニュー1・乱入1
+    expect(SUMO_START_FEE).toBe(2);
+    expect(SUMO_CONTINUE_FEE).toBe(1);
+    expect(SUMO_PLAY_FEE).toBe(1);
   });
 });
 
