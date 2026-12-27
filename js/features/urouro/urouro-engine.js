@@ -182,7 +182,9 @@ export const UROURO_ACTIONS = {
   anchor: { durationMs: 6_000, cooldownMs: 600 },
   // 日替わり練習の自己ベスト更新合図（tally タグに更新後のベスト枚数。
   // 受信側はその人のアバターに吹き出しを出す。音は鳴らさない）
-  'practice-best': { durationMs: 2_600, cooldownMs: 10_000 }
+  'practice-best': { durationMs: 2_600, cooldownMs: 10_000 },
+  // うろずもう（試作）: 対戦の合図。sumo タグに局面を載せる
+  sumo: { durationMs: 1_600, cooldownMs: 300 }
 };
 /** ダンスが伝播する半径 */
 const DANCE_SPREAD_RADIUS = 160;
@@ -700,6 +702,7 @@ export class UrouroEngine {
     this.onWaveChain = typeof options.onWaveChain === 'function' ? options.onWaveChain : null;
     this.onRemoteAchievement = typeof options.onRemoteAchievement === 'function' ? options.onRemoteAchievement : null;
     this.onRemoteJukebox = typeof options.onRemoteJukebox === 'function' ? options.onRemoteJukebox : null;
+    this.onRemoteSumo = typeof options.onRemoteSumo === 'function' ? options.onRemoteSumo : null;
     // 突発コインイベントの通知先（音・HUD・結果の保存はビュー側）
     this.onCoinEventStart = typeof options.onCoinEventStart === 'function' ? options.onCoinEventStart : null;
     this.onCoinEventEnd = typeof options.onCoinEventEnd === 'function' ? options.onCoinEventEnd : null;
@@ -1395,6 +1398,13 @@ export class UrouroEngine {
         const eventTag = ev.tags.find(t => Array.isArray(t) && t[0] === 'coin-event');
         if (eventTag) options.coinEventId = String(eventTag[1] || '').slice(0, 64);
       }
+      if (action === 'sumo' && Array.isArray(ev.tags)) {
+        const tag = ev.tags.find(t => Array.isArray(t) && t[0] === 'sumo');
+        const raw = tag ? String(tag[1] || '') : '';
+        if (raw.length <= 200 && /^[a-z0-9:_-]+$/i.test(raw)) options.sumoSignal = raw;
+        const pTag = ev.tags.find(t => Array.isArray(t) && t[0] === 'p');
+        if (pTag) options.sumoTarget = normalizePubkey(pTag[1]);
+      }
       this.handleAction(pk, action, now, options);
       return true;
     }
@@ -1455,6 +1465,9 @@ export class UrouroEngine {
     }
     if (action === 'jukebox' && options.jukeboxNaddr && this.onRemoteJukebox && !cross) {
       try { this.onRemoteJukebox(pk, options.jukeboxNaddr); } catch (_e) { }
+    }
+    if (action === 'sumo' && options.sumoSignal && this.onRemoteSumo && !cross) {
+      try { this.onRemoteSumo(pk, options.sumoSignal, options.sumoTarget || ''); } catch (_e) { }
     }
     if (action === 'omikuji') {
       // 期間外は引けない（メニュー側でも消すが、受信側でも守る）。

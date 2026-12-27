@@ -570,7 +570,10 @@ export const UROURO_COUNTER_KEYS = [
   // I. 装備（付け替え回数）
   'equipChanges',
   // J. 突発コインイベント（参加回数・拾った枚数・アンカー移動回数だけ）
-  'coinEventPlays', 'coinEventCoins', 'anchorDashes'
+  'coinEventPlays', 'coinEventCoins', 'anchorDashes',
+  // K. うろずもう（対人・NPCべたみゅ戦の勝敗回数だけ。相手は含めない）
+  'sumoWins', 'sumoLosses', 'sumoDraws',
+  'sumoNpcWins', 'sumoNpcLosses', 'sumoNpcDraws'
 ];
 export const UROURO_COUNTER_MAX = 10_000_000;
 
