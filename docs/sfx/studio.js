@@ -1981,8 +1981,8 @@
       list.push({ id: id, label: label, mask: mask, title: title || '' });
     }
     if (layers.length === 2) {
-      pushMode('root', t('forkModeRoot'), forkLayerMask(n, 0, layers[0].count), layers[0].title);
       pushMode('all', t('forkModeAll'), forkLayerMask(n, 0, n), '');
+      pushMode('root', t('forkModeRoot'), forkLayerMask(n, 0, layers[0].count), layers[0].title);
       pushMode('added', t('forkModeAdded'), forkLayerMask(n, last.start, last.start + last.count), last.title);
     } else {
       for (var k = 0; k <= layers.length - 2; k++) {
