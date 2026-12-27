@@ -7,11 +7,11 @@
 // 土俵際（|pos| が上限）まで押されても、1試合1回だけ「よろよろの踏ん張り」
 // で1歩戻って踏みとどまる。次に押し出されたら負け。
 // 3回なにもしない（時間切れ含む）と不戦敗。両者同時なら引き分け。
-// ゲーセン方式: 開くとまずNPCべたみゅ戦が始まり、観戦者は「乱入」で
+// ゲーセン方式: 開くとまずNPC戦（ステージ制）が始まり、観戦者は「乱入」で
 // 順番待ちの列に入る。勝者は残り、列の先頭が次の対戦者になる。列が
-// 空なら勝者はNPC戦に戻る。NPCが勝って列も空なら筐体は終了する。
+// 空なら勝者は次のステージのNPCと戦い、横綱に勝ったらクリアで終了。
+// NPCが勝って列も空なら筐体は終了する。プレイ料は1ウーロ（1ラン分）。
 // 同時に進める試合は広場で1つだけ（ビュー側で担保）。
-// 将来はゲーセンみたいにプレイ料（ウーロ消費）で遊ぶ方向も面白そう（未実装メモ）。
 // 結果は試合ID＋ターン番号のハッシュで決定的に決まり、観戦者も同じ結果を見る。
 
 export const SUMO_HANDS = ['tsuppari', 'gappuri', 'inasu', 'idle'];
@@ -23,6 +23,24 @@ export const SUMO_SUKASHI_RATE = 0.15;
 export const SUMO_REWARD_WIN = 3;
 export const SUMO_REWARD_DRAW = 1;
 export const SUMO_REWARD_LOSE = 0;
+/** プレイ料（1ラン分。筐体開始時と、乱入者が対戦を始める時に徴収） */
+export const SUMO_PLAY_FEE = 1;
+/**
+ * NPCステージ（弱い順）。readRate は相手の前の手を読み、その手を破る手を
+ * 出す確率、idleRate はなにもしない確率。進むほど読みが鋭く、隙が減る。
+ */
+export const SUMO_NPC_STAGES = [
+  { rank: '前頭', name: 'うろ丸', readRate: 0, idleRate: 0.25 },
+  { rank: '小結', name: 'ころ丸', readRate: 0.15, idleRate: 0.15 },
+  { rank: '関脇', name: 'ぼよ丸', readRate: 0.3, idleRate: 0.08 },
+  { rank: '大関', name: 'つよ丸', readRate: 0.45, idleRate: 0.03 },
+  { rank: '横綱', name: 'うろの富士', readRate: 0.6, idleRate: 0 }
+];
+export const SUMO_MAX_STAGE = SUMO_NPC_STAGES.length;
+export function sumoNpcStage(stage) {
+  const n = Math.min(SUMO_MAX_STAGE, Math.max(1, Math.floor(Number(stage) || 1)));
+  return { stage: n, ...SUMO_NPC_STAGES[n - 1] };
+}
 /** ターン上限（決着がつかなければ引き分け） */
 export const SUMO_MAX_TURNS = 30;
 
@@ -150,12 +168,21 @@ export function sumoRewardFor(state, playerIndex) {
   return state.winner === playerIndex ? SUMO_REWARD_WIN : SUMO_REWARD_LOSE;
 }
 
-/** NPCべたみゅの手（試合ID＋ターンで決定的。たまになにもしない） */
-export function sumoNpcHand(matchId, turn) {
-  const h = sumoHash32(`sumo-npc:${matchId}:${turn}`) % 100;
-  if (h < 10) return 'idle';
-  if (h < 40) return 'tsuppari';
-  if (h < 70) return 'gappuri';
+const COUNTER = { tsuppari: 'inasu', gappuri: 'tsuppari', inasu: 'gappuri' };
+
+/**
+ * NPCの手（試合ID＋ターン＋ステージで決定的）。
+ * 上位ステージほど相手の前の手（prevHand）を読み、それを破る手を出す。
+ */
+export function sumoNpcHand(matchId, turn, stage = 1, prevHand = null) {
+  const st = sumoNpcStage(stage);
+  const h = sumoHash32(`sumo-npc:${matchId}:${turn}:${st.stage}`) % 1000;
+  if (COUNTER[prevHand] && h < st.readRate * 1000) return COUNTER[prevHand];
+  const rest = h / 1000;
+  if (rest < st.idleRate) return 'idle';
+  const pick = (h % 300) / 100;
+  if (pick < 1) return 'tsuppari';
+  if (pick < 2) return 'gappuri';
   return 'inasu';
 }
 export const SUMO_NPC_ID = 'npc-betamyu';
@@ -170,11 +197,13 @@ export function forfeitSumoMatch(state, loserIndex) {
  * 勝ち残りの次試合を決める（決定的。全員の画面で同じ組み合わせ）。
  * queuePks は順番待ちの列（先頭が次の対戦者）。
  * 返り値: { players: [残る人, 次の相手], queue: 残りの列 }、
- * 筐体終了（NPCが勝ち、列も空）なら null。
+ * 筐体終了（NPCが勝ち、列も空）なら null。横綱に勝って列も空なら
+ * { players: null, cleared: true }。返り値の stage は次試合のNPCステージ。
  * 引き分けは「残る側」（対人なら先手側、NPC戦なら人間側）が残る。
  */
-export function sumoNextPairing(state, queuePks) {
+export function sumoNextPairing(state, queuePks, stage = 1) {
   if (!state || !state.finished) return null;
+  const curStage = sumoNpcStage(stage).stage;
   const queue = [...new Set((Array.isArray(queuePks) ? queuePks : [])
     .filter(pk => pk && pk !== SUMO_NPC_ID))];
   let stayer;
@@ -186,10 +215,17 @@ export function sumoNextPairing(state, queuePks) {
   const rest = queue.filter(pk => pk !== stayer);
   if (stayer === SUMO_NPC_ID) {
     if (!rest.length) return null;
-    return { players: [rest[0], SUMO_NPC_ID], queue: rest.slice(1) };
+    return { players: [rest[0], SUMO_NPC_ID], queue: rest.slice(1), stage: 1 };
   }
-  if (rest.length) return { players: [stayer, rest[0]], queue: rest.slice(1) };
-  return { players: [stayer, SUMO_NPC_ID], queue: [] };
+  if (rest.length) return { players: [stayer, rest[0]], queue: rest.slice(1), stage: 1 };
+  // 列が空: NPC戦に勝っていれば次ステージへ。横綱に勝ったらクリアで終了。
+  // 引き分け・対人戦の後は同じ（対人は最初の）ステージのNPCと戦う。
+  const wasNpc = state.players.includes(SUMO_NPC_ID);
+  if (wasNpc && state.winner !== 'draw') {
+    if (curStage >= SUMO_MAX_STAGE) return { players: null, queue: [], stage: curStage, cleared: true };
+    return { players: [stayer, SUMO_NPC_ID], queue: [], stage: curStage + 1 };
+  }
+  return { players: [stayer, SUMO_NPC_ID], queue: [], stage: wasNpc ? curStage : 1 };
 }
 
 /**
@@ -239,13 +275,22 @@ export function decodeSumoCabinetState(text) {
         if (pk && name) names[pk] = String(name);
       }
     }
+    const pics = {};
+    if (obj.pics && typeof obj.pics === 'object') {
+      for (const [pk, pic] of Object.entries(obj.pics)) {
+        if (pk && /^https?:\/\//.test(String(pic))) pics[pk] = String(pic);
+      }
+    }
     return {
       seq: Number(obj.seq) || 0,
       round: Number(obj.round) || 1,
       queue,
       next,
       ended: !!obj.ended,
-      names
+      cleared: !!obj.cleared,
+      stage: sumoNpcStage(obj.stage).stage,
+      names,
+      pics
     };
   } catch (_e) {
     return null;

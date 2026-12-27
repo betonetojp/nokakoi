@@ -12,6 +12,9 @@ import {
   SUMO_RING_RADIUS,
   SUMO_TURN_MS,
   SUMO_NPC_ID,
+  SUMO_MAX_STAGE,
+  SUMO_PLAY_FEE,
+  sumoNpcStage,
   sumoNpcHand
 } from './urouro-sumo.js';
 
@@ -121,9 +124,10 @@ describe('urouro-sumo', () => {
   it('勝ち残り: 勝者は列の先頭と、列が空ならNPCと戦う', () => {
     const won = { ...createSumoMatch('m', 'aaaa', SUMO_NPC_ID, 0), finished: true, winner: 0 };
     expect(sumoNextPairing(won, ['bbbb', 'cccc']))
-      .toEqual({ players: ['aaaa', 'bbbb'], queue: ['cccc'] });
-    expect(sumoNextPairing(won, []))
-      .toEqual({ players: ['aaaa', SUMO_NPC_ID], queue: [] });
+      .toEqual({ players: ['aaaa', 'bbbb'], queue: ['cccc'], stage: 1 });
+    // 列が空なら次ステージのNPCへ
+    expect(sumoNextPairing(won, [], 2))
+      .toEqual({ players: ['aaaa', SUMO_NPC_ID], queue: [], stage: 3 });
     // 対人で勝った側も残る
     const pvp = { ...match(), finished: true, winner: 1 };
     expect(sumoNextPairing(pvp, ['cccc']).players).toEqual(['bbbb', 'cccc']);
@@ -133,8 +137,8 @@ describe('urouro-sumo', () => {
 
   it('NPCが勝ったら列の先頭が挑戦し、列が空なら筐体終了', () => {
     const lost = { ...createSumoMatch('m', 'aaaa', SUMO_NPC_ID, 0), finished: true, winner: 1 };
-    expect(sumoNextPairing(lost, ['bbbb', 'cccc']))
-      .toEqual({ players: ['bbbb', SUMO_NPC_ID], queue: ['cccc'] });
+    expect(sumoNextPairing(lost, ['bbbb', 'cccc'], 4))
+      .toEqual({ players: ['bbbb', SUMO_NPC_ID], queue: ['cccc'], stage: 1 });
     expect(sumoNextPairing(lost, [])).toBeNull();
   });
 
@@ -166,9 +170,38 @@ describe('urouro-sumo', () => {
     expect(decodeSumoCabinetState(payload)).toEqual({
       seq: 3, round: 2,
       queue: [{ pk: 'bbbb', name: 'たけし:🧸' }, { pk: 'cccc', name: 'NI' }],
-      next: ['aaaa', 'bbbb'], ended: false,
-      names: { aaaa: 'べったん', bbbb: 'たけし:🧸' }
+      next: ['aaaa', 'bbbb'], ended: false, cleared: false, stage: 1,
+      names: { aaaa: 'べったん', bbbb: 'たけし:🧸' }, pics: {}
     });
     expect(decodeSumoCabinetState('!!not-base64!!')).toBeNull();
+  });
+
+  it('ステージ制: 番付名と強さ、横綱に勝ったらクリア', () => {
+    expect(SUMO_PLAY_FEE).toBe(1);
+    expect(sumoNpcStage(1).rank).toBe('前頭');
+    expect(sumoNpcStage(SUMO_MAX_STAGE).rank).toBe('横綱');
+    expect(sumoNpcStage(99).stage).toBe(SUMO_MAX_STAGE);
+    const won = { ...createSumoMatch('m', 'aaaa', SUMO_NPC_ID, 0), finished: true, winner: 0 };
+    expect(sumoNextPairing(won, [], SUMO_MAX_STAGE).cleared).toBe(true);
+    expect(sumoNextPairing(won, [], SUMO_MAX_STAGE).players).toBeNull();
+    // 列に人がいればクリアより乱入が優先
+    expect(sumoNextPairing(won, ['bbbb'], SUMO_MAX_STAGE).players).toEqual(['aaaa', 'bbbb']);
+    // 引き分けは同じステージ再戦
+    const draw = { ...createSumoMatch('m', 'aaaa', SUMO_NPC_ID, 0), finished: true, winner: 'draw' };
+    expect(sumoNextPairing(draw, [], 3).stage).toBe(3);
+  });
+
+  it('上位ステージほど前の手を読んで破る手を出す', () => {
+    let read1 = 0; let read5 = 0; let idle1 = 0; let idle5 = 0;
+    for (let turn = 1; turn <= 1000; turn++) {
+      if (sumoNpcHand('npc-m', turn, 1, 'tsuppari') === 'inasu') read1 += 1;
+      if (sumoNpcHand('npc-m', turn, 5, 'tsuppari') === 'inasu') read5 += 1;
+      if (sumoNpcHand('npc-m', turn, 1, null) === 'idle') idle1 += 1;
+      if (sumoNpcHand('npc-m', turn, 5, null) === 'idle') idle5 += 1;
+    }
+    expect(read5).toBeGreaterThan(read1 + 200);
+    expect(idle1).toBeGreaterThan(150);
+    expect(idle5).toBe(0);
+    expect(sumoNpcHand('npc-m', 3, 5, 'gappuri')).toBe(sumoNpcHand('npc-m', 3, 5, 'gappuri'));
   });
 });

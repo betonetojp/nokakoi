@@ -2384,6 +2384,7 @@ describe('urouro-view', () => {
     resumeUrouroView();
     const view = _getUrouroControllerForTest();
     view._ensureOwnEquipment();
+    view._equipment.uro = { earned: 10, spent: 0 };
     const sent = [];
     view._sendSumoSignal = (signal, target) => sent.push([signal, target]);
 
@@ -2399,6 +2400,9 @@ describe('urouro-view', () => {
     expect(view._sumoMatch.finished).toBe(false);
     expect(view._sumoMatch.players).toEqual([myPk, 'npc-betamyu']);
     expect(sent.some(([s]) => s.startsWith('start:'))).toBe(true);
+    // プレイ料1ウーロ徴収、ステージ1の番付名表示
+    expect(view._equipment.uro.spent).toBe(1);
+    expect(view.sumoPanelEl.textContent).toContain('ステージ 1/5 前頭うろ丸');
     expect(view.sumoPanelEl.querySelector('[data-sumo="challenge"]')).toBeNull();
 
     // tick 再描画で手ボタンが作り直されず、選んだ手が分かる。NPC戦でも手を知らせる
@@ -2415,6 +2419,7 @@ describe('urouro-view', () => {
     view._onRemoteSumo(otherPk, `join:${cabinetId}:${(1000).toString(36)}`, '');
     expect(view._sumoQueue.map(e => e.pk)).toEqual([otherPk]);
     expect(view.sumoPanelEl.textContent).toContain('順番待ち');
+    expect(view.sumoPanelEl.querySelector('.urouro-sumo-queue-chip')).not.toBeNull();
     view._onRemoteSumo(otherPk, `leave:${cabinetId}`, '');
     expect(view._sumoQueue).toEqual([]);
     view._onRemoteSumo(otherPk, `join:${cabinetId}:${(2000).toString(36)}`, '');
@@ -2436,14 +2441,16 @@ describe('urouro-view', () => {
     pvpBtn.click();
     expect(view.sumoPanelEl.querySelector('[data-sumo-hand="tsuppari"]')
       .classList.contains('is-selected')).toBe(true);
-    view.sumoPanelEl.querySelector('[data-sumo="quit"]').click();
+    view.sumoPanelEl.querySelector('[data-sumo="close"]').click();
     expect(sent.some(([s]) => s.startsWith('quit:'))).toBe(true);
     expect(view._sumoMatch.finished).toBe(true);
     expect(view._sumoMatch.winner).toBe(1);
     // 負け表示にウーロ加算は付かない
     expect(view.sumoPanelEl.querySelector('.urouro-sumo-result').textContent).not.toContain('+');
     expect(view._sumoNext.players).toEqual([otherPk, 'npc-betamyu']);
-    // 負けた人も列に並び直せる
+    // 負けた人も列に並び直せる（やめるで閉じたパネルを開き直す）
+    view.sumoPanelEl.hidden = false;
+    view._renderSumoPanel();
     expect(view._sumoCanJoinQueue()).toBe(true);
     view.sumoPanelEl.querySelector('[data-sumo="join"]').click();
     expect(view._sumoQueue.map(e => e.pk)).toEqual([myPk]);
@@ -2459,9 +2466,12 @@ describe('urouro-view', () => {
     view._onSumoMatchFinished();
     expect(view._sumoSessionEnded).toBe(true);
     view._renderSumoPanel();
+    const spentBefore = view._equipment.uro.spent;
     view.sumoPanelEl.querySelector('[data-sumo="again"]').click();
     expect(view._sumoMatch.finished).toBe(false);
     expect(view._sumoMatch.players).toEqual([myPk, 'npc-betamyu']);
+    expect(view._equipment.uro.spent).toBe(spentBefore + 1);
+    expect(view._sumoStage).toBe(1);
     if (view._sumoTimer) { clearInterval(view._sumoTimer); view._sumoTimer = null; }
     if (view._sumoNextTimer) { clearTimeout(view._sumoNextTimer); view._sumoNextTimer = null; }
   });
@@ -2479,6 +2489,7 @@ describe('urouro-view', () => {
     resumeUrouroView();
     const view = _getUrouroControllerForTest();
     view._ensureOwnEquipment();
+    view._equipment.uro = { earned: 10, spent: 0 };
     const sent = [];
     view._sendSumoSignal = (signal, target) => sent.push([signal, target]);
     // 主の筐体を観戦している状態（主 vs NPC）

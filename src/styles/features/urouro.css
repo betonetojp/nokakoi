@@ -4239,3 +4239,20 @@ body.famicom-mode .urouro-notif-panel .event {
 .urouro-sumo-chosen.is-gappuri { color: #1f5c8b; }
 .urouro-sumo-chosen.is-inasu { color: #1e6e4a; }
 .urouro-sumo-chosen.is-idle { color: #6b7075; }
+/* 「つっぱり vs いなす」表示も手ボタンの色に合わせる */
+.urouro-sumo-hand { font-weight: 700; }
+.urouro-sumo-hand.is-tsuppari { color: #a93226; }
+.urouro-sumo-hand.is-gappuri { color: #1f5c8b; }
+.urouro-sumo-hand.is-inasu { color: #1e6e4a; }
+.urouro-sumo-hand.is-idle { color: #6b7075; }
+.urouro-sumo-stage { font-size: 0.85rem; font-weight: 700; margin: 2px 0 6px; }
+.urouro-sumo-nofunds { font-size: 0.85rem; color: #a93226; margin: 4px 0; }
+.urouro-sumo-cleared { font-weight: 700; color: #b8860b; margin: 4px 0; }
+.urouro-sumo-fee { font-size: 0.8rem; opacity: 0.75; }
+.urouro-sumo-queue { display: flex; align-items: center; justify-content: center; gap: 6px; flex-wrap: wrap; }
+.urouro-sumo-queue-chip { display: inline-flex; flex-direction: column; align-items: center; gap: 1px; width: 44px; }
+.urouro-sumo-queue-face { width: 32px; height: 32px; border-radius: 50%; object-fit: cover; background: #eee; }
+.urouro-sumo-queue-face.is-doll { display: inline-flex; align-items: center; justify-content: center; font-size: 20px; }
+.urouro-sumo-queue-chip.is-me .urouro-sumo-queue-face { box-shadow: 0 0 0 3px #f2c14e, 0 0 10px rgba(242, 193, 78, 0.8); }
+.urouro-sumo-queue-name { font-size: 0.65rem; max-width: 44px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.urouro-sumo-queue-chip.is-me .urouro-sumo-queue-name { font-weight: 700; }
