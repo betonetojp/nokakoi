@@ -5466,7 +5466,7 @@ class UrouroController {
       const showerLine = document.createElement('div');
       showerLine.className = 'urouro-ach-empty urouro-shower-total';
       const redCoin = document.createElement('img');
-      redCoin.className = 'urouro-uro-coin';
+      redCoin.className = 'urouro-uro-coin is-red';
       redCoin.src = URO_COIN_RED_IMAGE_SRC;
       redCoin.alt = '';
       showerLine.appendChild(redCoin);
