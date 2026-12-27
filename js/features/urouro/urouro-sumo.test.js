@@ -14,6 +14,7 @@ import {
   SUMO_NPC_ID,
   SUMO_MAX_STAGE,
   SUMO_PLAY_FEE,
+  SUMO_REWARD_CLEAR,
   sumoNpcStage,
   sumoNpcHand
 } from './urouro-sumo.js';
@@ -82,7 +83,7 @@ describe('urouro-sumo', () => {
     expect(r.pos).toBe(2);
   });
 
-  it('報酬は勝ち+3／引き分け+1／負け0', () => {
+  it('報酬は対人勝ち+3／引き分け+1／負け0、NPC戦はクリア+5のみ', () => {
     let s = match();
     for (let i = 0; i < 4; i++) s = resolveSumoTurn(s, 'tsuppari', 'gappuri');
     expect(s.winner).toBe(0);
@@ -92,6 +93,16 @@ describe('urouro-sumo', () => {
     for (let i = 0; i < 3; i++) d = resolveSumoTurn(d, 'idle', 'idle');
     expect(sumoRewardFor(d, 0)).toBe(1);
     expect(sumoRewardFor(match(), 0)).toBe(0);
+    // NPCステージに勝っても報酬なし。横綱までクリアしたときだけ+5
+    const npcWon = { ...createSumoMatch('m', 'aaaa', SUMO_NPC_ID, 0), finished: true, winner: 0 };
+    expect(sumoRewardFor(npcWon, 0)).toBe(0);
+    expect(sumoRewardFor(npcWon, 0, true)).toBe(SUMO_REWARD_CLEAR);
+    expect(SUMO_REWARD_CLEAR).toBe(5);
+    const npcDraw = { ...npcWon, winner: 'draw' };
+    expect(sumoRewardFor(npcDraw, 0)).toBe(0);
+    // 横綱撃破後に乱入者に勝ってクリアなら対人報酬+クリア報酬
+    expect(sumoRewardFor(s, 0, true)).toBe(3 + SUMO_REWARD_CLEAR);
+    expect(sumoRewardFor(s, 1, true)).toBe(0);
   });
 
   it('NPCべたみゅの手は決定的', () => {
@@ -123,8 +134,9 @@ describe('urouro-sumo', () => {
 
   it('勝ち残り: 勝者は列の先頭と、列が空ならNPCと戦う', () => {
     const won = { ...createSumoMatch('m', 'aaaa', SUMO_NPC_ID, 0), finished: true, winner: 0 };
+    // 乱入が入ると対人戦。再開ステージ（次に進むはずだった2）を引き継ぐ
     expect(sumoNextPairing(won, ['bbbb', 'cccc']))
-      .toEqual({ players: ['aaaa', 'bbbb'], queue: ['cccc'], stage: 1 });
+      .toEqual({ players: ['aaaa', 'bbbb'], queue: ['cccc'], stage: 2 });
     // 列が空なら次ステージのNPCへ
     expect(sumoNextPairing(won, [], 2))
       .toEqual({ players: ['aaaa', SUMO_NPC_ID], queue: [], stage: 3 });
@@ -191,6 +203,37 @@ describe('urouro-sumo', () => {
     // 引き分けは同じステージ再戦
     const draw = { ...createSumoMatch('m', 'aaaa', SUMO_NPC_ID, 0), finished: true, winner: 'draw' };
     expect(sumoNextPairing(draw, [], 3).stage).toBe(3);
+  });
+
+  it('乱入明けは元のステージから再開し、乱入者が勝てばステージ1から', () => {
+    // ステージ3のNPCに勝ったところへ乱入 → 対人戦（再開はステージ4）
+    const npcWon = { ...createSumoMatch('m', 'aaaa', SUMO_NPC_ID, 0), finished: true, winner: 0 };
+    expect(sumoNextPairing(npcWon, ['bbbb'], 3))
+      .toEqual({ players: ['aaaa', 'bbbb'], queue: [], stage: 4 });
+    // 乱入された側が勝てばステージ4のNPC戦に戻る
+    const defenderWon = { ...createSumoMatch('m', 'aaaa', 'bbbb', 0), finished: true, winner: 0 };
+    expect(sumoNextPairing(defenderWon, [], 4))
+      .toEqual({ players: ['aaaa', SUMO_NPC_ID], queue: [], stage: 4 });
+    // 列が残っていれば次の乱入者と対人戦、再開ステージは引き継ぐ
+    expect(sumoNextPairing(defenderWon, ['cccc'], 4))
+      .toEqual({ players: ['aaaa', 'cccc'], queue: [], stage: 4 });
+    // 引き分けでも元の側が残ってステージ4から再開
+    const pvpDraw = { ...defenderWon, winner: 'draw' };
+    expect(sumoNextPairing(pvpDraw, [], 4).stage).toBe(4);
+    // 乱入者が勝てばステージ1から（列が残っていても再開は1）
+    const intruderWon = { ...defenderWon, winner: 1 };
+    expect(sumoNextPairing(intruderWon, [], 4))
+      .toEqual({ players: ['bbbb', SUMO_NPC_ID], queue: [], stage: 1 });
+    expect(sumoNextPairing(intruderWon, ['cccc'], 4))
+      .toEqual({ players: ['bbbb', 'cccc'], queue: [], stage: 1 });
+    // NPC戦引き分けへの乱入は同じステージから再開
+    const npcDraw = { ...npcWon, winner: 'draw' };
+    expect(sumoNextPairing(npcDraw, ['bbbb'], 3).stage).toBe(3);
+    // 横綱に勝ったところへ乱入 → 勝てばクリア、負ければ乱入者はステージ1
+    const yokozunaWon = sumoNextPairing(npcWon, ['bbbb'], SUMO_MAX_STAGE);
+    expect(yokozunaWon.stage).toBe(SUMO_MAX_STAGE + 1);
+    expect(sumoNextPairing(defenderWon, [], yokozunaWon.stage).cleared).toBe(true);
+    expect(sumoNextPairing(intruderWon, [], yokozunaWon.stage).stage).toBe(1);
   });
 
   it('上位ステージほど前の手を読んで破る手を出す', () => {

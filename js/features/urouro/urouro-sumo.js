@@ -10,6 +10,8 @@
 // ゲーセン方式: 開くとまずNPC戦（ステージ制）が始まり、観戦者は「乱入」で
 // 順番待ちの列に入る。勝者は残り、列の先頭が次の対戦者になる。列が
 // 空なら勝者は次のステージのNPCと戦い、横綱に勝ったらクリアで終了。
+// 乱入で対人戦になった場合、元のプレイヤーが勝てば進むはずだった
+// ステージからNPC戦を再開し、乱入者が勝てばステージ1から始める。
 // NPCが勝って列も空なら筐体は終了する。プレイ料は1ウーロ（1ラン分）。
 // 同時に進める試合は広場で1つだけ（ビュー側で担保）。
 // 結果は試合ID＋ターン番号のハッシュで決定的に決まり、観戦者も同じ結果を見る。
@@ -23,6 +25,8 @@ export const SUMO_SUKASHI_RATE = 0.15;
 export const SUMO_REWARD_WIN = 3;
 export const SUMO_REWARD_DRAW = 1;
 export const SUMO_REWARD_LOSE = 0;
+/** NPCステージは勝っても報酬なし。横綱までクリアしたときだけ5ウーロ */
+export const SUMO_REWARD_CLEAR = 5;
 /** プレイ料（1ラン分。筐体開始時と、乱入者が対戦を始める時に徴収） */
 export const SUMO_PLAY_FEE = 1;
 /**
@@ -161,11 +165,19 @@ export function resolveSumoTurn(state, handA, handB) {
   return next;
 }
 
-/** 参加者 index（0/1）へのウーロ報酬。未決着は0 */
-export function sumoRewardFor(state, playerIndex) {
+/** 参加者 index（0/1）へのウーロ報酬。未決着は0。
+ * 対人戦は勝ち+3／引き分け+1。NPC戦はステージ勝ちではもらえず、
+ * 横綱までクリアしたときだけ+5（cleared は主の確定で決まる）。 */
+export function sumoRewardFor(state, playerIndex, cleared = false) {
   if (!state || !state.finished) return 0;
-  if (state.winner === 'draw') return SUMO_REWARD_DRAW;
-  return state.winner === playerIndex ? SUMO_REWARD_WIN : SUMO_REWARD_LOSE;
+  const isNpc = state.players.includes(SUMO_NPC_ID);
+  const clearBonus = cleared ? SUMO_REWARD_CLEAR : 0;
+  if (state.winner === 'draw') {
+    // 引き分けで残る側（players[0]）だけがクリア報酬を受け取る
+    return (isNpc ? 0 : SUMO_REWARD_DRAW) + (playerIndex === 0 ? clearBonus : 0);
+  }
+  if (state.winner !== playerIndex) return SUMO_REWARD_LOSE;
+  return (isNpc ? 0 : SUMO_REWARD_WIN) + clearBonus;
 }
 
 const COUNTER = { tsuppari: 'inasu', gappuri: 'tsuppari', inasu: 'gappuri' };
@@ -196,14 +208,21 @@ export function forfeitSumoMatch(state, loserIndex) {
 /**
  * 勝ち残りの次試合を決める（決定的。全員の画面で同じ組み合わせ）。
  * queuePks は順番待ちの列（先頭が次の対戦者）。
- * 返り値: { players: [残る人, 次の相手], queue: 残りの列 }、
- * 筐体終了（NPCが勝ち、列も空）なら null。横綱に勝って列も空なら
- * { players: null, cleared: true }。返り値の stage は次試合のNPCステージ。
- * 引き分けは「残る側」（対人なら先手側、NPC戦なら人間側）が残る。
+ * 返り値: { players: [残る人, 次の相手], queue: 残りの列, stage }、
+ * 筐体終了（NPCが勝ち、列も空）なら null。横綱までクリアしたら
+ * { players: null, cleared: true }。
+ * stage は次試合がNPC戦ならそのステージ。対人戦なら、残る側
+ * （players[0]）が対人戦に勝った後に再開するNPCステージを表す
+ * （SUMO_MAX_STAGE + 1 は横綱を倒し済みで、勝てばクリア）。
+ * 乱入された側が勝てば進むはずだったステージから再開し、乱入者が
+ * 勝てばステージ1から始める。引き分けは「残る側」（対人なら先手側、
+ * NPC戦なら人間側）が残る。
  */
 export function sumoNextPairing(state, queuePks, stage = 1) {
   if (!state || !state.finished) return null;
-  const curStage = sumoNpcStage(stage).stage;
+  // 対人戦では stage が「残る側の再開ステージ」（横綱撃破済みは max+1）
+  const curStage = Math.min(SUMO_MAX_STAGE + 1,
+    Math.max(1, Math.floor(Number(stage) || 1)));
   const queue = [...new Set((Array.isArray(queuePks) ? queuePks : [])
     .filter(pk => pk && pk !== SUMO_NPC_ID))];
   let stayer;
@@ -217,15 +236,38 @@ export function sumoNextPairing(state, queuePks, stage = 1) {
     if (!rest.length) return null;
     return { players: [rest[0], SUMO_NPC_ID], queue: rest.slice(1), stage: 1 };
   }
-  if (rest.length) return { players: [stayer, rest[0]], queue: rest.slice(1), stage: 1 };
-  // 列が空: NPC戦に勝っていれば次ステージへ。横綱に勝ったらクリアで終了。
-  // 引き分け・対人戦の後は同じ（対人は最初の）ステージのNPCと戦う。
   const wasNpc = state.players.includes(SUMO_NPC_ID);
-  if (wasNpc && state.winner !== 'draw') {
-    if (curStage >= SUMO_MAX_STAGE) return { players: null, queue: [], stage: curStage, cleared: true };
+  if (rest.length) {
+    // 次も対人戦。再開ステージは、元のプレイヤーが残る場合だけ引き継ぐ。
+    // NPCに勝っていれば次ステージ、引き分けなら同じステージから。
+    // 乱入者が勝った場合はステージ1から。
+    let resumeStage = 1;
+    if (wasNpc) {
+      resumeStage = state.winner === 'draw' ? curStage : curStage + 1;
+    } else if (stayer === state.players[0]) {
+      resumeStage = curStage;
+    }
+    return { players: [stayer, rest[0]], queue: rest.slice(1), stage: resumeStage };
+  }
+  // 列が空: NPC戦に戻るか、クリアで終了する
+  if (wasNpc) {
+    if (state.winner === 'draw') {
+      return { players: [stayer, SUMO_NPC_ID], queue: [], stage: curStage };
+    }
+    if (curStage >= SUMO_MAX_STAGE) {
+      return { players: null, queue: [], stage: curStage, cleared: true };
+    }
     return { players: [stayer, SUMO_NPC_ID], queue: [], stage: curStage + 1 };
   }
-  return { players: [stayer, SUMO_NPC_ID], queue: [], stage: wasNpc ? curStage : 1 };
+  // 対人戦の後: 乱入された側（players[0]）が残れば再開ステージへ。
+  // 横綱撃破済み（max+1）ならクリア。乱入者が勝てばステージ1から。
+  if (stayer === state.players[0]) {
+    if (curStage > SUMO_MAX_STAGE) {
+      return { players: null, queue: [], stage: SUMO_MAX_STAGE, cleared: true };
+    }
+    return { players: [stayer, SUMO_NPC_ID], queue: [], stage: curStage };
+  }
+  return { players: [stayer, SUMO_NPC_ID], queue: [], stage: 1 };
 }
 
 /**
@@ -293,7 +335,8 @@ export function decodeSumoCabinetState(text) {
       cur,
       ended: !!obj.ended,
       cleared: !!obj.cleared,
-      stage: sumoNpcStage(obj.stage).stage,
+      // 対人戦中は再開ステージ（横綱撃破済みは max+1）も載る
+      stage: Math.min(SUMO_MAX_STAGE + 1, Math.max(1, Math.floor(Number(obj.stage) || 1))),
       names,
       pics
     };
