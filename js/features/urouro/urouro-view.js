@@ -36,7 +36,7 @@ import {
   encodeSumoCabinetState, decodeSumoCabinetState,
   SUMO_TURN_MS, SUMO_RING_RADIUS, sumoNpcHand, SUMO_NPC_ID,
   SUMO_PLAY_FEE, SUMO_MAX_STAGE, sumoNpcStage,
-  SUMO_REWARD_WIN, SUMO_REWARD_CLEAR
+  SUMO_REWARD_WIN, SUMO_REWARD_CLEAR, sumoBgmSong
 } from './urouro-sumo.js';
 import {
   UrouroSpeechReader,
@@ -169,8 +169,10 @@ import {
 import { publishReplaceableEvent } from '../../core/replaceable-event.js';
 import {
   getSfxSongEventInfo,
+  sanitizeSfxSong,
   startSfxSongPlayback,
   stopSfxSongPlayback,
+  isSfxSongPlaybackWithButton,
   fadeOutSfxSongPlayback,
   resolveSfxSongFork,
   fetchSfxSongEventById
@@ -959,6 +961,9 @@ class UrouroController {
     this._jukeboxAdvanceTimer = null;
     this._jukeboxFadeTimer = null;
     this._jukeboxLastRemoteAt = new Map();
+    // うろずもうBGM中はジュークボックスを一時停止し、閉じたら戻す
+    this._sumoBgmOn = false;
+    this._jukeboxSuspendedBySumo = null;
     this._jukeboxError = '';
     this._jukeboxInputValue = '';
     this._jukeboxTab = null;
@@ -2236,6 +2241,15 @@ class UrouroController {
     sumoPanel.addEventListener('click', (e) => e.stopPropagation());
     stage.appendChild(sumoPanel);
     this.sumoPanelEl = sumoPanel;
+    // うろずもうBGMの再生アンカー（ジュークボックスと同じ隠しボタン方式）
+    const sumoBgmBtn = document.createElement('button');
+    sumoBgmBtn.type = 'button';
+    sumoBgmBtn.className = 'urouro-sumo-bgm-anchor';
+    sumoBgmBtn.hidden = true;
+    sumoBgmBtn.setAttribute('aria-hidden', 'true');
+    sumoBgmBtn.tabIndex = -1;
+    stage.appendChild(sumoBgmBtn);
+    this.sumoBgmBtnEl = sumoBgmBtn;
     this._signTab = 'news';
 
     // もちもの（左上のアイコン行の左端。アイテム・図鑑・実績・お店をまとめる）
@@ -3321,13 +3335,60 @@ class UrouroController {
   // 主が落ちたら筐体終了（割り切り）。手の解決は決定的ロジックのまま。
   // 同時に進める試合は広場で1つだけ。
 
+  // パネルの表示・非表示はここを通す（ダッキングとBGMの連動を漏らさない）
+  _setSumoPanelVisible(visible, { resumeJukebox = true } = {}) {
+    if (this.sumoPanelEl) this.sumoPanelEl.hidden = !visible;
+    // ゲーセンパネル中は他の広場の音を小さくする
+    setUrouroSfxDucked(!!visible);
+    this._syncSumoBgm(resumeJukebox);
+  }
+
+  // うろずもうBGM: パネル表示中だけループ再生（アトラクトもBGMだけ）。
+  // 曲再生は全体で1つだけ（startSfxSongPlayback が前の曲を止める）なので、
+  // ジュークボックスとは同時には鳴らない。鳴っていた曲は一時停止扱いに
+  // して、パネルを閉じたら頭から戻す。BGM中に入ったリクエストはキューに
+  // 溜めて、閉じてから流す。
+  _syncSumoBgm(resumeJukebox = true) {
+    const visible = !!(this.sumoPanelEl && !this.sumoPanelEl.hidden);
+    if (visible && !this._sumoBgmOn) {
+      if (!isFamicomSfxEnabled() || !isFamicomSfxKindEnabled('urouroSumoBgm')) return;
+      if (!this.sumoBgmBtnEl) return;
+      const song = sanitizeSfxSong(sumoBgmSong());
+      if (!song) return;
+      // 譲るタイマーがBGMをフェードして次曲を始めないよう止めておく
+      if (this._jukeboxAdvanceTimer) clearTimeout(this._jukeboxAdvanceTimer);
+      if (this._jukeboxFadeTimer) clearTimeout(this._jukeboxFadeTimer);
+      this._jukeboxAdvanceTimer = null;
+      this._jukeboxFadeTimer = null;
+      const started = startSfxSongPlayback(song, this.sumoBgmBtnEl, { volume: 0.45 });
+      if (!started) return;
+      this._sumoBgmOn = true;
+      this._jukeboxSuspendedBySumo = this._jukeboxCurrent || null;
+      this._syncJukeboxUi();
+    } else if (!visible && this._sumoBgmOn) {
+      this._sumoBgmOn = false;
+      // 自分のBGMだけ止める（別の曲が割り込んでいたら触らない）
+      if (isSfxSongPlaybackWithButton(this.sumoBgmBtnEl)) stopSfxSongPlayback();
+      const suspended = this._jukeboxSuspendedBySumo;
+      this._jukeboxSuspendedBySumo = null;
+      if (resumeJukebox && suspended && this._jukeboxCurrent === suspended) {
+        // 一時停止していた曲を頭から戻す（キューはその後ろに残る）
+        this._jukeboxCurrent = null;
+        this._jukeboxQueue.unshift(suspended);
+        this._startNextJukebox();
+      } else if (resumeJukebox && !this._jukeboxCurrent && this._jukeboxQueue.length > 0) {
+        // BGM中に溜まったリクエストを流し始める
+        this._startNextJukebox();
+      }
+      this._syncJukeboxUi();
+    }
+  }
+
   _openSumoPanel() {
     if (!this.sumoPanelEl) return;
     // うろずもうを選んだら他のパネルは全部閉じる（アクションメニュー含む）
     this._closePlazaPanels();
-    this.sumoPanelEl.hidden = false;
-    // ゲーセンパネル中は他の広場の音を小さくする
-    setUrouroSfxDucked(true);
+    this._setSumoPanelVisible(true);
     // 終了した筐体の決着演出は、閉じて開き直しても残さない
     this._sumoDiscardFinishedMatch();
     // 進行中・次試合待ちの筐体があれば、それを観戦（または参加）する。
@@ -3769,8 +3830,7 @@ class UrouroController {
     }
     // 終了した筐体の決着演出は閉じた時点で捨てる（開き直しても残らない）
     this._sumoDiscardFinishedMatch();
-    if (this.sumoPanelEl) this.sumoPanelEl.hidden = true;
-    setUrouroSfxDucked(false);
+    this._setSumoPanelVisible(false);
   }
 
   _applySumoForfeit(loserPk) {
@@ -3812,8 +3872,7 @@ class UrouroController {
     this._sumoTurnDeadline = Date.now() + SUMO_TURN_MS;
     // 自分の試合が始まったらパネルを開く（観戦の筐体では勝手に開かない）
     if (this._sumoMyIndex() >= 0 && this.sumoPanelEl) {
-      this.sumoPanelEl.hidden = false;
-      setUrouroSfxDucked(true);
+      this._setSumoPanelVisible(true);
     }
     if (this._sumoTimer) clearInterval(this._sumoTimer);
     this._sumoTimer = setInterval(() => this._sumoTick(), 250);
@@ -5051,9 +5110,8 @@ class UrouroController {
     if (this.jukeboxPanelEl) this.jukeboxPanelEl.hidden = true;
     if (this.seasonalGuideEl) this.seasonalGuideEl.hidden = true;
     if (this.speechPanelEl) this.speechPanelEl.hidden = true;
-    if (this.sumoPanelEl) this.sumoPanelEl.hidden = true;
+    this._setSumoPanelVisible(false);
     this._sumoStopAttract();
-    setUrouroSfxDucked(false);
     this._closeEventDetailModal();
     this._closeProfileModal();
     if (isUrouroComposerOpen()) {
@@ -7627,7 +7685,9 @@ class UrouroController {
     if (!entry || this._jukeboxHas(entry.naddr)) return false;
     if (this._jukeboxCurrent && this._jukeboxQueue.length >= 3) return false;
     this._jukeboxQueue.push(entry);
-    if (this._jukeboxCurrent) {
+    if (this._sumoBgmOn) {
+      // うろずもうBGM中は溜めるだけ（閉じたら流れる）
+    } else if (this._jukeboxCurrent) {
       // 次が入ったら30秒後に譲る（ループ・長尺曲の1周待ちを避ける）
       this._scheduleJukeboxAdvance();
     } else {
@@ -7638,6 +7698,7 @@ class UrouroController {
   }
 
   _scheduleJukeboxAdvance() {
+    if (this._sumoBgmOn) return;
     if (this._jukeboxAdvanceTimer || !this._jukeboxCurrent || this._jukeboxQueue.length === 0) return;
     this._jukeboxAdvanceTimer = setTimeout(() => {
       this._jukeboxAdvanceTimer = null;
@@ -7652,6 +7713,7 @@ class UrouroController {
   }
 
   _startNextJukebox() {
+    if (this._sumoBgmOn) return;
     if (this._jukeboxCurrent) return;
     if (this._jukeboxAdvanceTimer) clearTimeout(this._jukeboxAdvanceTimer);
     if (this._jukeboxFadeTimer) clearTimeout(this._jukeboxFadeTimer);
@@ -7701,6 +7763,12 @@ class UrouroController {
     this._jukeboxAdvanceTimer = null;
     this._jukeboxFadeTimer = null;
     this._jukeboxCurrent = null;
+    if (this._sumoBgmOn) {
+      // BGMは止めず、一時停止中の曲だけ飛ばす（次は閉じてから）
+      this._jukeboxSuspendedBySumo = null;
+      this._syncJukeboxUi();
+      return;
+    }
     stopSfxSongPlayback();
     this._startNextJukebox();
   }
@@ -7711,9 +7779,11 @@ class UrouroController {
     this._jukeboxAdvanceTimer = null;
     this._jukeboxFadeTimer = null;
     this._jukeboxQueue = [];
+    this._jukeboxSuspendedBySumo = null;
     if (this._jukeboxCurrent) {
       this._jukeboxCurrent = null;
-      stopSfxSongPlayback();
+      // BGM中はジュークボックスの曲は鳴っていないので、BGMを止めない
+      if (!this._sumoBgmOn) stopSfxSongPlayback();
     }
     this._syncJukeboxUi();
   }
@@ -10144,6 +10214,8 @@ class UrouroController {
       this._resubscribe({ backfill });
     }
     this._updateSky();
+    // パネルを開いたまま離れて戻ってきたらBGMも戻す
+    this._syncSumoBgm();
     this._backfillChannelPosts();
     this._scheduleShootingStar();
     if (!this._skyTimer) {
@@ -10173,6 +10245,11 @@ class UrouroController {
     this._setHighfiveTargeting(false);
     this._historyDrag = null;
     this._cancelNotifHistFetch();
+    if (this._sumoBgmOn) {
+      this._sumoBgmOn = false;
+      if (isSfxSongPlaybackWithButton(this.sumoBgmBtnEl)) stopSfxSongPlayback();
+      this._jukeboxSuspendedBySumo = null;
+    }
     this._stopJukebox();
     this._clearSpeechLongPress();
     if (this._speech) this._speech.clearQueue();

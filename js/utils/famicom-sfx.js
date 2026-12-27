@@ -142,7 +142,9 @@ const SFX_KIND_GROUPS = {
   urouroSumoWin: 'urouro',
   urouroSumoLose: 'urouro',
   urouroSumoCoin: 'urouro',
-  urouroSumoReward: 'urouro'
+  urouroSumoReward: 'urouro',
+  // BGMはパターンではなく sfx-song 再生だが、ON/OFFはうろうろ音グループに従う
+  urouroSumoBgm: 'urouro'
 };
 
 export function sfxKindGroup(kind) {

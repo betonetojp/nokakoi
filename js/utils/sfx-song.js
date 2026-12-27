@@ -684,6 +684,12 @@ export function stopSfxSongPlayback() {
   return true;
 }
 
+// このボタンで始めた再生が今も鳴っているか（うろずもうBGMのように、
+// 止める側が自分の再生だけを止めたいときの判定）
+export function isSfxSongPlaybackWithButton(button) {
+  return !!(_currentPlayback && button && _currentPlayback.button === button);
+}
+
 export function stopSfxSongPlaybackIn(root) {
   if (!_currentPlayback || !root || !_currentPlayback.button) return false;
   if (root === _currentPlayback.button || (typeof root.contains === 'function' && root.contains(_currentPlayback.button))) {

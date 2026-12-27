@@ -17,7 +17,8 @@ import {
   SUMO_PLAY_FEE,
   SUMO_REWARD_CLEAR,
   sumoNpcStage,
-  sumoNpcHand
+  sumoNpcHand,
+  sumoBgmSong
 } from './urouro-sumo.js';
 
 const match = () => createSumoMatch('m1', 'aaaa', 'bbbb', 1000);
@@ -295,5 +296,23 @@ describe('urouro-sumo', () => {
     expect(idle1).toBeGreaterThan(150);
     expect(idle5).toBe(0);
     expect(sumoNpcHand('npc-m', 3, 5, 'gappuri')).toBe(sumoNpcHand('npc-m', 3, 5, 'gappuri'));
+  });
+});
+
+describe('sumoBgmSong', () => {
+  it('is a looping 8-bar song with all tracks the same length', () => {
+    const song = sumoBgmSong();
+    expect(song.loop).toBe(true);
+    expect(song.bpm).toBeGreaterThanOrEqual(40);
+    expect(song.bpm).toBeLessThanOrEqual(300);
+    expect(song.tracks.length).toBeLessThanOrEqual(4);
+    const beats = song.tracks.map((tr) => tr.steps.reduce((sum, step) => sum + step[1], 0));
+    expect(new Set(beats).size).toBe(1);
+    expect(beats[0]).toBe(32);
+    for (const tr of song.tracks) {
+      expect(['square', 'triangle', 'sine', 'sawtooth', 'noise']).toContain(tr.wave);
+      expect(tr.volume).toBeGreaterThan(0);
+      expect(tr.volume).toBeLessThanOrEqual(0.3);
+    }
   });
 });

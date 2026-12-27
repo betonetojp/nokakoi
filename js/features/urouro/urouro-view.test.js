@@ -3179,6 +3179,96 @@ describe('urouro-view', () => {
     }
   });
 
+  it('うろずもうBGM: パネル中だけ鳴り、ジュークボックスは一時停止して閉じたら戻る', async () => {
+    const myPk = '8'.repeat(64);
+    localStorage.setItem('pubkey', myPk);
+    localStorage.setItem('appSettings', JSON.stringify({ famicomSfx: true }));
+    const state = makeState({ pubkey: myPk });
+    const sm = makeSettingsManager({ famicomSfx: true });
+    getAppState.mockReturnValue(state);
+    getSettingsManager.mockReturnValue(sm);
+    initUrouroView(document.getElementById('feed-urouro'), state, sm);
+    resumeUrouroView();
+    const view = _getUrouroControllerForTest();
+    view._ensureOwnEquipment();
+    view._equipment.uro = { earned: 10, spent: 0 };
+    view._sendSumoSignal = () => {};
+
+    // 最小のAudioContextモック（sfx-song再生用）
+    const param = () => ({
+      value: 0,
+      setValueAtTime: vi.fn(function (v) { this.value = v; }),
+      linearRampToValueAtTime: vi.fn(),
+      exponentialRampToValueAtTime: vi.fn(),
+      cancelScheduledValues: vi.fn()
+    });
+    const node = () => ({
+      frequency: param(), gain: param(), type: 'sine',
+      connect: vi.fn(), disconnect: vi.fn(), start: vi.fn(), stop: vi.fn(), onended: null
+    });
+    const prevAudioContext = window.AudioContext;
+    window.AudioContext = class {
+      constructor() {
+        this.state = 'running';
+        this.currentTime = 0;
+        this.sampleRate = 44100;
+        this.destination = {};
+      }
+      resume = vi.fn(() => Promise.resolve());
+      addEventListener = vi.fn();
+      createGain = vi.fn(node);
+      createOscillator = vi.fn(node);
+      createBiquadFilter = vi.fn(node);
+      createBuffer = vi.fn((ch, len) => ({ getChannelData: () => new Float32Array(len) }));
+      createBufferSource = vi.fn(node);
+    };
+    const { isSfxSongPlaybackWithButton, sanitizeSfxSong, stopSfxSongPlayback, _resetSfxSongForTest } =
+      await import('../../utils/sfx-song.js');
+    const { _resetFamicomSfxForTest } = await import('../../utils/famicom-sfx.js');
+    _resetSfxSongForTest();
+    _resetFamicomSfxForTest();
+
+    vi.useFakeTimers();
+    try {
+      // ジュークボックスで曲が鳴っている状態を作る
+      const jukeSong = sanitizeSfxSong({
+        version: 1, title: '広場の曲', bpm: 120, loop: true,
+        tracks: [{ wave: 'square', volume: 0.1, steps: [['C5', 4]] }]
+      });
+      view._enqueueJukebox({ naddr: 'naddr1juke', title: '広場の曲', song: jukeSong, by: myPk, own: true });
+      expect(view._jukeboxCurrent.title).toBe('広場の曲');
+      expect(isSfxSongPlaybackWithButton(view.jukeboxPlayBtnEl)).toBe(true);
+
+      // パネルを開くとBGMに切り替わり、ジュークボックスは一時停止
+      view._openSumoPanel();
+      expect(view._sumoBgmOn).toBe(true);
+      expect(isSfxSongPlaybackWithButton(view.sumoBgmBtnEl)).toBe(true);
+      expect(isSfxSongPlaybackWithButton(view.jukeboxPlayBtnEl)).toBe(false);
+      expect(view._jukeboxSuspendedBySumo.title).toBe('広場の曲');
+
+      // BGM中に入ったリクエストはキューに溜まるだけ
+      view._enqueueJukebox({ naddr: 'naddr1next', title: '次の曲', song: jukeSong, by: myPk, own: true });
+      expect(view._jukeboxQueue.map(e => e.title)).toEqual(['次の曲']);
+      expect(isSfxSongPlaybackWithButton(view.sumoBgmBtnEl)).toBe(true);
+
+      // 閉じるとBGMが止まり、一時停止していた曲が戻る
+      view._sumoStop();
+      expect(view._sumoBgmOn).toBe(false);
+      expect(isSfxSongPlaybackWithButton(view.sumoBgmBtnEl)).toBe(false);
+      expect(view._jukeboxCurrent.title).toBe('広場の曲');
+      expect(isSfxSongPlaybackWithButton(view.jukeboxPlayBtnEl)).toBe(true);
+      expect(view._jukeboxQueue.map(e => e.title)).toEqual(['次の曲']);
+    } finally {
+      stopSfxSongPlayback();
+      _resetSfxSongForTest();
+      _resetFamicomSfxForTest();
+      window.AudioContext = prevAudioContext;
+      if (view._sumoProbeTimer) { clearTimeout(view._sumoProbeTimer); view._sumoProbeTimer = null; }
+      if (view._jukeboxAdvanceTimer) { clearTimeout(view._jukeboxAdvanceTimer); view._jukeboxAdvanceTimer = null; }
+      vi.useRealTimers();
+    }
+  });
+
   it('computeFlyingCompanionShadow: ground Y is fixed and higher means smaller and lighter', () => {
     const low = computeFlyingCompanionShadow(20);
     const usual = computeFlyingCompanionShadow(36);

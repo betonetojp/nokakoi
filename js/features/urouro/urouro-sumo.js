@@ -384,3 +384,56 @@ export function decodeSumoCabinetState(text) {
     return null;
   }
 }
+
+/**
+ * うろずもうBGM（まずは全ステージ共通の1曲。ステージ別は後で）。
+ * sfx-song 形式の生データ（音名表記）。再生側で sanitizeSfxSong を通す。
+ * 都節音階（D・Eb・G・A・Bb）の三味線風メロディ＋太鼓＋鉦で、
+ * 8小節ループ。アトラクトでもこの曲だけが鳴る（効果音なし）。
+ */
+export function sumoBgmSong() {
+  // メロディ（square）: 呼びかけと応答の8小節
+  const melody = [
+    ['A4', 0.5], ['G4', 0.5], ['Eb4', 0.5], ['D4', 0.5], ['Eb4', 1], ['G4', 1],
+    ['A4', 0.5], ['Bb4', 0.5], ['A4', 0.5], ['G4', 0.5], ['Eb4', 2],
+    ['D5', 0.5], ['Bb4', 0.5], ['A4', 0.5], ['G4', 0.5], ['A4', 1], ['D5', 1],
+    ['Eb5', 0.5], ['D5', 0.5], ['Bb4', 0.5], ['A4', 0.5], ['G4', 2],
+    ['A4', 0.5], ['G4', 0.5], ['Eb4', 0.5], ['D4', 0.5], ['Eb4', 0.5], ['G4', 0.5], ['A4', 1],
+    ['Bb4', 0.5], ['A4', 0.5], ['G4', 0.5], ['Eb4', 0.5], ['D4', 2],
+    ['G4', 0.5], ['A4', 0.5], ['Bb4', 0.5], ['D5', 0.5], ['Eb5', 1], ['D5', 1],
+    ['Bb4', 0.5], ['A4', 0.5], ['G4', 0.5], ['Eb4', 0.5], ['D4', 1], [0, 1]
+  ];
+  // ベース（triangle）: 小節ごとの根音を四分で刻む（ドン・ドン・ドドン）
+  const bassRoots = ['D2', 'Eb2', 'D2', 'G2', 'D2', 'Bb1', 'G2', 'D2'];
+  const bass = [];
+  for (const root of bassRoots) {
+    bass.push([root, 1], [root, 0.5], [root, 0.5], [root, 1], [0, 1]);
+  }
+  // 太鼓（noise）: 1拍目と3拍目のドン、裏のカッ。最終小節は締めの連打
+  const taiko = [];
+  for (let bar = 0; bar < 7; bar++) {
+    taiko.push([1, 0.25], [0, 0.75], [1, 0.15], [0, 0.35], [1, 0.25], [0, 0.75], [1, 0.15], [0, 1.35]);
+  }
+  taiko.push(
+    [1, 0.25], [0, 0.75], [1, 0.15], [0, 0.35], [1, 0.25], [0, 0.25],
+    [1, 0.15], [0, 0.1], [1, 0.15], [0, 0.1], [1, 0.3], [0, 1.2]
+  );
+  // 鉦（sine）: 2小節に1回、小節頭でチーン
+  const kane = [];
+  for (let bar = 0; bar < 8; bar++) {
+    if (bar % 2 === 0) kane.push(['D6', 0.5], [0, 3.5]);
+    else kane.push([0, 4]);
+  }
+  return {
+    version: 1,
+    title: 'うろずもう',
+    bpm: 132,
+    loop: true,
+    tracks: [
+      { wave: 'square', volume: 0.11, steps: melody },
+      { wave: 'triangle', volume: 0.16, steps: bass },
+      { wave: 'noise', volume: 0.2, steps: taiko },
+      { wave: 'sine', volume: 0.05, steps: kane }
+    ]
+  };
+}
