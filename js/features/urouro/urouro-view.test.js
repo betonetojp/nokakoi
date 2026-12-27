@@ -2558,9 +2558,9 @@ describe('urouro-view', () => {
     view.sumoPanelEl.querySelector('[data-sumo="again"]').click();
     expect(view.sumoPanelEl.textContent).toContain('1ウーロ払いますか？');
     expect(view._equipment.uro.spent).toBe(spentBefore);
-    // 「もう一回」後の確認では直前の決着演出（土俵・決まり手・結果）を
-    // 再表示しない。確認は上部ではなく本編の位置（枠付き）に出る
-    expect(view.sumoPanelEl.querySelector('.urouro-sumo-dohyo')).toBeNull();
+    // 「もう一回」後の確認では直前の決着演出（決まり手・結果）を
+    // 再表示しないが、土俵（NPC同士のプレビュー）は確認と一緒に出る
+    expect(view.sumoPanelEl.querySelector('.urouro-sumo-dohyo')).not.toBeNull();
     expect(view.sumoPanelEl.querySelector('.urouro-sumo-kimarite')).toBeNull();
     expect(view.sumoPanelEl.querySelector('.urouro-sumo-result')).toBeNull();
     expect(view.sumoPanelEl.querySelector('.urouro-sumo-stage')).toBeNull();
@@ -2569,7 +2569,7 @@ describe('urouro-view', () => {
     expect(coinBox.querySelector('[data-sumo="coin"]')).not.toBeNull();
     // やめておいても決着画面には戻らず、「もう一回」表示になる
     view.sumoPanelEl.querySelector('[data-sumo="coin-cancel"]').click();
-    expect(view.sumoPanelEl.querySelector('.urouro-sumo-dohyo')).toBeNull();
+    expect(view.sumoPanelEl.querySelector('.urouro-sumo-dohyo')).not.toBeNull();
     expect(view.sumoPanelEl.querySelector('[data-sumo="again"]')).not.toBeNull();
     view.sumoPanelEl.querySelector('[data-sumo="again"]').click();
     expect(view.sumoPanelEl.textContent).toContain('1ウーロ払いますか？');
@@ -2936,7 +2936,7 @@ describe('urouro-view', () => {
     view.sumoPanelEl.querySelector('[data-sumo="again"]').click();
     expect(view.sumoPanelEl.textContent).toContain('1ウーロ払いますか？');
     expect(view.sumoPanelEl.textContent).not.toContain('クリア報酬');
-    expect(view.sumoPanelEl.querySelector('.urouro-sumo-dohyo')).toBeNull();
+    expect(view.sumoPanelEl.querySelector('.urouro-sumo-dohyo')).not.toBeNull();
     expect(view.sumoPanelEl.querySelector('.urouro-sumo-cleared')).toBeNull();
     if (view._sumoTimer) { clearInterval(view._sumoTimer); view._sumoTimer = null; }
     if (view._sumoNextTimer) { clearTimeout(view._sumoNextTimer); view._sumoNextTimer = null; }
@@ -3087,6 +3087,96 @@ describe('urouro-view', () => {
     if (view._sumoTimer) { clearInterval(view._sumoTimer); view._sumoTimer = null; }
     if (view._sumoNextTimer) { clearTimeout(view._sumoNextTimer); view._sumoNextTimer = null; }
     if (view._sumoProbeTimer) { clearTimeout(view._sumoProbeTimer); view._sumoProbeTimer = null; }
+  });
+
+  it('うろずもう: 放置でアトラクト（NPC同士・無音・挑戦者求む）、コインで即開始、閉じて開き直しても決着演出は残らない', () => {
+    const myPk = '9'.repeat(64);
+    localStorage.setItem('pubkey', myPk);
+    const state = makeState({ pubkey: myPk });
+    const sm = makeSettingsManager();
+    getAppState.mockReturnValue(state);
+    getSettingsManager.mockReturnValue(sm);
+    initUrouroView(document.getElementById('feed-urouro'), state, sm);
+    resumeUrouroView();
+    const view = _getUrouroControllerForTest();
+    view._ensureOwnEquipment();
+    view._equipment.uro = { earned: 10, spent: 0 };
+    const sent = [];
+    view._sendSumoSignal = (signal) => sent.push(signal);
+    const sfxKinds = [];
+    view._playSumoSfx = (kind) => { sfxKinds.push(kind); };
+
+    vi.useFakeTimers();
+    try {
+      // 開いた直後から土俵（NPC同士のプレビュー）が出て、探している間も見える
+      view._openSumoPanel();
+      expect(view.sumoPanelEl.querySelector('.urouro-sumo-dohyo')).not.toBeNull();
+      expect(view.sumoPanelEl.textContent).toContain('筐体を探してる');
+      expect(view.sumoPanelEl.textContent).toContain('小結ころ丸');
+      expect(view.sumoPanelEl.textContent).toContain('大関つよ丸');
+      // 筐体が無ければ土俵と一緒にコイン確認
+      vi.advanceTimersByTime(1500);
+      expect(view.sumoPanelEl.querySelector('.urouro-sumo-dohyo')).not.toBeNull();
+      expect(view.sumoPanelEl.textContent).toContain('1ウーロ払いますか？');
+      expect(view._sumoAttractMatch).toBeFalsy();
+      // 放置が続くとアトラクト開始。中央に「挑戦者求む！」、コイン投入口あり
+      vi.advanceTimersByTime(6500);
+      expect(view._sumoAttractMatch).toBeTruthy();
+      expect(view._sumoAttractMatch.players).toEqual(['npc-betamyu', 'npc-betamyu']);
+      const call = view.sumoPanelEl.querySelector('.urouro-sumo-attract-call');
+      expect(call).not.toBeNull();
+      expect(call.textContent).toContain('挑戦者求む！');
+      expect(view.sumoPanelEl.querySelector('[data-sumo="coin"]')).not.toBeNull();
+      // NPC同士が進む。音なし・合図なし・徴収なし・記録なし
+      vi.advanceTimersByTime(900);
+      expect(view._sumoAttractMatch.turn).toBe(2);
+      expect(view._sumoAttractMatch.lastResult).toBeTruthy();
+      expect(sfxKinds).toEqual([]);
+      expect(sent).toEqual(['probe']);
+      expect(view._equipment.uro.spent).toBe(0);
+      expect(view._sumoMatch).toBeFalsy();
+      // やめておいてもアトラクトは続き、「もう一回」から入れ直せる
+      view.sumoPanelEl.querySelector('[data-sumo="coin-cancel"]').click();
+      expect(view._sumoAttractMatch).toBeTruthy();
+      expect(view.sumoPanelEl.querySelector('[data-sumo="again"]')).not.toBeNull();
+      view.sumoPanelEl.querySelector('[data-sumo="again"]').click();
+      expect(view.sumoPanelEl.querySelector('[data-sumo="coin"]')).not.toBeNull();
+      // コインを入れれば即自分のNPC戦。アトラクトは止まる
+      view.sumoPanelEl.querySelector('[data-sumo="coin"]').click();
+      expect(view._sumoAttractMatch).toBeNull();
+      expect(view._sumoMatch.players).toEqual([myPk, 'npc-betamyu']);
+      expect(view._equipment.uro.spent).toBe(1);
+      expect(view.sumoPanelEl.querySelector('.urouro-sumo-attract-call')).toBeNull();
+
+      // 負けて「もう一回」のまま放置してもアトラクトへ移り、決着演出は消える
+      view._sumoMatch = { ...view._sumoMatch, finished: true, winner: 1, kimarite: 'oshidashi' };
+      view._onSumoMatchFinished();
+      view._renderSumoPanel();
+      expect(view._sumoSessionEnded).toBe(true);
+      expect(view.sumoPanelEl.querySelector('[data-sumo="again"]')).not.toBeNull();
+      expect(view.sumoPanelEl.querySelector('.urouro-sumo-result')).not.toBeNull();
+      vi.advanceTimersByTime(8000);
+      expect(view._sumoAttractMatch).toBeTruthy();
+      expect(view.sumoPanelEl.querySelector('.urouro-sumo-attract-call')).not.toBeNull();
+      expect(view.sumoPanelEl.querySelector('.urouro-sumo-result')).toBeNull();
+
+      // やめる→開き直しても直前の決着演出は残らず、土俵プレビューから始まる
+      view.sumoPanelEl.querySelector('[data-sumo="close"]').click();
+      expect(view.sumoPanelEl.hidden).toBe(true);
+      expect(view._sumoAttractMatch).toBeNull();
+      expect(view._sumoMatch).toBeNull();
+      view._openSumoPanel();
+      expect(view.sumoPanelEl.querySelector('.urouro-sumo-dohyo')).not.toBeNull();
+      expect(view.sumoPanelEl.querySelector('.urouro-sumo-result')).toBeNull();
+      expect(view.sumoPanelEl.querySelector('.urouro-sumo-kimarite')).toBeNull();
+      expect(view.sumoPanelEl.textContent).toContain('筐体を探してる');
+    } finally {
+      view._sumoStopAttract();
+      if (view._sumoProbeTimer) { clearTimeout(view._sumoProbeTimer); view._sumoProbeTimer = null; }
+      if (view._sumoTimer) { clearInterval(view._sumoTimer); view._sumoTimer = null; }
+      if (view._sumoNextTimer) { clearTimeout(view._sumoNextTimer); view._sumoNextTimer = null; }
+      vi.useRealTimers();
+    }
   });
 
   it('computeFlyingCompanionShadow: ground Y is fixed and higher means smaller and lighter', () => {

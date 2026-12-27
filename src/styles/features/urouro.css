@@ -4217,6 +4217,30 @@ body.famicom-mode .urouro-notif-panel .event {
   background: radial-gradient(ellipse at 50% 42%, #f8ecd2 0%, #f3e2c2 62%, #e8cf9f 100%);
   box-shadow: 0 9px 0 #c9a86a, 0 12px 14px rgba(120, 90, 40, 0.25);
 }
+/* アトラクトの「挑戦者求む！」は土俵の中央に重ねる */
+.urouro-sumo-attract-call {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 5;
+  margin: 0;
+  padding: 2px 12px;
+  border: 2px solid #c0392b;
+  border-radius: 999px;
+  background: rgba(255, 248, 232, 0.88);
+  color: #c0392b;
+  font-size: 1.15rem;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  animation: urouro-sumo-attract-blink 1.2s ease-in-out infinite;
+}
+@keyframes urouro-sumo-attract-blink {
+  0%, 100% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  50% { opacity: 0.72; transform: translate(-50%, -50%) scale(1.05); }
+}
 /* 俵の輪と仕切り線 */
 .urouro-sumo-dohyo::before {
   content: "";
@@ -4579,7 +4603,7 @@ body.famicom-mode .urouro-notif-panel .event {
   40%, 85% { transform: rotate(-96deg); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .urouro-sumo-fighter, .urouro-sumo-kimarite, .urouro-sumo-arm, .urouro-sumo-shadow { animation: none; }
+  .urouro-sumo-fighter, .urouro-sumo-kimarite, .urouro-sumo-arm, .urouro-sumo-shadow, .urouro-sumo-attract-call { animation: none; }
 }
 .urouro-sumo-queue, .urouro-sumo-next, .urouro-sumo-streak { font-size: 0.85rem; opacity: 0.85; margin: 6px 0; }
 .urouro-sumo-hands { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; margin: 8px 0; }

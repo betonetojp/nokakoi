@@ -177,6 +177,11 @@ import {
 } from '../../utils/sfx-song.js';
 import { sanitizeUrlCandidate } from '../../utils/sanitize-url.js';
 
+// うろずもうのアトラクト（放置時のNPC同士の無音デモ）
+const SUMO_ATTRACT_IDLE_MS = 8_000;
+const SUMO_ATTRACT_TURN_MS = 900;
+const SUMO_ATTRACT_PAUSE_MS = 1_600;
+
 const FALLBACK_TEXT = {
   'urouro.source.home': 'ホーム',
   'urouro.source.global': 'グローバル',
@@ -213,6 +218,7 @@ const FALLBACK_TEXT = {
   'urouro.sumo.title': 'うろずもう',
   'urouro.sumo.join': '乱入する',
   'urouro.sumo.challenger': '挑戦者現る！',
+  'urouro.sumo.attract': '挑戦者求む！',
   'urouro.sumo.joinPending': '乱入を伝えたよ。主の確定を待ってる…',
   'urouro.sumo.leaveQueue': '列から抜ける',
   'urouro.sumo.quit': 'やめる',
@@ -3322,9 +3328,13 @@ class UrouroController {
     this.sumoPanelEl.hidden = false;
     // ゲーセンパネル中は他の広場の音を小さくする
     setUrouroSfxDucked(true);
+    // 終了した筐体の決着演出は、閉じて開き直しても残さない
+    this._sumoDiscardFinishedMatch();
     // 進行中・次試合待ちの筐体があれば、それを観戦（または参加）する。
     // 無ければ、まず「probe」で稼働中の筐体がないか尋ね、主の状態再送を
     // 少し待ってから自分のNPC戦を始める（開始合図を取りこぼしても合流できる）。
+    // 探している間も土俵（NPC同士のプレビュー）を出し、放置が続けば
+    // アトラクト（NPC同士の無音デモ＋「挑戦者求む！」）へ移る。
     if (!this._sumoMatch || this._sumoSessionEnded) {
       this._sumoSearching = true;
       this._sendSumoSignal('probe');
@@ -3333,16 +3343,99 @@ class UrouroController {
         this._sumoProbeTimer = null;
         this._sumoSearching = false;
         if (this.sumoPanelEl && !this.sumoPanelEl.hidden
-          && (!this._sumoMatch || this._sumoSessionEnded)) {
-          // いきなり徴収せず、コイン投入の確認を出す。
+          && (!this._sumoMatch || this._sumoSessionEnded)
+          && !this._sumoAttractMatch) {
+          // いきなり徴収せず、土俵と一緒にコイン投入の確認を出す。
           // 直前の決着画面は捨てて、演出が再生されないようにする
           this._sumoDiscardFinishedMatch();
           this._sumoCoinConfirm = 'cabinet';
         }
         this._renderSumoPanel();
       }, 1500);
+      this._sumoScheduleAttract();
+    } else {
+      this._sumoStopAttract();
     }
     this._renderSumoPanel();
+  }
+
+  _sumoIsIdleCabinet() {
+    return !this._sumoMatch || !!this._sumoSessionEnded;
+  }
+
+  // 誰も遊んでいない／「もう一回」待ちのまま放置されたらアトラクトへ。
+  // 操作（コイン確認・やめておく等）で放置タイマーは張り直す
+  _sumoScheduleAttract(force = false) {
+    if (!this.sumoPanelEl || this.sumoPanelEl.hidden) return;
+    if (!this._sumoIsIdleCabinet() || this._sumoAttractMatch) return;
+    if (this._sumoAttractIdleTimer && !force) return;
+    if (this._sumoAttractIdleTimer) clearTimeout(this._sumoAttractIdleTimer);
+    this._sumoAttractIdleTimer = setTimeout(() => {
+      this._sumoAttractIdleTimer = null;
+      this._sumoStartAttract();
+    }, SUMO_ATTRACT_IDLE_MS);
+  }
+
+  _sumoStopAttract() {
+    if (this._sumoAttractIdleTimer) {
+      clearTimeout(this._sumoAttractIdleTimer);
+      this._sumoAttractIdleTimer = null;
+    }
+    if (this._sumoAttractTimer) {
+      clearTimeout(this._sumoAttractTimer);
+      this._sumoAttractTimer = null;
+    }
+    this._sumoAttractMatch = null;
+    this._sumoAttractStages = null;
+  }
+
+  // アトラクト開始: NPC同士が音なしで戦い、中央に「挑戦者求む！」。
+  // 実試合とは分離し、合図・報酬・記録は一切出さない。
+  // コインを入れればそのまま自分のNPC戦が始まる
+  _sumoStartAttract() {
+    if (!this.sumoPanelEl || this.sumoPanelEl.hidden) return;
+    if (!this._sumoIsIdleCabinet() || this._sumoAttractMatch) return;
+    this._sumoDiscardFinishedMatch();
+    this._sumoSearching = false;
+    this._sumoCoinConfirm = 'cabinet';
+    this._sumoNewAttractMatch();
+    this._renderSumoPanel();
+  }
+
+  _sumoNewAttractMatch() {
+    const pairs = [[1, 3], [2, 4], [3, 5], [5, 2], [4, 1]];
+    this._sumoAttractRound = (this._sumoAttractRound || 0) + 1;
+    this._sumoAttractStages = pairs[(this._sumoAttractRound - 1) % pairs.length];
+    this._sumoAttractMatch = createSumoMatch(
+      `attract-${this._sumoAttractRound}`, SUMO_NPC_ID, SUMO_NPC_ID, Date.now());
+    if (this._sumoAttractTimer) clearTimeout(this._sumoAttractTimer);
+    this._sumoAttractTimer = setTimeout(
+      () => this._sumoAttractTick(), SUMO_ATTRACT_TURN_MS);
+  }
+
+  _sumoAttractTick() {
+    this._sumoAttractTimer = null;
+    if (!this._sumoAttractMatch || !this.sumoPanelEl || this.sumoPanelEl.hidden
+      || !this._sumoIsIdleCabinet()) {
+      this._sumoStopAttract();
+      return;
+    }
+    if (this._sumoAttractMatch.finished) {
+      this._sumoNewAttractMatch();
+      this._renderSumoPanel();
+      return;
+    }
+    const match = this._sumoAttractMatch;
+    const stages = this._sumoAttractStages || [1, 3];
+    const prev = match.lastResult ? match.lastResult.hands : [null, null];
+    const hands = [0, 1].map(i => sumoNpcHand(
+      `${match.matchId}-${i}`, match.turn, stages[i], prev[1 - i]));
+    this._sumoAttractMatch = resolveSumoTurn(match, hands[0], hands[1]);
+    this._renderSumoPanel();
+    this._sumoAttractTimer = setTimeout(
+      () => this._sumoAttractTick(),
+      this._sumoAttractMatch.finished
+        ? SUMO_ATTRACT_PAUSE_MS : SUMO_ATTRACT_TURN_MS);
   }
 
   _sumoMyPk() {
@@ -3449,6 +3542,7 @@ class UrouroController {
     if (!pk) return false;
     if (this._sumoMatch && !this._sumoMatch.finished) return false;
     if (!this._sumoPayFee()) { this._renderSumoPanel(); return false; }
+    this._sumoStopAttract();
     this._sumoCoinConfirm = null;
     if (this._sumoNextTimer) { clearTimeout(this._sumoNextTimer); this._sumoNextTimer = null; }
     const cabinetId = `npc-${pk.slice(0, 8)}-${Date.now().toString(36)}`;
@@ -3484,6 +3578,7 @@ class UrouroController {
     if (!this._sumoSessionEnded || !this._sumoMatch || !this._sumoMatch.finished) return;
     this._sumoMatch = null;
     this._sumoNext = null;
+    this._sumoQueue = [];
     this._sumoCleared = false;
     this._sumoStreak = null;
     this._sumoChallengerUntil = 0;
@@ -3494,6 +3589,7 @@ class UrouroController {
     if (kind === 'join' && !this._sumoCanJoinQueue()) return;
     if (kind === 'cabinet') this._sumoDiscardFinishedMatch();
     this._sumoCoinConfirm = kind;
+    if (kind === 'cabinet') this._sumoScheduleAttract(true);
     this._renderSumoPanel();
   }
 
@@ -3510,6 +3606,9 @@ class UrouroController {
 
   _sumoCancelCoin() {
     this._sumoCoinConfirm = null;
+    // アトラクト中は戦いを続けたまま「もう一回」に戻る。
+    // まだ始まっていなければ、放置タイマーを張り直す
+    this._sumoScheduleAttract(true);
     this._renderSumoPanel();
   }
 
@@ -3652,6 +3751,7 @@ class UrouroController {
     if (this._sumoProbeTimer) { clearTimeout(this._sumoProbeTimer); this._sumoProbeTimer = null; }
     this._sumoSearching = false;
     this._sumoCoinConfirm = null;
+    this._sumoStopAttract();
     const me = this._sumoMyPk();
     if (this._sumoNext && this._sumoNext.intrude && me
       && this._sumoNext.players.includes(me)) {
@@ -3667,6 +3767,8 @@ class UrouroController {
       this._sumoJoinPending = false;
       if (this._sumoCabinetId) this._sendSumoSignal(`leave:${this._sumoCabinetId}`);
     }
+    // 終了した筐体の決着演出は閉じた時点で捨てる（開き直しても残らない）
+    this._sumoDiscardFinishedMatch();
     if (this.sumoPanelEl) this.sumoPanelEl.hidden = true;
     setUrouroSfxDucked(false);
   }
@@ -3769,6 +3871,7 @@ class UrouroController {
       if (this._sumoProbeTimer) { clearTimeout(this._sumoProbeTimer); this._sumoProbeTimer = null; }
       this._sumoSearching = false;
       this._sumoCoinConfirm = null;
+      this._sumoStopAttract();
       if (this._sumoNextTimer) { clearTimeout(this._sumoNextTimer); this._sumoNextTimer = null; }
       this._sumoCabinetId = parts[1];
       this._sumoHostPk = pk;
@@ -3827,6 +3930,7 @@ class UrouroController {
         if (this._sumoProbeTimer) { clearTimeout(this._sumoProbeTimer); this._sumoProbeTimer = null; }
         this._sumoSearching = false;
         this._sumoCoinConfirm = null;
+        this._sumoStopAttract();
         this._sumoCabinetId = parts[1];
         this._sumoHostPk = pk;
         this._sumoStateSeq = 0;
@@ -3859,6 +3963,7 @@ class UrouroController {
         this._sumoCleared = !!st.cleared;
         this._sumoMaybeAwardClearBonus();
         if (this._sumoNextTimer) { clearTimeout(this._sumoNextTimer); this._sumoNextTimer = null; }
+        this._sumoScheduleAttract(true);
       } else if (st.next) {
         // 次試合の確定は、こちらの試合がまだ決着していなくても保持する。
         // 主は決着直後に確定を配るため、手の合図より先に届くと列だけ
@@ -4049,6 +4154,8 @@ class UrouroController {
       this._sumoCleared = !!(pairing && pairing.cleared);
       this._sumoMaybeAwardClearBonus();
       this._sumoBroadcastState();
+      // 「もう一回」のまま放置されたらアトラクトへ
+      this._sumoScheduleAttract(true);
       return;
     }
     const rest = new Set(pairing.queue);
@@ -4127,21 +4234,21 @@ class UrouroController {
 
   // 影は力士の外、土俵のすぐ上の層に置く（z-index は CSS）。
   // 回転はしないが、体の移動には追随して常に体の下にある
-  _sumoShadowHtml(pk, idx, match) {
+  _sumoShadowHtml(pk, idx, match, stageOverride = null) {
     const side = idx === 0 ? 'is-a' : 'is-b';
     const dir = idx === 0 ? 1 : -1;
     const offset = match.pos * 26 + (idx === 0 ? -36 : 36);
     const motion = this._sumoMotionClass(idx, match);
     let scale = 1;
     if (pk === SUMO_NPC_ID) {
-      const stage = Math.min(SUMO_MAX_STAGE, Math.max(1, this._sumoStage || 1));
+      const stage = Math.min(SUMO_MAX_STAGE, Math.max(1, stageOverride || this._sumoStage || 1));
       scale = [0.84, 0.92, 1, 1.1, 1.22][stage - 1];
     }
     return `<span class="urouro-sumo-shadow ${side} ${motion}" aria-hidden="true"`
       + ` style="--sumo-offset:${offset}px;--sumo-scale:${scale};--sumo-dir:${dir}"></span>`;
   }
 
-  _sumoFighterHtml(pk, idx, match) {
+  _sumoFighterHtml(pk, idx, match, stageOverride = null) {
     const side = idx === 0 ? 'is-a' : 'is-b';
     const dir = idx === 0 ? 1 : -1;
     const offset = match.pos * 26 + (idx === 0 ? -36 : 36);
@@ -4153,7 +4260,7 @@ class UrouroController {
     let mawashi = idx === 0 ? '#3b82c4' : '#d9534f';
     let extra = '';
     if (pk === SUMO_NPC_ID) {
-      const stage = Math.min(SUMO_MAX_STAGE, Math.max(1, this._sumoStage || 1));
+      const stage = Math.min(SUMO_MAX_STAGE, Math.max(1, stageOverride || this._sumoStage || 1));
       // 番付が上がるほど大きく、色も締まる（横綱は金まわし）
       scale = [0.84, 0.92, 1, 1.1, 1.22][stage - 1];
       const body = ['#f6e3c5', '#f2d5a7', '#eec27f', '#e5a95c', '#d98e3b'][stage - 1];
@@ -4210,10 +4317,18 @@ class UrouroController {
     const myIdx = this._sumoMyIndex();
     const me = this._sumoMyPk();
     const nameOf = (pk) => this._sumoDisplayName(pk);
-    // 筐体開始の確認中は直前の決着画面（土俵・決まり手・結果）を出さない。
-    // 確認は上部ではなく「もう一回」があった本編の位置に出す。
-    // 乱入の確認は土俵を見せたまま、乱入ボタンの位置（下部）に出す
+    // 筐体開始の確認中は直前の決着画面（決まり手・結果）を出さないが、
+    // 土俵自体は出す（NPC同士のプレビュー／アトラクト）。
+    // 確認は土俵の下、「もう一回」があった本編の位置に出す。
+    // 乱入の確認も土俵を見せたまま、乱入ボタンの位置（下部）に出す
     const cabinetConfirm = this._sumoCoinConfirm === 'cabinet';
+    const attractMatch = this._sumoAttractMatch || null;
+    const previewMatch = !attractMatch && !match
+      ? createSumoMatch('attract-preview', SUMO_NPC_ID, SUMO_NPC_ID, 0) : null;
+    const displayMatch = attractMatch || previewMatch || match;
+    const displayStages = attractMatch
+      ? (this._sumoAttractStages || [1, 3])
+      : previewMatch ? [2, 4] : null;
     const coinConfirmHtml = () => {
       const confirmKey = this._sumoCoinConfirm === 'join'
         ? 'urouro.sumo.coinConfirmJoin' : 'urouro.sumo.coinConfirm';
@@ -4224,43 +4339,42 @@ class UrouroController {
         + `<button type="button" data-sumo="coin-cancel">${escapeHtml(tr('urouro.sumo.coinCancel'))}</button>`
         + `</div>`;
     };
+    const againHtml = () => `<button type="button" data-sumo="again">${escapeHtml(tr('urouro.sumo.again'))}</button>`
+      + ` <span class="urouro-sumo-fee">${escapeHtml(tr('urouro.sumo.fee', { n: SUMO_PLAY_FEE }))}</span>`;
     let html = `<div class="urouro-sumo-title">${escapeHtml(tr('urouro.sumo.title'))}</div>`;
-    if (!cabinetConfirm && match && match.players.includes(SUMO_NPC_ID)) {
+    if (!cabinetConfirm && !attractMatch && match && match.players.includes(SUMO_NPC_ID)) {
       html += `<p class="urouro-sumo-stage">${escapeHtml(tr('urouro.sumo.stage', {
         n: this._sumoStage || 1, max: SUMO_MAX_STAGE, name: this._sumoNpcName()
       }))}</p>`;
     }
-    if (!cabinetConfirm && this._sumoChallengerUntil && Date.now() < this._sumoChallengerUntil) {
+    if (!cabinetConfirm && !attractMatch && this._sumoChallengerUntil && Date.now() < this._sumoChallengerUntil) {
       html += `<p class="urouro-sumo-challenger">${escapeHtml(tr('urouro.sumo.challenger'))}</p>`;
     }
     if (this._sumoNoFunds) {
       html += `<p class="urouro-sumo-nofunds">${escapeHtml(
         tr('urouro.sumo.noFunds', { n: SUMO_PLAY_FEE }))}</p>`;
     }
-    if (!cabinetConfirm && this._sumoStreak && this._sumoStreak.count >= 2) {
+    if (!cabinetConfirm && !attractMatch && this._sumoStreak && this._sumoStreak.count >= 2) {
       html += `<p class="urouro-sumo-streak">${escapeHtml(tr('urouro.sumo.streak', {
         name: nameOf(this._sumoStreak.pk), n: this._sumoStreak.count
       }))}</p>`;
     }
-    if (cabinetConfirm) {
-      html += coinConfirmHtml();
-    } else if (!match && this._sumoSearching) {
-      html += `<p class="urouro-sumo-searching">${escapeHtml(tr('urouro.sumo.searching'))}</p>`;
-    } else if (!match) {
-      if (!this._sumoCoinConfirm) {
-        html += `<button type="button" data-sumo="again">${escapeHtml(tr('urouro.sumo.again'))}</button>`
-          + ` <span class="urouro-sumo-fee">${escapeHtml(tr('urouro.sumo.fee', { n: SUMO_PLAY_FEE }))}</span>`;
-      }
-    } else {
+    if (displayMatch) {
+      const match = displayMatch;
       const [a, b] = match.players;
-      html += `<div class="urouro-sumo-names"><span>${escapeHtml(nameOf(a))}</span>`
-        + `<span>${escapeHtml(nameOf(b))}</span></div>`;
-      html += `<div class="urouro-sumo-dohyo">`
+      const displayNameOf = (pk, idx) => displayStages
+        ? this._sumoNpcName(displayStages[idx]) : nameOf(pk);
+      html += `<div class="urouro-sumo-names"><span>${escapeHtml(displayNameOf(a, 0))}</span>`
+        + `<span>${escapeHtml(displayNameOf(b, 1))}</span></div>`;
+      html += `<div class="urouro-sumo-dohyo${attractMatch ? ' is-attract' : ''}">`
         // 影は両力士より先に描いて土俵のすぐ上の層に置く
-        + this._sumoShadowHtml(a, 0, match)
-        + this._sumoShadowHtml(b, 1, match)
-        + this._sumoFighterHtml(a, 0, match)
-        + this._sumoFighterHtml(b, 1, match)
+        + this._sumoShadowHtml(a, 0, match, displayStages && displayStages[0])
+        + this._sumoShadowHtml(b, 1, match, displayStages && displayStages[1])
+        + this._sumoFighterHtml(a, 0, match, displayStages && displayStages[0])
+        + this._sumoFighterHtml(b, 1, match, displayStages && displayStages[1])
+        + (attractMatch
+          ? `<p class="urouro-sumo-attract-call">${escapeHtml(tr('urouro.sumo.attract'))}</p>`
+          : '')
         + `</div>`;
       const last = match.lastResult;
       if (last) {
@@ -4271,7 +4385,22 @@ class UrouroController {
           + `${last.sukashi && !match.finished ? ` ${escapeHtml(tr('urouro.sumo.kimarite.sukashi'))}` : ''}`
           + `${last.bracedNow !== null && last.bracedNow !== undefined ? ` ${escapeHtml(tr('urouro.sumo.braced'))}` : ''}</p>`;
       }
-      if (match.finished) {
+      if (attractMatch) {
+        // アトラクトは音なしのNPC同士。決まり手だけ小さく出し、
+        // コインを入れれば即自分のNPC戦が始まる
+        if (match.finished && match.kimarite) {
+          html += `<p class="urouro-sumo-kimarite">${escapeHtml(tr(`urouro.sumo.kimarite.${match.kimarite}`))}</p>`;
+        }
+        html += cabinetConfirm ? coinConfirmHtml() : againHtml();
+      } else if (previewMatch) {
+        if (this._sumoSearching) {
+          html += `<p class="urouro-sumo-searching">${escapeHtml(tr('urouro.sumo.searching'))}</p>`;
+        } else if (cabinetConfirm) {
+          html += coinConfirmHtml();
+        } else if (!this._sumoCoinConfirm) {
+          html += againHtml();
+        }
+      } else if (match.finished) {
         // 報酬表示は対人戦だけ。NPC戦はクリア報酬（+5）のみ別行で出す
         const isNpcMatch = match.players.includes(SUMO_NPC_ID);
         let msg;
@@ -4334,7 +4463,7 @@ class UrouroController {
     }
     // 順番待ちの列と乱入・離脱（観戦者にも見える）。
     // 筐体開始の確認中は直前の筐体の列も出さない
-    const queue = cabinetConfirm ? [] : (this._sumoQueue || []);
+    const queue = cabinetConfirm || attractMatch || previewMatch ? [] : (this._sumoQueue || []);
     if (queue.length) {
       const myPos = queue.findIndex(e => e.pk === me);
       // 待ち列はアイコン/人形中心。名前は小さく添え、自分は光らせる
@@ -4356,7 +4485,7 @@ class UrouroController {
       }))}</span>${chips}`
         + `${myPos >= 0 ? `<span>${escapeHtml(tr('urouro.sumo.queuePos', { n: myPos + 1 }))}</span>` : ''}</div>`;
     }
-    if (!cabinetConfirm && this._sumoJoinPendingActive()) {
+    if (!cabinetConfirm && !attractMatch && !previewMatch && this._sumoJoinPendingActive()) {
       html += `<p class="urouro-sumo-join-pending">${escapeHtml(tr('urouro.sumo.joinPending'))}</p>`;
     }
     if (this._sumoCoinConfirm === 'join') {
@@ -4923,6 +5052,7 @@ class UrouroController {
     if (this.seasonalGuideEl) this.seasonalGuideEl.hidden = true;
     if (this.speechPanelEl) this.speechPanelEl.hidden = true;
     if (this.sumoPanelEl) this.sumoPanelEl.hidden = true;
+    this._sumoStopAttract();
     setUrouroSfxDucked(false);
     this._closeEventDetailModal();
     this._closeProfileModal();
@@ -10057,6 +10187,7 @@ class UrouroController {
       this._notifPanelTopId = '';
     }
     if (this.speechPanelEl) this.speechPanelEl.hidden = true;
+    this._sumoStopAttract();
     this._toggleHistoryPanel(false);
     this._closeActionMenu();
     this._toggleItemBox(false);
@@ -10121,7 +10252,8 @@ export function _resetUrouroControllerForTest() {
     '_equipmentPublishTimer', '_equipmentBatchTimer', '_returnBoostTimer',
     '_rewardToastTimer', '_coinResultTimer', '_jukeboxAdvanceTimer',
     '_jukeboxFadeTimer', '_notifHistTimer', '_shootingStarTimer',
-    '_speechLongPressTimer'
+    '_speechLongPressTimer', '_sumoProbeTimer', '_sumoNextTimer',
+    '_sumoAttractIdleTimer', '_sumoAttractTimer'
   ];
   for (const field of timerFields) {
     if (controller[field]) clearTimeout(controller[field]);
