@@ -573,7 +573,9 @@ export const UROURO_COUNTER_KEYS = [
   'coinEventPlays', 'coinEventCoins', 'anchorDashes',
   // K. うろずもう（対人・NPCべたみゅ戦の勝敗回数だけ。相手は含めない）
   'sumoWins', 'sumoLosses', 'sumoDraws',
-  'sumoNpcWins', 'sumoNpcLosses', 'sumoNpcDraws'
+  'sumoNpcWins', 'sumoNpcLosses', 'sumoNpcDraws',
+  // 連勝記録（対人戦の最高連勝。max統合）・投入／獲得ウーロ・クリア回数
+  'sumoBestStreak', 'sumoFeesPaid', 'sumoRewardsEarned', 'sumoClears'
 ];
 export const UROURO_COUNTER_MAX = 10_000_000;
 

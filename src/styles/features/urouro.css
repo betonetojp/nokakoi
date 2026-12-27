@@ -2958,6 +2958,9 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   right: 10px;
   bottom: 118px;
   max-width: 240px;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
   padding: 10px 12px;
   border-radius: 10px;
   background: rgba(255, 255, 255, 0.97);
@@ -2966,6 +2969,29 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   box-shadow: 0 4px 16px rgb(0 0 0 / 18%);
   font-size: 0.85rem;
   z-index: 4;
+}
+.urouro-seasonal-guide-text {
+  flex: 1;
+  min-width: 0;
+}
+/* 閉じる×は他のパネル（もちもの・うろずもう）と同じ丸ボタン */
+.urouro-sign-close,
+.urouro-jukebox-close,
+.urouro-seasonal-guide-close {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid rgba(203, 213, 225, 0.9);
+  background: #f8fafc;
+  color: #475569;
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+.urouro-sign-close {
+  margin-left: auto;
 }
 
 /* 案内看板（べたみゅの手書き） */
@@ -3022,6 +3048,7 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
 .urouro-sign-scroll::-webkit-scrollbar-track { background: transparent; }
 .urouro-sign-tabs {
   display: flex;
+  align-items: center;
   gap: 6px;
   margin-bottom: 8px;
   flex-shrink: 0;
@@ -3185,6 +3212,10 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   z-index: 4;
 }
 .urouro-jukebox-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   font-weight: 700;
   margin-bottom: 4px;
 }
@@ -4186,6 +4217,21 @@ body.famicom-mode .urouro-notif-panel .event {
 .urouro-sumo-title { font-weight: 700; margin-bottom: 8px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .urouro-sumo-bgm-toggle { font: inherit; font-size: 0.75rem; font-weight: 400; padding: 3px 10px; border: 1px solid #c9a86a; border-radius: 999px; background: #fff; color: inherit; }
 .urouro-sumo-bgm-toggle[aria-pressed="false"] { opacity: 0.55; }
+.urouro-sumo-title-actions { display: inline-flex; align-items: center; gap: 6px; }
+/* 閉じる×は他のパネル（もちもの等）と同じ丸ボタン */
+.urouro-sumo-close {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid rgba(203, 213, 225, 0.9);
+  background: #f8fafc;
+  color: #475569;
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
 .urouro-sumo-challenger {
   font-size: 1.6rem; font-weight: 900; text-align: center; margin: 10px 0;
   color: #c0392b; letter-spacing: 0.08em;
@@ -4493,7 +4539,7 @@ body.famicom-mode .urouro-notif-panel .event {
   animation: urouro-sumo-challenger-pop 0.4s ease-out;
 }
 .urouro-sumo-kimarite.is-empty { animation: none; }
-/* 前ターンの手（つっぱり vs いなす等）。アトラクト中は無い間も行を確保 */
+/* 前ターンの手（つっぱり vs いなす等）。無い間も空行で高さを確保 */
 .urouro-sumo-last { line-height: 1.5; min-height: 1.5em; }
 /* 手ごとのモーション（--sumo-dir: 相手の方向。A=+1 / B=-1） */
 .urouro-sumo-fighter.is-motion-tsuppari { animation: urouro-sumo-tsuppari 0.55s ease-out; }

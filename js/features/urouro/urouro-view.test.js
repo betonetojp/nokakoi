@@ -2505,7 +2505,7 @@ describe('urouro-view', () => {
     pvpBtn.click();
     expect(view.sumoPanelEl.querySelector('[data-sumo-hand="tsuppari"]')
       .classList.contains('is-selected')).toBe(true);
-    view.sumoPanelEl.querySelector('[data-sumo="close"]').click();
+    view.sumoPanelEl.querySelector('[data-sumo="quit"]').click();
     expect(sent.some(([s]) => s.startsWith('quit:'))).toBe(true);
     expect(view._sumoMatch.finished).toBe(true);
     expect(view._sumoMatch.winner).toBe(1);
@@ -2544,7 +2544,7 @@ describe('urouro-view', () => {
     view._sumoAdvanceToNext();
     expect(view._sumoMatch.players).toEqual([otherPk, myPk]);
     // やめると不戦敗で、勝者（乱入された側）はNPC戦に戻る
-    view.sumoPanelEl.querySelector('[data-sumo="close"]').click();
+    view.sumoPanelEl.querySelector('[data-sumo="quit"]').click();
     expect(view._sumoNext.players).toEqual([otherPk, 'npc-betamyu']);
     expect(view._sumoNext.stage).toBe(1);
 
@@ -2755,7 +2755,7 @@ describe('urouro-view', () => {
     expect(view._sumoJoinPending).toBe(false);
     // 再申告して確定待ちのまま閉じると、離脱合図を送る
     expect(view._sumoJoinQueue()).toBe(true);
-    view._sumoStop();
+    view._closeSumoPanel();
     expect(view._sumoJoinPending).toBe(false);
     expect(sent).toContain('leave:cab1');
     expect(view.sumoPanelEl.hidden).toBe(true);
@@ -3047,6 +3047,106 @@ describe('urouro-view', () => {
     if (view._sumoProbeTimer) { clearTimeout(view._sumoProbeTimer); view._sumoProbeTimer = null; }
   });
 
+  it('うろずもう: 連勝は対人戦だけ数えて表示し、NPC戦では増えない', () => {
+    const myPk = 'f'.repeat(64);
+    const otherPk = 'b'.repeat(64);
+    const thirdPk = 'c'.repeat(64);
+    localStorage.setItem('pubkey', myPk);
+    const state = makeState({ pubkey: myPk });
+    const sm = makeSettingsManager();
+    getAppState.mockReturnValue(state);
+    getSettingsManager.mockReturnValue(sm);
+    initUrouroView(document.getElementById('feed-urouro'), state, sm);
+    resumeUrouroView();
+    const view = _getUrouroControllerForTest();
+    view._ensureOwnEquipment();
+    view._equipment.uro = { earned: 10, spent: 0 };
+    view._sendSumoSignal = () => {};
+    view._openSumoPanel();
+    view._sumoStartCabinet();
+    view._sumoRememberName(myPk, 'わたし');
+    let matchSeq = 0;
+    const finish = (players, winner) => {
+      if (view._sumoNextTimer) {
+        clearTimeout(view._sumoNextTimer);
+        view._sumoNextTimer = null;
+      }
+      view._sumoQueue = [];
+      view._sumoRewarded = false;
+      matchSeq += 1;
+      view._sumoMatch = {
+        ...view._sumoMatch,
+        matchId: `streak-test-${matchSeq}`,
+        players,
+        finished: true,
+        winner
+      };
+      view._onSumoMatchFinished();
+      view._renderSumoPanel();
+    };
+
+    // NPC戦に連勝しても連勝にはならず、表示も出ない
+    finish([myPk, 'npc-betamyu'], 0);
+    expect(view._sumoStreak).toBeNull();
+    expect(view.sumoPanelEl.querySelector('.urouro-sumo-streak')).toBeNull();
+    view._sumoAdvanceToNext();
+    finish([myPk, 'npc-betamyu'], 0);
+    expect(view._sumoStreak).toBeNull();
+    expect(view.sumoPanelEl.querySelector('.urouro-sumo-streak')).toBeNull();
+
+    // 対人戦1勝ではまだ表示せず、挟んだNPC戦の勝ちでも増えない
+    view._sumoAdvanceToNext();
+    finish([myPk, otherPk], 0);
+    expect(view._sumoStreak).toEqual({ pk: myPk, count: 1 });
+    expect(view.sumoPanelEl.querySelector('.urouro-sumo-streak')).toBeNull();
+    view._sumoAdvanceToNext();
+    expect(view._sumoMatch.players).toEqual([myPk, 'npc-betamyu']);
+    finish([myPk, 'npc-betamyu'], 0);
+    expect(view._sumoStreak).toEqual({ pk: myPk, count: 1 });
+
+    // 次の対人戦にも勝つと2連勝で表示される
+    view._sumoAdvanceToNext();
+    finish([myPk, thirdPk], 0);
+    expect(view._sumoStreak).toEqual({ pk: myPk, count: 2 });
+    expect(view.sumoPanelEl.querySelector('.urouro-sumo-streak').textContent)
+      .toContain('わたし 2連勝中');
+
+    // NPC戦に戻ると表示は消えるが、対人連勝自体は保持される。
+    // NPC戦に勝っても増えず、途中にNPC戦があっても連勝は継続する
+    view._sumoAdvanceToNext();
+    expect(view._sumoMatch.players).toEqual([myPk, 'npc-betamyu']);
+    view._renderSumoPanel();
+    expect(view.sumoPanelEl.querySelector('.urouro-sumo-streak')).toBeNull();
+    expect(view._sumoStreak).toEqual({ pk: myPk, count: 2 });
+    finish([myPk, 'npc-betamyu'], 0);
+    expect(view.sumoPanelEl.querySelector('.urouro-sumo-streak')).toBeNull();
+    expect(view._sumoStreak).toEqual({ pk: myPk, count: 2 });
+
+    // 対人戦で負けたら連勝はリセットされ、勝った側の1勝から始まる
+    view._sumoAdvanceToNext();
+    finish([myPk, otherPk], 1);
+    expect(view._sumoStreak).toEqual({ pk: otherPk, count: 1 });
+    expect(view.sumoPanelEl.querySelector('.urouro-sumo-streak')).toBeNull();
+
+    // 勝ち直して1勝に戻したあと、NPC戦でやめると連勝はリセットされる。
+    // 勝敗カウンタは従来どおり対人・NPCで別々に残る
+    finish([otherPk, myPk], 1);
+    expect(view._sumoStreak).toEqual({ pk: myPk, count: 1 });
+    view._sumoAdvanceToNext();
+    expect(view._sumoMatch.players).toEqual([myPk, 'npc-betamyu']);
+    view._sumoQuitMatch();
+    expect(view._sumoStreak).toBeNull();
+    expect(view._achievements.counters).toMatchObject({
+      sumoWins: 3,
+      sumoLosses: 1,
+      sumoNpcWins: 4,
+      sumoNpcLosses: 1
+    });
+    if (view._sumoTimer) { clearInterval(view._sumoTimer); view._sumoTimer = null; }
+    if (view._sumoNextTimer) { clearTimeout(view._sumoNextTimer); view._sumoNextTimer = null; }
+    if (view._sumoProbeTimer) { clearTimeout(view._sumoProbeTimer); view._sumoProbeTimer = null; }
+  });
+
   it('うろずもう: probeへの状態再送で稼働中の筐体に観戦合流できる', async () => {
     const myPk = 'd'.repeat(64);
     const hostPk = 'a'.repeat(64);
@@ -3166,6 +3266,10 @@ describe('urouro-view', () => {
       expect(view._sumoMatch.players).toEqual([myPk, 'npc-betamyu']);
       expect(view._equipment.uro.spent).toBe(1);
       expect(view.sumoPanelEl.querySelector('.urouro-sumo-attract-call')).toBeNull();
+      // 試合の1手目も前ターンの手の行を確保し、2手目でボタン位置がずれない
+      expect(view._sumoMatch.lastResult).toBeFalsy();
+      expect(view.sumoPanelEl.querySelector('.urouro-sumo-last.is-empty')).not.toBeNull();
+      expect(view.sumoPanelEl.querySelector('[data-sumo-hand="tsuppari"]')).not.toBeNull();
 
       // 負けて「もう一回」のまま放置してもアトラクトへ移り、決着演出は消える
       view._sumoMatch = { ...view._sumoMatch, finished: true, winner: 1, kimarite: 'oshidashi' };
@@ -3179,7 +3283,7 @@ describe('urouro-view', () => {
       expect(view.sumoPanelEl.querySelector('.urouro-sumo-attract-call')).not.toBeNull();
       expect(view.sumoPanelEl.querySelector('.urouro-sumo-result')).toBeNull();
 
-      // やめる→開き直しても直前の決着演出は残らず、土俵プレビューから始まる
+      // ×で閉じて開き直しても直前の決着演出は残らず、土俵プレビューから始まる
       view.sumoPanelEl.querySelector('[data-sumo="close"]').click();
       expect(view.sumoPanelEl.hidden).toBe(true);
       expect(view._sumoAttractMatch).toBeNull();
@@ -3196,6 +3300,101 @@ describe('urouro-view', () => {
       if (view._sumoNextTimer) { clearTimeout(view._sumoNextTimer); view._sumoNextTimer = null; }
       vi.useRealTimers();
     }
+  });
+
+  it('うろずもう: 閉じるのは×・余白・他パネルと同じルール、試合中だけ「やめる」が残る', async () => {
+    const myPk = 'e'.repeat(64);
+    const hostPk = 'a'.repeat(64);
+    const rivalPk = 'b'.repeat(64);
+    localStorage.setItem('pubkey', myPk);
+    const state = makeState({ pubkey: myPk });
+    const sm = makeSettingsManager();
+    getAppState.mockReturnValue(state);
+    getSettingsManager.mockReturnValue(sm);
+    initUrouroView(document.getElementById('feed-urouro'), state, sm);
+    resumeUrouroView();
+    const view = _getUrouroControllerForTest();
+    view._ensureOwnEquipment();
+    view._equipment.uro = { earned: 10, spent: 0 };
+    const sent = [];
+    view._sendSumoSignal = (signal) => sent.push(signal);
+    const { createSumoMatch } = await import('./urouro-sumo.js');
+    view._sumoCabinetId = 'cab1';
+    view._sumoHostPk = hostPk;
+    view._sumoStateSeq = 0;
+    view._sumoNames = {};
+    view._sumoRound = 1;
+    view._sumoQueue = [];
+    view._sumoNext = null;
+    view._sumoSessionEnded = false;
+    view._sumoStage = 1;
+    view._sumoHands = [null, null];
+    view._sumoTurnDeadline = Date.now() + 5000;
+
+    // 観戦中: 下部の「やめる」は無く、×だけ。余白クリック相当で閉じるだけ
+    view._sumoMatch = createSumoMatch('cab1', hostPk, rivalPk, Date.now());
+    view.sumoPanelEl.hidden = false;
+    view._renderSumoPanel();
+    expect(view.sumoPanelEl.querySelector('[data-sumo="quit"]')).toBeNull();
+    expect(view.sumoPanelEl.querySelector('[data-sumo="close"]')).not.toBeNull();
+    expect(view._cancelPlazaTransientUi({ includeHistory: true })).toBe(true);
+    expect(view.sumoPanelEl.hidden).toBe(true);
+    expect(view._sumoMatch.finished).toBe(false);
+    expect(sent.some(s => s.startsWith('quit:'))).toBe(false);
+
+    // 列にいる時に閉じると離脱する
+    view._sumoQueue = [{ pk: myPk, name: '自分', at: 1 }];
+    view.sumoPanelEl.hidden = false;
+    view._renderSumoPanel();
+    expect(view.sumoPanelEl.querySelector('[data-sumo="quit"]')).toBeNull();
+    view.sumoPanelEl.querySelector('[data-sumo="close"]').click();
+    expect(view.sumoPanelEl.hidden).toBe(true);
+    expect(sent).toContain('leave:cab1');
+    view._sumoQueue = [];
+
+    // コイン確認中に閉じると確認は取り消し（徴収なし）
+    view._sumoMatch = null;
+    view._sumoSessionEnded = true;
+    view._sumoCoinConfirm = 'cabinet';
+    view.sumoPanelEl.hidden = false;
+    view._renderSumoPanel();
+    expect(view.sumoPanelEl.querySelector('[data-sumo="quit"]')).toBeNull();
+    view.sumoPanelEl.querySelector('[data-sumo="close"]').click();
+    expect(view.sumoPanelEl.hidden).toBe(true);
+    expect(view._sumoCoinConfirm).toBeNull();
+    expect(view._equipment.uro.spent).toBe(0);
+
+    // 自分の試合中: 「やめる」が残る。×・余白・他パネルでは隠すだけで
+    // 不戦敗にならず、開き直せば戻れる
+    view._sumoSessionEnded = false;
+    view._sumoMatch = createSumoMatch('cab1-r2', myPk, rivalPk, Date.now());
+    view.sumoPanelEl.hidden = false;
+    view._renderSumoPanel();
+    expect(view.sumoPanelEl.querySelector('[data-sumo="quit"]')).not.toBeNull();
+    view.sumoPanelEl.querySelector('[data-sumo="close"]').click();
+    expect(view.sumoPanelEl.hidden).toBe(true);
+    expect(view._sumoMatch.finished).toBe(false);
+    expect(sent.some(s => s.startsWith('quit:'))).toBe(false);
+    view._openSumoPanel();
+    expect(view.sumoPanelEl.hidden).toBe(false);
+    expect(view._cancelPlazaTransientUi({ includeHistory: true })).toBe(true);
+    expect(view.sumoPanelEl.hidden).toBe(true);
+    expect(view._sumoMatch.finished).toBe(false);
+    view._openSumoPanel();
+    view._toggleItemBox(true);
+    expect(view.itemBoxEl.hidden).toBe(false);
+    expect(view.sumoPanelEl.hidden).toBe(true);
+    expect(view._sumoMatch.finished).toBe(false);
+    view._toggleItemBox(false);
+    view._openSumoPanel();
+    // 「やめる」で初めて不戦敗
+    view.sumoPanelEl.querySelector('[data-sumo="quit"]').click();
+    expect(sent.some(s => s.startsWith('quit:'))).toBe(true);
+    expect(view._sumoMatch.finished).toBe(true);
+    expect(view._sumoMatch.winner).toBe(1);
+    if (view._sumoTimer) { clearInterval(view._sumoTimer); view._sumoTimer = null; }
+    if (view._sumoNextTimer) { clearTimeout(view._sumoNextTimer); view._sumoNextTimer = null; }
+    if (view._sumoProbeTimer) { clearTimeout(view._sumoProbeTimer); view._sumoProbeTimer = null; }
   });
 
   it('うろずもうBGM: パネル中だけ鳴り、ジュークボックスは一時停止して閉じたら戻る', async () => {
@@ -3291,7 +3490,7 @@ describe('urouro-view', () => {
       expect(isSfxSongPlaybackWithButton(view.sumoBgmBtnEl)).toBe(true);
 
       // 閉じるとBGMが止まり、一時停止していた曲が戻る
-      view._sumoStop();
+      view._closeSumoPanel();
       expect(view._sumoBgmOn).toBe(false);
       expect(isSfxSongPlaybackWithButton(view.sumoBgmBtnEl)).toBe(false);
       expect(view._jukeboxCurrent.title).toBe('広場の曲');
@@ -5442,6 +5641,42 @@ it('resizes history overlay by dragging its top handle within min/max', () => {
 
     stage.click();
     expect(stage.classList.contains('is-highfive-targeting')).toBe(false);
+
+    pauseUrouroView();
+  });
+
+  it('看板・ジュークボックス・季節案内は右上の×で閉じられる', () => {
+    const myPk = 'a'.repeat(64);
+    localStorage.setItem('pubkey', myPk);
+    const state = makeState({ pubkey: myPk });
+    const sm = makeSettingsManager();
+    getAppState.mockReturnValue(state);
+    getSettingsManager.mockReturnValue(sm);
+
+    const container = document.getElementById('feed-urouro');
+    initUrouroView(container, state, sm);
+    resumeUrouroView();
+
+    const cases = [
+      { btn: '.urouro-sign-btn', panel: '.urouro-sign-panel', close: '.urouro-sign-close' },
+      { btn: '.urouro-jukebox-btn', panel: '.urouro-jukebox-panel', close: '.urouro-jukebox-close' },
+      { btn: '.urouro-seasonal-decor', panel: '.urouro-seasonal-guide', close: '.urouro-seasonal-guide-close' }
+    ];
+    for (const entry of cases) {
+      container.querySelector(entry.btn).click();
+      const panel = container.querySelector(entry.panel);
+      expect(panel.hidden).toBe(false);
+      const closeBtn = panel.querySelector(entry.close);
+      expect(closeBtn).not.toBeNull();
+      expect(closeBtn.textContent).toBe('×');
+      expect(closeBtn.getAttribute('aria-label')).toBe('閉じる');
+      closeBtn.click();
+      expect(panel.hidden).toBe(true);
+    }
+    // 季節案内の本文は×を付けても残る（本文spanだけ更新される）
+    const guide = container.querySelector('.urouro-seasonal-guide');
+    expect(guide.querySelector('.urouro-seasonal-guide-text')).not.toBeNull();
+    expect(guide.querySelector('.urouro-seasonal-guide-close')).not.toBeNull();
 
     pauseUrouroView();
   });
