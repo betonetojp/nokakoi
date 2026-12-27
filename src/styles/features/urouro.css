@@ -2157,6 +2157,11 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
 .urouro-item-box-grid.is-invest > * {
   flex-shrink: 0;
 }
+.urouro-shower-total {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
 .urouro-invest-balance {
   display: flex;
   align-items: baseline;

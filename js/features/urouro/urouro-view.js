@@ -136,6 +136,7 @@ import {
   UROURO_CHANNEL_ID,
   URO_COIN_DROP_ID,
   URO_COIN_IMAGE_SRC,
+  URO_COIN_RED_IMAGE_SRC,
   URO_CRACKER_PRICE,
   URO_FIREWORK_PRICE,
   URO_BONFIRE_PRICE,
@@ -5163,23 +5164,28 @@ class UrouroController {
       const min = Math.min(...values);
       const max = Math.max(...values);
       const span = Math.max(1, max - min);
-      const points = chartSeries.map((point, i) => {
-        const x = (i / (chartSeries.length - 1)) * 100;
-        const y = 34 - ((point.index - min) / span) * 30;
-        return `${x.toFixed(1)},${y.toFixed(1)}`;
-      }).join(' ');
+      const coords = chartSeries.map((point, i) => ({
+        x: (i / (chartSeries.length - 1)) * 100,
+        y: 34 - ((point.index - min) / span) * 30
+      }));
       const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
       svg.setAttribute('viewBox', '0 0 100 38');
       svg.setAttribute('preserveAspectRatio', 'none');
       svg.setAttribute('class', 'urouro-invest-chart-svg');
       svg.setAttribute('aria-hidden', 'true');
-      const line = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
-      line.setAttribute('points', points);
-      line.setAttribute('fill', 'none');
-      line.setAttribute('stroke', 'currentColor');
-      line.setAttribute('stroke-width', '1.6');
-      line.setAttribute('vector-effect', 'non-scaling-stroke');
-      svg.appendChild(line);
+      // 区間ごとに上がり=緑・下がり=赤で色分けする
+      for (let i = 1; i < coords.length; i += 1) {
+        const seg = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+        seg.setAttribute('x1', coords[i - 1].x.toFixed(1));
+        seg.setAttribute('y1', coords[i - 1].y.toFixed(1));
+        seg.setAttribute('x2', coords[i].x.toFixed(1));
+        seg.setAttribute('y2', coords[i].y.toFixed(1));
+        seg.setAttribute('stroke', values[i] >= values[i - 1] ? '#16a34a' : '#dc2626');
+        seg.setAttribute('stroke-width', '1.6');
+        seg.setAttribute('stroke-linecap', 'round');
+        seg.setAttribute('vector-effect', 'non-scaling-stroke');
+        svg.appendChild(seg);
+      }
       chartBox.appendChild(svg);
       grid.appendChild(chartBox);
     }
@@ -5458,12 +5464,19 @@ class UrouroController {
       ? this._equipment.coinEvents.results : null;
     if (coinResults && Object.keys(coinResults).length > 0) {
       const showerLine = document.createElement('div');
-      showerLine.className = 'urouro-ach-empty';
-      showerLine.textContent = tr('urouro.coinEvent.monthTotal', {
+      showerLine.className = 'urouro-ach-empty urouro-shower-total';
+      const redCoin = document.createElement('img');
+      redCoin.className = 'urouro-uro-coin';
+      redCoin.src = URO_COIN_RED_IMAGE_SRC;
+      redCoin.alt = '';
+      showerLine.appendChild(redCoin);
+      const showerText = document.createElement('span');
+      showerText.textContent = tr('urouro.coinEvent.monthTotal', {
         count: coinEventPeriodTotal(
           this._equipment.coinEvents, jstDateKey(Date.now()).slice(0, 7)
         )
       });
+      showerLine.appendChild(showerText);
       grid.appendChild(showerLine);
     }
     // わかり手タイプ分析（カウンタ内訳の偏りから）
