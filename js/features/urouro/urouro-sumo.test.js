@@ -3,6 +3,7 @@ import {
   createSumoMatch,
   resolveSumoTurn,
   sumoSukashi,
+  sumoThrow,
   sumoRewardFor,
   forfeitSumoMatch,
   sumoNextPairing,
@@ -81,6 +82,41 @@ describe('urouro-sumo', () => {
     const r = resolveSumoTurn(s, 'inasu', 'tsuppari');
     expect(r.lastResult.sukashi).toBe(true);
     expect(r.pos).toBe(2);
+  });
+
+  it('投げは決定的で約20%、がっぷりが いなす に勝つと土がついて即決着', () => {
+    let hits = 0;
+    for (let turn = 1; turn <= 1000; turn++) {
+      if (sumoThrow('match-x', turn)) hits += 1;
+      expect(sumoThrow('match-x', turn)).toBe(sumoThrow('match-x', turn));
+    }
+    expect(hits).toBeGreaterThan(150);
+    expect(hits).toBeLessThan(250);
+    let turn = 1;
+    while (!sumoThrow('m1', turn)) turn += 1;
+    const s = match(); s.turn = turn;
+    const r = resolveSumoTurn(s, 'gappuri', 'inasu');
+    expect(r.finished).toBe(true);
+    expect(r.winner).toBe(0);
+    expect(r.kimarite).toBe('throw');
+    expect(r.lastResult.thrown).toBe(true);
+    // 投げは組み合わせ限定（つっぱり勝ちでは決まらない）
+    const t = match(); t.turn = turn;
+    expect(resolveSumoTurn(t, 'tsuppari', 'gappuri').finished).toBe(false);
+  });
+
+  it('決まり手: 押し出し／すかし／不戦勝／判定', () => {
+    let s = match();
+    for (let i = 0; i < 4; i++) s = resolveSumoTurn(s, 'tsuppari', 'gappuri');
+    expect(s.kimarite).toBe('oshidashi');
+    expect(forfeitSumoMatch(match(), 1).kimarite).toBe('forfeit');
+    // すかしで土俵を割ったら決まり手はすかし
+    let turn = 1;
+    while (!sumoSukashi('m1', turn)) turn += 1;
+    const edge = match(); edge.turn = turn; edge.pos = 2; edge.braced = [false, true];
+    const r = resolveSumoTurn(edge, 'inasu', 'tsuppari');
+    expect(r.finished).toBe(true);
+    expect(r.kimarite).toBe('sukashi');
   });
 
   it('報酬は対人勝ち+3／引き分け+1／負け0、NPC戦はクリア+5のみ', () => {

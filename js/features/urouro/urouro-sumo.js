@@ -4,6 +4,8 @@
 // 手の相性: つっぱり＞がっぷり＞いなす＞つっぱり。加えて「なにもしない」。
 // 勝った手は相手を土俵の外へ1歩押し出す。いなすがつっぱりに勝つときだけ
 // 15%の決定的すかしが入り、相手は勢い余って2歩よろける。
+// がっぷりが いなす に勝つときは20%の決定的な投げが決まり、土俵の
+// 真ん中でも土がついて即決着する（決まり手: 投げ／押し出し／すかし等）。
 // 土俵際（|pos| が上限）まで押されても、1試合1回だけ「よろよろの踏ん張り」
 // で1歩戻って踏みとどまる。次に押し出されたら負け。
 // 3回なにもしない（時間切れ含む）と不戦敗。両者同時なら引き分け。
@@ -23,6 +25,8 @@ export const SUMO_TURN_MS = 5_000;
 export const SUMO_RING_RADIUS = 3;
 export const SUMO_IDLE_FORFEIT = 3;
 export const SUMO_SUKASHI_RATE = 0.15;
+/** がっぷりが いなす に勝ったときに投げが決まる確率 */
+export const SUMO_THROW_RATE = 0.2;
 export const SUMO_REWARD_WIN = 3;
 export const SUMO_REWARD_DRAW = 1;
 export const SUMO_REWARD_LOSE = 0;
@@ -72,6 +76,12 @@ export function sumoSukashi(matchId, turn) {
   return (h % 1000) / 1000 < SUMO_SUKASHI_RATE;
 }
 
+/** 投げが決まるか（試合ID＋ターンで決定的。全員の画面で同じ） */
+export function sumoThrow(matchId, turn) {
+  const h = sumoHash32(`sumo-throw:${matchId}:${turn}`);
+  return (h % 1000) / 1000 < SUMO_THROW_RATE;
+}
+
 export function createSumoMatch(matchId, playerA, playerB, startedAtMs) {
   return {
     matchId: String(matchId || ''),
@@ -83,6 +93,7 @@ export function createSumoMatch(matchId, playerA, playerB, startedAtMs) {
     braced: [false, false], // よろよろの踏ん張りを使ったか
     finished: false,
     winner: null, // 0 | 1 | 'draw'
+    kimarite: null, // 'throw'|'oshidashi'|'sukashi'|'forfeit'|'hantei'|'draw'
     lastResult: null
   };
 }
@@ -104,6 +115,7 @@ export function resolveSumoTurn(state, handA, handB) {
   }
   let push = 0; // 正=Aが押す
   let sukashi = false;
+  let thrown = false;
   let turnWinner = null;
   if (hands[0] !== 'idle' && hands[1] !== 'idle' && hands[0] !== hands[1]) {
     if (BEATS[hands[0]] === hands[1]) turnWinner = 0;
@@ -123,11 +135,21 @@ export function resolveSumoTurn(state, handA, handB) {
       sukashi = true;
       push *= 2;
     }
+    // 投げ: がっぷりで組み合った相手（いなす）を投げて土をつける
+    if (winnerHand === 'gappuri' && loserHand === 'inasu'
+      && sumoThrow(state.matchId, state.turn)) {
+      thrown = true;
+    }
   }
   next.pos = state.pos + push;
   let bracedNow = null;
+  if (thrown) {
+    next.finished = true;
+    next.winner = turnWinner;
+    next.kimarite = 'throw';
+  }
   // 土俵際の踏ん張り（1試合1回だけ）
-  if (Math.abs(next.pos) >= SUMO_RING_RADIUS) {
+  if (!next.finished && Math.abs(next.pos) >= SUMO_RING_RADIUS) {
     const loser = next.pos > 0 ? 1 : 0;
     if (!next.braced[loser] && Math.abs(next.pos) === SUMO_RING_RADIUS) {
       next.braced[loser] = true;
@@ -136,6 +158,7 @@ export function resolveSumoTurn(state, handA, handB) {
     } else {
       next.finished = true;
       next.winner = 1 - loser;
+      next.kimarite = sukashi ? 'sukashi' : 'oshidashi';
     }
   }
   // 不戦敗（3回なにもしない）
@@ -144,14 +167,17 @@ export function resolveSumoTurn(state, handA, handB) {
     if (idleOut.length === 2) {
       next.finished = true;
       next.winner = 'draw';
+      next.kimarite = 'draw';
     } else if (idleOut.length === 1) {
       next.finished = true;
       next.winner = 1 - idleOut[0];
+      next.kimarite = 'forfeit';
     }
   }
   if (!next.finished && state.turn >= SUMO_MAX_TURNS) {
     next.finished = true;
     next.winner = next.pos > 0 ? 0 : next.pos < 0 ? 1 : 'draw';
+    next.kimarite = next.winner === 'draw' ? 'draw' : 'hantei';
   }
   next.lastResult = {
     turn: state.turn,
@@ -159,6 +185,8 @@ export function resolveSumoTurn(state, handA, handB) {
     turnWinner,
     push,
     sukashi,
+    thrown,
+    kimarite: next.finished ? next.kimarite : null,
     bracedNow,
     pos: next.pos
   };
@@ -203,7 +231,7 @@ export const SUMO_NPC_ID = 'npc-betamyu';
 /** 試合をやめる（不戦敗）。相手の勝ちとして決着させる */
 export function forfeitSumoMatch(state, loserIndex) {
   if (!state || state.finished || (loserIndex !== 0 && loserIndex !== 1)) return state;
-  return { ...state, finished: true, winner: 1 - loserIndex };
+  return { ...state, finished: true, winner: 1 - loserIndex, kimarite: 'forfeit' };
 }
 
 /**

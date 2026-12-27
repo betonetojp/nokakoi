@@ -2408,6 +2408,13 @@ describe('urouro-view', () => {
     expect(view._equipment.uro.spent).toBe(1);
     expect(view.sumoPanelEl.textContent).toContain('ステージ 1/5 前頭うろ丸');
     expect(view.sumoPanelEl.querySelector('[data-sumo="challenge"]')).toBeNull();
+    // 力士はうろびと姿（顔＋体＋まわし）、NPCは番付の格で小さめ＋髷
+    const rikishi = view.sumoPanelEl.querySelectorAll('.urouro-sumo-rikishi');
+    expect(rikishi.length).toBe(2);
+    expect(rikishi[0].querySelector('.urouro-sumo-face')).not.toBeNull();
+    expect(rikishi[0].querySelector('.urouro-sumo-mawashi')).not.toBeNull();
+    expect(rikishi[1].querySelector('.urouro-sumo-topknot')).not.toBeNull();
+    expect(rikishi[1].style.transform).toContain('scale(0.84)');
 
     // tick 再描画で手ボタンが作り直されず、選んだ手が分かる。NPC戦でも手を知らせる
     const handBtn = view.sumoPanelEl.querySelector('[data-sumo-hand="gappuri"]');
@@ -2416,6 +2423,9 @@ describe('urouro-view', () => {
     handBtn.click();
     // 両者選択で即解決して次のターンへ
     expect(view._sumoMatch.turn).toBe(2);
+    // 直前ターンの手でモーションが付く（がっぷり=組み合って揺れる）
+    expect(view.sumoPanelEl.querySelector('.urouro-sumo-rikishi.is-a .urouro-sumo-fighter')
+      .classList.contains('is-motion-gappuri')).toBe(true);
     expect(sent.some(([s]) => s.startsWith('hand:') && s.endsWith(':1:gappuri'))).toBe(true);
 
     // 観戦者が乱入するとNPC戦は中断されて即対人戦になる（決着待ちなし）
@@ -2450,6 +2460,10 @@ describe('urouro-view', () => {
     expect(view._sumoMatch.winner).toBe(1);
     // 負け表示にウーロ加算は付かない
     expect(view.sumoPanelEl.querySelector('.urouro-sumo-result').textContent).not.toContain('+');
+    // 決まり手表示（やめる=不戦勝）と負けた側の倒れモーション
+    expect(view.sumoPanelEl.querySelector('.urouro-sumo-kimarite').textContent).toContain('不戦勝');
+    expect(view.sumoPanelEl.querySelector('.urouro-sumo-rikishi.is-a .urouro-sumo-fighter')
+      .classList.contains('is-motion-fall')).toBe(true);
     expect(view._sumoNext.players).toEqual([otherPk, 'npc-betamyu']);
     // 乱入者が勝ったのでNPC戦はステージ1から
     expect(view._sumoNext.stage).toBe(1);

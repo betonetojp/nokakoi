@@ -4197,26 +4197,174 @@ body.famicom-mode .urouro-notif-panel .event {
 .urouro-sumo-names { display: flex; justify-content: space-between; font-size: 0.85rem; }
 .urouro-sumo-dohyo {
   position: relative;
-  width: 260px;
-  height: 120px;
+  width: 264px;
+  height: 150px;
   margin: 8px auto;
   border: 6px solid #c9a86a;
   border-radius: 50%;
   background: #f3e2c2;
   overflow: hidden;
 }
+/* 力士はうろびと姿（顔アイコン＋体＋まわし＋帽子）。位置は外側、
+   モーションは内側で動かす（transform の競合を避ける） */
 .urouro-sumo-rikishi {
   position: absolute;
   left: 50%;
   top: 50%;
-  width: 44px;
-  height: 44px;
-  margin: -22px 0 0 -22px;
-  border-radius: 50%;
-  transition: transform 0.4s ease;
+  width: 60px;
+  height: 92px;
+  margin: -50px 0 0 -30px;
+  transition: transform 0.45s ease;
+  pointer-events: none;
 }
-.urouro-sumo-rikishi.is-a { background: #7fb3d5; }
-.urouro-sumo-rikishi.is-b { background: #e5989b; }
+.urouro-sumo-fighter {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  height: 100%;
+  transform-origin: center bottom;
+}
+.urouro-sumo-shadow {
+  position: absolute;
+  left: 50%;
+  bottom: 1px;
+  width: 38px;
+  height: 9px;
+  border-radius: 50%;
+  background-image: radial-gradient(circle, rgba(120, 90, 40, 0.45) 1px, transparent 1.4px);
+  background-size: 4px 3px;
+  transform: translateX(-50%);
+}
+.urouro-sumo-face {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  border: 2px solid #ffffff;
+  box-shadow: 0 3px 0 rgba(120, 90, 40, 0.35);
+  overflow: hidden;
+  font-size: 1rem;
+  font-weight: 700;
+  color: #334155;
+  background: #fff;
+}
+.urouro-sumo-face.is-circle { border-radius: 50%; }
+.urouro-sumo-face img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.urouro-sumo-topknot {
+  position: absolute;
+  top: -5px;
+  left: 50%;
+  z-index: 3;
+  width: 16px;
+  height: 7px;
+  border-radius: 50%;
+  background: #2f2a26;
+  transform: translateX(-50%) rotate(-8deg);
+}
+.urouro-sumo-body {
+  position: relative;
+  z-index: 1;
+  display: block;
+  width: 48px;
+  height: 34px;
+  margin-top: -5px;
+  border: 2px solid #cbd5e1;
+  border-radius: 16px 16px 12px 12px;
+  overflow: hidden;
+}
+.urouro-sumo-mawashi {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 4px;
+  height: 9px;
+}
+.urouro-sumo-equip {
+  position: absolute;
+  z-index: 4;
+  font-size: 22px;
+  line-height: 1;
+}
+.urouro-sumo-equip.is-head { top: -19px; font-size: 34px; left: 50%; transform: translateX(-50%); }
+.urouro-sumo-kimarite {
+  font-size: 1.35rem;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  color: #8f6528;
+  margin: 6px 0 0;
+  animation: urouro-sumo-challenger-pop 0.4s ease-out;
+}
+/* 手ごとのモーション（--sumo-dir: 相手の方向。A=+1 / B=-1） */
+.urouro-sumo-fighter.is-motion-tsuppari { animation: urouro-sumo-tsuppari 0.55s ease-out; }
+@keyframes urouro-sumo-tsuppari {
+  0% { transform: translateX(0); }
+  30% { transform: translateX(calc(var(--sumo-dir, 1) * 11px)) rotate(calc(var(--sumo-dir, 1) * 5deg)); }
+  55% { transform: translateX(calc(var(--sumo-dir, 1) * 4px)); }
+  80% { transform: translateX(calc(var(--sumo-dir, 1) * 10px)) rotate(calc(var(--sumo-dir, 1) * 4deg)); }
+  100% { transform: translateX(0); }
+}
+.urouro-sumo-fighter.is-motion-gappuri { animation: urouro-sumo-gappuri 0.7s ease-in-out; }
+@keyframes urouro-sumo-gappuri {
+  0% { transform: translateX(0) rotate(0deg); }
+  25% { transform: translateX(calc(var(--sumo-dir, 1) * 6px)) rotate(calc(var(--sumo-dir, 1) * 7deg)); }
+  55% { transform: translateX(calc(var(--sumo-dir, 1) * 3px)) rotate(calc(var(--sumo-dir, 1) * 3deg)); }
+  80% { transform: translateX(calc(var(--sumo-dir, 1) * 6px)) rotate(calc(var(--sumo-dir, 1) * 6deg)); }
+  100% { transform: translateX(0) rotate(0deg); }
+}
+.urouro-sumo-fighter.is-motion-inasu { animation: urouro-sumo-inasu 0.55s ease-out; }
+@keyframes urouro-sumo-inasu {
+  0% { transform: translate(0, 0) rotate(0deg); }
+  40% { transform: translate(calc(var(--sumo-dir, 1) * -7px), -5px) rotate(calc(var(--sumo-dir, 1) * -9deg)); }
+  100% { transform: translate(0, 0) rotate(0deg); }
+}
+.urouro-sumo-fighter.is-motion-stumble { animation: urouro-sumo-stumble 0.65s ease-out; }
+@keyframes urouro-sumo-stumble {
+  0% { transform: translateX(0) rotate(0deg); }
+  35% { transform: translateX(calc(var(--sumo-dir, 1) * 12px)) rotate(calc(var(--sumo-dir, 1) * 16deg)); }
+  65% { transform: translateX(calc(var(--sumo-dir, 1) * 8px)) rotate(calc(var(--sumo-dir, 1) * 9deg)); }
+  100% { transform: translateX(0) rotate(0deg); }
+}
+.urouro-sumo-fighter.is-motion-brace { animation: urouro-sumo-brace 0.6s ease-in-out; }
+@keyframes urouro-sumo-brace {
+  0% { transform: translateX(0) rotate(0deg); }
+  20% { transform: translateX(calc(var(--sumo-dir, 1) * 4px)) rotate(calc(var(--sumo-dir, 1) * 8deg)); }
+  45% { transform: translateX(calc(var(--sumo-dir, 1) * 2px)) rotate(calc(var(--sumo-dir, 1) * 5deg)); }
+  70% { transform: translateX(calc(var(--sumo-dir, 1) * 3px)) rotate(calc(var(--sumo-dir, 1) * 7deg)); }
+  100% { transform: translateX(calc(var(--sumo-dir, 1) * -3px)) rotate(calc(var(--sumo-dir, 1) * -3deg)); }
+}
+.urouro-sumo-fighter.is-motion-throw { animation: urouro-sumo-throw 0.7s ease-out; }
+@keyframes urouro-sumo-throw {
+  0% { transform: rotate(0deg); }
+  40% { transform: translateX(calc(var(--sumo-dir, 1) * 6px)) rotate(calc(var(--sumo-dir, 1) * -14deg)); }
+  100% { transform: translateX(calc(var(--sumo-dir, 1) * 3px)) rotate(calc(var(--sumo-dir, 1) * -6deg)); }
+}
+.urouro-sumo-fighter.is-motion-thrown { animation: urouro-sumo-thrown 0.7s ease-in forwards; }
+@keyframes urouro-sumo-thrown {
+  0% { transform: translate(0, 0) rotate(0deg); opacity: 1; }
+  45% { transform: translate(calc(var(--sumo-dir, 1) * 14px), -16px) rotate(calc(var(--sumo-dir, 1) * 55deg)); opacity: 1; }
+  100% { transform: translate(calc(var(--sumo-dir, 1) * 22px), 8px) rotate(calc(var(--sumo-dir, 1) * 82deg)); opacity: 0.85; }
+}
+.urouro-sumo-fighter.is-motion-fall { animation: urouro-sumo-fall 0.6s ease-in forwards; }
+@keyframes urouro-sumo-fall {
+  0% { transform: rotate(0deg); opacity: 1; }
+  100% { transform: translateX(calc(var(--sumo-dir, 1) * 10px)) rotate(calc(var(--sumo-dir, 1) * 72deg)); opacity: 0.85; }
+}
+.urouro-sumo-fighter.is-motion-win { animation: urouro-sumo-win 0.65s ease-out; }
+@keyframes urouro-sumo-win {
+  0% { transform: translateY(0); }
+  40% { transform: translateY(-9px); }
+  70% { transform: translateY(0); }
+  85% { transform: translateY(-4px); }
+  100% { transform: translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .urouro-sumo-fighter, .urouro-sumo-kimarite { animation: none; }
+}
 .urouro-sumo-queue, .urouro-sumo-next, .urouro-sumo-streak { font-size: 0.85rem; opacity: 0.85; margin: 6px 0; }
 .urouro-sumo-hands { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; margin: 8px 0; }
 .urouro-sumo-panel button { cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }

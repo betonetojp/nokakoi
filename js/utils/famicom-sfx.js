@@ -82,7 +82,17 @@ const SFX_PATTERNS = {
   urouroInvestLose: [[783.99, 0.07], [659.25, 0.07], [523.25, 0.1], [392, 0.16]],
   // 年末宝くじ: 入手は小さなキラキラ、当選はファンファーレ風の上昇
   urouroLotteryGet: [[1318.51, 0.04], [1760, 0.04], [2093, 0.09]],
-  urouroLotteryWin: [[523.25, 0.06], [659.25, 0.06], [783.99, 0.06], [1046.5, 0.08], [783.99, 0.05], [1046.5, 0.08], [1318.51, 0.18]]
+  urouroLotteryWin: [[523.25, 0.06], [659.25, 0.06], [783.99, 0.06], [1046.5, 0.08], [783.99, 0.05], [1046.5, 0.08], [1318.51, 0.18]],
+  // うろずもう（ゲーセン筐体）: 乱入の警報、手の選択、ぶつかる低い音、
+  // すかしの空振り、投げの回転、決着の勝ち／負け。パネル中は他の
+  // うろうろ音をダッキングして小さくする（setUrouroSfxDucked）
+  urouroSumoChallenger: [[880, 0.07], [0, 0.03], [880, 0.07], [0, 0.03], [1174.66, 0.07], [0, 0.03], [1567.98, 0.16]],
+  urouroSumoHand: [[1046.5, 0.03], [1567.98, 0.04]],
+  urouroSumoPush: [[196, 0.04], [147, 0.06]],
+  urouroSumoSukashi: [[1567.98, 0.03], [1174.66, 0.03], [783.99, 0.05]],
+  urouroSumoThrow: [[392, 0.04], [523.25, 0.04], [659.25, 0.04], [196, 0.05], [98, 0.1]],
+  urouroSumoWin: [[523.25, 0.06], [659.25, 0.06], [783.99, 0.06], [1046.5, 0.16]],
+  urouroSumoLose: [[392, 0.07], [329.63, 0.07], [261.63, 0.14]]
 };
 
 // 設定 UI で個別に ON/OFF できるグループ（select 系・うろうろ系は1グループ）
@@ -114,7 +124,14 @@ const SFX_KIND_GROUPS = {
   urouroInvestWin: 'urouro',
   urouroInvestLose: 'urouro',
   urouroLotteryGet: 'urouro',
-  urouroLotteryWin: 'urouro'
+  urouroLotteryWin: 'urouro',
+  urouroSumoChallenger: 'urouro',
+  urouroSumoHand: 'urouro',
+  urouroSumoPush: 'urouro',
+  urouroSumoSukashi: 'urouro',
+  urouroSumoThrow: 'urouro',
+  urouroSumoWin: 'urouro',
+  urouroSumoLose: 'urouro'
 };
 
 export function sfxKindGroup(kind) {
@@ -394,6 +411,16 @@ export function playSfxPackSound(packInput, kind, options = {}) {
   }
 }
 
+// ゲーセンパネル（うろずもう）表示中は、他のうろうろ音を小さくする。
+// うろずもう自身の音（urouroSumo*）はそのまま。閉じたら戻す。
+let _urouroSfxDucked = false;
+export function setUrouroSfxDucked(ducked) {
+  _urouroSfxDucked = !!ducked;
+}
+export function isUrouroSfxDucked() {
+  return _urouroSfxDucked;
+}
+
 export function playFamicomSfx(kind = 'tab', options = {}) {
   try {
     if (!(options && options.force === true) && (!isFamicomSfxEnabled() || !isFamicomSfxKindEnabled(kind))) {
@@ -423,7 +450,11 @@ export function playFamicomSfx(kind = 'tab', options = {}) {
       ]);
     }
     const scaleRaw = options && typeof options.volumeScale === 'number' ? options.volumeScale : 1;
-    const scale = Number.isFinite(scaleRaw) ? Math.min(Math.max(scaleRaw, 0), 1.5) : 1;
+    let scale = Number.isFinite(scaleRaw) ? Math.min(Math.max(scaleRaw, 0), 1.5) : 1;
+    if (_urouroSfxDucked && String(kind).startsWith('urouro')
+      && !String(kind).startsWith('urouroSumo')) {
+      scale *= 0.25;
+    }
     vol = Math.min(vol * scale, 0.3);
     if (vol <= 0) return false;
     return scheduleSfxNotes(notes, wave, vol);
@@ -433,6 +464,7 @@ export function playFamicomSfx(kind = 'tab', options = {}) {
 }
 
 export function _resetFamicomSfxForTest() {
+  _urouroSfxDucked = false;
   clearPendingSfx();
   _resetSharedAudioContextForTest();
 }

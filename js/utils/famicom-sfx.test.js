@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { isFamicomSfxEnabled, playFamicomSfx, playSfxPackSound, sanitizeSfxPack, getAppliedSfxPack, sfxPitchForPubkey, _resetFamicomSfxForTest } from './famicom-sfx.js';
+import { isFamicomSfxEnabled, playFamicomSfx, playSfxPackSound, sanitizeSfxPack, getAppliedSfxPack, sfxPitchForPubkey, _resetFamicomSfxForTest, setUrouroSfxDucked, isUrouroSfxDucked } from './famicom-sfx.js';
 
 describe('famicom 8-bit sound effects', () => {
   let originalAudioContext;
@@ -371,6 +371,25 @@ describe('famicom 8-bit sound effects', () => {
     expect(oscs.length).toBe(54);
     expect(playFamicomSfx('urouroWheelTick')).toBe(true);
     expect(oscs.length).toBe(55);
+
+    // うろずもうの音も同じグループで鳴る
+    expect(playFamicomSfx('urouroSumoChallenger')).toBe(true);
+    expect(playFamicomSfx('urouroSumoThrow')).toBe(true);
+    expect(playFamicomSfx('urouroSumoWin')).toBe(true);
+
+    // ゲーセンパネル中は他のうろうろ音だけ小さくなる（ダッキング）
+    setUrouroSfxDucked(true);
+    expect(isUrouroSfxDucked()).toBe(true);
+    gains.length = 0;
+    expect(playFamicomSfx('urouroBubble')).toBe(true);
+    expect(gains[0].gain.setValueAtTime).toHaveBeenCalledWith(0.06 * 0.25, 0);
+    gains.length = 0;
+    expect(playFamicomSfx('urouroSumoHand')).toBe(true);
+    expect(gains[0].gain.setValueAtTime).toHaveBeenCalledWith(0.06, 0);
+    setUrouroSfxDucked(false);
+    gains.length = 0;
+    expect(playFamicomSfx('urouroBubble')).toBe(true);
+    expect(gains[0].gain.setValueAtTime).toHaveBeenCalledWith(0.06, 0);
 
     // pitch multiplies frequencies, volumeScale scales the gain
     oscs.length = 0;
