@@ -1009,6 +1009,8 @@
   "urouro.sumo.attract": "CHALLENGER WANTED!",
   "urouro.sumo.attractCycle": "Three-way cycle",
   "urouro.sumo.attractIdle": "Do nothing 3 times and you forfeit",
+  "urouro.sumo.plazaWaiting": "Waiting for uro-sumo…",
+  "urouro.sumo.plazaFighting": "In uro-sumo…",
   "urouro.sumo.bgm": "Toggle BGM",
   "urouro.sumo.joinPending": "Join request sent. Waiting for the host…",
   "urouro.sumo.leaveQueue": "Leave the queue",

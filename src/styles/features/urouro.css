@@ -1618,6 +1618,32 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   content: 'β';
 }
 
+/* うろずもう中表示: 名前ピルの下に小さく。絶対配置なので名前の
+   幅・位置は動かず、タップも吸わない。順番待ちは薄く */
+.urouro-sumo-status {
+  position: absolute;
+  top: calc(100% + 2px);
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1.3;
+  white-space: nowrap;
+  padding: 0 6px;
+  border-radius: 999px;
+  color: #9a3412;
+  background: rgba(255, 247, 237, 0.92);
+  border: 1px solid rgba(234, 88, 12, 0.35);
+  pointer-events: none;
+}
+
+.urouro-sumo-status.is-waiting {
+  color: #64748b;
+  background: rgba(248, 250, 252, 0.9);
+  border-color: rgba(148, 163, 184, 0.4);
+  opacity: 0.85;
+}
+
 .urouro-name .urouro-petname-badge {
   width: 11px;
   height: 11px;
@@ -4256,14 +4282,77 @@ body.famicom-mode .urouro-notif-panel .event {
 /* 土俵は平らな上面として描く。縁は低く、力士が上に立つ。
    overflow:hidden にすると帽子・頭が切れて「穴の中」に見えるので使わない */
 .urouro-sumo-dohyo {
+  --sumo-dohyo-edge: #c9a86a;
+  --sumo-dohyo-in: #f8ecd2;
+  --sumo-dohyo-mid: #f3e2c2;
+  --sumo-dohyo-out: #e8cf9f;
+  --sumo-dohyo-ring: rgba(185, 141, 79, 0.55);
   position: relative;
   width: 264px;
   height: 128px;
   margin: 36px auto 18px;
-  border: 3px solid #c9a86a;
+  border: 3px solid var(--sumo-dohyo-edge);
   border-radius: 50%;
-  background: radial-gradient(ellipse at 50% 42%, #f8ecd2 0%, #f3e2c2 62%, #e8cf9f 100%);
-  box-shadow: 0 9px 0 #c9a86a, 0 12px 14px rgba(120, 90, 40, 0.25);
+  background: radial-gradient(ellipse at 50% 42%, var(--sumo-dohyo-in) 0%, var(--sumo-dohyo-mid) 62%, var(--sumo-dohyo-out) 100%);
+  box-shadow: 0 9px 0 var(--sumo-dohyo-edge), 0 12px 14px rgba(120, 90, 40, 0.25);
+  transition: border-color 0.6s ease, box-shadow 0.6s ease;
+}
+/* 土俵の色はNPCステージで変わる（進むほど濃く、横綱は紫＋金）。
+   ステージが変わったことが色でも分かるように */
+.urouro-sumo-dohyo.is-stage-1 {
+  --sumo-dohyo-edge: #c9a86a; --sumo-dohyo-in: #f8ecd2;
+  --sumo-dohyo-mid: #f3e2c2; --sumo-dohyo-out: #e8cf9f;
+  --sumo-dohyo-ring: rgba(185, 141, 79, 0.55);
+}
+.urouro-sumo-dohyo.is-stage-2 {
+  --sumo-dohyo-edge: #7fa8a0; --sumo-dohyo-in: #eef6f2;
+  --sumo-dohyo-mid: #d9ebe2; --sumo-dohyo-out: #bcd8cb;
+  --sumo-dohyo-ring: rgba(90, 140, 128, 0.55);
+}
+.urouro-sumo-dohyo.is-stage-3 {
+  --sumo-dohyo-edge: #6f9e5f; --sumo-dohyo-in: #f2f7e4;
+  --sumo-dohyo-mid: #e0edc4; --sumo-dohyo-out: #c2da9c;
+  --sumo-dohyo-ring: rgba(95, 140, 70, 0.55);
+}
+.urouro-sumo-dohyo.is-stage-4 {
+  --sumo-dohyo-edge: #c47b4a; --sumo-dohyo-in: #fdf0e2;
+  --sumo-dohyo-mid: #f7dcbc; --sumo-dohyo-out: #eeb98a;
+  --sumo-dohyo-ring: rgba(180, 110, 60, 0.55);
+}
+.urouro-sumo-dohyo.is-stage-5 {
+  --sumo-dohyo-edge: #b8860b; --sumo-dohyo-in: #f3eafd;
+  --sumo-dohyo-mid: #e2d0f7; --sumo-dohyo-out: #c3a6e8;
+  --sumo-dohyo-ring: rgba(130, 90, 180, 0.55);
+}
+/* ステージ開始バナー（土俵中央に短く重ねる） */
+.urouro-sumo-stage-banner {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 5;
+  margin: 0;
+  padding: 4px 14px;
+  border: 2px solid #8a6d3b;
+  border-radius: 999px;
+  background: rgba(255, 248, 232, 0.92);
+  color: #6b5320;
+  font-size: 1rem;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  animation: urouro-sumo-stage-banner-pop 0.45s ease-out;
+}
+.urouro-sumo-stage-banner.is-stage-5 {
+  border-color: #b8860b;
+  background: rgba(243, 234, 253, 0.94);
+  color: #5b3a8a;
+}
+@keyframes urouro-sumo-stage-banner-pop {
+  0% { transform: translate(-50%, -50%) scale(1.8); opacity: 0; }
+  60% { transform: translate(-50%, -50%) scale(0.96); opacity: 1; }
+  100% { transform: translate(-50%, -50%) scale(1); opacity: 1; }
 }
 /* アトラクトの「挑戦者求む！」は土俵の中央に重ねる */
 .urouro-sumo-attract-call {
@@ -4363,7 +4452,7 @@ body.famicom-mode .urouro-notif-panel .event {
   content: "";
   position: absolute;
   inset: 13px 24px;
-  border: 5px solid rgba(185, 141, 79, 0.55);
+  border: 5px solid var(--sumo-dohyo-ring);
   border-radius: 50%;
   pointer-events: none;
 }
@@ -4725,7 +4814,7 @@ body.famicom-mode .urouro-notif-panel .event {
   40%, 85% { transform: rotate(-96deg); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .urouro-sumo-fighter, .urouro-sumo-kimarite, .urouro-sumo-arm, .urouro-sumo-shadow, .urouro-sumo-attract-call { animation: none; }
+  .urouro-sumo-fighter, .urouro-sumo-kimarite, .urouro-sumo-arm, .urouro-sumo-shadow, .urouro-sumo-attract-call, .urouro-sumo-stage-banner { animation: none; }
 }
 .urouro-sumo-queue, .urouro-sumo-next, .urouro-sumo-streak { font-size: 0.85rem; opacity: 0.85; margin: 6px 0; }
 .urouro-sumo-hands { display: flex; gap: 6px; justify-content: center; align-items: center; flex-wrap: wrap; margin: 8px 0; }
@@ -4755,6 +4844,28 @@ body.famicom-mode .urouro-notif-panel .event {
 .urouro-sumo-hands button.is-gappuri.is-selected { background: #3b82c4; box-shadow: 0 0 0 3px rgba(59, 130, 196, 0.35); }
 .urouro-sumo-hands button.is-inasu.is-selected { background: #2e9e6b; box-shadow: 0 0 0 3px rgba(46, 158, 107, 0.35); }
 .urouro-sumo-hands button.is-idle.is-selected { background: #9aa0a6; border-color: #9aa0a6; box-shadow: 0 0 0 3px rgba(154, 160, 166, 0.35); }
+/* 「なにもしない」と「やめる」は同じ行。なにもしないは中央、
+   やめるは右下（縦に並ぶと間延びするため） */
+.urouro-sumo-hands.urouro-sumo-subrow {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  margin: 0 0 4px;
+}
+.urouro-sumo-subrow button.is-idle { grid-column: 2; }
+.urouro-sumo-subrow .urouro-sumo-quit { grid-column: 3; justify-self: end; }
+/* やめるは控えめに（不戦敗なので主役の手より目立たせない。
+   なにもしないと同じ小ささ） */
+.urouro-sumo-panel button.urouro-sumo-quit {
+  padding: 5px 10px;
+  border: 1px solid #d8c9a8;
+  border-radius: 999px;
+  background: #fff;
+  color: #8a7a55;
+  font: inherit;
+  font-size: 0.8rem;
+}
+.urouro-sumo-quit-row { display: flex; justify-content: flex-end; margin: 4px 0; }
 .urouro-sumo-chosen { font-weight: 700; }
 .urouro-sumo-chosen.is-tsuppari { color: #a93226; }
 .urouro-sumo-chosen.is-gappuri { color: #1f5c8b; }

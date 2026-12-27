@@ -93,6 +93,9 @@ const SFX_PATTERNS = {
   urouroSumoThrow: [[392, 0.04], [523.25, 0.04], [659.25, 0.04], [196, 0.05], [98, 0.1]],
   urouroSumoWin: [[523.25, 0.06], [659.25, 0.06], [783.99, 0.06], [1046.5, 0.16]],
   urouroSumoLose: [[392, 0.07], [329.63, 0.07], [261.63, 0.14]],
+  // ステージ開始の太鼓（ドン・ドン・ジャーン）。決着音の後に鳴って
+  // 次のステージとの区切りになる。BGMは同じ曲が続く
+  urouroSumoStage: [[98, 0.14], [0, 0.04], [98, 0.1], [0, 0.04], [392, 0.08], [523.25, 0.14]],
   // コイン投入のチャリン（確認ボタンで鳴らす）と、報酬のジャラジャラ
   // （決着音の後に続くよう冒頭に休符を置く）
   urouroSumoCoin: [[2093, 0.03], [2637.02, 0.03], [0, 0.03], [2637.02, 0.025], [3520, 0.07]],
@@ -141,6 +144,7 @@ const SFX_KIND_GROUPS = {
   urouroSumoThrow: 'urouro',
   urouroSumoWin: 'urouro',
   urouroSumoLose: 'urouro',
+  urouroSumoStage: 'urouro',
   urouroSumoCoin: 'urouro',
   urouroSumoReward: 'urouro',
   // BGMはパターンではなく sfx-song 再生だが、ON/OFFはうろうろ音グループに従う

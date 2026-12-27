@@ -2423,6 +2423,21 @@ describe('urouro-view', () => {
     // 初戦プレイ料2ウーロ徴収、ステージ1の番付名表示
     expect(view._equipment.uro.spent).toBe(2);
     expect(view.sumoPanelEl.textContent).toContain('ステージ 1/5 前頭うろ丸');
+    // ステージ演出: 土俵の色がステージ1、開始バナー＋太鼓の開始音
+    expect(view.sumoPanelEl.querySelector('.urouro-sumo-dohyo')
+      .classList.contains('is-stage-1')).toBe(true);
+    expect(view.sumoPanelEl.querySelector('.urouro-sumo-stage-banner')
+      .textContent).toContain('ステージ 1/5 前頭うろ丸');
+    expect(sfxKinds).toContain('urouroSumoStage');
+    // 手ボタンは3つが主役。「なにもしない」と「やめる」は同じ行で、
+    // やめるは右端（縦に並ばない）
+    const mainHands = view.sumoPanelEl.querySelectorAll(
+      '.urouro-sumo-hands:not(.urouro-sumo-subrow) [data-sumo-hand]');
+    expect(mainHands.length).toBe(3);
+    const subrow = view.sumoPanelEl.querySelector('.urouro-sumo-subrow');
+    expect(subrow.querySelector('[data-sumo-hand="idle"]')).not.toBeNull();
+    expect(subrow.querySelector('[data-sumo="quit"]')).not.toBeNull();
+    expect(view.sumoPanelEl.querySelectorAll('[data-sumo="quit"]').length).toBe(1);
     expect(view.sumoPanelEl.querySelector('[data-sumo="challenge"]')).toBeNull();
     // 力士はうろびと姿（顔＋体＋まわし）、NPCは番付の格で小さめ＋髷
     const rikishi = view.sumoPanelEl.querySelectorAll('.urouro-sumo-rikishi');
@@ -2697,6 +2712,12 @@ describe('urouro-view', () => {
       `join:cab1:${(Date.now() + 1).toString(36)}:${encodeURIComponent('四人目')}`, '');
     expect(view._sumoQueue.map(e => e.pk)).toEqual([queuePk, queue2Pk]);
     expect(view._sumoMatch.finished).toBe(false);
+    // 広場表示: 対戦中2人は fighting、列は waiting
+    const plaza = view._sumoPlazaStatus();
+    expect(plaza.get(hostPk)).toBe('fighting');
+    expect(plaza.get(rivalPk)).toBe('fighting');
+    expect(plaza.get(queuePk)).toBe('waiting');
+    expect(plaza.get(queue2Pk)).toBe('waiting');
     view._renderSumoPanel();
     expect(view.sumoPanelEl.textContent).toContain('三人目');
     expect(view.sumoPanelEl.textContent).toContain('四人目');
@@ -2991,6 +3012,11 @@ describe('urouro-view', () => {
     expect(view._sumoMatch.players).toEqual([myPk, 'npc-betamyu']);
     expect(sent.some((sig) => sig.startsWith('start:') && sig.endsWith(':3'))).toBe(true);
     expect(view.sumoPanelEl.textContent).toContain('ステージ 3/5 関脇ぼよ丸');
+    // コンティニューでもステージ演出（土俵色・開始バナー）が出る
+    expect(view.sumoPanelEl.querySelector('.urouro-sumo-dohyo')
+      .classList.contains('is-stage-3')).toBe(true);
+    expect(view.sumoPanelEl.querySelector('.urouro-sumo-stage-banner')
+      .textContent).toContain('ステージ 3/5 関脇ぼよ丸');
     // 列に人がいる状態で負けたら次の人の番。コンティニューは出ない
     view._sumoQueue = [{ pk: otherPk, name: '次の人' }];
     view._sumoRewarded = false;

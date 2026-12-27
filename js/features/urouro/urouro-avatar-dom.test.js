@@ -251,6 +251,30 @@ describe('UrouroRenderer write skipping', () => {
     expect(renderer.avatarEntries.get(plain.pubkey).betaChipEl.hidden).toBe(true);
   });
 
+  it('shows sumo status under the name only for fighters and queue', () => {
+    const renderer = makeRenderer();
+    const a = makeAvatar('a'.repeat(64));
+    const b = makeAvatar('b'.repeat(64));
+    const c = makeAvatar('c'.repeat(64));
+    const engine = makeEngine([a, b, c]);
+    renderer.setSumoStatus(new Map([[a.pubkey, 'fighting'], [b.pubkey, 'waiting']]));
+    renderer.sync(engine);
+    const ea = renderer.avatarEntries.get(a.pubkey);
+    const eb = renderer.avatarEntries.get(b.pubkey);
+    const ec = renderer.avatarEntries.get(c.pubkey);
+    expect(ea.sumoStatusEl.hidden).toBe(false);
+    expect(ea.sumoStatusEl.textContent).toContain('うろずもう');
+    expect(eb.sumoStatusEl.hidden).toBe(false);
+    expect(eb.sumoStatusEl.classList.contains('is-waiting')).toBe(true);
+    expect(ec.sumoStatusEl.hidden).toBe(true);
+    expect(ec.sumoStatusEl.textContent).toBe('');
+    // 終わったら消える
+    renderer.setSumoStatus(new Map());
+    renderer.sync(engine);
+    expect(ea.sumoStatusEl.hidden).toBe(true);
+    expect(ea.sumoStatusEl.textContent).toBe('');
+  });
+
   it('dims the beta chip while the latest action is production-origin', () => {
     vi.useFakeTimers();
     const base = new Date('2026-12-20T17:40:00+09:00').getTime();

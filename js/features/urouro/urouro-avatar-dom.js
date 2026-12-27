@@ -709,6 +709,7 @@ export class UrouroRenderer {
     this.stageEl.appendChild(this.fxLayer);
 
     this.avatarEntries = new Map();
+    this._sumoStatus = new Map(); // pubkey -> 'fighting' | 'waiting'
     this.dropEls = new Map();
     this.bonfireEls = new Map();
     this.projectileEls = new Map();
@@ -1276,8 +1277,15 @@ export class UrouroRenderer {
     betaChipEl.hidden = true;
     const nameTextEl = document.createElement('span');
     nameTextEl.className = 'urouro-name-text';
+    // うろずもう中表示: 名前ピルの下に小さく絶対配置するので、
+    // 名前の幅・位置は動かない。対戦中／順番待ちの人だけに出る
+    const sumoStatusEl = document.createElement('span');
+    sumoStatusEl.className = 'urouro-sumo-status';
+    sumoStatusEl.setAttribute('aria-hidden', 'true');
+    sumoStatusEl.hidden = true;
     nameEl.appendChild(nameTextEl);
     nameEl.appendChild(betaChipEl);
+    nameEl.appendChild(sumoStatusEl);
 
     charBtn.appendChild(shadow);
     charBtn.appendChild(bodyWrap);
@@ -1301,6 +1309,7 @@ export class UrouroRenderer {
       nameEl,
       nameTextEl,
       betaChipEl,
+      sumoStatusEl,
       shadow,
       bodyParts,
       lastSpeechEventId: null,
@@ -1824,6 +1833,11 @@ export class UrouroRenderer {
    * エンジン状態を DOM に同期する
    * @param {import('./urouro-engine.js').UrouroEngine} engine
    */
+  // うろずもうの在席表示（対戦中／順番待ち）。観戦者は合図が無いので出ない
+  setSumoStatus(status) {
+    this._sumoStatus = status instanceof Map ? status : new Map(Object.entries(status || {}));
+  }
+
   sync(engine) {
     if (!engine) return;
     const nowMs = Date.now();
@@ -1972,6 +1986,20 @@ export class UrouroRenderer {
           entry.betaChipEl.hidden = true;
           entry._betaChipBase = null;
           entry._betaChipAt = null;
+        }
+      }
+      if (entry.sumoStatusEl) {
+        const status = this._sumoStatus.get(av.pubkey) || '';
+        const key = status === 'fighting' ? 'urouro.sumo.plazaFighting'
+          : status === 'waiting' ? 'urouro.sumo.plazaWaiting' : '';
+        const translated = key ? t(key) : '';
+        const label = !key ? '' : (translated && translated !== key ? translated
+          : (status === 'fighting' ? 'うろずもう中…' : 'うろずもう待ち…'));
+        if (entry._sumoStatusLabel !== label) {
+          entry._sumoStatusLabel = label;
+          entry.sumoStatusEl.textContent = label;
+          entry.sumoStatusEl.hidden = !label;
+          entry.sumoStatusEl.classList.toggle('is-waiting', status === 'waiting');
         }
       }
       this._syncEquipment(entry, av);
