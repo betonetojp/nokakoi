@@ -232,7 +232,7 @@ const FALLBACK_TEXT = {
   'urouro.sumo.bgm': 'BGMのオン・オフ',
   'urouro.sumo.joinPending': '乱入を伝えたよ。主の確定を待ってる…',
   'urouro.sumo.leaveQueue': '列から抜ける',
-  'urouro.sumo.quit': 'やめる',
+  'urouro.sumo.quit': '退出',
   'urouro.sumo.queue': '順番待ち: {names}',
   'urouro.sumo.queuePos': '（{n}番目）',
   'urouro.sumo.next': '次は {a} vs {b}',
@@ -254,6 +254,11 @@ const FALLBACK_TEXT = {
   'urouro.sumo.continue': 'コンティニュー',
   'urouro.sumo.close': '閉じる',
   'urouro.sumo.stage': 'ステージ {n}/{max} {name}',
+  'urouro.sumo.npc1': '前頭うろ丸',
+  'urouro.sumo.npc2': '小結ころ丸',
+  'urouro.sumo.npc3': '関脇ぼよ丸',
+  'urouro.sumo.npc4': '大関つよ丸',
+  'urouro.sumo.npc5': '横綱うろの富士',
   'urouro.sumo.fee': 'プレイ料 {n}ウーロ',
   'urouro.sumo.coinConfirm': '{n}ウーロ払いますか？',
   'urouro.sumo.coinConfirmJoin': '{n}ウーロ払って乱入しますか？',
@@ -3642,8 +3647,9 @@ class UrouroController {
   }
 
   _sumoNpcName(stage) {
+    // 番付・名前は表示言語で切り替える（英: Maegashira Uromaru 等）
     const st = sumoNpcStage(stage || this._sumoStage || 1);
-    return `${st.rank}${st.name}`;
+    return tr(`urouro.sumo.npc${st.stage}`);
   }
 
   _sumoDisplayName(pk) {
@@ -3965,7 +3971,7 @@ class UrouroController {
 
   // パネルを閉じる（×・外側タップ・Esc・他のパネルを開く、の共通経路。
   // 他のパネルと同じルール）。下部の「やめる」ボタンは廃止し、自分の
-  // 試合中だけ不戦敗用の「やめる」を残す。
+  // 試合中だけ不戦敗用の「退出」を残す。
   // 誤閉じ配慮: 自分の試合中は閉じても不戦敗にせず、パネルを隠すだけ
   // （試合は進み、手を出さなければ「なにもしない」扱い。アクションから
   // 開き直せば戻れる。コインイベント開始時・タブ離脱時と同じ扱い）。
@@ -4535,7 +4541,7 @@ class UrouroController {
       mawashi = ['#8a8f98', '#5b7fa6', '#3f6b4f', '#7a3b5e', '#c9a227'][stage - 1];
       bodyStyle = `background:${body};border-color:${edge}`;
       footColor = edge;
-      const glyph = escapeHtml(this._sumoNpcName(stage).slice(-3, -2) || 'う');
+      const glyph = escapeHtml(sumoNpcStage(stage).glyph || 'う');
       faceHtml = `<span class="urouro-sumo-face is-npc" style="background:${body};border-color:${edge}">${glyph}</span>`;
       extra = '<span class="urouro-sumo-topknot" aria-hidden="true"></span>';
     } else {
@@ -4775,8 +4781,8 @@ class UrouroController {
         html += '<div class="urouro-sumo-hands">'
           + ['tsuppari', 'gappuri', 'inasu'].map(handBtn).join('')
           + '</div>';
-        // 「なにもしない」と不戦敗の「やめる」は同じ行にまとめる。
-        // なにもしないは中央、やめるは右下（縦に並ぶと間延びするため）
+        // 「なにもしない」と不戦敗の「退出」は同じ行にまとめる。
+        // なにもしないは中央、退出は右下（縦に並ぶと間延びするため）
         sumoQuitInSubrow = true;
         html += '<div class="urouro-sumo-hands urouro-sumo-subrow">'
           + handBtn('idle')
@@ -4823,7 +4829,7 @@ class UrouroController {
     } else if (queue.some(e => e.pk === me)) {
       html += `<button type="button" data-sumo="leave">${escapeHtml(tr('urouro.sumo.leaveQueue'))}</button> `;
     }
-    // 「やめる」は自分の試合中だけ（不戦敗）。手ボタンが出ている間は
+    // 「退出」は自分の試合中だけ（不戦敗）。手ボタンが出ている間は
     // 「なにもしない」と同じ行の右端にあり、それ以外の試合中（乱入で
     // 中断されたNPC戦の待ち等）は右下に出す。それ以外で閉じるのは
     // 右上の×・外側タップ・Esc・他のパネルを開く、の共通ルール

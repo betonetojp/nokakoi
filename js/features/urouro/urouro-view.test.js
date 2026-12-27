@@ -2437,6 +2437,15 @@ describe('urouro-view', () => {
     const subrow = view.sumoPanelEl.querySelector('.urouro-sumo-subrow');
     expect(subrow.querySelector('[data-sumo-hand="idle"]')).not.toBeNull();
     expect(subrow.querySelector('[data-sumo="quit"]')).not.toBeNull();
+    expect(subrow.querySelector('[data-sumo="quit"]').textContent).toBe('退出');
+    // 英語では退出=Exit、NPCの番付・名前も英語
+    const enDict = JSON.parse(readFileSync(join(process.cwd(), 'public/i18n/en.json'), 'utf8'));
+    const jaDict = JSON.parse(readFileSync(join(process.cwd(), 'public/i18n/ja.json'), 'utf8'));
+    expect(enDict['urouro.sumo.quit']).toBe('Exit');
+    expect(jaDict['urouro.sumo.quit']).toBe('退出');
+    expect(enDict['urouro.sumo.npc1']).toBe('Maegashira Uromaru');
+    expect(enDict['urouro.sumo.npc5']).toBe('Yokozuna Uro-no-Fuji');
+    expect(jaDict['urouro.sumo.npc5']).toBe('横綱うろの富士');
     expect(view.sumoPanelEl.querySelectorAll('[data-sumo="quit"]').length).toBe(1);
     expect(view.sumoPanelEl.querySelector('[data-sumo="challenge"]')).toBeNull();
     // 力士はうろびと姿（顔＋体＋まわし）、NPCは番付の格で小さめ＋髷
@@ -3391,7 +3400,7 @@ describe('urouro-view', () => {
     }
   });
 
-  it('うろずもう: 閉じるのは×・余白・他パネルと同じルール、試合中だけ「やめる」が残る', async () => {
+  it('うろずもう: 閉じるのは×・余白・他パネルと同じルール、試合中だけ「退出」が残る', async () => {
     const myPk = 'e'.repeat(64);
     const hostPk = 'a'.repeat(64);
     const rivalPk = 'b'.repeat(64);

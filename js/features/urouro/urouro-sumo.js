@@ -58,11 +58,11 @@ export const SUMO_CONTINUE_FEE = 1;
  * 同じ手の連打は依然として弱く、読み返し一辺倒でも勝ち切れない。
  */
 export const SUMO_NPC_STAGES = [
-  { rank: '前頭', name: 'うろ丸', readRate: 0, idleRate: 0.25 },
-  { rank: '小結', name: 'ころ丸', readRate: 0.15, idleRate: 0.15 },
-  { rank: '関脇', name: 'ぼよ丸', readRate: 0.3, idleRate: 0.08 },
-  { rank: '大関', name: 'つよ丸', readRate: 0.45, sameRate: 0.35, idleRate: 0.03 },
-  { rank: '横綱', name: 'うろの富士', readRate: 0.4, sameRate: 0.35, idleRate: 0 }
+  { rank: '前頭', name: 'うろ丸', glyph: 'う', readRate: 0, idleRate: 0.25 },
+  { rank: '小結', name: 'ころ丸', glyph: 'こ', readRate: 0.15, idleRate: 0.15 },
+  { rank: '関脇', name: 'ぼよ丸', glyph: 'ぼ', readRate: 0.3, idleRate: 0.08 },
+  { rank: '大関', name: 'つよ丸', glyph: 'つ', readRate: 0.45, sameRate: 0.35, idleRate: 0.03 },
+  { rank: '横綱', name: 'うろの富士', glyph: 'の', readRate: 0.4, sameRate: 0.35, idleRate: 0 }
 ];
 export const SUMO_MAX_STAGE = SUMO_NPC_STAGES.length;
 export function sumoNpcStage(stage) {

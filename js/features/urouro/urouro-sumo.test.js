@@ -287,6 +287,9 @@ describe('urouro-sumo', () => {
     expect(SUMO_PLAY_FEE).toBe(1);
     expect(sumoNpcStage(1).rank).toBe('前頭');
     expect(sumoNpcStage(SUMO_MAX_STAGE).rank).toBe('横綱');
+    // 顔の1文字は表示言語によらず同じ（英語名でも崩れない）
+    expect(sumoNpcStage(1).glyph).toBe('う');
+    expect(sumoNpcStage(SUMO_MAX_STAGE).glyph).toBe('の');
     expect(sumoNpcStage(99).stage).toBe(SUMO_MAX_STAGE);
     const won = { ...createSumoMatch('m', 'aaaa', SUMO_NPC_ID, 0), finished: true, winner: 0 };
     expect(sumoNextPairing(won, [], SUMO_MAX_STAGE).cleared).toBe(true);
