@@ -6,6 +6,9 @@
 // 15%の決定的すかしが入り、相手は勢い余って2歩よろける。
 // がっぷりが いなす に勝つときは20%の決定的な投げが決まり、土俵の
 // 真ん中でも土がついて即決着する（決まり手: 投げ／押し出し／すかし等）。
+// なにもしない側はどの手にも押されるが、相手のどの手に対しても15%で
+// 投げを決める目がある（裏技なので表の説明には書かない）。3回続けると
+// 不戦敗になるため、連打しても勝率は約39%止まりで無双はできない。
 // 土俵際（|pos| が上限）まで押されても、1試合1回だけ「よろよろの踏ん張り」
 // で1歩戻って踏みとどまる。次に押し出されたら負け。
 // 3回なにもしない（時間切れ含む）と不戦敗。両者同時なら引き分け。
@@ -29,6 +32,11 @@ export const SUMO_IDLE_FORFEIT = 3;
 export const SUMO_SUKASHI_RATE = 0.15;
 /** がっぷりが いなす に勝ったときに投げが決まる確率 */
 export const SUMO_THROW_RATE = 0.2;
+/**
+ * なにもしない側が相手のどの手に対しても投げを決める確率（裏技）。
+ * 失敗すれば1歩押され、3回で不戦敗。連打の勝率は 1-(1-0.15)^3 ≒ 39%。
+ */
+export const SUMO_IDLE_THROW_RATE = 0.15;
 export const SUMO_REWARD_WIN = 3;
 export const SUMO_REWARD_LOSE = 0;
 /** NPCステージは勝っても報酬なし。横綱までクリアしたときだけ5ウーロ */
@@ -78,9 +86,15 @@ export function sumoSukashi(matchId, turn) {
 }
 
 /** 投げが決まるか（試合ID＋ターンで決定的。全員の画面で同じ） */
-export function sumoThrow(matchId, turn) {
+export function sumoThrow(matchId, turn, rate = SUMO_THROW_RATE) {
   const h = sumoHash32(`sumo-throw:${matchId}:${turn}`);
-  return (h % 1000) / 1000 < SUMO_THROW_RATE;
+  return (h % 1000) / 1000 < rate;
+}
+
+/** なにもしない側の投げが決まるか（試合ID＋ターンで決定的） */
+export function sumoIdleThrow(matchId, turn) {
+  const h = sumoHash32(`sumo-idle-throw:${matchId}:${turn}`);
+  return (h % 1000) / 1000 < SUMO_IDLE_THROW_RATE;
 }
 
 export function createSumoMatch(matchId, playerA, playerB, startedAtMs) {
@@ -117,6 +131,7 @@ export function resolveSumoTurn(state, handA, handB) {
   let push = 0; // 正=Aが押す
   let sukashi = false;
   let thrown = false;
+  let thrower = null;
   let turnWinner = null;
   if (hands[0] !== 'idle' && hands[1] !== 'idle' && hands[0] !== hands[1]) {
     if (BEATS[hands[0]] === hands[1]) turnWinner = 0;
@@ -136,17 +151,24 @@ export function resolveSumoTurn(state, handA, handB) {
       sukashi = true;
       push *= 2;
     }
-    // 投げ: がっぷりで組み合った相手（いなす）を投げて土をつける
+    // 投げ: がっぷりで組み合った相手（いなす）を投げて土をつける。
+    // なにもしない側は押されるが、相手のどの手に対しても投げを
+    // 決める目がある（投げるのはなにもしない側。裏技）
     if (winnerHand === 'gappuri' && loserHand === 'inasu'
       && sumoThrow(state.matchId, state.turn)) {
       thrown = true;
+      thrower = turnWinner;
+    } else if (loserHand === 'idle'
+      && sumoIdleThrow(state.matchId, state.turn)) {
+      thrown = true;
+      thrower = 1 - turnWinner;
     }
   }
   next.pos = state.pos + push;
   let bracedNow = null;
   if (thrown) {
     next.finished = true;
-    next.winner = turnWinner;
+    next.winner = thrower;
     next.kimarite = 'throw';
   }
   // 土俵際の踏ん張り（1試合1回だけ）
@@ -187,6 +209,7 @@ export function resolveSumoTurn(state, handA, handB) {
     push,
     sukashi,
     thrown,
+    thrower,
     kimarite: next.finished ? next.kimarite : null,
     bracedNow,
     pos: next.pos

@@ -2466,16 +2466,18 @@ describe('urouro-view', () => {
     }
 
     // tick 再描画で手ボタンが作り直されず、選んだ手が分かる。NPC戦でも手を知らせる
-    const handBtn = view.sumoPanelEl.querySelector('[data-sumo-hand="gappuri"]');
+    // （NPCがなにもしないターンなので、がっぷりだと投げで決着してしまう。
+    //   モーション確認はつっぱりで行う）
+    const handBtn = view.sumoPanelEl.querySelector('[data-sumo-hand="tsuppari"]');
     view._renderSumoPanel();
-    expect(view.sumoPanelEl.querySelector('[data-sumo-hand="gappuri"]')).toBe(handBtn);
+    expect(view.sumoPanelEl.querySelector('[data-sumo-hand="tsuppari"]')).toBe(handBtn);
     handBtn.click();
     // 両者選択で即解決して次のターンへ
     expect(view._sumoMatch.turn).toBe(2);
-    // 直前ターンの手でモーションが付く（がっぷり=組み合って揺れる）
+    // 直前ターンの手でモーションが付く（つっぱり=押し込む）
     expect(view.sumoPanelEl.querySelector('.urouro-sumo-rikishi.is-a .urouro-sumo-fighter')
-      .classList.contains('is-motion-gappuri')).toBe(true);
-    expect(sent.some(([s]) => s.startsWith('hand:') && s.endsWith(':1:gappuri'))).toBe(true);
+      .classList.contains('is-motion-tsuppari')).toBe(true);
+    expect(sent.some(([s]) => s.startsWith('hand:') && s.endsWith(':1:tsuppari'))).toBe(true);
 
     // 観戦者が乱入するとNPC戦は中断されて即対人戦になる（決着待ちなし）
     const cabinetId = view._sumoCabinetId;
@@ -3249,6 +3251,26 @@ describe('urouro-view', () => {
       // BGM中に入ったリクエストはキューに溜まるだけ
       view._enqueueJukebox({ naddr: 'naddr1next', title: '次の曲', song: jukeSong, by: myPk, own: true });
       expect(view._jukeboxQueue.map(e => e.title)).toEqual(['次の曲']);
+      expect(isSfxSongPlaybackWithButton(view.sumoBgmBtnEl)).toBe(true);
+
+      // BGMオフボタン: 止まってジュークボックスが戻り、設定が保存される
+      const bgmBtn = view.sumoPanelEl.querySelector('[data-sumo="bgm"]');
+      expect(bgmBtn).toBeTruthy();
+      expect(bgmBtn.getAttribute('aria-pressed')).toBe('true');
+      bgmBtn.click();
+      expect(view._sumoBgmMuted).toBe(true);
+      expect(localStorage.getItem('urouro-sumo-bgm')).toBe('off');
+      expect(view._sumoBgmOn).toBe(false);
+      expect(isSfxSongPlaybackWithButton(view.sumoBgmBtnEl)).toBe(false);
+      expect(view._jukeboxCurrent.title).toBe('広場の曲');
+      expect(isSfxSongPlaybackWithButton(view.jukeboxPlayBtnEl)).toBe(true);
+      expect(view.sumoPanelEl.querySelector('[data-sumo="bgm"]')
+        .getAttribute('aria-pressed')).toBe('false');
+      // もう一度押すとBGMに戻る
+      view.sumoPanelEl.querySelector('[data-sumo="bgm"]').click();
+      expect(view._sumoBgmMuted).toBe(false);
+      expect(localStorage.getItem('urouro-sumo-bgm')).toBe('on');
+      expect(view._sumoBgmOn).toBe(true);
       expect(isSfxSongPlaybackWithButton(view.sumoBgmBtnEl)).toBe(true);
 
       // 閉じるとBGMが止まり、一時停止していた曲が戻る

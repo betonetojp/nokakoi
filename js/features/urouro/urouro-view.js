@@ -221,6 +221,7 @@ const FALLBACK_TEXT = {
   'urouro.sumo.join': '乱入する',
   'urouro.sumo.challenger': '挑戦者現る！',
   'urouro.sumo.attract': '挑戦者求む！',
+  'urouro.sumo.bgm': 'BGMのオン・オフ',
   'urouro.sumo.joinPending': '乱入を伝えたよ。主の確定を待ってる…',
   'urouro.sumo.leaveQueue': '列から抜ける',
   'urouro.sumo.quit': 'やめる',
@@ -691,6 +692,7 @@ const UROURO_SHOP_PAGES = [
 const UROURO_SHOP_NEW_ITEM_IDS = ['faceFrameCircle', 'faceFrameStar', 'faceFrameHeart'];
 const UROURO_SHOP_SEEN_KEY = 'urouro-shop-seen-new';
 const UROURO_ZUKAN_SORT_KEY = 'urouro-zukan-sort';
+const UROURO_SUMO_BGM_KEY = 'urouro-sumo-bgm';
 
 const UROURO_HISTORY_HEIGHT_KEY = 'urouro-history-height';
 const UROURO_HISTORY_MIN_HEIGHT = 96;
@@ -963,6 +965,9 @@ class UrouroController {
     this._jukeboxLastRemoteAt = new Map();
     // うろずもうBGM中はジュークボックスを一時停止し、閉じたら戻す
     this._sumoBgmOn = false;
+    // BGMオフボタン（端末に保存。オフの間はジュークボックスがそのまま鳴る）
+    this._sumoBgmMuted = false;
+    try { this._sumoBgmMuted = localStorage.getItem(UROURO_SUMO_BGM_KEY) === 'off'; } catch (_e) { }
     this._jukeboxSuspendedBySumo = null;
     this._jukeboxError = '';
     this._jukeboxInputValue = '';
@@ -3348,9 +3353,19 @@ class UrouroController {
   // ジュークボックスとは同時には鳴らない。鳴っていた曲は一時停止扱いに
   // して、パネルを閉じたら頭から戻す。BGM中に入ったリクエストはキューに
   // 溜めて、閉じてから流す。
+  _toggleSumoBgm() {
+    this._sumoBgmMuted = !this._sumoBgmMuted;
+    try {
+      localStorage.setItem(UROURO_SUMO_BGM_KEY, this._sumoBgmMuted ? 'off' : 'on');
+    } catch (_e) { }
+    this._syncSumoBgm();
+    this._renderSumoPanel();
+  }
+
   _syncSumoBgm(resumeJukebox = true) {
     const visible = !!(this.sumoPanelEl && !this.sumoPanelEl.hidden);
-    if (visible && !this._sumoBgmOn) {
+    const wantBgm = visible && !this._sumoBgmMuted;
+    if (wantBgm && !this._sumoBgmOn) {
       if (!isFamicomSfxEnabled() || !isFamicomSfxKindEnabled('urouroSumoBgm')) return;
       if (!this.sumoBgmBtnEl) return;
       const song = sanitizeSfxSong(sumoBgmSong());
@@ -3365,7 +3380,7 @@ class UrouroController {
       this._sumoBgmOn = true;
       this._jukeboxSuspendedBySumo = this._jukeboxCurrent || null;
       this._syncJukeboxUi();
-    } else if (!visible && this._sumoBgmOn) {
+    } else if (!wantBgm && this._sumoBgmOn) {
       this._sumoBgmOn = false;
       // 自分のBGMだけ止める（別の曲が割り込んでいたら触らない）
       if (isSfxSongPlaybackWithButton(this.sumoBgmBtnEl)) stopSfxSongPlayback();
@@ -4400,7 +4415,11 @@ class UrouroController {
     };
     const againHtml = () => `<button type="button" data-sumo="again">${escapeHtml(tr('urouro.sumo.again'))}</button>`
       + ` <span class="urouro-sumo-fee">${escapeHtml(tr('urouro.sumo.fee', { n: SUMO_PLAY_FEE }))}</span>`;
-    let html = `<div class="urouro-sumo-title">${escapeHtml(tr('urouro.sumo.title'))}</div>`;
+    let html = `<div class="urouro-sumo-title"><span>${escapeHtml(tr('urouro.sumo.title'))}</span>`
+      + `<button type="button" class="urouro-sumo-bgm-toggle" data-sumo="bgm"`
+      + ` aria-pressed="${this._sumoBgmMuted ? 'false' : 'true'}"`
+      + ` aria-label="${escapeHtml(tr('urouro.sumo.bgm'))}">`
+      + `${this._sumoBgmMuted ? '🔇' : '♪'} BGM ${this._sumoBgmMuted ? 'OFF' : 'ON'}</button></div>`;
     if (!cabinetConfirm && !attractMatch && match && match.players.includes(SUMO_NPC_ID)) {
       html += `<p class="urouro-sumo-stage">${escapeHtml(tr('urouro.sumo.stage', {
         n: this._sumoStage || 1, max: SUMO_MAX_STAGE, name: this._sumoNpcName()
@@ -4578,6 +4597,7 @@ class UrouroController {
         else if (act === 'again') this._sumoAskCoin('cabinet');
         else if (act === 'coin') this._sumoConfirmCoin();
         else if (act === 'coin-cancel') this._sumoCancelCoin();
+        else if (act === 'bgm') this._toggleSumoBgm();
         else if (act === 'close') this._sumoStop();
       });
     });

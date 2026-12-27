@@ -4,6 +4,8 @@ import {
   resolveSumoTurn,
   sumoSukashi,
   sumoThrow,
+  sumoIdleThrow,
+  SUMO_IDLE_THROW_RATE,
   sumoRewardFor,
   forfeitSumoMatch,
   sumoNextPairing,
@@ -42,7 +44,8 @@ describe('urouro-sumo', () => {
     for (let i = 0; i < 3; i++) s = resolveSumoTurn(s, 'idle', 'idle');
     expect(s.finished).toBe(true);
     expect(s.winner).toBe('draw');
-    let t = match();
+    // 投げが決まらない試合IDで、不戦敗までの流れを見る
+    let t = createSumoMatch('m2', 'aaaa', 'bbbb', 1000);
     t = resolveSumoTurn(t, 'idle', 'tsuppari');
     t = resolveSumoTurn(t, 'idle', 'tsuppari');
     // 2歩押されて土俵際、踏ん張りで戻る
@@ -104,6 +107,49 @@ describe('urouro-sumo', () => {
     // 投げは組み合わせ限定（つっぱり勝ちでは決まらない）
     const t = match(); t.turn = turn;
     expect(resolveSumoTurn(t, 'tsuppari', 'gappuri').finished).toBe(false);
+  });
+
+  it('なにもしない側は相手のどの手に対しても15%で投げを決める（裏技）', () => {
+    expect(SUMO_IDLE_THROW_RATE).toBe(0.15);
+    let hits = 0;
+    for (let turn = 1; turn <= 1000; turn++) {
+      if (sumoIdleThrow('match-x', turn)) hits += 1;
+      expect(sumoIdleThrow('match-x', turn)).toBe(sumoIdleThrow('match-x', turn));
+    }
+    expect(hits).toBeGreaterThan(100);
+    expect(hits).toBeLessThan(200);
+    // 連打しても3回で不戦敗なので、勝率は 1-(1-0.15)^3 ≒ 39% 止まり
+    expect(1 - (1 - SUMO_IDLE_THROW_RATE) ** 3).toBeLessThan(0.4);
+    let turn = 1;
+    while (!sumoIdleThrow('m1', turn)) turn += 1;
+    // どの技にも弱い（押される）けど、どの技も投げやすい:
+    // 相手がつっぱり・がっぷり・いなすのどれでも、なにもしない側が投げて勝つ
+    for (const hand of ['tsuppari', 'gappuri', 'inasu']) {
+      const a = match(); a.turn = turn;
+      const ra = resolveSumoTurn(a, 'idle', hand);
+      expect(ra.finished).toBe(true);
+      expect(ra.winner).toBe(0);
+      expect(ra.kimarite).toBe('throw');
+      expect(ra.lastResult.thrower).toBe(0);
+      // B側がなにもしない場合も同じ
+      const b = match(); b.turn = turn;
+      const rb = resolveSumoTurn(b, hand, 'idle');
+      expect(rb.finished).toBe(true);
+      expect(rb.winner).toBe(1);
+      expect(rb.kimarite).toBe('throw');
+      expect(rb.lastResult.thrower).toBe(1);
+    }
+    // 両者なにもしないでは投げは起きない
+    const d = match(); d.turn = turn;
+    expect(resolveSumoTurn(d, 'idle', 'idle').finished).toBe(false);
+    // 投げが決まらなければ、なにもしない側が1歩押される
+    let missTurn = 1;
+    while (sumoIdleThrow('m1', missTurn)) missTurn += 1;
+    const e = match(); e.turn = missTurn;
+    const re = resolveSumoTurn(e, 'idle', 'tsuppari');
+    expect(re.finished).toBe(false);
+    expect(re.pos).toBe(-1);
+    expect(re.lastResult.thrown).toBe(false);
   });
 
   it('決まり手: 押し出し／すかし／不戦勝／判定', () => {
