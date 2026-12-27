@@ -1,3 +1,5 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { applyBetaPwaAssets } from './beta-pwa.js';
 
@@ -61,5 +63,15 @@ describe('applyBetaPwaAssets', () => {
     const doc = fakeDoc();
     expect(applyBetaPwaAssets(doc, 'localhost')).toBe(false);
     expect(doc.links.manifest.attrs.href).toBe('manifest.json');
+  });
+
+  it('beta-manifest.js は public/ に置いて dist へそのまま同梱する', () => {
+    const root = process.cwd();
+    expect(existsSync(join(root, 'public/beta-manifest.js'))).toBe(true);
+    const indexHtml = readFileSync(join(root, 'index.html'), 'utf8');
+    expect(indexHtml).toContain('<script src="beta-manifest.js" data-cfasync="false"></script>');
+    expect(indexHtml).not.toContain('./js/boot/beta-manifest.js');
+    const sw = readFileSync(join(root, 'public/sw.js'), 'utf8');
+    expect(sw).toContain("'beta-manifest.js'");
   });
 });

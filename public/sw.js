@@ -5,7 +5,7 @@
 
 // バージョンは js/config/version.js で一元管理
 // (リリース時は `npm run version:update` で自動同期されます)
-const CACHE_VERSION = 'v2.5.61';
+const CACHE_VERSION = 'v2.5.62';
 const CACHE_NAME = `nokakoi-${CACHE_VERSION}`;
 
 // ローカル開発時のみ詳細ログを有効化
@@ -28,6 +28,7 @@ const STATIC_ASSETS = [
   'index.html',
   'manifest.json',
   'manifest-beta.json',
+  'beta-manifest.js',
   'icon/nokakoi-192.png',
   'icon/nokakoi-512.png',
   'icon/nokakoi-beta-192.png',
