@@ -4194,7 +4194,16 @@ body.famicom-mode .urouro-notif-panel .event {
   60% { transform: scale(0.94); opacity: 1; }
   100% { transform: scale(1); opacity: 1; }
 }
-.urouro-sumo-coin-confirm { font-size: 1.05rem; font-weight: 700; margin: 10px 0 8px; }
+/* コイン投入の確認は「もう一回」／乱入ボタンがあった位置に枠付きで出す */
+.urouro-sumo-coin-box {
+  margin: 16px 0 10px;
+  padding: 14px 10px;
+  border: 2px dashed #c9a86a;
+  border-radius: 12px;
+  background: #fff8e8;
+}
+.urouro-sumo-coin-confirm { font-size: 1.05rem; font-weight: 700; margin: 0 0 10px; }
+.urouro-sumo-coin-box button { font-size: 0.95rem; padding: 6px 12px; white-space: nowrap; }
 .urouro-sumo-names { display: flex; justify-content: space-between; font-size: 0.85rem; }
 /* 土俵は平らな上面として描く。縁は低く、力士が上に立つ。
    overflow:hidden にすると帽子・頭が切れて「穴の中」に見えるので使わない */
