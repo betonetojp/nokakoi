@@ -92,10 +92,11 @@ describe('urouro-lottery config', () => {
 });
 
 describe('lotteryTicketsForStake', () => {
-  it('賭け金で枚数が決まる（10=1、30=2、100=3）', () => {
+  it('賭け金で枚数が決まる（10=1、30=2、100=3、300=4）', () => {
     expect(lotteryTicketsForStake(10)).toBe(1);
     expect(lotteryTicketsForStake(30)).toBe(2);
     expect(lotteryTicketsForStake(100)).toBe(3);
+    expect(lotteryTicketsForStake(300)).toBe(4);
     expect(lotteryTicketsForStake(0)).toBe(0);
     expect(lotteryTicketsForStake(9)).toBe(0);
   });

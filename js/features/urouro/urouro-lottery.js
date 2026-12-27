@@ -7,7 +7,7 @@
 //   （最終日21:00 JST）で、看板のお知らせを開いた時に判明する。
 //   12月は「年末ジャンボうろくじ」で賞品が特大になる。
 //
-//   入手: 投資の賭け金で枚数が決まる（10ウーロ=1枚、30=2枚、100=3枚）。
+//   入手: 投資の賭け金で枚数が決まる（10ウーロ=1枚、30=2枚、100=3枚、300=4枚）。
 //   見学予想は対象外。注文を変更した場合はその日の最終賭け金で枚数が
 //   確定する（番号は先頭から残る）。広場のドロップでもまれに落ちる
 //   （1日1枚まで）。
@@ -132,9 +132,10 @@ export function isLotteryWindowDate(dateKey, config) {
   return dateKey >= config.startDate && dateKey <= config.endDate;
 }
 
-/** 賭け金 → うろくじ枚数（10=1枚、30=2枚、100=3枚） */
+/** 賭け金 → うろくじ枚数（10=1枚、30=2枚、100=3枚、300=4枚） */
 export function lotteryTicketsForStake(stake) {
   const s = Math.floor(Number(stake) || 0);
+  if (s >= 300) return 4;
   if (s >= 100) return 3;
   if (s >= 30) return 2;
   if (s >= 10) return 1;

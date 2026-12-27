@@ -13,7 +13,7 @@
 //   にぎわい: にぎわい成分そのもの（統計で公開済みの材料として読める）
 //
 // 注文と精算:
-//   その日のうちに「あがる／さがる」と賭け金（上限100・残高まで）を決める。
+//   その日のうちに「あがる／さがる」と賭け金（上限300・残高まで）を決める。
 //   賭け金は注文時に spent へ預け（エスクロー）、翌日以降の入場時に
 //   「預け金＋増減」を earned へ返す。増減 = 賭け金 × 変動率（向きが逆なら
 //   マイナス）。変動率は最大±70%なので払い戻しがマイナスになることはない。
@@ -35,9 +35,9 @@
 import { jstDateKey, sanitizeUro, uroBalance, URO_COUNTER_MAX } from './urouro-equipment.js';
 
 /** 賭け金の上限（ウーロ） */
-export const INVEST_MAX_STAKE = 100;
+export const INVEST_MAX_STAKE = 300;
 /** 賭け金の選択肢 */
-export const INVEST_STAKE_CHOICES = [10, 30, 100];
+export const INVEST_STAKE_CHOICES = [10, 30, 100, 300];
 /** 投資記録を保持する日数（直近分だけ残す） */
 export const INVEST_KEEP_DAYS = 30;
 

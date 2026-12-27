@@ -96,10 +96,10 @@ describe('investmentSettleDelta', () => {
     expect(investmentSettleDelta(10, 'up', 4)).toBe(0);
   });
 
-  it('never loses more than the stake and caps the stake at 100', () => {
+  it('never loses more than the stake and caps the stake at 300', () => {
     expect(investmentSettleDelta(100, 'up', -70)).toBe(-70);
     expect(investmentSettleDelta(100, 'up', -150)).toBe(-100);
-    expect(investmentSettleDelta(500, 'up', 10)).toBe(10);
+    expect(investmentSettleDelta(500, 'up', 10)).toBe(30);
     expect(investmentSettleDelta(0, 'up', 50)).toBe(0);
   });
 });
