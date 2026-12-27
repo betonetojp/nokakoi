@@ -1908,7 +1908,11 @@ class UrouroController {
     shopPager.appendChild(shopPrevBtn);
     shopPager.appendChild(shopDots);
     shopPager.appendChild(shopNextBtn);
+    const shopBalanceRow = document.createElement('div');
+    shopBalanceRow.className = 'urouro-shop-balance';
+    shopBalanceRow.appendChild(uroBalanceEl);
     itemBoxShop.appendChild(shopPage);
+    itemBoxShop.appendChild(shopBalanceRow);
     itemBoxShop.appendChild(shopPager);
     // お店の横スワイプでページめくり（ドット・矢印の見た目どおりの操作）。
     // 縦方向が勝つ動きはスクロールとして無視し、めくれた直後の click は
@@ -1940,17 +1944,12 @@ class UrouroController {
         e.stopPropagation();
       }
     }, true);
-    // 残高はアイテムとは分けて最下行に固定
-    const itemBoxBalanceRow = document.createElement('div');
-    itemBoxBalanceRow.className = 'urouro-item-box-balance';
-    itemBoxBalanceRow.appendChild(uroBalanceEl);
     itemBox.appendChild(itemBoxHeader);
     itemBox.appendChild(itemBoxTabs);
     itemBox.appendChild(itemBoxGrid);
     itemBox.appendChild(itemPager);
     itemBox.appendChild(itemBoxEmpty);
     itemBox.appendChild(itemBoxShop);
-    itemBox.appendChild(itemBoxBalanceRow);
 
     // 広場の空きスペースをクリックしたら、Z位置の高い表に見えているものから
     // 1種ずつ閉じる（アクションメニュー→ハイタッチ選択→パネル類→履歴の順）。
@@ -3109,35 +3108,13 @@ class UrouroController {
       return coinImg;
     };
     if (this.uroBalanceEl) {
+      // かばん最下行は残高だけ。レベルとシャワー今月集計は実績タブと
+      // 広場右上に出ているので、ここでは出さずパネルの高さを稼ぐ
       this.uroBalanceEl.replaceChildren();
       const balanceText = document.createElement('span');
       balanceText.textContent = `${balance.toLocaleString()} ${tr('urouro.uroUnit')}`;
-      if (wakari) {
-        const levelText = document.createElement('span');
-        levelText.className = 'urouro-wakari-level';
-        levelText.textContent = tr('urouro.level', { level: wakari.level });
-        this.uroBalanceEl.appendChild(levelText);
-      }
       this.uroBalanceEl.appendChild(makeCoin());
       this.uroBalanceEl.appendChild(balanceText);
-      // コインシャワーの今月集計は、イベントを一度でも経験してから見せる
-      const coinResults = this._equipment && this._equipment.coinEvents
-        ? this._equipment.coinEvents.results : null;
-      if (coinResults && Object.keys(coinResults).length > 0) {
-        const shower = document.createElement('span');
-        shower.className = 'urouro-coin-shower-total';
-        const dot = document.createElement('span');
-        dot.className = 'urouro-coin-shower-dot';
-        shower.appendChild(dot);
-        const showerText = document.createElement('span');
-        showerText.textContent = tr('urouro.coinEvent.monthTotal', {
-          count: coinEventPeriodTotal(
-            this._equipment.coinEvents, jstDateKey(Date.now()).slice(0, 7)
-          )
-        });
-        shower.appendChild(showerText);
-        this.uroBalanceEl.appendChild(shower);
-      }
     }
     if (this.plazaBalanceEl) {
       const show = !!this._equipmentPubkey;
@@ -5168,8 +5145,6 @@ class UrouroController {
       balanceRow.appendChild(el('span', 'urouro-invest-escrow',
         tr('urouro.invest.escrowNote', { stake: todayOrder.escrow })));
     }
-    grid.appendChild(balanceRow);
-
     if (lotteryPage) {
       const before = grid.childElementCount;
       this._renderLotterySection(grid, el);
@@ -5267,6 +5242,7 @@ class UrouroController {
     }
 
     if (readOnly) {
+      grid.appendChild(balanceRow);
       grid.appendChild(el('div', 'urouro-invest-note', tr('urouro.invest.needLogin')));
     } else {
       // 向き
@@ -5336,6 +5312,8 @@ class UrouroController {
           this._renderItemBox();
         }
       });
+      // 残高と預け金は注文ボタンのすぐ上に置く（最上部だと遠い）
+      grid.appendChild(balanceRow);
       grid.appendChild(orderBtn);
     }
 
@@ -5475,6 +5453,19 @@ class UrouroController {
       ? `${tr('urouro.level', { level: wakari.level })}（${tr('urouro.levelMax')}）`
       : `${tr('urouro.level', { level: wakari.level })}（${tr('urouro.levelNext', { count: wakari.toNext })}）`;
     grid.appendChild(levelHead);
+    // シャワー今月集計（かばんフッタから移設）
+    const coinResults = this._equipment && this._equipment.coinEvents
+      ? this._equipment.coinEvents.results : null;
+    if (coinResults && Object.keys(coinResults).length > 0) {
+      const showerLine = document.createElement('div');
+      showerLine.className = 'urouro-ach-empty';
+      showerLine.textContent = tr('urouro.coinEvent.monthTotal', {
+        count: coinEventPeriodTotal(
+          this._equipment.coinEvents, jstDateKey(Date.now()).slice(0, 7)
+        )
+      });
+      grid.appendChild(showerLine);
+    }
     // わかり手タイプ分析（カウンタ内訳の偏りから）
     const achForType = (this._achievements
       && this._achievementsPubkey === this._equipmentPubkey) ? this._achievements : null;

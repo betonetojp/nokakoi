@@ -4110,12 +4110,12 @@ it('resizes history overlay by dragging its top handle within min/max', () => {
     container.querySelector('.urouro-item-box-tab[data-mode="items"]').click();
     // お店（買い物アイテム）はアイテムタブだけ。図鑑・実績タブの下には出さない
     const shopEl = container.querySelector('.urouro-item-box-shop');
-    const balanceEl = container.querySelector('.urouro-item-box-balance');
+    const balanceEl = container.querySelector('.urouro-shop-balance');
     expect(shopEl.hidden).toBe(false);
     container.querySelector('.urouro-item-box-tab[data-mode="zukan"]').click();
     expect(container.querySelector('.urouro-item-box-tab[data-mode="zukan"]').getAttribute('aria-selected')).toBe('true');
     expect(shopEl.hidden).toBe(true);
-    expect(balanceEl.hidden).toBe(false);
+    expect(balanceEl).not.toBeNull();
     container.querySelector('.urouro-item-box-tab[data-mode="achievements"]').click();
     expect(container.querySelector('.urouro-item-box-tab[data-mode="achievements"]').getAttribute('aria-selected')).toBe('true');
     expect(shopEl.hidden).toBe(true);
