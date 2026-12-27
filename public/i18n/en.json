@@ -1007,6 +1007,8 @@
   "urouro.sumo.join": "Join in",
   "urouro.sumo.challenger": "HERE COMES A NEW CHALLENGER!",
   "urouro.sumo.attract": "CHALLENGER WANTED!",
+  "urouro.sumo.attractCycle": "Three-way cycle",
+  "urouro.sumo.attractIdle": "Do nothing 3 times and you forfeit",
   "urouro.sumo.bgm": "Toggle BGM",
   "urouro.sumo.joinPending": "Join request sent. Waiting for the host…",
   "urouro.sumo.leaveQueue": "Leave the queue",

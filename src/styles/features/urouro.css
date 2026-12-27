@@ -4243,6 +4243,75 @@ body.famicom-mode .urouro-notif-panel .event {
   0%, 100% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
   50% { opacity: 0.72; transform: translate(-50%, -50%) scale(1.05); }
 }
+/* アトラクト中央表示の切り替え: 挑戦者求む！／三すくみ／不戦敗の注意 */
+.urouro-sumo-attract-call.is-note {
+  width: max-content;
+  max-width: 248px;
+  padding: 4px 14px;
+  border-color: #8a6d3b;
+  color: #6b5320;
+  font-size: 0.92rem;
+  letter-spacing: 0.02em;
+  line-height: 1.35;
+  white-space: normal;
+  animation: none;
+}
+/* 三すくみを円形に（つっぱり＞がっぷり＞いなす＞つっぱり）。
+   チップの色は手ボタンと同じ、矢印は勝つ手から負ける手へ */
+.urouro-sumo-attract-cycle {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 5;
+  width: 170px;
+  height: 124px;
+  border: 2px solid rgba(138, 109, 59, 0.65);
+  border-radius: 18px;
+  background: rgba(255, 248, 232, 0.88);
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+}
+.urouro-sumo-attract-arrows {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 150px;
+  height: 110px;
+  transform: translate(-50%, -50%);
+}
+.urouro-sumo-attract-arrows path {
+  fill: none;
+  stroke: #8a6d3b;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+}
+.urouro-sumo-attract-chip {
+  position: absolute;
+  z-index: 1;
+  padding: 3px 9px;
+  border: 2px solid #c9a86a;
+  border-radius: 999px;
+  background: #fff;
+  font-size: 0.8rem;
+  font-weight: 700;
+  line-height: 1.25;
+  white-space: nowrap;
+  transform: translate(-50%, -50%);
+}
+.urouro-sumo-attract-chip.is-tsuppari { left: 50%; top: 17px; border-color: #d9534f; background: #fdecea; color: #a93226; }
+.urouro-sumo-attract-chip.is-gappuri { left: 78%; top: 96px; border-color: #3b82c4; background: #e8f2fb; color: #1f5c8b; }
+.urouro-sumo-attract-chip.is-inasu { left: 22%; top: 96px; border-color: #2e9e6b; background: #e6f5ec; color: #1e6e4a; }
+.urouro-sumo-attract-cycle-label {
+  position: absolute;
+  left: 50%;
+  top: 56%;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: #8a6d3b;
+  white-space: nowrap;
+  transform: translate(-50%, -50%);
+}
 /* 俵の輪と仕切り線 */
 .urouro-sumo-dohyo::before {
   content: "";
@@ -4417,10 +4486,15 @@ body.famicom-mode .urouro-notif-panel .event {
   font-size: 1.35rem;
   font-weight: 900;
   letter-spacing: 0.06em;
+  line-height: 1.2;
+  min-height: 1.2em;
   color: #8f6528;
   margin: 6px 0 0;
   animation: urouro-sumo-challenger-pop 0.4s ease-out;
 }
+.urouro-sumo-kimarite.is-empty { animation: none; }
+/* 前ターンの手（つっぱり vs いなす等）。アトラクト中は無い間も行を確保 */
+.urouro-sumo-last { line-height: 1.5; min-height: 1.5em; }
 /* 手ごとのモーション（--sumo-dir: 相手の方向。A=+1 / B=-1） */
 .urouro-sumo-fighter.is-motion-tsuppari { animation: urouro-sumo-tsuppari 0.55s ease-out; }
 @keyframes urouro-sumo-tsuppari {

@@ -1007,6 +1007,8 @@
   "urouro.sumo.join": "乱入する",
   "urouro.sumo.challenger": "挑戦者現る！",
   "urouro.sumo.attract": "挑戦者求む！",
+  "urouro.sumo.attractCycle": "三すくみ",
+  "urouro.sumo.attractIdle": "「なにもしない」3回で不戦敗",
   "urouro.sumo.bgm": "BGMのオン・オフ",
   "urouro.sumo.joinPending": "乱入を伝えたよ。主の確定を待ってる…",
   "urouro.sumo.leaveQueue": "列から抜ける",

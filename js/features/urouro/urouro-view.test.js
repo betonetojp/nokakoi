@@ -3129,6 +3129,11 @@ describe('urouro-view', () => {
       expect(call).not.toBeNull();
       expect(call.textContent).toContain('挑戦者求む！');
       expect(view.sumoPanelEl.querySelector('[data-sumo="coin"]')).not.toBeNull();
+      // アトラクト中は「やめておく」を出さない（改行して2行になるため）
+      expect(view.sumoPanelEl.querySelector('[data-sumo="coin-cancel"]')).toBeNull();
+      // 前ターンの手・決まり手が無い間も行を確保し、パネルが縮まない
+      expect(view.sumoPanelEl.querySelector('.urouro-sumo-last.is-empty')).not.toBeNull();
+      expect(view.sumoPanelEl.querySelector('.urouro-sumo-kimarite.is-empty')).not.toBeNull();
       // NPC同士が進む。音なし・合図なし・徴収なし・記録なし
       vi.advanceTimersByTime(900);
       expect(view._sumoAttractMatch.turn).toBe(2);
@@ -3137,12 +3142,24 @@ describe('urouro-view', () => {
       expect(sent).toEqual(['probe']);
       expect(view._equipment.uro.spent).toBe(0);
       expect(view._sumoMatch).toBeFalsy();
-      // やめておいてもアトラクトは続き、「もう一回」から入れ直せる
-      view.sumoPanelEl.querySelector('[data-sumo="coin-cancel"]').click();
-      expect(view._sumoAttractMatch).toBeTruthy();
-      expect(view.sumoPanelEl.querySelector('[data-sumo="again"]')).not.toBeNull();
-      view.sumoPanelEl.querySelector('[data-sumo="again"]').click();
-      expect(view.sumoPanelEl.querySelector('[data-sumo="coin"]')).not.toBeNull();
+      // 中央表示が切り替わる: 挑戦者求む！→三すくみ（円形）→不戦敗の注意→戻る
+      vi.advanceTimersByTime(1800);
+      const cycle = view.sumoPanelEl.querySelector('.urouro-sumo-attract-cycle');
+      expect(cycle).not.toBeNull();
+      expect(cycle.textContent).toContain('三すくみ');
+      expect(cycle.textContent).toContain('つっぱり');
+      expect(cycle.textContent).toContain('がっぷり');
+      expect(cycle.textContent).toContain('いなす');
+      expect(view.sumoPanelEl.querySelector('.urouro-sumo-attract-call')).toBeNull();
+      vi.advanceTimersByTime(2700);
+      expect(view.sumoPanelEl.querySelector('.urouro-sumo-attract-cycle')).toBeNull();
+      expect(view.sumoPanelEl.querySelector('.urouro-sumo-attract-call').textContent)
+        .toContain('「なにもしない」3回で不戦敗');
+      vi.advanceTimersByTime(2700);
+      expect(view.sumoPanelEl.querySelector('.urouro-sumo-attract-call').textContent)
+        .toContain('挑戦者求む！');
+      expect(sfxKinds).toEqual([]);
+      expect(sent).toEqual(['probe']);
       // コインを入れれば即自分のNPC戦。アトラクトは止まる
       view.sumoPanelEl.querySelector('[data-sumo="coin"]').click();
       expect(view._sumoAttractMatch).toBeNull();

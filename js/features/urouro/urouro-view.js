@@ -183,6 +183,9 @@ import { sanitizeUrlCandidate } from '../../utils/sanitize-url.js';
 const SUMO_ATTRACT_IDLE_MS = 8_000;
 const SUMO_ATTRACT_TURN_MS = 900;
 const SUMO_ATTRACT_PAUSE_MS = 1_600;
+// 中央表示（挑戦者求む！／三すくみ／なにもしない3回で不戦敗）の切り替え間隔
+const SUMO_ATTRACT_SLIDE_MS = 2_700;
+const SUMO_ATTRACT_SLIDES = 3;
 
 const FALLBACK_TEXT = {
   'urouro.source.home': 'ホーム',
@@ -221,6 +224,8 @@ const FALLBACK_TEXT = {
   'urouro.sumo.join': '乱入する',
   'urouro.sumo.challenger': '挑戦者現る！',
   'urouro.sumo.attract': '挑戦者求む！',
+  'urouro.sumo.attractCycle': '三すくみ',
+  'urouro.sumo.attractIdle': '「なにもしない」3回で不戦敗',
   'urouro.sumo.bgm': 'BGMのオン・オフ',
   'urouro.sumo.joinPending': '乱入を伝えたよ。主の確定を待ってる…',
   'urouro.sumo.leaveQueue': '列から抜ける',
@@ -3461,8 +3466,13 @@ class UrouroController {
       clearTimeout(this._sumoAttractTimer);
       this._sumoAttractTimer = null;
     }
+    if (this._sumoAttractSlideTimer) {
+      clearTimeout(this._sumoAttractSlideTimer);
+      this._sumoAttractSlideTimer = null;
+    }
     this._sumoAttractMatch = null;
     this._sumoAttractStages = null;
+    this._sumoAttractSlide = 0;
   }
 
   // アトラクト開始: NPC同士が音なしで戦い、中央に「挑戦者求む！」。
@@ -3474,8 +3484,52 @@ class UrouroController {
     this._sumoDiscardFinishedMatch();
     this._sumoSearching = false;
     this._sumoCoinConfirm = 'cabinet';
+    this._sumoAttractSlide = 0;
     this._sumoNewAttractMatch();
+    this._sumoScheduleAttractSlide();
     this._renderSumoPanel();
+  }
+
+  // 中央表示を順に切り替える: 挑戦者求む！→三すくみ→なにもしない3回で不戦敗
+  _sumoScheduleAttractSlide() {
+    if (this._sumoAttractSlideTimer) clearTimeout(this._sumoAttractSlideTimer);
+    this._sumoAttractSlideTimer = setTimeout(() => {
+      this._sumoAttractSlideTimer = null;
+      if (!this._sumoAttractMatch || !this.sumoPanelEl || this.sumoPanelEl.hidden) return;
+      this._sumoAttractSlide = ((this._sumoAttractSlide || 0) + 1) % SUMO_ATTRACT_SLIDES;
+      this._renderSumoPanel();
+      this._sumoScheduleAttractSlide();
+    }, SUMO_ATTRACT_SLIDE_MS);
+  }
+
+  // アトラクト中央の表示。投げ裏技（なにもしない側の投げ）は書かない
+  _sumoAttractOverlayHtml() {
+    const slide = this._sumoAttractSlide || 0;
+    if (slide === 1) {
+      // 三すくみを円形に: つっぱり＞がっぷり＞いなす＞つっぱり。
+      // 矢印は勝つ手から負ける手へ向ける
+      const chip = (hand) => `<span class="urouro-sumo-attract-chip is-${hand}">`
+        + `${escapeHtml(tr(`urouro.sumo.${hand}`))}</span>`;
+      return `<div class="urouro-sumo-attract-cycle" role="img"`
+        + ` aria-label="${escapeHtml(tr('urouro.sumo.attractCycle'))}">`
+        + `<svg class="urouro-sumo-attract-arrows" viewBox="0 0 150 110" aria-hidden="true">`
+        + `<defs><marker id="sumo-attract-arrow" viewBox="0 0 10 10" refX="8" refY="5"`
+        + ` markerWidth="5" markerHeight="5" orient="auto-start-reverse">`
+        + `<path d="M0 0L10 5L0 10z" fill="#8a6d3b"></path></marker></defs>`
+        + `<path d="M94 22 Q126 42 124 66" marker-end="url(#sumo-attract-arrow)"></path>`
+        + `<path d="M92 92 Q75 106 60 92" marker-end="url(#sumo-attract-arrow)"></path>`
+        + `<path d="M26 66 Q24 42 56 22" marker-end="url(#sumo-attract-arrow)"></path>`
+        + `</svg>`
+        + chip('tsuppari') + chip('gappuri') + chip('inasu')
+        + `<span class="urouro-sumo-attract-cycle-label">`
+        + `${escapeHtml(tr('urouro.sumo.attractCycle'))}</span>`
+        + `</div>`;
+    }
+    if (slide === 2) {
+      return `<p class="urouro-sumo-attract-call is-note">`
+        + `${escapeHtml(tr('urouro.sumo.attractIdle'))}</p>`;
+    }
+    return `<p class="urouro-sumo-attract-call">${escapeHtml(tr('urouro.sumo.attract'))}</p>`;
   }
 
   _sumoNewAttractMatch() {
@@ -4406,11 +4460,13 @@ class UrouroController {
     const coinConfirmHtml = () => {
       const confirmKey = this._sumoCoinConfirm === 'join'
         ? 'urouro.sumo.coinConfirmJoin' : 'urouro.sumo.coinConfirm';
+      // アトラクト中は「やめておく」を出さない（狭いパネルで改行して
+      // 2行になるうえ、閉じるのは下部の「やめる」で足りる）
       return `<div class="urouro-sumo-coin-box">`
         + `<p class="urouro-sumo-coin-confirm">${escapeHtml(
           tr(confirmKey, { n: SUMO_PLAY_FEE }))}</p>`
-        + `<button type="button" data-sumo="coin">🪙 ${escapeHtml(tr('urouro.sumo.coinInsert'))}</button> `
-        + `<button type="button" data-sumo="coin-cancel">${escapeHtml(tr('urouro.sumo.coinCancel'))}</button>`
+        + `<button type="button" data-sumo="coin">🪙 ${escapeHtml(tr('urouro.sumo.coinInsert'))}</button>`
+        + (attractMatch ? '' : ` <button type="button" data-sumo="coin-cancel">${escapeHtml(tr('urouro.sumo.coinCancel'))}</button>`)
         + `</div>`;
     };
     const againHtml = () => `<button type="button" data-sumo="again">${escapeHtml(tr('urouro.sumo.again'))}</button>`
@@ -4450,9 +4506,7 @@ class UrouroController {
         + this._sumoShadowHtml(b, 1, match, displayStages && displayStages[1])
         + this._sumoFighterHtml(a, 0, match, displayStages && displayStages[0])
         + this._sumoFighterHtml(b, 1, match, displayStages && displayStages[1])
-        + (attractMatch
-          ? `<p class="urouro-sumo-attract-call">${escapeHtml(tr('urouro.sumo.attract'))}</p>`
-          : '')
+        + (attractMatch ? this._sumoAttractOverlayHtml() : '')
         + `</div>`;
       const last = match.lastResult;
       if (last) {
@@ -4462,13 +4516,18 @@ class UrouroController {
           + ` vs ${handSpan(last.hands[1])}`
           + `${last.sukashi && !match.finished ? ` ${escapeHtml(tr('urouro.sumo.kimarite.sukashi'))}` : ''}`
           + `${last.bracedNow !== null && last.bracedNow !== undefined ? ` ${escapeHtml(tr('urouro.sumo.braced'))}` : ''}</p>`;
+      } else if (attractMatch) {
+        // アトラクト中は前ターンの手が無い間も行を確保し、パネルが縮まないようにする
+        html += `<p class="urouro-sumo-last is-empty" aria-hidden="true">&nbsp;</p>`;
       }
       if (attractMatch) {
         // アトラクトは音なしのNPC同士。決まり手だけ小さく出し、
-        // コインを入れれば即自分のNPC戦が始まる
-        if (match.finished && match.kimarite) {
-          html += `<p class="urouro-sumo-kimarite">${escapeHtml(tr(`urouro.sumo.kimarite.${match.kimarite}`))}</p>`;
-        }
+        // コインを入れれば即自分のNPC戦が始まる。決まり手の行も常時確保する
+        const kimariteText = match.finished && match.kimarite
+          ? tr(`urouro.sumo.kimarite.${match.kimarite}`) : '';
+        html += `<p class="urouro-sumo-kimarite${kimariteText ? '' : ' is-empty'}"`
+          + `${kimariteText ? '' : ' aria-hidden="true"'}>`
+          + `${kimariteText ? escapeHtml(kimariteText) : '&nbsp;'}</p>`;
         html += cabinetConfirm ? coinConfirmHtml() : againHtml();
       } else if (previewMatch) {
         if (this._sumoSearching) {
