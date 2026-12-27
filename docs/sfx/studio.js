@@ -3653,8 +3653,8 @@
           }
         } else {
           list = [
-            { id: 'root', label: t('forkModeRoot'), title: '' },
             { id: 'all', label: t('forkModeAll'), title: '' },
+            { id: 'root', label: t('forkModeRoot'), title: '' },
             { id: 'added', label: t('forkModeAdded'), title: '' }
           ];
         }
