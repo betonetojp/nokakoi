@@ -4,7 +4,14 @@ import {
   resolveSumoTurn,
   sumoSukashi,
   sumoRewardFor,
+  forfeitSumoMatch,
+  sumoNextPairing,
+  sortSumoQueue,
+  encodeSumoCabinetState,
+  decodeSumoCabinetState,
   SUMO_RING_RADIUS,
+  SUMO_TURN_MS,
+  SUMO_NPC_ID,
   sumoNpcHand
 } from './urouro-sumo.js';
 
@@ -72,12 +79,12 @@ describe('urouro-sumo', () => {
     expect(r.pos).toBe(2);
   });
 
-  it('報酬は勝ち+3／引き分け+1／負け+1', () => {
+  it('報酬は勝ち+3／引き分け+1／負け0', () => {
     let s = match();
     for (let i = 0; i < 4; i++) s = resolveSumoTurn(s, 'tsuppari', 'gappuri');
     expect(s.winner).toBe(0);
     expect(sumoRewardFor(s, 0)).toBe(3);
-    expect(sumoRewardFor(s, 1)).toBe(1);
+    expect(sumoRewardFor(s, 1)).toBe(0);
     let d = match();
     for (let i = 0; i < 3; i++) d = resolveSumoTurn(d, 'idle', 'idle');
     expect(sumoRewardFor(d, 0)).toBe(1);
@@ -98,5 +105,70 @@ describe('urouro-sumo', () => {
     resolveSumoTurn(s, 'tsuppari', 'idle');
     expect(s.pos).toBe(0);
     expect(s.idleCounts).toEqual([0, 0]);
+  });
+
+  it('ターン時間は5秒', () => {
+    expect(SUMO_TURN_MS).toBe(5000);
+  });
+
+  it('やめると不戦敗で相手の勝ち', () => {
+    const s = forfeitSumoMatch(match(), 0);
+    expect(s.finished).toBe(true);
+    expect(s.winner).toBe(1);
+    expect(forfeitSumoMatch(s, 1)).toBe(s);
+  });
+
+  it('勝ち残り: 勝者は列の先頭と、列が空ならNPCと戦う', () => {
+    const won = { ...createSumoMatch('m', 'aaaa', SUMO_NPC_ID, 0), finished: true, winner: 0 };
+    expect(sumoNextPairing(won, ['bbbb', 'cccc']))
+      .toEqual({ players: ['aaaa', 'bbbb'], queue: ['cccc'] });
+    expect(sumoNextPairing(won, []))
+      .toEqual({ players: ['aaaa', SUMO_NPC_ID], queue: [] });
+    // 対人で勝った側も残る
+    const pvp = { ...match(), finished: true, winner: 1 };
+    expect(sumoNextPairing(pvp, ['cccc']).players).toEqual(['bbbb', 'cccc']);
+    // 自分が列に残っていても重複しない
+    expect(sumoNextPairing(won, ['aaaa', 'bbbb']).players).toEqual(['aaaa', 'bbbb']);
+  });
+
+  it('NPCが勝ったら列の先頭が挑戦し、列が空なら筐体終了', () => {
+    const lost = { ...createSumoMatch('m', 'aaaa', SUMO_NPC_ID, 0), finished: true, winner: 1 };
+    expect(sumoNextPairing(lost, ['bbbb', 'cccc']))
+      .toEqual({ players: ['bbbb', SUMO_NPC_ID], queue: ['cccc'] });
+    expect(sumoNextPairing(lost, [])).toBeNull();
+  });
+
+  it('引き分けは残る側が残る', () => {
+    const drawNpc = { ...createSumoMatch('m', 'aaaa', SUMO_NPC_ID, 0), finished: true, winner: 'draw' };
+    expect(sumoNextPairing(drawNpc, ['bbbb']).players).toEqual(['aaaa', 'bbbb']);
+    const drawPvp = { ...match(), finished: true, winner: 'draw' };
+    expect(sumoNextPairing(drawPvp, []).players).toEqual(['aaaa', SUMO_NPC_ID]);
+  });
+
+  it('列は乱入時刻→pubkeyで決定的に並ぶ', () => {
+    const entries = [
+      { pk: 'cccc', ts: 200 }, { pk: 'bbbb', ts: 100 },
+      { pk: 'aaaa', ts: 100 }, { pk: 'bbbb', ts: 300 }
+    ];
+    expect(sortSumoQueue(entries).map(e => e.pk)).toEqual(['aaaa', 'bbbb', 'cccc']);
+    expect(sortSumoQueue([...entries].reverse()).map(e => e.pk))
+      .toEqual(['aaaa', 'bbbb', 'cccc']);
+  });
+
+  it('主の確定状態は列・名前・次試合を往復できる', () => {
+    const payload = encodeSumoCabinetState({
+      seq: 3, round: 2,
+      q: [['bbbb', 'たけし:🧸'], ['cccc', 'NI']],
+      next: ['aaaa', 'bbbb'], ended: false,
+      names: { aaaa: 'べったん', bbbb: 'たけし:🧸' }
+    });
+    expect(payload).not.toContain(':');
+    expect(decodeSumoCabinetState(payload)).toEqual({
+      seq: 3, round: 2,
+      queue: [{ pk: 'bbbb', name: 'たけし:🧸' }, { pk: 'cccc', name: 'NI' }],
+      next: ['aaaa', 'bbbb'], ended: false,
+      names: { aaaa: 'べったん', bbbb: 'たけし:🧸' }
+    });
+    expect(decodeSumoCabinetState('!!not-base64!!')).toBeNull();
   });
 });

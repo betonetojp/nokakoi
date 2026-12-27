@@ -32,6 +32,8 @@ import { UrouroRenderer, computeSky, computeNextShootingStar, frameIntervalMsFor
 import { DropLeader } from './urouro-drop-leader.js';
 import {
   createSumoMatch, resolveSumoTurn, sumoRewardFor, isSumoHand,
+  forfeitSumoMatch, sumoNextPairing, sortSumoQueue,
+  encodeSumoCabinetState, decodeSumoCabinetState,
   SUMO_TURN_MS, SUMO_RING_RADIUS, sumoNpcHand, SUMO_NPC_ID
 } from './urouro-sumo.js';
 import {
@@ -207,20 +209,27 @@ const FALLBACK_TEXT = {
   'urouro.action.highfive': 'ハイタッチ',
   'urouro.action.sumo': 'うろずもう',
   'urouro.sumo.title': 'うろずもう',
-  'urouro.sumo.challenge': '対戦を申し込む',
-  'urouro.sumo.waiting': '相手を待ってるよ…',
-  'urouro.sumo.accept': '受ける',
+  'urouro.sumo.join': '乱入する',
+  'urouro.sumo.joinPending': '乱入を伝えたよ。主の確定を待ってる…',
+  'urouro.sumo.leaveQueue': '列から抜ける',
+  'urouro.sumo.quit': 'やめる',
+  'urouro.sumo.queue': '順番待ち: {names}',
+  'urouro.sumo.queuePos': '（{n}番目）',
+  'urouro.sumo.next': '次は {a} vs {b}',
+  'urouro.sumo.streak': '{name} {n}連勝中',
+  'urouro.sumo.winner': '{name} の勝ち',
   'urouro.sumo.tsuppari': 'つっぱり',
   'urouro.sumo.gappuri': 'がっぷり',
   'urouro.sumo.inasu': 'いなす',
   'urouro.sumo.idle': 'なにもしない',
   'urouro.sumo.yourTurn': '手を選んでね',
+  'urouro.sumo.chosen': '「{hand}」を選んだよ。相手を待ってる…',
   'urouro.sumo.spectating': '観戦中',
   'urouro.sumo.win': '勝ち！ +{n}ウーロ',
-  'urouro.sumo.lose': '負け… +{n}ウーロ',
+  'urouro.sumo.lose': '負け…',
   'urouro.sumo.draw': '引き分け +{n}ウーロ',
+  'urouro.sumo.again': 'もう一回',
   'urouro.sumo.close': '閉じる',
-  'urouro.sumo.npc': 'べたみゅと対戦',
   'urouro.sumo.record': 'うろずもう 対人 {w}勝{l}敗{d}分／べたみゅ戦 {nw}勝{nl}敗{nd}分',
   'urouro.sign.news': 'お知らせ',
   'urouro.sign.howto': '遊び方',
@@ -3267,19 +3276,37 @@ class UrouroController {
   }
 
   // ---- うろずもう（試作・βのみ） ----
+  // ゲーセン方式: 開くとまずNPCべたみゅ戦が始まる。観戦者は「乱入」で
+  // 順番待ちの列に入り、勝者は残って列の先頭と次に戦う。列が空なら
+  // 勝者はNPC戦に戻る。NPCが勝って列も空なら筐体は終了する。
   // 合図は kind:20778 の action=sumo、sumo タグに局面を載せる。
-  // challenge:<id> / accept:<id>(p=申込者) / hand:<id>:<turn>:<hand>
-  // 解決は純粋ロジック（urouro-sumo.js）で決定的。観戦者も同じ結果を見る。
-  // 同時に進める試合は広場で1つだけ（進行中は新しい申込を受け付けない）。
+  // start:<筐体ID>:<主の名前>(送信者 vs NPC) / join:<筐体ID>:<時刻36進>:<名前> /
+  // leave:<筐体ID> / quit:<試合ID> / hand:<試合ID>:<turn>:<hand> /
+  // state:<筐体ID>:<確定状態>（主だけが送る）
+  // 筐体を開始した人が主。主が列（pubkey＋表示名）と次試合の組み合わせを
+  // 確定して state 合図で配り、他の端末はそれに従う。乱入・離脱は主への
+  // 申告で、列への反映は主の確定合図で起きる。これでリレーが分かれて
+  // 相手が見えない人でも「前に1人待ってる」と名前が分かる。
+  // 主が落ちたら筐体終了（割り切り）。手の解決は決定的ロジックのまま。
+  // 同時に進める試合は広場で1つだけ。
 
   _openSumoPanel() {
     if (!this.sumoPanelEl) return;
+    // うろずもうを選んだら他のパネルは全部閉じる（アクションメニュー含む）
+    this._closePlazaPanels();
     this.sumoPanelEl.hidden = false;
+    // 筐体が動いていなければ、開いた人がまずNPCべたみゅ戦を始める。
+    // 進行中・次試合待ちの筐体があれば、それを観戦（または参加）する。
+    if (!this._sumoMatch || this._sumoSessionEnded) this._sumoStartCabinet();
     this._renderSumoPanel();
   }
 
+  _sumoMyPk() {
+    return getCurrentPubkey(this.state || getAppState());
+  }
+
   _sumoMyIndex() {
-    const pk = getCurrentPubkey(this.state || getAppState());
+    const pk = this._sumoMyPk();
     if (!this._sumoMatch || !pk) return -1;
     return this._sumoMatch.players.indexOf(pk);
   }
@@ -3290,45 +3317,159 @@ class UrouroController {
     this._performAction('sumo', tags);
   }
 
-  _sumoChallenge() {
-    if (this._sumoMatch && !this._sumoMatch.finished) return;
-    const pk = getCurrentPubkey(this.state || getAppState());
+  _sumoIsHost() {
+    const pk = this._sumoMyPk();
+    return !!pk && this._sumoHostPk === pk;
+  }
+
+  _sumoDisplayName(pk) {
+    if (pk === SUMO_NPC_ID) return 'べたみゅ🧸';
+    if (this._sumoNames && this._sumoNames[pk]) return this._sumoNames[pk];
+    try { return this._resolveProfile(pk).name.replace(/^📛 /, ''); }
+    catch (_e) { return pk.slice(0, 8); }
+  }
+
+  _sumoRememberName(pk, name) {
+    if (!pk || !name || pk === SUMO_NPC_ID) return;
+    if (!this._sumoNames) this._sumoNames = {};
+    this._sumoNames[pk] = String(name).slice(0, 40);
+  }
+
+  // 主が列と次試合の確定を配る（列のpubkey＋表示名、次組み合わせ、終了）
+  _sumoBroadcastState() {
+    if (!this._sumoIsHost() || !this._sumoCabinetId) return;
+    this._sumoStateSeq = (this._sumoStateSeq || 0) + 1;
+    const names = { ...(this._sumoNames || {}) };
+    for (const e of this._sumoQueue || []) {
+      if (e.name) names[e.pk] = e.name;
+      else if (!names[e.pk]) names[e.pk] = this._sumoDisplayName(e.pk);
+    }
+    if (this._sumoNext) {
+      for (const pk of this._sumoNext.players) {
+        if (pk !== SUMO_NPC_ID && !names[pk]) names[pk] = this._sumoDisplayName(pk);
+      }
+    }
+    const payload = encodeSumoCabinetState({
+      seq: this._sumoStateSeq,
+      round: this._sumoRound || 1,
+      q: (this._sumoQueue || []).map(e => [e.pk, names[e.pk] || '']),
+      next: this._sumoNext ? this._sumoNext.players : null,
+      ended: !!this._sumoSessionEnded,
+      names
+    });
+    this._sendSumoSignal(`state:${this._sumoCabinetId}:${payload}`);
+  }
+
+  // 新しい筐体: 自分が主。自分 vs NPCべたみゅで開始し、周りに知らせる
+  _sumoStartCabinet() {
+    const pk = this._sumoMyPk();
     if (!pk) return;
-    const matchId = `${pk.slice(0, 8)}-${Date.now().toString(36)}`;
-    this._sumoPending = { matchId, challenger: pk, mine: true };
-    this._sendSumoSignal(`challenge:${matchId}`);
+    if (this._sumoMatch && !this._sumoMatch.finished) return;
+    if (this._sumoNextTimer) { clearTimeout(this._sumoNextTimer); this._sumoNextTimer = null; }
+    const cabinetId = `npc-${pk.slice(0, 8)}-${Date.now().toString(36)}`;
+    this._sumoCabinetId = cabinetId;
+    this._sumoHostPk = pk;
+    this._sumoStateSeq = 0;
+    this._sumoNames = {};
+    this._sumoRememberName(pk, this._sumoDisplayName(pk));
+    this._sumoJoinPending = false;
+    this._sumoRound = 1;
+    this._sumoQueue = [];
+    this._sumoNext = null;
+    this._sumoStreak = null;
+    this._sumoSessionEnded = false;
+    this._sendSumoSignal(
+      `start:${cabinetId}:${encodeURIComponent(this._sumoDisplayName(pk))}`);
+    this._startSumoMatch(cabinetId, pk, SUMO_NPC_ID);
+    this._sumoBroadcastState();
+  }
+
+  _sumoCanJoinQueue() {
+    const pk = this._sumoMyPk();
+    if (!pk || !this._sumoMatch || this._sumoSessionEnded) return false;
+    if (this._sumoJoinPending) return false;
+    if ((this._sumoQueue || []).some(e => e.pk === pk)) return false;
+    if (!this._sumoMatch.finished) return !this._sumoMatch.players.includes(pk);
+    // 試合終了直後（次試合待ち）: 次に残る人以外は列に入れる（負けた人も）
+    if (this._sumoNext) return !this._sumoNext.players.includes(pk);
+    return false;
+  }
+
+  // 乱入: 主へ申告する。列への反映は主の確定合図で（主自身は即確定）
+  _sumoJoinQueue() {
+    if (!this._sumoCanJoinQueue()) return;
+    const pk = this._sumoMyPk();
+    const ts = Date.now();
+    const name = this._sumoDisplayName(pk);
+    this._sumoRememberName(pk, name);
+    this._sendSumoSignal(
+      `join:${this._sumoCabinetId}:${ts.toString(36)}:${encodeURIComponent(name)}`);
+    if (this._sumoIsHost()) {
+      this._sumoQueue = sortSumoQueue(
+        [...(this._sumoQueue || []), { pk, ts, name }]);
+      this._sumoBroadcastState();
+    } else {
+      this._sumoJoinPending = true;
+      this._sumoJoinPendingSeq = this._sumoStateSeq || 0;
+    }
     this._renderSumoPanel();
   }
 
-  _sumoStartNpc() {
-    if (this._sumoMatch && !this._sumoMatch.finished) return;
-    const pk = getCurrentPubkey(this.state || getAppState());
-    if (!pk) return;
-    const matchId = `npc-${pk.slice(0, 8)}-${Date.now().toString(36)}`;
-    this._sumoNpc = true;
-    this._startSumoMatch(matchId, pk, SUMO_NPC_ID);
+  // 列から抜ける（主へ申告。反映は主の確定合図で）
+  _sumoLeaveQueue() {
+    const pk = this._sumoMyPk();
+    if (!pk || !(this._sumoQueue || []).some(e => e.pk === pk)) return;
+    this._sendSumoSignal(`leave:${this._sumoCabinetId}`);
+    if (this._sumoIsHost()) {
+      this._sumoQueue = this._sumoQueue.filter(e => e.pk !== pk);
+      this._sumoBroadcastState();
+    }
+    this._renderSumoPanel();
   }
 
-  _sumoAccept() {
-    const pending = this._sumoPending;
-    const pk = getCurrentPubkey(this.state || getAppState());
-    if (!pending || !pk || pending.challenger === pk) return;
-    this._sendSumoSignal(`accept:${pending.matchId}`, pending.challenger);
-    this._startSumoMatch(pending.matchId, pending.challenger, pk);
+  // 試合をやめる（不戦敗。勝者は残って次へ進む）
+  _sumoQuitMatch() {
+    const match = this._sumoMatch;
+    const idx = this._sumoMyIndex();
+    if (!match || match.finished || idx < 0) return;
+    this._sendSumoSignal(`quit:${match.matchId}`);
+    this._applySumoForfeit(this._sumoMyPk());
+  }
+
+  _applySumoForfeit(loserPk) {
+    const match = this._sumoMatch;
+    if (!match || match.finished) return;
+    const idx = match.players.indexOf(loserPk);
+    if (idx < 0) return;
+    this._sumoMatch = forfeitSumoMatch(match, idx);
+    this._onSumoMatchFinished();
+    this._renderSumoPanel();
   }
 
   _startSumoMatch(matchId, playerA, playerB) {
-    if (this._sumoMatch && !this._sumoMatch.finished) return;
-    this._sumoPending = null;
-    if (playerB !== SUMO_NPC_ID) this._sumoNpc = false;
+    if (this._sumoMatch && !this._sumoMatch.finished) return false;
     this._sumoMatch = createSumoMatch(matchId, playerA, playerB, Date.now());
+    this._sumoNpc = this._sumoMatch.players.includes(SUMO_NPC_ID);
+    // 次試合の手が先に届いていたら拾う（端末間の時計ズレ対策）
     this._sumoHands = [null, null];
+    if (this._sumoEarlyHands) {
+      for (let i = 0; i < 2; i++) {
+        const key = `${matchId}:1:${this._sumoMatch.players[i]}`;
+        if (this._sumoEarlyHands.has(key)) {
+          this._sumoHands[i] = this._sumoEarlyHands.get(key);
+          this._sumoEarlyHands.delete(key);
+        }
+      }
+    }
     this._sumoRewarded = false;
     this._sumoTurnDeadline = Date.now() + SUMO_TURN_MS;
-    if (this.sumoPanelEl) this.sumoPanelEl.hidden = false;
+    // 自分の試合が始まったらパネルを開く（観戦の筐体では勝手に開かない）
+    if (this._sumoMyIndex() >= 0 && this.sumoPanelEl) this.sumoPanelEl.hidden = false;
     if (this._sumoTimer) clearInterval(this._sumoTimer);
     this._sumoTimer = setInterval(() => this._sumoTick(), 250);
+    this._maybeResolveSumoTurn();
     this._renderSumoPanel();
+    return true;
   }
 
   _sumoChooseHand(hand) {
@@ -3337,78 +3478,203 @@ class UrouroController {
     if (!match || match.finished || idx < 0 || !isSumoHand(hand)) return;
     if (this._sumoHands[idx]) return;
     this._sumoHands[idx] = hand;
-    if (this._sumoNpc) {
-      this._sumoHands[1] = sumoNpcHand(match.matchId, match.turn);
-    } else {
-      this._sendSumoSignal(`hand:${match.matchId}:${match.turn}:${hand}`);
-    }
+    // NPC戦でも手を知らせる（観戦者が同じ進行を見るため）
+    this._sendSumoSignal(`hand:${match.matchId}:${match.turn}:${hand}`);
     this._maybeResolveSumoTurn();
     this._renderSumoPanel();
   }
 
   _onRemoteSumo(pk, signal, target) {
-    if (!UROURO_BETA) return;
     const parts = String(signal || '').split(':');
-    const me = getCurrentPubkey(this.state || getAppState());
-    if (parts[0] === 'challenge' && parts[1]) {
-      if (this._sumoMatch && !this._sumoMatch.finished) return;
-      if (pk === me) return;
-      this._sumoPending = { matchId: parts[1], challenger: pk, mine: false };
-      if (this.sumoPanelEl && !this.sumoPanelEl.hidden) this._renderSumoPanel();
+    const me = this._sumoMyPk();
+    if (parts[0] === 'start' && parts[1]) {
+      // 筐体の開始を受け付けるのはβだけ（本番には入口自体がない）。
+      // 筐体が動いている間は新しい開始を受け付けない（先に見た筐体が正）
+      if (!UROURO_BETA || pk === me) return;
+      if (this._sumoMatch && !this._sumoSessionEnded) return;
+      if (this._sumoNextTimer) { clearTimeout(this._sumoNextTimer); this._sumoNextTimer = null; }
+      this._sumoCabinetId = parts[1];
+      this._sumoHostPk = pk;
+      this._sumoStateSeq = 0;
+      this._sumoNames = {};
+      this._sumoJoinPending = false;
+      if (parts[2]) {
+        try { this._sumoRememberName(pk, decodeURIComponent(parts[2])); } catch (_e) { }
+      }
+      this._sumoRound = 1;
+      this._sumoQueue = [];
+      this._sumoNext = null;
+      this._sumoStreak = null;
+      this._sumoSessionEnded = false;
+      this._startSumoMatch(parts[1], pk, SUMO_NPC_ID);
       return;
     }
-    if (parts[0] === 'accept' && parts[1]) {
-      const pending = this._sumoPending;
-      if (pending && pending.matchId === parts[1] && pending.mine) {
-        this._startSumoMatch(parts[1], me, pk);
-      } else if (!this._sumoMatch && target) {
-        // 観戦: 申込者と受諾者で試合を再現する
-        this._startSumoMatch(parts[1], target, pk);
+    if (parts[0] === 'join' && parts[1] && parts[1] === this._sumoCabinetId
+      && !this._sumoSessionEnded && this._sumoMatch) {
+      // 乱入は主への申告。主だけが列に入れて確定を配る
+      if (!this._sumoIsHost()) return;
+      const ts = parseInt(parts[2] || '', 36) || Date.now();
+      let name = '';
+      if (parts[3]) {
+        try { name = decodeURIComponent(parts[3]); } catch (_e) { }
+      }
+      this._sumoRememberName(pk, name);
+      const inMatch = !this._sumoMatch.finished && this._sumoMatch.players.includes(pk);
+      const inNext = this._sumoNext && this._sumoNext.players.includes(pk);
+      if (!inMatch && !inNext) {
+        this._sumoQueue = sortSumoQueue(
+          [...(this._sumoQueue || []), { pk, ts, name }]);
+        this._sumoBroadcastState();
+        this._renderSumoPanel();
       }
       return;
     }
-    if (parts[0] === 'hand' && parts[1] && this._sumoMatch
+    if (parts[0] === 'leave' && parts[1] && parts[1] === this._sumoCabinetId) {
+      if (!this._sumoIsHost()) return;
+      this._sumoQueue = (this._sumoQueue || []).filter(e => e.pk !== pk);
+      this._sumoBroadcastState();
+      this._renderSumoPanel();
+      return;
+    }
+    if (parts[0] === 'state' && parts[1] && parts[1] === this._sumoCabinetId
+      && pk === this._sumoHostPk && !this._sumoIsHost()) {
+      // 主の確定に従う（列・名前・次試合・終了）
+      const st = decodeSumoCabinetState(parts[2]);
+      if (!st || st.seq <= (this._sumoStateSeq || 0)) return;
+      this._sumoStateSeq = st.seq;
+      for (const [npk, name] of Object.entries(st.names)) {
+        this._sumoRememberName(npk, name);
+      }
+      this._sumoQueue = st.queue;
+      if (st.seq > (this._sumoJoinPendingSeq || 0)) this._sumoJoinPending = false;
+      if (st.ended) {
+        this._sumoNext = null;
+        this._sumoSessionEnded = true;
+        if (this._sumoNextTimer) { clearTimeout(this._sumoNextTimer); this._sumoNextTimer = null; }
+      } else if (st.next && this._sumoMatch && this._sumoMatch.finished) {
+        const matchId = `${this._sumoCabinetId}-r${st.round + 1}`;
+        if (!this._sumoNext || this._sumoNext.matchId !== matchId) {
+          this._sumoRound = st.round;
+          this._sumoNext = { players: st.next, matchId };
+          if (this._sumoNextTimer) clearTimeout(this._sumoNextTimer);
+          this._sumoNextTimer = setTimeout(() => this._sumoAdvanceToNext(), 3000);
+        }
+      }
+      this._renderSumoPanel();
+      return;
+    }
+    if (parts[0] === 'quit' && parts[1] && this._sumoMatch
       && this._sumoMatch.matchId === parts[1]) {
+      this._applySumoForfeit(pk);
+      return;
+    }
+    if (parts[0] === 'hand' && parts[1]) {
       const turn = Number(parts[2]);
       const hand = parts[3];
-      const idx = this._sumoMatch.players.indexOf(pk);
-      if (idx < 0 || turn !== this._sumoMatch.turn || !isSumoHand(hand)) return;
-      if (!this._sumoHands[idx]) this._sumoHands[idx] = hand;
-      this._maybeResolveSumoTurn();
-      this._renderSumoPanel();
+      if (!isSumoHand(hand) || !Number.isFinite(turn)) return;
+      if (this._sumoMatch && this._sumoMatch.matchId === parts[1]
+        && !this._sumoMatch.finished) {
+        const idx = this._sumoMatch.players.indexOf(pk);
+        if (idx < 0 || turn !== this._sumoMatch.turn) return;
+        if (!this._sumoHands[idx]) this._sumoHands[idx] = hand;
+        this._maybeResolveSumoTurn();
+        this._renderSumoPanel();
+      } else if (this._sumoNext && this._sumoNext.matchId === parts[1]) {
+        // 次試合の手が先着したら預かる
+        if (!this._sumoEarlyHands) this._sumoEarlyHands = new Map();
+        if (this._sumoEarlyHands.size < 16) {
+          this._sumoEarlyHands.set(`${parts[1]}:${turn}:${pk}`, hand);
+        }
+      }
     }
+  }
+
+  _sumoNpcIndex() {
+    return this._sumoMatch ? this._sumoMatch.players.indexOf(SUMO_NPC_ID) : -1;
   }
 
   _maybeResolveSumoTurn() {
     const match = this._sumoMatch;
     if (!match || match.finished) return;
+    // NPCの手は決定的なので、相手の手が揃った時点で即解決する
+    const npcIdx = this._sumoNpcIndex();
+    if (npcIdx >= 0 && this._sumoHands[1 - npcIdx] && !this._sumoHands[npcIdx]) {
+      this._sumoHands[npcIdx] = sumoNpcHand(match.matchId, match.turn);
+    }
     if (this._sumoHands[0] && this._sumoHands[1]) this._resolveSumoTurnNow();
   }
 
   _resolveSumoTurnNow() {
     const match = this._sumoMatch;
     if (!match || match.finished) return;
-    if (this._sumoNpc && !this._sumoHands[1]) {
-      this._sumoHands[1] = sumoNpcHand(match.matchId, match.turn);
+    const npcIdx = this._sumoNpcIndex();
+    if (npcIdx >= 0 && !this._sumoHands[npcIdx]) {
+      this._sumoHands[npcIdx] = sumoNpcHand(match.matchId, match.turn);
     }
     this._sumoMatch = resolveSumoTurn(
       match, this._sumoHands[0] || 'idle', this._sumoHands[1] || 'idle');
     this._sumoHands = [null, null];
     this._sumoTurnDeadline = Date.now() + SUMO_TURN_MS;
-    if (this._sumoMatch.finished) {
-      if (this._sumoTimer) { clearInterval(this._sumoTimer); this._sumoTimer = null; }
-      const idx = this._sumoMyIndex();
-      if (idx >= 0 && !this._sumoRewarded) {
-        this._sumoRewarded = true;
-        const reward = sumoRewardFor(this._sumoMatch, idx);
-        if (reward > 0) this._gainUro(reward);
-        const prefix = this._sumoNpc ? 'sumoNpc' : 'sumo';
-        const outcome = this._sumoMatch.winner === 'draw' ? 'Draws'
-          : this._sumoMatch.winner === idx ? 'Wins' : 'Losses';
-        this._bumpCounter(`${prefix}${outcome}`);
-      }
-    }
+    if (this._sumoMatch.finished) this._onSumoMatchFinished();
     this._renderSumoPanel();
+  }
+
+  // 決着: 報酬と記録、連勝。次試合（または筐体終了）は主だけが確定して
+  // 配り、他の端末は主の確定合図を待つ（幕間に乱入した人はその次から）。
+  _onSumoMatchFinished() {
+    const match = this._sumoMatch;
+    if (!match || !match.finished) return;
+    if (this._sumoTimer) { clearInterval(this._sumoTimer); this._sumoTimer = null; }
+    const idx = this._sumoMyIndex();
+    if (idx >= 0 && !this._sumoRewarded) {
+      this._sumoRewarded = true;
+      const reward = sumoRewardFor(match, idx);
+      if (reward > 0) this._gainUro(reward);
+      const prefix = this._sumoNpc ? 'sumoNpc' : 'sumo';
+      const outcome = match.winner === 'draw' ? 'Draws'
+        : match.winner === idx ? 'Wins' : 'Losses';
+      this._bumpCounter(`${prefix}${outcome}`);
+    }
+    if (match.winner !== 'draw') {
+      const winnerPk = match.players[match.winner];
+      this._sumoStreak = this._sumoStreak && this._sumoStreak.pk === winnerPk
+        ? { pk: winnerPk, count: this._sumoStreak.count + 1 }
+        : { pk: winnerPk, count: 1 };
+    }
+    if (!this._sumoIsHost()) {
+      // 主の確定合図で次試合が決まる。それまでは結果表示のまま待つ
+      this._sumoNext = null;
+      return;
+    }
+    const pairing = sumoNextPairing(match, (this._sumoQueue || []).map(e => e.pk));
+    if (!pairing) {
+      // NPCが勝って列も空: 筐体終了
+      this._sumoNext = null;
+      this._sumoQueue = [];
+      this._sumoSessionEnded = true;
+      this._sumoBroadcastState();
+      return;
+    }
+    const rest = new Set(pairing.queue);
+    this._sumoQueue = (this._sumoQueue || []).filter(e => rest.has(e.pk));
+    this._sumoNext = {
+      players: pairing.players,
+      matchId: `${this._sumoCabinetId}-r${(this._sumoRound || 1) + 1}`
+    };
+    this._sumoBroadcastState();
+    if (this._sumoNextTimer) clearTimeout(this._sumoNextTimer);
+    // 結果を少し見せてから次の試合へ（全員の画面で同じ組み合わせ）
+    this._sumoNextTimer = setTimeout(() => this._sumoAdvanceToNext(), 3000);
+  }
+
+  _sumoAdvanceToNext() {
+    if (this._sumoNextTimer) { clearTimeout(this._sumoNextTimer); this._sumoNextTimer = null; }
+    const next = this._sumoNext;
+    if (!next) return;
+    this._sumoNext = null;
+    this._sumoRound = (this._sumoRound || 1) + 1;
+    this._startSumoMatch(next.matchId, next.players[0], next.players[1]);
+    if (this._sumoIsHost()) this._sumoBroadcastState();
   }
 
   _sumoTick() {
@@ -3426,23 +3692,16 @@ class UrouroController {
     if (!panel || panel.hidden) return;
     const match = this._sumoMatch;
     const myIdx = this._sumoMyIndex();
-    const nameOf = (pk) => {
-      if (pk === SUMO_NPC_ID) return 'べたみゅ🧸';
-      try { return this._resolveProfile(pk).name.replace(/^📛 /, ''); }
-      catch (_e) { return pk.slice(0, 8); }
-    };
+    const me = this._sumoMyPk();
+    const nameOf = (pk) => this._sumoDisplayName(pk);
     let html = `<div class="urouro-sumo-title">${escapeHtml(tr('urouro.sumo.title'))}</div>`;
+    if (this._sumoStreak && this._sumoStreak.count >= 2) {
+      html += `<p class="urouro-sumo-streak">${escapeHtml(tr('urouro.sumo.streak', {
+        name: nameOf(this._sumoStreak.pk), n: this._sumoStreak.count
+      }))}</p>`;
+    }
     if (!match) {
-      const pending = this._sumoPending;
-      if (pending && pending.mine) {
-        html += `<p>${escapeHtml(tr('urouro.sumo.waiting'))}</p>`;
-      } else if (pending) {
-        html += `<p>${escapeHtml(nameOf(pending.challenger))}</p>`
-          + `<button type="button" data-sumo="accept">${escapeHtml(tr('urouro.sumo.accept'))}</button>`;
-      } else {
-        html += `<button type="button" data-sumo="challenge">${escapeHtml(tr('urouro.sumo.challenge'))}</button>`
-          + ` <button type="button" data-sumo="npc">${escapeHtml(tr('urouro.sumo.npc'))}</button>`;
-      }
+      html += `<button type="button" data-sumo="again">${escapeHtml(tr('urouro.sumo.again'))}</button>`;
     } else {
       const [a, b] = match.players;
       const offset = match.pos * 26;
@@ -3464,31 +3723,76 @@ class UrouroController {
         if (match.winner === 'draw') msg = tr('urouro.sumo.draw', { n: 1 });
         else if (myIdx >= 0) {
           msg = match.winner === myIdx
-            ? tr('urouro.sumo.win', { n: 3 }) : tr('urouro.sumo.lose', { n: 1 });
+            ? tr('urouro.sumo.win', { n: 3 }) : tr('urouro.sumo.lose');
         } else {
-          msg = `${nameOf(match.players[match.winner])} の勝ち`;
+          msg = tr('urouro.sumo.winner', { name: nameOf(match.players[match.winner]) });
         }
         html += `<p class="urouro-sumo-result">${escapeHtml(msg)}</p>`;
+        if (this._sumoNext) {
+          html += `<p class="urouro-sumo-next">${escapeHtml(tr('urouro.sumo.next', {
+            a: nameOf(this._sumoNext.players[0]),
+            b: nameOf(this._sumoNext.players[1])
+          }))}</p>`;
+        } else if (this._sumoSessionEnded) {
+          html += `<button type="button" data-sumo="again">${escapeHtml(tr('urouro.sumo.again'))}</button>`;
+        }
       } else if (myIdx >= 0) {
         const remain = Math.max(0, Math.ceil((this._sumoTurnDeadline - Date.now()) / 1000));
-        html += `<p>${escapeHtml(tr('urouro.sumo.yourTurn'))} (${remain})</p>`;
+        const chosen = this._sumoHands[myIdx];
+        const prompt = chosen
+          ? tr('urouro.sumo.chosen', { hand: tr(`urouro.sumo.${chosen}`) })
+          : tr('urouro.sumo.yourTurn');
+        html += `<p class="${chosen ? `urouro-sumo-chosen is-${chosen}` : ''}">`
+          + `${escapeHtml(prompt)} (<span data-sumo-remain>${remain}</span>)</p>`;
         html += '<div class="urouro-sumo-hands">'
           + ['tsuppari', 'gappuri', 'inasu', 'idle'].map(h =>
-            `<button type="button" data-sumo-hand="${h}"${this._sumoHands[myIdx] ? ' disabled' : ''}>`
+            `<button type="button" data-sumo-hand="${h}"`
+            + ` class="is-${h}${chosen === h ? ' is-selected' : ''}"`
+            + ` aria-pressed="${chosen === h ? 'true' : 'false'}"`
+            + `${chosen ? ' disabled' : ''}>`
             + `${escapeHtml(tr(`urouro.sumo.${h}`))}</button>`).join('')
           + '</div>';
+        html += `<button type="button" data-sumo="quit">${escapeHtml(tr('urouro.sumo.quit'))}</button> `;
       } else {
         html += `<p>${escapeHtml(tr('urouro.sumo.spectating'))}</p>`;
       }
     }
+    // 順番待ちの列と乱入・離脱（観戦者にも見える）
+    const queue = this._sumoQueue || [];
+    if (queue.length) {
+      const myPos = queue.findIndex(e => e.pk === me);
+      html += `<p class="urouro-sumo-queue">${escapeHtml(tr('urouro.sumo.queue', {
+        names: queue.map(e => nameOf(e.pk)).join('、')
+      }))}${myPos >= 0 ? ` ${escapeHtml(tr('urouro.sumo.queuePos', { n: myPos + 1 }))}` : ''}</p>`;
+    }
+    if (this._sumoJoinPending) {
+      html += `<p class="urouro-sumo-join-pending">${escapeHtml(tr('urouro.sumo.joinPending'))}</p>`;
+    }
+    if (this._sumoCanJoinQueue()) {
+      html += `<button type="button" data-sumo="join">${escapeHtml(tr('urouro.sumo.join'))}</button> `;
+    } else if (queue.some(e => e.pk === me)) {
+      html += `<button type="button" data-sumo="leave">${escapeHtml(tr('urouro.sumo.leaveQueue'))}</button> `;
+    }
     html += `<button type="button" data-sumo="close">${escapeHtml(tr('urouro.sumo.close'))}</button>`;
+    // 残り時間だけが変わった再描画では DOM を作り直さない。250ms ごとの
+    // tick でボタンが作り直されると、押下中（pointerdown〜click の間）に
+    // 要素が消えてタップが無反応になる（実機フィードバックの原因）。
+    const sig = html.replace(/data-sumo-remain>\d+</, 'data-sumo-remain><');
+    if (panel._sumoHtmlSig === sig) {
+      const remainEl = panel.querySelector('[data-sumo-remain]');
+      const remain = Math.max(0, Math.ceil((this._sumoTurnDeadline - Date.now()) / 1000));
+      if (remainEl) remainEl.textContent = String(remain);
+      return;
+    }
+    panel._sumoHtmlSig = sig;
     panel.innerHTML = html;
     panel.querySelectorAll('[data-sumo]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const act = btn.getAttribute('data-sumo');
-        if (act === 'challenge') this._sumoChallenge();
-        else if (act === 'npc') this._sumoStartNpc();
-        else if (act === 'accept') this._sumoAccept();
+        if (act === 'join') this._sumoJoinQueue();
+        else if (act === 'leave') this._sumoLeaveQueue();
+        else if (act === 'quit') this._sumoQuitMatch();
+        else if (act === 'again') this._sumoStartCabinet();
         else if (act === 'close') panel.hidden = true;
       });
     });
@@ -4005,13 +4309,13 @@ class UrouroController {
     return !!(this.engine && this.engine.coinEvent);
   }
 
-  // コインイベント開始時に、広場を覆うパネル類を全部閉じる。
+  // 広場を覆うパネル類を全部閉じる（コインイベント開始時・うろずもう選択時）。
   // 閉じる経路は各パネルの既存のもの（toggle 関数・閉じるボタン）を使う。
   // イベント中のボタンからの再オープンは妨げない（本人の意図した操作。
   // アクションメニューも同じ扱い）。投稿コンポーザも閉じる（×ボタンで
   // 閉じても下書きは残るため。closeComposerForUrouro は入力欄の値を
   // 消さない）。コイン HUD と結果表示はイベント自身の UI なので残す。
-  _closePlazaPanelsForCoinEvent() {
+  _closePlazaPanels() {
     this._closeActionMenu();
     this._setHighfiveTargeting(false);
     this._toggleItemBox(false);
@@ -4021,6 +4325,7 @@ class UrouroController {
     if (this.jukeboxPanelEl) this.jukeboxPanelEl.hidden = true;
     if (this.seasonalGuideEl) this.seasonalGuideEl.hidden = true;
     if (this.speechPanelEl) this.speechPanelEl.hidden = true;
+    if (this.sumoPanelEl) this.sumoPanelEl.hidden = true;
     this._closeEventDetailModal();
     this._closeProfileModal();
     if (isUrouroComposerOpen()) {
@@ -4061,7 +4366,7 @@ class UrouroController {
     if (!this.active) return;
     // 広場を覆うパネル類は開始時に閉じる（収集タップが他人のアバターに
     // 当たってプロフィール画面が開き、収集が止まる事故の再発防止）
-    this._closePlazaPanelsForCoinEvent();
+    this._closePlazaPanels();
     if (this._coinResultTimer) {
       clearTimeout(this._coinResultTimer);
       this._coinResultTimer = null;

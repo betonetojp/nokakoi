@@ -7,18 +7,22 @@
 // 土俵際（|pos| が上限）まで押されても、1試合1回だけ「よろよろの踏ん張り」
 // で1歩戻って踏みとどまる。次に押し出されたら負け。
 // 3回なにもしない（時間切れ含む）と不戦敗。両者同時なら引き分け。
+// ゲーセン方式: 開くとまずNPCべたみゅ戦が始まり、観戦者は「乱入」で
+// 順番待ちの列に入る。勝者は残り、列の先頭が次の対戦者になる。列が
+// 空なら勝者はNPC戦に戻る。NPCが勝って列も空なら筐体は終了する。
 // 同時に進める試合は広場で1つだけ（ビュー側で担保）。
+// 将来はゲーセンみたいにプレイ料（ウーロ消費）で遊ぶ方向も面白そう（未実装メモ）。
 // 結果は試合ID＋ターン番号のハッシュで決定的に決まり、観戦者も同じ結果を見る。
 
 export const SUMO_HANDS = ['tsuppari', 'gappuri', 'inasu', 'idle'];
-export const SUMO_TURN_MS = 10_000;
+export const SUMO_TURN_MS = 5_000;
 /** 土俵の半径（歩数）。画面サイズによらない固定値 */
 export const SUMO_RING_RADIUS = 3;
 export const SUMO_IDLE_FORFEIT = 3;
 export const SUMO_SUKASHI_RATE = 0.15;
 export const SUMO_REWARD_WIN = 3;
 export const SUMO_REWARD_DRAW = 1;
-export const SUMO_REWARD_LOSE = 1;
+export const SUMO_REWARD_LOSE = 0;
 /** ターン上限（決着がつかなければ引き分け） */
 export const SUMO_MAX_TURNS = 30;
 
@@ -155,3 +159,95 @@ export function sumoNpcHand(matchId, turn) {
   return 'inasu';
 }
 export const SUMO_NPC_ID = 'npc-betamyu';
+
+/** 試合をやめる（不戦敗）。相手の勝ちとして決着させる */
+export function forfeitSumoMatch(state, loserIndex) {
+  if (!state || state.finished || (loserIndex !== 0 && loserIndex !== 1)) return state;
+  return { ...state, finished: true, winner: 1 - loserIndex };
+}
+
+/**
+ * 勝ち残りの次試合を決める（決定的。全員の画面で同じ組み合わせ）。
+ * queuePks は順番待ちの列（先頭が次の対戦者）。
+ * 返り値: { players: [残る人, 次の相手], queue: 残りの列 }、
+ * 筐体終了（NPCが勝ち、列も空）なら null。
+ * 引き分けは「残る側」（対人なら先手側、NPC戦なら人間側）が残る。
+ */
+export function sumoNextPairing(state, queuePks) {
+  if (!state || !state.finished) return null;
+  const queue = [...new Set((Array.isArray(queuePks) ? queuePks : [])
+    .filter(pk => pk && pk !== SUMO_NPC_ID))];
+  let stayer;
+  if (state.winner === 'draw') {
+    stayer = state.players[0] !== SUMO_NPC_ID ? state.players[0] : state.players[1];
+  } else {
+    stayer = state.players[state.winner];
+  }
+  const rest = queue.filter(pk => pk !== stayer);
+  if (stayer === SUMO_NPC_ID) {
+    if (!rest.length) return null;
+    return { players: [rest[0], SUMO_NPC_ID], queue: rest.slice(1) };
+  }
+  if (rest.length) return { players: [stayer, rest[0]], queue: rest.slice(1) };
+  return { players: [stayer, SUMO_NPC_ID], queue: [] };
+}
+
+/**
+ * 順番待ちの列を決定的に並べる（乱入時刻→pubkey）。
+ * 到着順が端末で違っても、同じ合図の集合なら同じ列になる。
+ */
+export function sortSumoQueue(entries) {
+  const byPk = new Map();
+  for (const e of Array.isArray(entries) ? entries : []) {
+    if (!e || !e.pk || e.pk === SUMO_NPC_ID) continue;
+    const ts = Number(e.ts) || 0;
+    const prev = byPk.get(e.pk);
+    if (!prev || ts < prev.ts) byPk.set(e.pk, { pk: e.pk, ts, name: e.name || (prev && prev.name) || '' });
+  }
+  return [...byPk.values()].sort((a, b) =>
+    (a.ts - b.ts) || (a.pk < b.pk ? -1 : a.pk > b.pk ? 1 : 0));
+}
+
+/**
+ * 筐体の主が配る確定状態（列・次試合・表示名）を合図に載せる符号化。
+ * リレーが分かれて相手が見えない端末でも、主の確定で列と名前が分かる。
+ * 形式: JSON を UTF-8 → base64url（合図の ':' 区切りを壊さない）。
+ */
+export function encodeSumoCabinetState(state) {
+  const json = JSON.stringify(state || {});
+  const bytes = new TextEncoder().encode(json);
+  let bin = '';
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+export function decodeSumoCabinetState(text) {
+  try {
+    const b64 = String(text || '').replace(/-/g, '+').replace(/_/g, '/');
+    const bin = atob(b64 + '='.repeat((4 - (b64.length % 4)) % 4));
+    const bytes = Uint8Array.from(bin, c => c.charCodeAt(0));
+    const obj = JSON.parse(new TextDecoder().decode(bytes));
+    if (!obj || typeof obj !== 'object') return null;
+    const queue = (Array.isArray(obj.q) ? obj.q : [])
+      .filter(e => Array.isArray(e) && e[0] && e[0] !== SUMO_NPC_ID)
+      .map(e => ({ pk: String(e[0]), name: String(e[1] || '') }));
+    const next = Array.isArray(obj.next) && obj.next.length === 2
+      ? [String(obj.next[0]), String(obj.next[1])] : null;
+    const names = {};
+    if (obj.names && typeof obj.names === 'object') {
+      for (const [pk, name] of Object.entries(obj.names)) {
+        if (pk && name) names[pk] = String(name);
+      }
+    }
+    return {
+      seq: Number(obj.seq) || 0,
+      round: Number(obj.round) || 1,
+      queue,
+      next,
+      ended: !!obj.ended,
+      names
+    };
+  } catch (_e) {
+    return null;
+  }
+}

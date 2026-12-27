@@ -4207,5 +4207,35 @@ body.famicom-mode .urouro-notif-panel .event {
 }
 .urouro-sumo-rikishi.is-a { background: #7fb3d5; }
 .urouro-sumo-rikishi.is-b { background: #e5989b; }
+.urouro-sumo-queue, .urouro-sumo-next, .urouro-sumo-streak { font-size: 0.85rem; opacity: 0.85; margin: 6px 0; }
 .urouro-sumo-hands { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; margin: 8px 0; }
-.urouro-sumo-panel button { cursor: pointer; }
+.urouro-sumo-panel button { cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.urouro-sumo-hands button {
+  padding: 10px 14px;
+  border: 2px solid #c9a86a;
+  border-radius: 999px;
+  background: #fff;
+  font: inherit;
+  transition: transform 0.08s ease, background 0.08s ease;
+}
+.urouro-sumo-hands button:active { transform: scale(0.94); background: #f3e2c2; }
+.urouro-sumo-hands button:disabled { opacity: 0.45; cursor: default; }
+/* 手ごとに色を分ける。選んだ手はその手の色で塗る（なにもしないは白・グレー） */
+.urouro-sumo-hands button.is-tsuppari { border-color: #d9534f; background: #fdecea; color: #a93226; }
+.urouro-sumo-hands button.is-gappuri { border-color: #3b82c4; background: #e8f2fb; color: #1f5c8b; }
+.urouro-sumo-hands button.is-inasu { border-color: #2e9e6b; background: #e6f5ec; color: #1e6e4a; }
+.urouro-sumo-hands button.is-idle { border-color: #b8bcc0; background: #fff; color: #6b7075; }
+.urouro-sumo-hands button.is-selected {
+  color: #fff;
+  font-weight: 700;
+  opacity: 1;
+}
+.urouro-sumo-hands button.is-tsuppari.is-selected { background: #d9534f; box-shadow: 0 0 0 3px rgba(217, 83, 79, 0.35); }
+.urouro-sumo-hands button.is-gappuri.is-selected { background: #3b82c4; box-shadow: 0 0 0 3px rgba(59, 130, 196, 0.35); }
+.urouro-sumo-hands button.is-inasu.is-selected { background: #2e9e6b; box-shadow: 0 0 0 3px rgba(46, 158, 107, 0.35); }
+.urouro-sumo-hands button.is-idle.is-selected { background: #9aa0a6; border-color: #9aa0a6; box-shadow: 0 0 0 3px rgba(154, 160, 166, 0.35); }
+.urouro-sumo-chosen { font-weight: 700; }
+.urouro-sumo-chosen.is-tsuppari { color: #a93226; }
+.urouro-sumo-chosen.is-gappuri { color: #1f5c8b; }
+.urouro-sumo-chosen.is-inasu { color: #1e6e4a; }
+.urouro-sumo-chosen.is-idle { color: #6b7075; }
