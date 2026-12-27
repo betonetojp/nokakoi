@@ -1020,6 +1020,7 @@
   "urouro.sumo.yourTurn": "Pick a move",
   "urouro.sumo.chosen": "You picked {hand}. Waiting…",
   "urouro.sumo.spectating": "Spectating",
+  "urouro.sumo.searching": "Looking for a cabinet…",
   "urouro.sumo.win": "Win! +{n} uro",
   "urouro.sumo.lose": "Lose…",
   "urouro.sumo.draw": "Draw +{n} uro",

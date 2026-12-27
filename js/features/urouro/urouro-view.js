@@ -226,6 +226,7 @@ const FALLBACK_TEXT = {
   'urouro.sumo.yourTurn': '手を選んでね',
   'urouro.sumo.chosen': '「{hand}」を選んだよ。相手を待ってる…',
   'urouro.sumo.spectating': '観戦中',
+  'urouro.sumo.searching': '筐体を探してる…',
   'urouro.sumo.win': '勝ち！ +{n}ウーロ',
   'urouro.sumo.lose': '負け…',
   'urouro.sumo.draw': '引き分け +{n}ウーロ',
@@ -3289,7 +3290,7 @@ class UrouroController {
   // 合図は kind:20778 の action=sumo、sumo タグに局面を載せる。
   // start:<筐体ID>:<主の名前>(送信者 vs NPC) / join:<筐体ID>:<時刻36進>:<名前> /
   // leave:<筐体ID> / quit:<試合ID> / hand:<試合ID>:<turn>:<hand> /
-  // state:<筐体ID>:<確定状態>（主だけが送る）
+  // state:<筐体ID>:<確定状態>（主だけが送る） / probe（稼働中の筐体を尋ねる）
   // 筐体を開始した人が主。主が列（pubkey＋表示名）と次試合の組み合わせを
   // 確定して state 合図で配り、他の端末はそれに従う。乱入・離脱は主への
   // 申告で、列への反映は主の確定合図で起きる。これでリレーが分かれて
@@ -3302,9 +3303,23 @@ class UrouroController {
     // うろずもうを選んだら他のパネルは全部閉じる（アクションメニュー含む）
     this._closePlazaPanels();
     this.sumoPanelEl.hidden = false;
-    // 筐体が動いていなければ、開いた人がまずNPCべたみゅ戦を始める。
     // 進行中・次試合待ちの筐体があれば、それを観戦（または参加）する。
-    if (!this._sumoMatch || this._sumoSessionEnded) this._sumoStartCabinet();
+    // 無ければ、まず「probe」で稼働中の筐体がないか尋ね、主の状態再送を
+    // 少し待ってから自分のNPC戦を始める（開始合図を取りこぼしても合流できる）。
+    if (!this._sumoMatch || this._sumoSessionEnded) {
+      this._sumoSearching = true;
+      this._sendSumoSignal('probe');
+      if (this._sumoProbeTimer) clearTimeout(this._sumoProbeTimer);
+      this._sumoProbeTimer = setTimeout(() => {
+        this._sumoProbeTimer = null;
+        this._sumoSearching = false;
+        if (this.sumoPanelEl && !this.sumoPanelEl.hidden
+          && (!this._sumoMatch || this._sumoSessionEnded)) {
+          this._sumoStartCabinet();
+        }
+        this._renderSumoPanel();
+      }, 1500);
+    }
     this._renderSumoPanel();
   }
 
@@ -3373,6 +3388,8 @@ class UrouroController {
       round: this._sumoRound || 1,
       q: (this._sumoQueue || []).map(e => [e.pk, names[e.pk] || '']),
       next: this._sumoNext ? this._sumoNext.players : null,
+      cur: this._sumoMatch
+        ? [this._sumoMatch.matchId, ...this._sumoMatch.players] : null,
       ended: !!this._sumoSessionEnded,
       cleared: !!this._sumoCleared,
       stage: this._sumoNext ? (this._sumoNext.stage || 1) : (this._sumoStage || 1),
@@ -3402,6 +3419,8 @@ class UrouroController {
 
   // 新しい筐体: 自分が主。プレイ料を払って自分 vs NPC（ステージ1）で開始
   _sumoStartCabinet() {
+    if (this._sumoProbeTimer) { clearTimeout(this._sumoProbeTimer); this._sumoProbeTimer = null; }
+    this._sumoSearching = false;
     const pk = this._sumoMyPk();
     if (!pk) return;
     if (this._sumoMatch && !this._sumoMatch.finished) return;
@@ -3492,6 +3511,8 @@ class UrouroController {
   // 「やめる」ボタン: 試合中なら不戦敗、次試合が決まっていれば辞退、
   // 列にいれば離脱して、パネルを閉じる。観戦者は閉じるだけ。
   _sumoStop() {
+    if (this._sumoProbeTimer) { clearTimeout(this._sumoProbeTimer); this._sumoProbeTimer = null; }
+    this._sumoSearching = false;
     const me = this._sumoMyPk();
     if (this._sumoMatch && !this._sumoMatch.finished && this._sumoMyIndex() >= 0) {
       this._sumoQuitMatch();
@@ -3581,11 +3602,22 @@ class UrouroController {
   _onRemoteSumo(pk, signal, target) {
     const parts = String(signal || '').split(':');
     const me = this._sumoMyPk();
+    if (parts[0] === 'probe') {
+      // 稼働中の筐体の主は、現在の状態を再送して合流させる（連打対策に間隔を空ける）
+      if (this._sumoIsHost() && this._sumoCabinetId && !this._sumoSessionEnded
+        && Date.now() - (this._sumoProbeReplyAt || 0) > 2000) {
+        this._sumoProbeReplyAt = Date.now();
+        this._sumoBroadcastState();
+      }
+      return;
+    }
     if (parts[0] === 'start' && parts[1]) {
       // 筐体の開始を受け付けるのはβだけ（本番には入口自体がない）。
       // 筐体が動いている間は新しい開始を受け付けない（先に見た筐体が正）
       if (!UROURO_BETA || pk === me) return;
       if (this._sumoMatch && !this._sumoSessionEnded) return;
+      if (this._sumoProbeTimer) { clearTimeout(this._sumoProbeTimer); this._sumoProbeTimer = null; }
+      this._sumoSearching = false;
       if (this._sumoNextTimer) { clearTimeout(this._sumoNextTimer); this._sumoNextTimer = null; }
       this._sumoCabinetId = parts[1];
       this._sumoHostPk = pk;
@@ -3633,11 +3665,36 @@ class UrouroController {
       this._renderSumoPanel();
       return;
     }
-    if (parts[0] === 'state' && parts[1] && parts[1] === this._sumoCabinetId
-      && pk === this._sumoHostPk && !this._sumoIsHost()) {
-      // 主の確定に従う（列・名前・次試合・終了）
+    if (parts[0] === 'state' && parts[1] && !this._sumoIsHost()
+      && (parts[1] === this._sumoCabinetId
+        || (!this._sumoMatch || this._sumoSessionEnded))) {
+      // 主の確定に従う（列・名前・次試合・終了）。
+      // 知らない筐体でも、現在の試合が載っていれば合流する（probeへの返信）。
       const st = decodeSumoCabinetState(parts[2]);
-      if (!st || st.seq <= (this._sumoStateSeq || 0)) return;
+      if (!st) return;
+      const adopting = parts[1] !== this._sumoCabinetId;
+      if (adopting) {
+        // 合流はβ、または自分がパネルを開いて探している時だけ
+        if ((!UROURO_BETA && !this._sumoSearching) || pk === me || !st.cur || st.ended) return;
+        if (this._sumoProbeTimer) { clearTimeout(this._sumoProbeTimer); this._sumoProbeTimer = null; }
+        this._sumoSearching = false;
+        this._sumoCabinetId = parts[1];
+        this._sumoHostPk = pk;
+        this._sumoStateSeq = 0;
+        this._sumoNames = {};
+        this._sumoJoinPending = false;
+        this._sumoRound = st.round || 1;
+        this._sumoQueue = [];
+        this._sumoNext = null;
+        this._sumoStreak = null;
+        this._sumoSessionEnded = false;
+        this._sumoCleared = false;
+        this._sumoStage = st.stage || 1;
+        this._sumoPics = {};
+        this._startSumoMatch(st.cur.matchId, st.cur.players[0], st.cur.players[1]);
+      } else if (pk !== this._sumoHostPk || st.seq <= (this._sumoStateSeq || 0)) {
+        return;
+      }
       this._sumoStateSeq = st.seq;
       for (const [npk, name] of Object.entries(st.names)) {
         this._sumoRememberName(npk, name);
@@ -3814,7 +3871,9 @@ class UrouroController {
         name: nameOf(this._sumoStreak.pk), n: this._sumoStreak.count
       }))}</p>`;
     }
-    if (!match) {
+    if (!match && this._sumoSearching) {
+      html += `<p class="urouro-sumo-searching">${escapeHtml(tr('urouro.sumo.searching'))}</p>`;
+    } else if (!match) {
       html += `<button type="button" data-sumo="again">${escapeHtml(tr('urouro.sumo.again'))}</button>`
         + ` <span class="urouro-sumo-fee">${escapeHtml(tr('urouro.sumo.fee', { n: SUMO_PLAY_FEE }))}</span>`;
     } else {

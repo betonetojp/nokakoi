@@ -1020,6 +1020,7 @@
   "urouro.sumo.yourTurn": "手を選んでね",
   "urouro.sumo.chosen": "「{hand}」を選んだよ。相手を待ってる…",
   "urouro.sumo.spectating": "観戦中",
+  "urouro.sumo.searching": "筐体を探してる…",
   "urouro.sumo.win": "勝ち！ +{n}ウーロ",
   "urouro.sumo.lose": "負け…",
   "urouro.sumo.draw": "引き分け +{n}ウーロ",

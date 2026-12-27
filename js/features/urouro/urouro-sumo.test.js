@@ -163,14 +163,16 @@ describe('urouro-sumo', () => {
     const payload = encodeSumoCabinetState({
       seq: 3, round: 2,
       q: [['bbbb', 'たけし:🧸'], ['cccc', 'NI']],
-      next: ['aaaa', 'bbbb'], ended: false,
+      next: ['aaaa', 'bbbb'],
+      cur: null, ended: false,
       names: { aaaa: 'べったん', bbbb: 'たけし:🧸' }
     });
     expect(payload).not.toContain(':');
     expect(decodeSumoCabinetState(payload)).toEqual({
       seq: 3, round: 2,
       queue: [{ pk: 'bbbb', name: 'たけし:🧸' }, { pk: 'cccc', name: 'NI' }],
-      next: ['aaaa', 'bbbb'], ended: false, cleared: false, stage: 1,
+      next: ['aaaa', 'bbbb'],
+      cur: null, ended: false, cleared: false, stage: 1,
       names: { aaaa: 'べったん', bbbb: 'たけし:🧸' }, pics: {}
     });
     expect(decodeSumoCabinetState('!!not-base64!!')).toBeNull();

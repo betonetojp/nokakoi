@@ -111,6 +111,27 @@ describe('UrouroEngine', () => {
     expect(engine.avatars.size).toBe(2);
   });
 
+  it('うろずもう合図: 日本語名（%エンコード）と長いstateも届く', () => {
+    const got = [];
+    const engine = new UrouroEngine({
+      width: 800, height: 520, now: BASE_MS, random: makeDeterministicRandom(),
+      onRemoteSumo: (pk, signal) => got.push(signal)
+    });
+    const pk = 'a'.repeat(64);
+    const start = `start:npc-12345678-abc:${encodeURIComponent('べたみゅ')}`;
+    engine.handleEvent({
+      id: 'sumo1', pubkey: pk, kind: UROURO_ACTION_KIND, created_at: BASE_SEC,
+      content: '', tags: [['action', 'sumo'], ['sumo', start]]
+    }, BASE_MS);
+    const longState = `state:cab1:${'Ab-_'.repeat(200)}`;
+    engine.handleEvent({
+      id: 'sumo2', pubkey: pk, kind: UROURO_ACTION_KIND, created_at: BASE_SEC,
+      content: '', tags: [['action', 'sumo'], ['sumo', longState]]
+    }, BASE_MS);
+    expect(got).toEqual([start, longState]);
+    expect(UROURO_ACTIONS.sumo.cooldownMs).toBe(0);
+  });
+
   it('shows a deterministic omikuji bubble only during the New Year window', () => {
     const engine = new UrouroEngine({ width: 800, height: 520, now: BASE_MS, random: makeDeterministicRandom() });
     const pk = 'a'.repeat(64);

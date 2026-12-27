@@ -269,6 +269,10 @@ export function decodeSumoCabinetState(text) {
       .map(e => ({ pk: String(e[0]), name: String(e[1] || '') }));
     const next = Array.isArray(obj.next) && obj.next.length === 2
       ? [String(obj.next[0]), String(obj.next[1])] : null;
+    // 現在の試合（後から来た人が筐体に合流するために主が載せる）
+    const cur = Array.isArray(obj.cur) && obj.cur.length === 3 && obj.cur[0]
+      ? { matchId: String(obj.cur[0]), players: [String(obj.cur[1]), String(obj.cur[2])] }
+      : null;
     const names = {};
     if (obj.names && typeof obj.names === 'object') {
       for (const [pk, name] of Object.entries(obj.names)) {
@@ -286,6 +290,7 @@ export function decodeSumoCabinetState(text) {
       round: Number(obj.round) || 1,
       queue,
       next,
+      cur,
       ended: !!obj.ended,
       cleared: !!obj.cleared,
       stage: sumoNpcStage(obj.stage).stage,

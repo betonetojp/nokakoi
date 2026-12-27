@@ -184,7 +184,7 @@ export const UROURO_ACTIONS = {
   // 受信側はその人のアバターに吹き出しを出す。音は鳴らさない）
   'practice-best': { durationMs: 2_600, cooldownMs: 10_000 },
   // うろずもう（試作）: 対戦の合図。sumo タグに局面を載せる
-  sumo: { durationMs: 1_600, cooldownMs: 300 }
+  sumo: { durationMs: 1_600, cooldownMs: 0 } // 合図は落とせない（start直後のstate等）のでクールダウンなし
 };
 /** ダンスが伝播する半径 */
 const DANCE_SPREAD_RADIUS = 160;
@@ -1401,7 +1401,8 @@ export class UrouroEngine {
       if (action === 'sumo' && Array.isArray(ev.tags)) {
         const tag = ev.tags.find(t => Array.isArray(t) && t[0] === 'sumo');
         const raw = tag ? String(tag[1] || '') : '';
-        if (raw.length <= 200 && /^[a-z0-9:_-]+$/i.test(raw)) options.sumoSignal = raw;
+        // 名前は encodeURIComponent 済み（%XX）で来る。state は名前・アイコン入りで長くなる
+        if (raw.length <= 4096 && /^[a-z0-9:_%-]+$/i.test(raw)) options.sumoSignal = raw;
         const pTag = ev.tags.find(t => Array.isArray(t) && t[0] === 'p');
         if (pTag) options.sumoTarget = normalizePubkey(pTag[1]);
       }

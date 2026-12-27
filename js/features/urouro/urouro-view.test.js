@@ -2393,6 +2393,10 @@ describe('urouro-view', () => {
     view.signPanelEl.hidden = false;
     view._openActionMenu();
     view._openSumoPanel();
+    // まず稼働中の筐体を尋ね（probe）、返信がなければ自分のNPC戦を始める
+    expect(sent.some(([sig]) => sig === 'probe')).toBe(true);
+    expect(view.sumoPanelEl.textContent).toContain('筐体を探してる');
+    view._sumoStartCabinet();
     expect(view.sumoPanelEl.hidden).toBe(false);
     expect(view.itemBoxEl.hidden).toBe(true);
     expect(view.signPanelEl.hidden).toBe(true);
@@ -2545,6 +2549,50 @@ describe('urouro-view', () => {
     expect(view._sumoNext.matchId).toBe('cab1-r2');
     if (view._sumoTimer) { clearInterval(view._sumoTimer); view._sumoTimer = null; }
     if (view._sumoNextTimer) { clearTimeout(view._sumoNextTimer); view._sumoNextTimer = null; }
+  });
+
+  it('うろずもう: probeへの状態再送で稼働中の筐体に観戦合流できる', async () => {
+    const myPk = 'd'.repeat(64);
+    const hostPk = 'a'.repeat(64);
+    localStorage.setItem('pubkey', myPk);
+    const state = makeState({ pubkey: myPk });
+    const sm = makeSettingsManager();
+    getAppState.mockReturnValue(state);
+    getSettingsManager.mockReturnValue(sm);
+    initUrouroView(document.getElementById('feed-urouro'), state, sm);
+    resumeUrouroView();
+    const view = _getUrouroControllerForTest();
+    view._ensureOwnEquipment();
+    view._equipment.uro = { earned: 10, spent: 0 };
+    const sent = [];
+    view._sendSumoSignal = (signal, target) => sent.push([signal, target]);
+    const { encodeSumoCabinetState } = await import('./urouro-sumo.js');
+
+    // 開くとprobe。主の状態再送（現在の試合入り）で観戦合流し、乱入できる
+    view._openSumoPanel();
+    expect(sent.some(([sig]) => sig === 'probe')).toBe(true);
+    const payload = encodeSumoCabinetState({
+      seq: 3, round: 1, q: [], next: null, ended: false, stage: 2,
+      cur: ['cab9', hostPk, 'npc-betamyu'],
+      names: { [hostPk]: 'べたみゅ' }
+    });
+    view._onRemoteSumo(hostPk, `state:cab9:${payload}`, '');
+    expect(view._sumoCabinetId).toBe('cab9');
+    expect(view._sumoMatch.players).toEqual([hostPk, 'npc-betamyu']);
+    expect(view._sumoSearching).toBe(false);
+    expect(view._equipment.uro.spent).toBe(0);
+    view._renderSumoPanel();
+    expect(view.sumoPanelEl.textContent).toContain('観戦中');
+    expect(view.sumoPanelEl.querySelector('[data-sumo="join"]')).not.toBeNull();
+
+    // 主はprobeに状態再送で答える
+    view._sumoHostPk = myPk;
+    sent.length = 0;
+    view._onRemoteSumo(hostPk, 'probe', '');
+    expect(sent.some(([sig]) => sig.startsWith('state:cab9:'))).toBe(true);
+    if (view._sumoTimer) { clearInterval(view._sumoTimer); view._sumoTimer = null; }
+    if (view._sumoNextTimer) { clearTimeout(view._sumoNextTimer); view._sumoNextTimer = null; }
+    if (view._sumoProbeTimer) { clearTimeout(view._sumoProbeTimer); view._sumoProbeTimer = null; }
   });
 
   it('computeFlyingCompanionShadow: ground Y is fixed and higher means smaller and lighter', () => {
