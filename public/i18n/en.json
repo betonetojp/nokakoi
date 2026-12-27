@@ -1005,6 +1005,7 @@
   "urouro.action.sumo": "Uro sumo",
   "urouro.sumo.title": "Uro sumo",
   "urouro.sumo.join": "Join in",
+  "urouro.sumo.challenger": "A challenger appears!",
   "urouro.sumo.joinPending": "Join request sent. Waiting for the host…",
   "urouro.sumo.leaveQueue": "Leave the queue",
   "urouro.sumo.quit": "Quit",

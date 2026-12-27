@@ -4184,6 +4184,16 @@ body.famicom-mode .urouro-notif-panel .event {
 }
 .urouro-sumo-panel[hidden] { display: none; }
 .urouro-sumo-title { font-weight: 700; margin-bottom: 8px; }
+.urouro-sumo-challenger {
+  font-size: 1.6rem; font-weight: 900; text-align: center; margin: 10px 0;
+  color: #c0392b; letter-spacing: 0.08em;
+  animation: urouro-sumo-challenger-pop 0.45s ease-out;
+}
+@keyframes urouro-sumo-challenger-pop {
+  0% { transform: scale(2.2); opacity: 0; }
+  60% { transform: scale(0.94); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
 .urouro-sumo-names { display: flex; justify-content: space-between; font-size: 0.85rem; }
 .urouro-sumo-dohyo {
   position: relative;

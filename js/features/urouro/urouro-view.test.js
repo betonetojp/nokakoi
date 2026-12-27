@@ -2372,7 +2372,7 @@ describe('urouro-view', () => {
     }
   });
 
-  it('うろずもう: 開くとNPC戦が始まり、乱入の列と勝ち残りで次へ進む', () => {
+  it('うろずもう: 開くとNPC戦が始まり、乱入で即対人戦・勝ち残りで次へ進む', () => {
     const myPk = 'a'.repeat(64);
     const otherPk = 'b'.repeat(64);
     localStorage.setItem('pubkey', myPk);
@@ -2418,34 +2418,26 @@ describe('urouro-view', () => {
     expect(view._sumoMatch.turn).toBe(2);
     expect(sent.some(([s]) => s.startsWith('hand:') && s.endsWith(':1:gappuri'))).toBe(true);
 
-    // 観戦者の乱入が列に入り、離脱で消える
+    // 観戦者が乱入するとNPC戦は中断されて即対人戦になる（決着待ちなし）
     const cabinetId = view._sumoCabinetId;
+    view._sumoStage = 2; // ステージ2の途中で乱入された想定
     view._onRemoteSumo(otherPk, `join:${cabinetId}:${(1000).toString(36)}`, '');
-    expect(view._sumoQueue.map(e => e.pk)).toEqual([otherPk]);
-    expect(view.sumoPanelEl.textContent).toContain('順番待ち');
-    expect(view.sumoPanelEl.querySelector('.urouro-sumo-queue-chip')).not.toBeNull();
-    view._onRemoteSumo(otherPk, `leave:${cabinetId}`, '');
     expect(view._sumoQueue).toEqual([]);
-    view._onRemoteSumo(otherPk, `join:${cabinetId}:${(2000).toString(36)}`, '');
-
-    // 勝つと残って、列の先頭と次の試合になる
-    view._sumoMatch = { ...view._sumoMatch, finished: true, winner: 0 };
-    view._onSumoMatchFinished();
-    // NPCステージに勝ってもウーロはもらえない（クリア報酬のみ）
-    expect(view._equipment.uro.earned).toBe(10);
     expect(view._sumoNext.players).toEqual([myPk, otherPk]);
-    // 乱入明けの再開ステージ（次に進むはずだったステージ2）を引き継ぐ
+    expect(view._sumoNext.intrude).toBe(true);
+    // 乱入されたステージをもう一度やるので再開ステージは2のまま
     expect(view._sumoNext.stage).toBe(2);
-    expect(view._sumoQueue).toEqual([]);
-    view._renderSumoPanel();
-    expect(view.sumoPanelEl.querySelector('.urouro-sumo-result').textContent)
-      .not.toContain('+');
-    expect(view.sumoPanelEl.querySelector('.urouro-sumo-next')).not.toBeNull();
+    expect(view.sumoPanelEl.textContent).toContain('挑戦者現る！');
+    // 中断されたNPC戦では報酬も記録も付かない
+    expect(view._equipment.uro.earned).toBe(10);
+    const spentBeforeIntrude = view._equipment.uro.spent;
     view._sumoAdvanceToNext();
     expect(view._sumoStage).toBe(2);
     expect(view._sumoMatch.finished).toBe(false);
     expect(view._sumoMatch.players).toEqual([myPk, otherPk]);
     expect(view._sumoNpc).toBe(false);
+    // 乱入された側は同じランなのでプレイ料の再徴収なし
+    expect(view._equipment.uro.spent).toBe(spentBeforeIntrude);
 
     // 対人戦の手も知らせる。やめると不戦敗で、勝者はNPC戦に戻る
     const pvpBtn = view.sumoPanelEl.querySelector('[data-sumo-hand="tsuppari"]');
@@ -2461,16 +2453,21 @@ describe('urouro-view', () => {
     expect(view._sumoNext.players).toEqual([otherPk, 'npc-betamyu']);
     // 乱入者が勝ったのでNPC戦はステージ1から
     expect(view._sumoNext.stage).toBe(1);
-    // 負けた人も列に並び直せる（やめるで閉じたパネルを開き直す）
+    // 負けた人も乱入し直せる。幕間（次はNPC戦）の乱入も即対人戦になる
     view.sumoPanelEl.hidden = false;
     view._renderSumoPanel();
     expect(view._sumoCanJoinQueue()).toBe(true);
     view.sumoPanelEl.querySelector('[data-sumo="join"]').click();
-    expect(view._sumoQueue.map(e => e.pk)).toEqual([myPk]);
-    expect(sent.some(([s]) => s.startsWith('join:'))).toBe(true);
-    view.sumoPanelEl.querySelector('[data-sumo="leave"]').click();
     expect(view._sumoQueue).toEqual([]);
-    expect(sent.some(([s]) => s.startsWith('leave:'))).toBe(true);
+    expect(view._sumoNext.players).toEqual([otherPk, myPk]);
+    expect(view._sumoNext.intrude).toBe(true);
+    expect(sent.some(([s]) => s.startsWith('join:'))).toBe(true);
+    view._sumoAdvanceToNext();
+    expect(view._sumoMatch.players).toEqual([otherPk, myPk]);
+    // やめると不戦敗で、勝者（乱入された側）はNPC戦に戻る
+    view.sumoPanelEl.querySelector('[data-sumo="close"]').click();
+    expect(view._sumoNext.players).toEqual([otherPk, 'npc-betamyu']);
+    expect(view._sumoNext.stage).toBe(1);
 
     // NPCが勝って列も空なら筐体終了、「もう一回」で新しいNPC戦
     view._sumoAdvanceToNext();
@@ -2478,6 +2475,7 @@ describe('urouro-view', () => {
     view._sumoMatch = { ...view._sumoMatch, finished: true, winner: 1 };
     view._onSumoMatchFinished();
     expect(view._sumoSessionEnded).toBe(true);
+    view.sumoPanelEl.hidden = false;
     view._renderSumoPanel();
     const spentBefore = view._equipment.uro.spent;
     view.sumoPanelEl.querySelector('[data-sumo="again"]').click();
@@ -2556,6 +2554,68 @@ describe('urouro-view', () => {
     view._onRemoteSumo(hostPk, `state:cab1:${payload2}`, '');
     expect(view._sumoNext.players).toEqual([hostPk, aheadPk]);
     expect(view._sumoNext.matchId).toBe('cab1-r2');
+    if (view._sumoTimer) { clearInterval(view._sumoTimer); view._sumoTimer = null; }
+    if (view._sumoNextTimer) { clearTimeout(view._sumoNextTimer); view._sumoNextTimer = null; }
+  });
+
+  it('うろずもう: 即・乱入戦の確定でNPC戦を中断して切り替わる', async () => {
+    const myPk = 'c'.repeat(64);
+    const hostPk = 'a'.repeat(64);
+    localStorage.setItem('pubkey', myPk);
+    const state = makeState({ pubkey: myPk });
+    const sm = makeSettingsManager();
+    getAppState.mockReturnValue(state);
+    getSettingsManager.mockReturnValue(sm);
+    initUrouroView(document.getElementById('feed-urouro'), state, sm);
+    resumeUrouroView();
+    const view = _getUrouroControllerForTest();
+    view._ensureOwnEquipment();
+    view._equipment.uro = { earned: 10, spent: 0 };
+    view._sendSumoSignal = () => { };
+    const { createSumoMatch, encodeSumoCabinetState } =
+      await import('./urouro-sumo.js');
+    view._sumoCabinetId = 'cab1';
+    view._sumoHostPk = hostPk;
+    view._sumoStateSeq = 0;
+    view._sumoNames = { [hostPk]: '主の人' };
+    view._sumoRound = 1;
+    view._sumoQueue = [];
+    view._sumoNext = null;
+    view._sumoSessionEnded = false;
+    view._sumoStage = 3;
+    view._sumoMatch = createSumoMatch('cab1', hostPk, 'npc-betamyu', Date.now());
+    view.sumoPanelEl.hidden = false;
+
+    // 自分が乱入し、主が即・乱入戦を確定。NPC戦は未決着のまま切り替わる
+    const payload = encodeSumoCabinetState({
+      seq: 1, round: 1, q: [], next: [hostPk, myPk], intrude: true,
+      nextId: 'cab1-r2', ended: false, stage: 3,
+      cur: ['cab1', hostPk, 'npc-betamyu'],
+      names: { [hostPk]: '主の人', [myPk]: 'わたし' }
+    });
+    view._onRemoteSumo(hostPk, `state:cab1:${payload}`, '');
+    expect(view._sumoNext.intrude).toBe(true);
+    expect(view._sumoNext.stage).toBe(3);
+    expect(view.sumoPanelEl.textContent).toContain('挑戦者現る！');
+    view._sumoAdvanceToNext();
+    expect(view._sumoMatch.players).toEqual([hostPk, myPk]);
+    expect(view._sumoMatch.finished).toBe(false);
+    expect(view._sumoStage).toBe(3);
+    // 乱入者は対戦開始時にプレイ料1ウーロ
+    expect(view._equipment.uro.spent).toBe(1);
+
+    // 乱入された側が勝ったら中断されたステージ3をもう一度
+    view._sumoMatch = { ...view._sumoMatch, finished: true, winner: 0 };
+    view._onSumoMatchFinished();
+    const payload2 = encodeSumoCabinetState({
+      seq: 2, round: 2, q: [], next: [hostPk, 'npc-betamyu'],
+      nextId: 'cab1-r3', ended: false, stage: 3,
+      cur: ['cab1-r2', hostPk, myPk],
+      names: { [hostPk]: '主の人', [myPk]: 'わたし' }
+    });
+    view._onRemoteSumo(hostPk, `state:cab1:${payload2}`, '');
+    expect(view._sumoNext.players).toEqual([hostPk, 'npc-betamyu']);
+    expect(view._sumoNext.stage).toBe(3);
     if (view._sumoTimer) { clearInterval(view._sumoTimer); view._sumoTimer = null; }
     if (view._sumoNextTimer) { clearTimeout(view._sumoNextTimer); view._sumoNextTimer = null; }
   });

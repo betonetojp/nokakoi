@@ -134,9 +134,9 @@ describe('urouro-sumo', () => {
 
   it('勝ち残り: 勝者は列の先頭と、列が空ならNPCと戦う', () => {
     const won = { ...createSumoMatch('m', 'aaaa', SUMO_NPC_ID, 0), finished: true, winner: 0 };
-    // 乱入が入ると対人戦。再開ステージ（次に進むはずだった2）を引き継ぐ
+    // 乱入が入ると対人戦。再開ステージは乱入されたステージ1のまま
     expect(sumoNextPairing(won, ['bbbb', 'cccc']))
-      .toEqual({ players: ['aaaa', 'bbbb'], queue: ['cccc'], stage: 2 });
+      .toEqual({ players: ['aaaa', 'bbbb'], queue: ['cccc'], stage: 1 });
     // 列が空なら次ステージのNPCへ
     expect(sumoNextPairing(won, [], 2))
       .toEqual({ players: ['aaaa', SUMO_NPC_ID], queue: [], stage: 3 });
@@ -175,15 +175,15 @@ describe('urouro-sumo', () => {
     const payload = encodeSumoCabinetState({
       seq: 3, round: 2,
       q: [['bbbb', 'たけし:🧸'], ['cccc', 'NI']],
-      next: ['aaaa', 'bbbb'],
+      next: ['aaaa', 'bbbb'], intrude: true, nextId: 'cab-r2',
       cur: null, ended: false,
       names: { aaaa: 'べったん', bbbb: 'たけし:🧸' }
     });
     expect(payload).not.toContain(':');
     expect(decodeSumoCabinetState(payload)).toEqual({
-      seq: 3, round: 2,
+      seq: 3, round: 2, intrude: true, nextId: 'cab-r2',
       queue: [{ pk: 'bbbb', name: 'たけし:🧸' }, { pk: 'cccc', name: 'NI' }],
-      next: ['aaaa', 'bbbb'],
+      next: ['aaaa', 'bbbb'], intrude: true, nextId: 'cab-r2',
       cur: null, ended: false, cleared: false, stage: 1,
       names: { aaaa: 'べったん', bbbb: 'たけし:🧸' }, pics: {}
     });
@@ -205,34 +205,35 @@ describe('urouro-sumo', () => {
     expect(sumoNextPairing(draw, [], 3).stage).toBe(3);
   });
 
-  it('乱入明けは元のステージから再開し、乱入者が勝てばステージ1から', () => {
-    // ステージ3のNPCに勝ったところへ乱入 → 対人戦（再開はステージ4）
+  it('乱入明けは同じステージをもう一度、乱入者が勝てばステージ1から', () => {
+    // ステージ2で乱入されて勝ったら、もう一度ステージ2
     const npcWon = { ...createSumoMatch('m', 'aaaa', SUMO_NPC_ID, 0), finished: true, winner: 0 };
-    expect(sumoNextPairing(npcWon, ['bbbb'], 3))
-      .toEqual({ players: ['aaaa', 'bbbb'], queue: [], stage: 4 });
-    // 乱入された側が勝てばステージ4のNPC戦に戻る
+    expect(sumoNextPairing(npcWon, ['bbbb'], 2))
+      .toEqual({ players: ['aaaa', 'bbbb'], queue: [], stage: 2 });
+    // 乱入された側が勝てばステージ2のNPC戦をもう一度
     const defenderWon = { ...createSumoMatch('m', 'aaaa', 'bbbb', 0), finished: true, winner: 0 };
-    expect(sumoNextPairing(defenderWon, [], 4))
-      .toEqual({ players: ['aaaa', SUMO_NPC_ID], queue: [], stage: 4 });
+    expect(sumoNextPairing(defenderWon, [], 2))
+      .toEqual({ players: ['aaaa', SUMO_NPC_ID], queue: [], stage: 2 });
     // 列が残っていれば次の乱入者と対人戦、再開ステージは引き継ぐ
-    expect(sumoNextPairing(defenderWon, ['cccc'], 4))
-      .toEqual({ players: ['aaaa', 'cccc'], queue: [], stage: 4 });
-    // 引き分けでも元の側が残ってステージ4から再開
+    expect(sumoNextPairing(defenderWon, ['cccc'], 2))
+      .toEqual({ players: ['aaaa', 'cccc'], queue: [], stage: 2 });
+    // 引き分けでも元の側が残ってステージ2から再開
     const pvpDraw = { ...defenderWon, winner: 'draw' };
-    expect(sumoNextPairing(pvpDraw, [], 4).stage).toBe(4);
+    expect(sumoNextPairing(pvpDraw, [], 2).stage).toBe(2);
     // 乱入者が勝てばステージ1から（列が残っていても再開は1）
     const intruderWon = { ...defenderWon, winner: 1 };
-    expect(sumoNextPairing(intruderWon, [], 4))
+    expect(sumoNextPairing(intruderWon, [], 2))
       .toEqual({ players: ['bbbb', SUMO_NPC_ID], queue: [], stage: 1 });
-    expect(sumoNextPairing(intruderWon, ['cccc'], 4))
+    expect(sumoNextPairing(intruderWon, ['cccc'], 2))
       .toEqual({ players: ['bbbb', 'cccc'], queue: [], stage: 1 });
     // NPC戦引き分けへの乱入は同じステージから再開
     const npcDraw = { ...npcWon, winner: 'draw' };
     expect(sumoNextPairing(npcDraw, ['bbbb'], 3).stage).toBe(3);
-    // 横綱に勝ったところへ乱入 → 勝てばクリア、負ければ乱入者はステージ1
+    // 横綱戦で乱入 → 勝ってももう一度横綱戦（クリアは横綱撃破で列が空のとき）
     const yokozunaWon = sumoNextPairing(npcWon, ['bbbb'], SUMO_MAX_STAGE);
-    expect(yokozunaWon.stage).toBe(SUMO_MAX_STAGE + 1);
-    expect(sumoNextPairing(defenderWon, [], yokozunaWon.stage).cleared).toBe(true);
+    expect(yokozunaWon.stage).toBe(SUMO_MAX_STAGE);
+    const redo = sumoNextPairing(defenderWon, [], yokozunaWon.stage);
+    expect(redo).toEqual({ players: ['aaaa', SUMO_NPC_ID], queue: [], stage: SUMO_MAX_STAGE });
     expect(sumoNextPairing(intruderWon, [], yokozunaWon.stage).stage).toBe(1);
   });
 
