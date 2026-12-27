@@ -2158,7 +2158,7 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   flex-shrink: 0;
 }
 .urouro-uro-coin.is-red {
-  filter: saturate(1.6) contrast(1.15);
+  filter: brightness(0.72) saturate(1.25) contrast(1.1);
 }
 .urouro-shower-total {
   display: flex;
