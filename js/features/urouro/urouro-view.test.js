@@ -2429,11 +2429,31 @@ describe('urouro-view', () => {
     expect(rikishi.length).toBe(2);
     expect(rikishi[0].querySelector('.urouro-sumo-face')).not.toBeNull();
     expect(rikishi[0].querySelector('.urouro-sumo-mawashi')).not.toBeNull();
+    // 短い足（広場と同じ楕円2つ）は両力士に付く
+    for (const r of rikishi) {
+      expect(r.querySelectorAll('.urouro-sumo-foot').length).toBe(2);
+    }
     expect(rikishi[1].querySelector('.urouro-sumo-topknot')).not.toBeNull();
     expect(rikishi[1].style.transform).toContain('scale(0.84)');
-    // 両力士に腕（前・後）が付く
+    // 影はモーションする体の外。倒れても影は土俵に残る
+    for (const r of rikishi) {
+      const shadow = r.querySelector(':scope > .urouro-sumo-shadow');
+      expect(shadow).not.toBeNull();
+      expect(r.querySelector('.urouro-sumo-fighter .urouro-sumo-shadow')).toBeNull();
+    }
+    // 両力士に腕（前・後）が付く。奥の腕は体の後ろ、手前の腕は体の前
     for (const r of rikishi) {
       expect(r.querySelectorAll('.urouro-sumo-arm').length).toBe(2);
+      const backLayer = r.querySelector('.urouro-sumo-arms.is-back-layer');
+      const frontLayer = r.querySelector('.urouro-sumo-arms.is-front-layer');
+      const body = r.querySelector('.urouro-sumo-body');
+      expect(backLayer.querySelector('.urouro-sumo-arm.is-back')).not.toBeNull();
+      expect(frontLayer.querySelector('.urouro-sumo-arm.is-front')).not.toBeNull();
+      // DOM順でも奥腕の層が体より前（＝後ろに描かれる）、手前腕の層が体より後
+      expect(backLayer.compareDocumentPosition(body)
+        & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(body.compareDocumentPosition(frontLayer)
+        & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     }
 
     // tick 再描画で手ボタンが作り直されず、選んだ手が分かる。NPC戦でも手を知らせる
@@ -2781,7 +2801,7 @@ describe('urouro-view', () => {
     if (view._sumoProbeTimer) { clearTimeout(view._sumoProbeTimer); view._sumoProbeTimer = null; }
   });
 
-  it('うろずもう: 対人勝ち+3・引き分け+1で報酬のジャラジャラ音が鳴る', () => {
+  it('うろずもう: 対人勝ち+3で報酬音、引き分けは報酬なしで再戦（再徴収なし）', () => {
     const myPk = 'f'.repeat(64);
     const otherPk = 'b'.repeat(64);
     localStorage.setItem('pubkey', myPk);
@@ -2809,18 +2829,75 @@ describe('urouro-view', () => {
     view._onSumoMatchFinished();
     expect(view._equipment.uro.earned).toBe(13);
     expect(sfxKinds.filter(k => k === 'urouroSumoReward').length).toBe(1);
-    // 引き分け +1
+    // 引き分けは報酬なし。同じ相手との再戦が次に決まり、挑戦者演出は出ない
     view._sumoRewarded = false;
     view._sumoMatch = { ...view._sumoMatch, finished: true, winner: 'draw' };
     view._onSumoMatchFinished();
-    expect(view._equipment.uro.earned).toBe(14);
-    expect(sfxKinds.filter(k => k === 'urouroSumoReward').length).toBe(2);
+    expect(view._equipment.uro.earned).toBe(13);
+    expect(sfxKinds.filter(k => k === 'urouroSumoReward').length).toBe(1);
+    expect(view._sumoNext.players).toEqual([myPk, otherPk]);
+    expect(view._sumoNext.intrude).toBe(false);
+    // 再戦開始でプレイ料は再徴収されない
+    const spentBefore = view._equipment.uro.spent;
+    view._sumoAdvanceToNext();
+    expect(view._sumoMatch.players).toEqual([myPk, otherPk]);
+    expect(view._sumoMatch.finished).toBe(false);
+    expect(view._equipment.uro.spent).toBe(spentBefore);
     // 負けでは鳴らない
     view._sumoRewarded = false;
     view._sumoMatch = { ...view._sumoMatch, finished: true, winner: 1 };
     view._onSumoMatchFinished();
-    expect(view._equipment.uro.earned).toBe(14);
-    expect(sfxKinds.filter(k => k === 'urouroSumoReward').length).toBe(2);
+    expect(view._equipment.uro.earned).toBe(13);
+    expect(sfxKinds.filter(k => k === 'urouroSumoReward').length).toBe(1);
+    if (view._sumoTimer) { clearInterval(view._sumoTimer); view._sumoTimer = null; }
+    if (view._sumoNextTimer) { clearTimeout(view._sumoNextTimer); view._sumoNextTimer = null; }
+    if (view._sumoProbeTimer) { clearTimeout(view._sumoProbeTimer); view._sumoProbeTimer = null; }
+  });
+
+  it('うろずもう: NPC戦引き分けはゲームオーバー（列の先頭が次、列が空なら終了）', () => {
+    const myPk = 'f'.repeat(64);
+    const otherPk = 'b'.repeat(64);
+    const thirdPk = 'c'.repeat(64);
+    localStorage.setItem('pubkey', myPk);
+    const state = makeState({ pubkey: myPk });
+    const sm = makeSettingsManager();
+    getAppState.mockReturnValue(state);
+    getSettingsManager.mockReturnValue(sm);
+    initUrouroView(document.getElementById('feed-urouro'), state, sm);
+    resumeUrouroView();
+    const view = _getUrouroControllerForTest();
+    view._ensureOwnEquipment();
+    view._equipment.uro = { earned: 10, spent: 0 };
+    view._sendSumoSignal = () => {};
+    view._openSumoPanel();
+    view._sumoStartCabinet();
+    const sfxKinds = [];
+    const origPlaySumoSfx = view._playSumoSfx.bind(view);
+    view._playSumoSfx = (kind, vol) => { sfxKinds.push(kind); origPlaySumoSfx(kind, vol); };
+    // ステージ3で引き分け。列があれば先頭がステージ1から挑み、自分は降りる
+    view._sumoStage = 3;
+    view._sumoQueue = [{ pk: otherPk }, { pk: thirdPk }];
+    view._sumoStreak = { pk: myPk, count: 3 };
+    view._sumoRewarded = false;
+    view._sumoMatch = { ...view._sumoMatch, finished: true, winner: 'draw' };
+    view._onSumoMatchFinished();
+    expect(view._sumoSessionEnded).toBeFalsy();
+    expect(view._sumoNext.players).toEqual([otherPk, 'npc-betamyu']);
+    expect(view._sumoNext.stage).toBe(1);
+    expect(view._sumoNext.intrude).toBe(false);
+    expect(view._sumoQueue.map(e => e.pk)).toEqual([thirdPk]);
+    expect(view._sumoStreak).toBeNull();
+    expect(view._equipment.uro.earned).toBe(10);
+    expect(sfxKinds).toContain('urouroSumoLose');
+    expect(sfxKinds.filter(k => k === 'urouroSumoReward').length).toBe(0);
+    // 列が空なら筐体終了（もう一回表示になる）
+    if (view._sumoNextTimer) { clearTimeout(view._sumoNextTimer); view._sumoNextTimer = null; }
+    view._sumoQueue = [];
+    view._sumoRewarded = false;
+    view._sumoMatch = { ...view._sumoMatch, finished: true, winner: 'draw' };
+    view._onSumoMatchFinished();
+    expect(view._sumoSessionEnded).toBe(true);
+    expect(view._sumoNext).toBeNull();
     if (view._sumoTimer) { clearInterval(view._sumoTimer); view._sumoTimer = null; }
     if (view._sumoNextTimer) { clearTimeout(view._sumoNextTimer); view._sumoNextTimer = null; }
     if (view._sumoProbeTimer) { clearTimeout(view._sumoProbeTimer); view._sumoProbeTimer = null; }

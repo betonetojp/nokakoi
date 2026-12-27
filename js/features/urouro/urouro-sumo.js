@@ -15,7 +15,9 @@
 // 列が空なら勝者は次のステージのNPCと戦い、横綱に勝ったらクリアで終了。
 // 乱入で対人戦になった場合、元のプレイヤーが勝てば乱入された
 // ステージをもう一度やり直し、乱入者が勝てばステージ1から始める。
-// NPCが勝って列も空なら筐体は終了する。プレイ料は1ウーロ（1ラン分）。
+// NPCが勝って列も空なら筐体は終了する。引き分けは、対人戦なら再戦、
+// NPC戦ならゲームオーバー（列の先頭がステージ1から挑む）。
+// プレイ料は1ウーロ（1ラン分）。
 // 同時に進める試合は広場で1つだけ（ビュー側で担保）。
 // 結果は試合ID＋ターン番号のハッシュで決定的に決まり、観戦者も同じ結果を見る。
 
@@ -28,7 +30,6 @@ export const SUMO_SUKASHI_RATE = 0.15;
 /** がっぷりが いなす に勝ったときに投げが決まる確率 */
 export const SUMO_THROW_RATE = 0.2;
 export const SUMO_REWARD_WIN = 3;
-export const SUMO_REWARD_DRAW = 1;
 export const SUMO_REWARD_LOSE = 0;
 /** NPCステージは勝っても報酬なし。横綱までクリアしたときだけ5ウーロ */
 export const SUMO_REWARD_CLEAR = 5;
@@ -195,16 +196,15 @@ export function resolveSumoTurn(state, handA, handB) {
 }
 
 /** 参加者 index（0/1）へのウーロ報酬。未決着は0。
- * 対人戦は勝ち+3／引き分け+1。NPC戦はステージ勝ちではもらえず、
- * 横綱までクリアしたときだけ+5（cleared は主の確定で決まる）。 */
+ * 対人戦は勝ち+3。引き分けは報酬なし（対人戦は再戦で稼げないように、
+ * NPC戦はゲームオーバー）。
+ * NPC戦はステージ勝ちではもらえず、横綱までクリアしたときだけ+5
+ * （cleared は主の確定で決まる）。 */
 export function sumoRewardFor(state, playerIndex, cleared = false) {
   if (!state || !state.finished) return 0;
   const isNpc = state.players.includes(SUMO_NPC_ID);
   const clearBonus = cleared ? SUMO_REWARD_CLEAR : 0;
-  if (state.winner === 'draw') {
-    // 引き分けで残る側（players[0]）だけがクリア報酬を受け取る
-    return (isNpc ? 0 : SUMO_REWARD_DRAW) + (playerIndex === 0 ? clearBonus : 0);
-  }
+  if (state.winner === 'draw') return 0;
   if (state.winner !== playerIndex) return SUMO_REWARD_LOSE;
   return (isNpc ? 0 : SUMO_REWARD_WIN) + clearBonus;
 }
@@ -243,8 +243,9 @@ export function forfeitSumoMatch(state, loserIndex) {
  * stage は次試合がNPC戦ならそのステージ。対人戦なら、残る側
  * （players[0]）が対人戦に勝った後に再開するNPCステージを表す
  * 乱入された側が勝てば乱入されたステージをもう一度やり直し、乱入者が
- * 勝てばステージ1から始める。引き分けは「残る側」（対人なら先手側、
- * NPC戦なら人間側）が残る。
+ * 勝てばステージ1から始める。引き分けは、対人戦なら同じ相手・同じ
+ * 再開ステージで再戦（rematch: true。列はそのまま待つ）、NPC戦なら
+ * ゲームオーバー（列の先頭がステージ1から挑み、列が空なら null）。
  */
 export function sumoNextPairing(state, queuePks, stage = 1) {
   if (!state || !state.finished) return null;
@@ -253,12 +254,24 @@ export function sumoNextPairing(state, queuePks, stage = 1) {
     Math.max(1, Math.floor(Number(stage) || 1)));
   const queue = [...new Set((Array.isArray(queuePks) ? queuePks : [])
     .filter(pk => pk && pk !== SUMO_NPC_ID))];
-  let stayer;
   if (state.winner === 'draw') {
-    stayer = state.players[0] !== SUMO_NPC_ID ? state.players[0] : state.players[1];
-  } else {
-    stayer = state.players[state.winner];
+    if (state.players.includes(SUMO_NPC_ID)) {
+      // NPC戦の引き分けはゲームオーバー。列があれば先頭がステージ1から
+      // 挑み、列が空なら筐体終了（NPCに負けたときと同じ扱い）
+      const rest = queue.filter(pk => !state.players.includes(pk));
+      if (!rest.length) return null;
+      return { players: [rest[0], SUMO_NPC_ID], queue: rest.slice(1), stage: 1 };
+    }
+    // 対人戦の引き分けは再戦。同じ相手・同じ再開ステージでもう一度
+    // （列の人は待ったまま）。プレイ料の再徴収もなし
+    return {
+      players: [...state.players],
+      queue: queue.filter(pk => !state.players.includes(pk)),
+      stage: Math.min(curStage, SUMO_MAX_STAGE),
+      rematch: true
+    };
   }
+  const stayer = state.players[state.winner];
   const rest = queue.filter(pk => pk !== stayer);
   if (stayer === SUMO_NPC_ID) {
     if (!rest.length) return null;
@@ -279,9 +292,6 @@ export function sumoNextPairing(state, queuePks, stage = 1) {
   }
   // 列が空: NPC戦に戻るか、クリアで終了する
   if (wasNpc) {
-    if (state.winner === 'draw') {
-      return { players: [stayer, SUMO_NPC_ID], queue: [], stage: curStage };
-    }
     if (curStage >= SUMO_MAX_STAGE) {
       return { players: null, queue: [], stage: curStage, cleared: true };
     }

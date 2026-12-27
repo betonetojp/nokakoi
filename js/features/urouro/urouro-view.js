@@ -36,7 +36,7 @@ import {
   encodeSumoCabinetState, decodeSumoCabinetState,
   SUMO_TURN_MS, SUMO_RING_RADIUS, sumoNpcHand, SUMO_NPC_ID,
   SUMO_PLAY_FEE, SUMO_MAX_STAGE, sumoNpcStage,
-  SUMO_REWARD_WIN, SUMO_REWARD_DRAW, SUMO_REWARD_CLEAR
+  SUMO_REWARD_WIN, SUMO_REWARD_CLEAR
 } from './urouro-sumo.js';
 import {
   UrouroSpeechReader,
@@ -232,7 +232,6 @@ const FALLBACK_TEXT = {
   'urouro.sumo.win': '勝ち！ +{n}ウーロ',
   'urouro.sumo.winPlain': '勝ち！',
   'urouro.sumo.lose': '負け…',
-  'urouro.sumo.draw': '引き分け +{n}ウーロ',
   'urouro.sumo.drawPlain': '引き分け',
   'urouro.sumo.again': 'もう一回',
   'urouro.sumo.close': 'やめる',
@@ -3655,14 +3654,13 @@ class UrouroController {
     if (this._sumoMatch && !this._sumoMatch.finished) return false;
     const prev = this._sumoMatch;
     const me = this._sumoMyPk();
-    // 勝ち残り（引き分けの残る側含む）は同じランなのでプレイ料は追加なし。
+    // 勝ち残りと対人戦引き分けの再戦は同じランなのでプレイ料は追加なし。
     // 新しく対戦に入る人は対戦開始時にプレイ料1ウーロを払う。
     let continuing = false;
     if (prev && prev.finished && me && prev.players.includes(me)) {
-      const stayer = prev.winner === 'draw'
-        ? (prev.players[0] !== SUMO_NPC_ID ? prev.players[0] : prev.players[1])
-        : prev.players[prev.winner];
-      continuing = stayer === me;
+      continuing = prev.winner === 'draw'
+        ? prev.players.includes(playerA) && prev.players.includes(playerB)
+        : prev.players[prev.winner] === me;
     }
     this._sumoMatch = createSumoMatch(matchId, playerA, playerB, Date.now());
     this._sumoNpc = this._sumoMatch.players.includes(SUMO_NPC_ID);
@@ -3959,8 +3957,7 @@ class UrouroController {
     if (!match || !match.finished) return;
     const idx = this._sumoMyIndex();
     if (idx < 0) return;
-    const iCleared = match.winner === idx
-      || (match.winner === 'draw' && idx === 0);
+    const iCleared = match.winner === idx;
     if (!iCleared) return;
     this._sumoClearRewarded = true;
     this._gainUro(SUMO_REWARD_CLEAR);
@@ -3974,7 +3971,9 @@ class UrouroController {
     if (!match || !match.finished) return;
     if (this._sumoTimer) { clearInterval(this._sumoTimer); this._sumoTimer = null; }
     const idx = this._sumoMyIndex();
-    if (match.winner !== 'draw' && idx >= 0) {
+    // NPC戦の引き分けはゲームオーバーなので負けの音。対人戦は再戦で無音
+    const npcDraw = match.winner === 'draw' && match.players.includes(SUMO_NPC_ID);
+    if (idx >= 0 && (match.winner !== 'draw' || npcDraw)) {
       this._playSumoSfx(match.winner === idx ? 'urouroSumoWin' : 'urouroSumoLose', 0.7);
     }
     if (idx >= 0 && !this._sumoRewarded) {
@@ -3995,6 +3994,10 @@ class UrouroController {
       this._sumoStreak = this._sumoStreak && this._sumoStreak.pk === winnerPk
         ? { pk: winnerPk, count: this._sumoStreak.count + 1 }
         : { pk: winnerPk, count: 1 };
+    } else if (npcDraw) {
+      // ゲームオーバーでランが終わるので連勝表示も消す
+      // （対人戦引き分けは再戦なので連勝はそのまま）
+      this._sumoStreak = null;
     }
     if (!this._sumoIsHost()) {
       // 主の確定合図で次試合が決まる。それまでは結果表示のまま待つ。
@@ -4008,7 +4011,7 @@ class UrouroController {
     const pairing = sumoNextPairing(
       match, (this._sumoQueue || []).map(e => e.pk), this._sumoStage || 1);
     if (!pairing || pairing.cleared) {
-      // NPCが勝って列も空: 筐体終了。横綱に勝ったらクリアで終了
+      // NPCに負ける／引き分けて列も空: 筐体終了。横綱に勝ったらクリアで終了
       this._sumoNext = null;
       this._sumoQueue = [];
       this._sumoSessionEnded = true;
@@ -4023,8 +4026,9 @@ class UrouroController {
       players: pairing.players,
       stage: pairing.stage || 1,
       matchId: `${this._sumoCabinetId}-r${(this._sumoRound || 1) + 1}`,
-      // 列の先頭が挑む対人戦は乱入戦（挑戦者演出を出す）
-      intrude: !pairing.players.includes(SUMO_NPC_ID)
+      // 列の先頭が挑む対人戦は乱入戦（挑戦者演出を出す）。
+      // 対人戦引き分けの再戦は乱入ではない
+      intrude: !pairing.rematch && !pairing.players.includes(SUMO_NPC_ID)
     };
     this._sumoBroadcastState();
     if (this._sumoNextTimer) clearTimeout(this._sumoNextTimer);
@@ -4098,6 +4102,7 @@ class UrouroController {
     let scale = 1;
     let faceHtml;
     let bodyStyle;
+    let footColor;
     let mawashi = idx === 0 ? '#3b82c4' : '#d9534f';
     let extra = '';
     if (pk === SUMO_NPC_ID) {
@@ -4108,12 +4113,14 @@ class UrouroController {
       const edge = ['#c9a86a', '#b98d4f', '#a87a3a', '#8f6528', '#75511c'][stage - 1];
       mawashi = ['#8a8f98', '#5b7fa6', '#3f6b4f', '#7a3b5e', '#c9a227'][stage - 1];
       bodyStyle = `background:${body};border-color:${edge}`;
+      footColor = edge;
       const glyph = escapeHtml(this._sumoNpcName(stage).slice(-3, -2) || 'う');
       faceHtml = `<span class="urouro-sumo-face is-npc" style="background:${body};border-color:${edge}">${glyph}</span>`;
       extra = '<span class="urouro-sumo-topknot" aria-hidden="true"></span>';
     } else {
       const palette = pubkeyToPastelColor(pk);
       bodyStyle = `background:${palette.bodyBg};border-color:${palette.bodyStroke}`;
+      footColor = palette.bodyStroke;
       let pic = (this._sumoPics && this._sumoPics[pk]) || '';
       if (!pic) {
         try { pic = this._resolveProfile(pk).picture || ''; } catch (_e) { pic = ''; }
@@ -4132,14 +4139,21 @@ class UrouroController {
       }
     }
     return `<span class="urouro-sumo-rikishi ${side}" style="transform:translateX(${offset}px) scale(${scale});--sumo-dir:${dir}">`
-      + `<span class="urouro-sumo-fighter ${motion}">`
+      // 影はモーションする体（fighter）の外に置く。倒れても影は土俵に残る
       + '<span class="urouro-sumo-shadow" aria-hidden="true"></span>'
+      + `<span class="urouro-sumo-fighter ${motion}">`
+      // 腕は相手方向へ伸ばす。B側は scaleX で鏡映し（--sumo-dir）。
+      // 奥の腕は体の後ろ、手前の腕は体の前に描くので層を分ける
+      + `<span class="urouro-sumo-arms is-back-layer" aria-hidden="true">`
+      + `<span class="urouro-sumo-arm is-back" style="${bodyStyle}"></span></span>`
       + extra + faceHtml
       + `<span class="urouro-sumo-body" style="${bodyStyle}">`
       + `<span class="urouro-sumo-mawashi" style="background:${mawashi}"></span></span>`
-      // 腕は相手方向へ伸ばす。B側は scaleX で鏡映し（--sumo-dir）
-      + `<span class="urouro-sumo-arms" aria-hidden="true">`
-      + `<span class="urouro-sumo-arm is-back" style="${bodyStyle}"></span>`
+      // 短い足は広場と同じ楕円2つ（体の縁色）。影と違い体と一緒に倒れる
+      + `<span class="urouro-sumo-feet" aria-hidden="true">`
+      + `<span class="urouro-sumo-foot is-l" style="background:${footColor}"></span>`
+      + `<span class="urouro-sumo-foot is-r" style="background:${footColor}"></span></span>`
+      + `<span class="urouro-sumo-arms is-front-layer" aria-hidden="true">`
       + `<span class="urouro-sumo-arm is-front" style="${bodyStyle}"></span></span>`
       + '</span></span>';
   }
@@ -4206,9 +4220,7 @@ class UrouroController {
         const isNpcMatch = match.players.includes(SUMO_NPC_ID);
         let msg;
         if (match.winner === 'draw') {
-          msg = isNpcMatch || myIdx < 0
-            ? tr('urouro.sumo.drawPlain')
-            : tr('urouro.sumo.draw', { n: SUMO_REWARD_DRAW });
+          msg = tr('urouro.sumo.drawPlain');
         } else if (myIdx >= 0) {
           msg = match.winner === myIdx
             ? (isNpcMatch ? tr('urouro.sumo.winPlain')
@@ -4223,8 +4235,7 @@ class UrouroController {
         html += `<p class="urouro-sumo-result">${escapeHtml(msg)}</p>`;
         if (this._sumoCleared) {
           html += `<p class="urouro-sumo-cleared">${escapeHtml(tr('urouro.sumo.cleared'))}</p>`;
-          const iCleared = myIdx >= 0 && (match.winner === myIdx
-            || (match.winner === 'draw' && myIdx === 0));
+          const iCleared = myIdx >= 0 && match.winner === myIdx;
           if (iCleared) {
             html += `<p class="urouro-sumo-clear-reward">${escapeHtml(
               tr('urouro.sumo.clearReward', { n: SUMO_REWARD_CLEAR }))}</p>`;
