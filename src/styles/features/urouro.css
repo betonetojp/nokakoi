@@ -2153,6 +2153,10 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   flex-direction: column;
   gap: 6px;
 }
+/* 中身が縮んでパネル下端がボタン帯へはみ出さないよう、スクロール側に回す */
+.urouro-item-box-grid.is-invest > * {
+  flex-shrink: 0;
+}
 .urouro-invest-balance {
   display: flex;
   align-items: baseline;
