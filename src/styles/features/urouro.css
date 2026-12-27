@@ -4194,26 +4194,54 @@ body.famicom-mode .urouro-notif-panel .event {
   60% { transform: scale(0.94); opacity: 1; }
   100% { transform: scale(1); opacity: 1; }
 }
+.urouro-sumo-coin-confirm { font-size: 1.05rem; font-weight: 700; margin: 10px 0 8px; }
 .urouro-sumo-names { display: flex; justify-content: space-between; font-size: 0.85rem; }
+/* 土俵は平らな上面として描く。縁は低く、力士が上に立つ。
+   overflow:hidden にすると帽子・頭が切れて「穴の中」に見えるので使わない */
 .urouro-sumo-dohyo {
   position: relative;
   width: 264px;
-  height: 150px;
-  margin: 8px auto;
-  border: 6px solid #c9a86a;
+  height: 128px;
+  margin: 36px auto 18px;
+  border: 3px solid #c9a86a;
   border-radius: 50%;
-  background: #f3e2c2;
-  overflow: hidden;
+  background: radial-gradient(ellipse at 50% 42%, #f8ecd2 0%, #f3e2c2 62%, #e8cf9f 100%);
+  box-shadow: 0 9px 0 #c9a86a, 0 12px 14px rgba(120, 90, 40, 0.25);
+}
+/* 俵の輪と仕切り線 */
+.urouro-sumo-dohyo::before {
+  content: "";
+  position: absolute;
+  inset: 13px 24px;
+  border: 5px solid rgba(185, 141, 79, 0.55);
+  border-radius: 50%;
+  pointer-events: none;
+}
+.urouro-sumo-dohyo::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 44px;
+  height: 26px;
+  transform: translate(-50%, -50%);
+  background:
+    linear-gradient(#fff, #fff) left center / 5px 100% no-repeat,
+    linear-gradient(#fff, #fff) right center / 5px 100% no-repeat;
+  opacity: 0.75;
+  pointer-events: none;
 }
 /* 力士はうろびと姿（顔アイコン＋体＋まわし＋帽子）。位置は外側、
    モーションは内側で動かす（transform の競合を避ける） */
 .urouro-sumo-rikishi {
   position: absolute;
   left: 50%;
-  top: 50%;
+  bottom: 16px;
+  z-index: 2;
   width: 60px;
   height: 92px;
-  margin: -50px 0 0 -30px;
+  margin-left: -30px;
+  transform-origin: center bottom;
   transition: transform 0.45s ease;
   pointer-events: none;
 }
@@ -4291,6 +4319,37 @@ body.famicom-mode .urouro-notif-panel .event {
   line-height: 1;
 }
 .urouro-sumo-equip.is-head { top: -19px; font-size: 34px; left: 50%; transform: translateX(-50%); }
+/* 腕（手）。A側の形で描き、B側は scaleX(-1) で鏡映しする。
+   両腕とも相手方向へ伸ばし、先端の丸が手 */
+.urouro-sumo-arms {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  transform: scaleX(var(--sumo-dir, 1));
+  pointer-events: none;
+}
+.urouro-sumo-arm {
+  position: absolute;
+  width: 25px;
+  height: 12px;
+  border: 2px solid #cbd5e1;
+  border-radius: 999px;
+  transform-origin: 3px 50%;
+}
+.urouro-sumo-arm::after {
+  content: "";
+  position: absolute;
+  right: -5px;
+  top: 50%;
+  width: 11px;
+  height: 11px;
+  border: inherit;
+  border-radius: 50%;
+  background: inherit;
+  transform: translateY(-50%);
+}
+.urouro-sumo-arm.is-front { left: 40px; top: 50px; transform: rotate(26deg); }
+.urouro-sumo-arm.is-back { left: 36px; top: 61px; transform: rotate(36deg); }
 .urouro-sumo-kimarite {
   font-size: 1.35rem;
   font-weight: 900;
@@ -4362,8 +4421,60 @@ body.famicom-mode .urouro-notif-panel .event {
   85% { transform: translateY(-4px); }
   100% { transform: translateY(0); }
 }
+/* 腕のモーション（手と連動） */
+.urouro-sumo-fighter.is-motion-tsuppari .urouro-sumo-arm { animation: urouro-sumo-arm-thrust 0.55s ease-out; }
+.urouro-sumo-fighter.is-motion-tsuppari .urouro-sumo-arm.is-back { animation-delay: 0.13s; }
+@keyframes urouro-sumo-arm-thrust {
+  0% { transform: rotate(26deg) translateX(0); }
+  30% { transform: rotate(2deg) translateX(10px); }
+  55% { transform: rotate(18deg) translateX(2px); }
+  80% { transform: rotate(4deg) translateX(9px); }
+  100% { transform: rotate(26deg) translateX(0); }
+}
+.urouro-sumo-fighter.is-motion-gappuri .urouro-sumo-arm.is-front { animation: urouro-sumo-arm-grab-up 0.7s ease-in-out; }
+.urouro-sumo-fighter.is-motion-gappuri .urouro-sumo-arm.is-back { animation: urouro-sumo-arm-grab-down 0.7s ease-in-out; }
+@keyframes urouro-sumo-arm-grab-up {
+  0%, 100% { transform: rotate(26deg); }
+  30%, 80% { transform: rotate(-24deg) translateX(6px); }
+  55% { transform: rotate(-12deg) translateX(3px); }
+}
+@keyframes urouro-sumo-arm-grab-down {
+  0%, 100% { transform: rotate(44deg); }
+  30%, 80% { transform: rotate(58deg) translateX(6px); }
+  55% { transform: rotate(50deg) translateX(3px); }
+}
+.urouro-sumo-fighter.is-motion-inasu .urouro-sumo-arm.is-front { animation: urouro-sumo-arm-sweep 0.55s ease-out; }
+@keyframes urouro-sumo-arm-sweep {
+  0% { transform: rotate(26deg); }
+  40% { transform: rotate(-52deg) translateX(4px); }
+  100% { transform: rotate(26deg); }
+}
+.urouro-sumo-fighter.is-motion-brace .urouro-sumo-arm { animation: urouro-sumo-arm-brace 0.6s ease-in-out; }
+@keyframes urouro-sumo-arm-brace {
+  0%, 100% { transform: rotate(26deg); }
+  35%, 70% { transform: rotate(6deg) translateX(7px); }
+}
+.urouro-sumo-fighter.is-motion-stumble .urouro-sumo-arm,
+.urouro-sumo-fighter.is-motion-thrown .urouro-sumo-arm,
+.urouro-sumo-fighter.is-motion-fall .urouro-sumo-arm { animation: urouro-sumo-arm-flail 0.65s ease-out forwards; }
+@keyframes urouro-sumo-arm-flail {
+  0% { transform: rotate(26deg); }
+  45% { transform: rotate(-68deg); }
+  100% { transform: rotate(-44deg); }
+}
+.urouro-sumo-fighter.is-motion-throw .urouro-sumo-arm.is-front { animation: urouro-sumo-arm-throw 0.7s ease-out forwards; }
+@keyframes urouro-sumo-arm-throw {
+  0% { transform: rotate(26deg); }
+  40% { transform: rotate(-78deg) translateX(5px); }
+  100% { transform: rotate(-58deg) translateX(3px); }
+}
+.urouro-sumo-fighter.is-motion-win .urouro-sumo-arm { animation: urouro-sumo-arm-win 0.65s ease-out; }
+@keyframes urouro-sumo-arm-win {
+  0%, 100% { transform: rotate(26deg); }
+  40%, 85% { transform: rotate(-96deg); }
+}
 @media (prefers-reduced-motion: reduce) {
-  .urouro-sumo-fighter, .urouro-sumo-kimarite { animation: none; }
+  .urouro-sumo-fighter, .urouro-sumo-kimarite, .urouro-sumo-arm { animation: none; }
 }
 .urouro-sumo-queue, .urouro-sumo-next, .urouro-sumo-streak { font-size: 0.85rem; opacity: 0.85; margin: 6px 0; }
 .urouro-sumo-hands { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; margin: 8px 0; }

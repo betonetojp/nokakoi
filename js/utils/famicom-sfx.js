@@ -92,7 +92,16 @@ const SFX_PATTERNS = {
   urouroSumoSukashi: [[1567.98, 0.03], [1174.66, 0.03], [783.99, 0.05]],
   urouroSumoThrow: [[392, 0.04], [523.25, 0.04], [659.25, 0.04], [196, 0.05], [98, 0.1]],
   urouroSumoWin: [[523.25, 0.06], [659.25, 0.06], [783.99, 0.06], [1046.5, 0.16]],
-  urouroSumoLose: [[392, 0.07], [329.63, 0.07], [261.63, 0.14]]
+  urouroSumoLose: [[392, 0.07], [329.63, 0.07], [261.63, 0.14]],
+  // コイン投入のチャリン（確認ボタンで鳴らす）と、報酬のジャラジャラ
+  // （決着音の後に続くよう冒頭に休符を置く）
+  urouroSumoCoin: [[2093, 0.03], [2637.02, 0.03], [0, 0.03], [2637.02, 0.025], [3520, 0.07]],
+  urouroSumoReward: [
+    [0, 0.32],
+    [2637.02, 0.035], [2093, 0.035], [3135.96, 0.035], [2637.02, 0.035],
+    [2093, 0.035], [3135.96, 0.035], [2637.02, 0.035], [3520, 0.035],
+    [2637.02, 0.035], [2093, 0.035], [3135.96, 0.035], [3520, 0.1]
+  ]
 };
 
 // 設定 UI で個別に ON/OFF できるグループ（select 系・うろうろ系は1グループ）
@@ -131,7 +140,9 @@ const SFX_KIND_GROUPS = {
   urouroSumoSukashi: 'urouro',
   urouroSumoThrow: 'urouro',
   urouroSumoWin: 'urouro',
-  urouroSumoLose: 'urouro'
+  urouroSumoLose: 'urouro',
+  urouroSumoCoin: 'urouro',
+  urouroSumoReward: 'urouro'
 };
 
 export function sfxKindGroup(kind) {

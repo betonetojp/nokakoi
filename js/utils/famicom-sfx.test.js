@@ -376,6 +376,8 @@ describe('famicom 8-bit sound effects', () => {
     expect(playFamicomSfx('urouroSumoChallenger')).toBe(true);
     expect(playFamicomSfx('urouroSumoThrow')).toBe(true);
     expect(playFamicomSfx('urouroSumoWin')).toBe(true);
+    expect(playFamicomSfx('urouroSumoCoin')).toBe(true);
+    expect(playFamicomSfx('urouroSumoReward')).toBe(true);
 
     // ゲーセンパネル中は他のうろうろ音だけ小さくなる（ダッキング）
     setUrouroSfxDucked(true);
