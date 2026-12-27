@@ -1191,7 +1191,7 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   /* 下部のアクション／投稿ボタン（下74px帯）には被らないよう、上端54pxから
      ボタン上端（下66px）＋余白4px（上の隙間2pxの2倍）を引いた高さまで伸ばす。画面が低いときも重ならない
      （2026-12-21 べったん指摘: 72%上限では短く、低い画面でボタンと重なった） */
-  max-height: min(calc(100% - 54px - 70px), 720px);
+  max-height: min(calc(100% - 54px - 70px - env(safe-area-inset-bottom, 0px)), 720px);
   display: flex;
   flex-direction: column;
   padding: 12px;
@@ -2985,7 +2985,7 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   top: 54px;
   width: min(300px, calc(100% - 20px));
   /* 他のパネルと共通: 下部ボタン上端（下66px）＋余白4px（上の隙間2pxの2倍）には被らない高さまで */
-  max-height: min(calc(100% - 54px - 70px), 720px);
+  max-height: min(calc(100% - 54px - 70px - env(safe-area-inset-bottom, 0px)), 720px);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -3164,7 +3164,7 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   top: 54px;
   width: min(300px, calc(100% - 20px));
   /* もちものパネルと同じく、下部のボタン帯には被らない高さまで */
-  max-height: min(calc(100% - 54px - 70px), 720px);
+  max-height: min(calc(100% - 54px - 70px - env(safe-area-inset-bottom, 0px)), 720px);
   display: flex;
   flex-direction: column;
   padding: 10px 12px;
@@ -3611,7 +3611,7 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   top: 54px;
   width: min(420px, calc(100% - 20px));
   /* 他のパネルと共通: 下部ボタン上端（下66px）＋余白4px（上の隙間2pxの2倍）には被らない高さまで */
-  max-height: min(calc(100% - 54px - 70px), 720px);
+  max-height: min(calc(100% - 54px - 70px - env(safe-area-inset-bottom, 0px)), 720px);
   display: flex;
   flex-direction: column;
   padding: 10px 12px;
