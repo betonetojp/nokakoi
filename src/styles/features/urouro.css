@@ -4253,16 +4253,22 @@ body.famicom-mode .urouro-notif-panel .event {
   height: 100%;
   transform-origin: center bottom;
 }
+/* 影は広場と同じく足・体のすぐ下。力士（z-index:2）より下、
+   土俵のすぐ上（z-index:1）の層に置き、回転せず体の移動に追随する。
+   影の縦中心＝足先（足の底）の位置に合わせる（実測で bottom:27px） */
 .urouro-sumo-shadow {
   position: absolute;
   left: 50%;
-  bottom: 1px;
-  width: 38px;
-  height: 9px;
+  bottom: 27px;
+  z-index: 1;
+  width: 60px;
+  height: 12px;
   border-radius: 50%;
-  background-image: radial-gradient(circle, rgba(120, 90, 40, 0.45) 1px, transparent 1.4px);
+  background-image: radial-gradient(circle, rgba(90, 65, 25, 0.55) 1.3px, transparent 1.7px);
   background-size: 4px 3px;
-  transform: translateX(-50%);
+  transform: translateX(calc(-50% + var(--sumo-offset, 0px))) scale(var(--sumo-scale, 1));
+  transition: transform 0.45s ease;
+  pointer-events: none;
 }
 .urouro-sumo-face {
   position: relative;
@@ -4428,12 +4434,12 @@ body.famicom-mode .urouro-notif-panel .event {
 @keyframes urouro-sumo-thrown {
   0% { transform: translate(0, 0) rotate(0deg); opacity: 1; }
   45% { transform: translate(calc(var(--sumo-dir, 1) * 14px), -16px) rotate(calc(var(--sumo-dir, 1) * 55deg)); opacity: 1; }
-  100% { transform: translate(calc(var(--sumo-dir, 1) * 22px), 8px) rotate(calc(var(--sumo-dir, 1) * 82deg)); opacity: 0.85; }
+  100% { transform: translate(calc(var(--sumo-dir, 1) * 22px), 8px) rotate(calc(var(--sumo-dir, 1) * 82deg)); opacity: 1; }
 }
 .urouro-sumo-fighter.is-motion-fall { animation: urouro-sumo-fall 0.6s ease-in forwards; }
 @keyframes urouro-sumo-fall {
   0% { transform: rotate(0deg); opacity: 1; }
-  100% { transform: translateX(calc(var(--sumo-dir, 1) * 10px)) rotate(calc(var(--sumo-dir, 1) * 72deg)); opacity: 0.85; }
+  100% { transform: translateX(calc(var(--sumo-dir, 1) * 10px)) rotate(calc(var(--sumo-dir, 1) * 72deg)); opacity: 1; }
 }
 .urouro-sumo-fighter.is-motion-win { animation: urouro-sumo-win 0.65s ease-out; }
 @keyframes urouro-sumo-win {
@@ -4442,6 +4448,69 @@ body.famicom-mode .urouro-notif-panel .event {
   70% { transform: translateY(0); }
   85% { transform: translateY(-4px); }
   100% { transform: translateY(0); }
+}
+/* 影の追随。回転はせず、体の横移動に合わせて体の下に居続ける。
+   空中（投げられ・跳ね）では小さく薄く、倒れたら横に伸びて体の下へ */
+.urouro-sumo-shadow.is-motion-tsuppari { animation: urouro-sumo-shadow-tsuppari 0.55s ease-out; }
+@keyframes urouro-sumo-shadow-tsuppari {
+  0%, 100% { transform: translateX(calc(-50% + var(--sumo-offset, 0px))) scale(var(--sumo-scale, 1)); }
+  30% { transform: translateX(calc(-50% + var(--sumo-offset, 0px) + var(--sumo-dir, 1) * 11px)) scale(var(--sumo-scale, 1)); }
+  55% { transform: translateX(calc(-50% + var(--sumo-offset, 0px) + var(--sumo-dir, 1) * 4px)) scale(var(--sumo-scale, 1)); }
+  80% { transform: translateX(calc(-50% + var(--sumo-offset, 0px) + var(--sumo-dir, 1) * 10px)) scale(var(--sumo-scale, 1)); }
+}
+.urouro-sumo-shadow.is-motion-gappuri { animation: urouro-sumo-shadow-gappuri 0.7s ease-in-out; }
+@keyframes urouro-sumo-shadow-gappuri {
+  0%, 100% { transform: translateX(calc(-50% + var(--sumo-offset, 0px))) scale(var(--sumo-scale, 1)); }
+  25%, 80% { transform: translateX(calc(-50% + var(--sumo-offset, 0px) + var(--sumo-dir, 1) * 6px)) scale(var(--sumo-scale, 1)); }
+  55% { transform: translateX(calc(-50% + var(--sumo-offset, 0px) + var(--sumo-dir, 1) * 3px)) scale(var(--sumo-scale, 1)); }
+}
+.urouro-sumo-shadow.is-motion-inasu { animation: urouro-sumo-shadow-inasu 0.55s ease-out; }
+@keyframes urouro-sumo-shadow-inasu {
+  0%, 100% { transform: translateX(calc(-50% + var(--sumo-offset, 0px))) scale(var(--sumo-scale, 1)); }
+  40% { transform: translateX(calc(-50% + var(--sumo-offset, 0px) + var(--sumo-dir, 1) * -7px)) scale(calc(var(--sumo-scale, 1) * 0.9)); }
+}
+.urouro-sumo-shadow.is-motion-stumble { animation: urouro-sumo-shadow-stumble 0.65s ease-out; }
+@keyframes urouro-sumo-shadow-stumble {
+  0%, 100% { transform: translateX(calc(-50% + var(--sumo-offset, 0px))) scale(var(--sumo-scale, 1)); }
+  35% { transform: translateX(calc(-50% + var(--sumo-offset, 0px) + var(--sumo-dir, 1) * 12px)) scale(var(--sumo-scale, 1)); }
+  65% { transform: translateX(calc(-50% + var(--sumo-offset, 0px) + var(--sumo-dir, 1) * 8px)) scale(var(--sumo-scale, 1)); }
+}
+.urouro-sumo-shadow.is-motion-brace { animation: urouro-sumo-shadow-brace 0.6s ease-in-out; }
+@keyframes urouro-sumo-shadow-brace {
+  0% { transform: translateX(calc(-50% + var(--sumo-offset, 0px))) scale(var(--sumo-scale, 1)); }
+  20% { transform: translateX(calc(-50% + var(--sumo-offset, 0px) + var(--sumo-dir, 1) * 4px)) scale(var(--sumo-scale, 1)); }
+  45% { transform: translateX(calc(-50% + var(--sumo-offset, 0px) + var(--sumo-dir, 1) * 2px)) scale(var(--sumo-scale, 1)); }
+  70% { transform: translateX(calc(-50% + var(--sumo-offset, 0px) + var(--sumo-dir, 1) * 3px)) scale(var(--sumo-scale, 1)); }
+  100% { transform: translateX(calc(-50% + var(--sumo-offset, 0px) + var(--sumo-dir, 1) * -3px)) scale(var(--sumo-scale, 1)); }
+}
+.urouro-sumo-shadow.is-motion-throw { animation: urouro-sumo-shadow-throw 0.7s ease-out; }
+@keyframes urouro-sumo-shadow-throw {
+  0% { transform: translateX(calc(-50% + var(--sumo-offset, 0px))) scale(var(--sumo-scale, 1)); }
+  40% { transform: translateX(calc(-50% + var(--sumo-offset, 0px) + var(--sumo-dir, 1) * 6px)) scale(var(--sumo-scale, 1)); }
+  100% { transform: translateX(calc(-50% + var(--sumo-offset, 0px) + var(--sumo-dir, 1) * 3px)) scale(var(--sumo-scale, 1)); }
+}
+.urouro-sumo-shadow.is-motion-thrown {
+  transform: translate(calc(-50% + var(--sumo-offset, 0px) + var(--sumo-dir, 1) * 76px), 16px) scale(calc(var(--sumo-scale, 1) * 1.35), var(--sumo-scale, 1));
+  animation: urouro-sumo-shadow-thrown 0.7s ease-in forwards;
+}
+@keyframes urouro-sumo-shadow-thrown {
+  0% { transform: translateX(calc(-50% + var(--sumo-offset, 0px))) scale(var(--sumo-scale, 1)); opacity: 1; }
+  45% { transform: translate(calc(-50% + var(--sumo-offset, 0px) + var(--sumo-dir, 1) * 46px), 6px) scale(calc(var(--sumo-scale, 1) * 0.75)); opacity: 0.65; }
+  100% { transform: translate(calc(-50% + var(--sumo-offset, 0px) + var(--sumo-dir, 1) * 76px), 16px) scale(calc(var(--sumo-scale, 1) * 1.35), var(--sumo-scale, 1)); opacity: 1; }
+}
+.urouro-sumo-shadow.is-motion-fall {
+  transform: translate(calc(-50% + var(--sumo-offset, 0px) + var(--sumo-dir, 1) * 66px), 12px) scale(calc(var(--sumo-scale, 1) * 1.3), var(--sumo-scale, 1));
+  animation: urouro-sumo-shadow-fall 0.6s ease-in forwards;
+}
+@keyframes urouro-sumo-shadow-fall {
+  0% { transform: translateX(calc(-50% + var(--sumo-offset, 0px))) scale(var(--sumo-scale, 1)); }
+  100% { transform: translate(calc(-50% + var(--sumo-offset, 0px) + var(--sumo-dir, 1) * 66px), 12px) scale(calc(var(--sumo-scale, 1) * 1.3), var(--sumo-scale, 1)); }
+}
+.urouro-sumo-shadow.is-motion-win { animation: urouro-sumo-shadow-win 0.65s ease-out; }
+@keyframes urouro-sumo-shadow-win {
+  0%, 70%, 100% { transform: translateX(calc(-50% + var(--sumo-offset, 0px))) scale(var(--sumo-scale, 1)); }
+  40% { transform: translateX(calc(-50% + var(--sumo-offset, 0px))) scale(calc(var(--sumo-scale, 1) * 0.8)); }
+  85% { transform: translateX(calc(-50% + var(--sumo-offset, 0px))) scale(calc(var(--sumo-scale, 1) * 0.92)); }
 }
 /* 腕のモーション（手と連動） */
 .urouro-sumo-fighter.is-motion-tsuppari .urouro-sumo-arm { animation: urouro-sumo-arm-wiggle 1.9s ease-in-out infinite, urouro-sumo-arm-thrust 0.55s ease-out; }
@@ -4501,7 +4570,7 @@ body.famicom-mode .urouro-notif-panel .event {
   40%, 85% { transform: rotate(-96deg); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .urouro-sumo-fighter, .urouro-sumo-kimarite, .urouro-sumo-arm { animation: none; }
+  .urouro-sumo-fighter, .urouro-sumo-kimarite, .urouro-sumo-arm, .urouro-sumo-shadow { animation: none; }
 }
 .urouro-sumo-queue, .urouro-sumo-next, .urouro-sumo-streak { font-size: 0.85rem; opacity: 0.85; margin: 6px 0; }
 .urouro-sumo-hands { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; margin: 8px 0; }

@@ -4094,6 +4094,22 @@ class UrouroController {
     return hand && hand !== 'idle' ? `is-motion-${hand}` : '';
   }
 
+  // 影は力士の外、土俵のすぐ上の層に置く（z-index は CSS）。
+  // 回転はしないが、体の移動には追随して常に体の下にある
+  _sumoShadowHtml(pk, idx, match) {
+    const side = idx === 0 ? 'is-a' : 'is-b';
+    const dir = idx === 0 ? 1 : -1;
+    const offset = match.pos * 26 + (idx === 0 ? -36 : 36);
+    const motion = this._sumoMotionClass(idx, match);
+    let scale = 1;
+    if (pk === SUMO_NPC_ID) {
+      const stage = Math.min(SUMO_MAX_STAGE, Math.max(1, this._sumoStage || 1));
+      scale = [0.84, 0.92, 1, 1.1, 1.22][stage - 1];
+    }
+    return `<span class="urouro-sumo-shadow ${side} ${motion}" aria-hidden="true"`
+      + ` style="--sumo-offset:${offset}px;--sumo-scale:${scale};--sumo-dir:${dir}"></span>`;
+  }
+
   _sumoFighterHtml(pk, idx, match) {
     const side = idx === 0 ? 'is-a' : 'is-b';
     const dir = idx === 0 ? 1 : -1;
@@ -4139,8 +4155,6 @@ class UrouroController {
       }
     }
     return `<span class="urouro-sumo-rikishi ${side}" style="transform:translateX(${offset}px) scale(${scale});--sumo-dir:${dir}">`
-      // 影はモーションする体（fighter）の外に置く。倒れても影は土俵に残る
-      + '<span class="urouro-sumo-shadow" aria-hidden="true"></span>'
       + `<span class="urouro-sumo-fighter ${motion}">`
       // 腕は相手方向へ伸ばす。B側は scaleX で鏡映し（--sumo-dir）。
       // 奥の腕は体の後ろ、手前の腕は体の前に描くので層を分ける
@@ -4203,6 +4217,9 @@ class UrouroController {
       html += `<div class="urouro-sumo-names"><span>${escapeHtml(nameOf(a))}</span>`
         + `<span>${escapeHtml(nameOf(b))}</span></div>`;
       html += `<div class="urouro-sumo-dohyo">`
+        // 影は両力士より先に描いて土俵のすぐ上の層に置く
+        + this._sumoShadowHtml(a, 0, match)
+        + this._sumoShadowHtml(b, 1, match)
         + this._sumoFighterHtml(a, 0, match)
         + this._sumoFighterHtml(b, 1, match)
         + `</div>`;

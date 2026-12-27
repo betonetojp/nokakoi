@@ -2435,11 +2435,20 @@ describe('urouro-view', () => {
     }
     expect(rikishi[1].querySelector('.urouro-sumo-topknot')).not.toBeNull();
     expect(rikishi[1].style.transform).toContain('scale(0.84)');
-    // 影はモーションする体の外。倒れても影は土俵に残る
+    // 影は力士の外、土俵のすぐ上の層。回転せず体の移動に追随する
+    const dohyo = view.sumoPanelEl.querySelector('.urouro-sumo-dohyo');
+    const shadows = dohyo.querySelectorAll(':scope > .urouro-sumo-shadow');
+    expect(shadows.length).toBe(2);
     for (const r of rikishi) {
-      const shadow = r.querySelector(':scope > .urouro-sumo-shadow');
-      expect(shadow).not.toBeNull();
-      expect(r.querySelector('.urouro-sumo-fighter .urouro-sumo-shadow')).toBeNull();
+      expect(r.querySelector('.urouro-sumo-shadow')).toBeNull();
+    }
+    // 影は両力士より前に描かれる（土俵のすぐ上）＋位置・倍率・向きを持つ
+    for (const s of shadows) {
+      expect(s.compareDocumentPosition(rikishi[0])
+        & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(s.style.getPropertyValue('--sumo-offset')).toMatch(/^-?\d+px$/);
+      expect(s.style.getPropertyValue('--sumo-scale')).not.toBe('');
+      expect(s.style.getPropertyValue('--sumo-dir')).toMatch(/^-?1$/);
     }
     // 両力士に腕（前・後）が付く。奥の腕は体の後ろ、手前の腕は体の前
     for (const r of rikishi) {
