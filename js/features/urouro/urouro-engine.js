@@ -1427,7 +1427,12 @@ export class UrouroEngine {
       : UROURO_LOCAL_ORIGIN;
     const cross = origin !== UROURO_LOCAL_ORIGIN;
     // バックグラウンド中に新しい人を出現させない（復帰時に溜まって一斉表示になるため）
-    if (this._backgroundMode && !this.avatars.has(pk)) return false;
+    if (this._backgroundMode && !this.avatars.has(pk)) {
+      if (action === 'sumo' && options.sumoSignal && this.onRemoteSumo && !cross) {
+        try { this.onRemoteSumo(pk, options.sumoSignal, options.sumoTarget || ''); } catch (_e) { }
+      }
+      return false;
+    }
     let av = this.avatars.get(pk);
     if (!av) {
       const pt = this._pickSpawnPoint(pk);

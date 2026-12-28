@@ -8,12 +8,14 @@ import {
   SUMO_IDLE_THROW_RATE,
   sumoRewardFor,
   forfeitSumoMatch,
+  cancelSumoMatch,
   sumoNextPairing,
   sortSumoQueue,
   encodeSumoCabinetState,
   decodeSumoCabinetState,
   SUMO_RING_RADIUS,
   SUMO_TURN_MS,
+  SUMO_MAX_QUEUE,
   SUMO_NPC_ID,
   SUMO_MAX_STAGE,
   SUMO_PLAY_FEE,
@@ -254,6 +256,35 @@ describe('urouro-sumo', () => {
       .toEqual({ players: ['aaaa', 'bbbb'], queue: ['cccc'], stage: 2, rematch: true });
   });
 
+  it('両者3回なにもしない(double_forfeit)は再戦せず両者退場して列を進める', () => {
+    let s = match();
+    for (let i = 0; i < 3; i++) s = resolveSumoTurn(s, 'idle', 'idle');
+    expect(s.finished).toBe(true);
+    expect(s.winner).toBe('draw');
+    expect(s.kimarite).toBe('double_forfeit');
+    // 列が空なら筐体終了
+    expect(sumoNextPairing(s, [], 2)).toBeNull();
+    // 列が1人ならその人 vs NPC ステージ1
+    expect(sumoNextPairing(s, ['cccc'], 2))
+      .toEqual({ players: ['cccc', SUMO_NPC_ID], queue: [], stage: 1 });
+    // 列が2人以上なら先頭2人で対人戦
+    expect(sumoNextPairing(s, ['cccc', 'dddd', 'eeee'], 2))
+      .toEqual({ players: ['cccc', 'dddd'], queue: ['eeee'], stage: 1 });
+    expect(SUMO_MAX_QUEUE).toBe(12);
+  });
+
+  it('cancelSumoMatchは報酬0で相手を残す', () => {
+    const canceled = cancelSumoMatch(match(), 1);
+    expect(canceled.finished).toBe(true);
+    expect(canceled.winner).toBe(0);
+    expect(canceled.kimarite).toBe('cancel');
+    expect(sumoRewardFor(canceled, 0)).toBe(0);
+    expect(sumoRewardFor(canceled, 1)).toBe(0);
+    expect(sumoNextPairing(canceled, ['cccc'], 3))
+      .toEqual({ players: ['aaaa', 'cccc'], queue: [], stage: 3 });
+    expect(cancelSumoMatch(canceled, 0)).toBe(canceled);
+  });
+
   it('列は乱入時刻→pubkeyで決定的に並ぶ', () => {
     const entries = [
       { pk: 'cccc', ts: 200 }, { pk: 'bbbb', ts: 100 },
@@ -264,7 +295,7 @@ describe('urouro-sumo', () => {
       .toEqual(['aaaa', 'bbbb', 'cccc']);
   });
 
-  it('主の確定状態は列・名前・次試合を往復できる', () => {
+  it('主の確定状態は列・名前・次試合を往復できる（コンパクト配列も互換）', () => {
     const payload = encodeSumoCabinetState({
       seq: 3, round: 2,
       q: [['bbbb', 'たけし:🧸'], ['cccc', 'NI']],
@@ -276,10 +307,20 @@ describe('urouro-sumo', () => {
     expect(decodeSumoCabinetState(payload)).toEqual({
       seq: 3, round: 2, intrude: true, nextId: 'cab-r2',
       queue: [{ pk: 'bbbb', name: 'たけし:🧸' }, { pk: 'cccc', name: 'NI' }],
-      next: ['aaaa', 'bbbb'], intrude: true, nextId: 'cab-r2',
+      next: ['aaaa', 'bbbb'],
       cur: null, ended: false, cleared: false, stage: 1,
       names: { aaaa: 'べったん', bbbb: 'たけし:🧸' }, pics: {}
     });
+    const compact = encodeSumoCabinetState({
+      seq: 4, round: 2,
+      q: ['bbbb', 'cccc'],
+      next: null, cur: null, ended: false,
+      names: { bbbb: 'たけし', cccc: 'NI' }
+    });
+    expect(decodeSumoCabinetState(compact).queue).toEqual([
+      { pk: 'bbbb', name: 'たけし' },
+      { pk: 'cccc', name: 'NI' }
+    ]);
     expect(decodeSumoCabinetState('!!not-base64!!')).toBeNull();
   });
 

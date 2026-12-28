@@ -4237,19 +4237,75 @@ body.famicom-mode .urouro-notif-panel .event {
   left: 50%;
   top: 54px;
   transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
   width: min(320px, calc(100% - 20px));
+  min-height: min(468px, calc(100% - 70px));
+  max-height: calc(100% - 70px);
   padding: 12px;
-  border-radius: 12px;
-  background: rgba(255, 255, 255, 0.97);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+  border: 2px solid #d4a017;
+  border-radius: 14px;
+  background: linear-gradient(180deg, #16192e 0%, #1d1a31 58%, #141323 100%);
+  color: #f8fafc;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45), inset 0 0 0 1px rgba(253, 224, 71, 0.22);
   text-align: center;
   z-index: 4;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 .urouro-sumo-panel[hidden] { display: none; }
-.urouro-sumo-title { font-weight: 700; margin-bottom: 8px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.urouro-sumo-bgm-toggle { font: inherit; font-size: 0.75rem; font-weight: 400; padding: 3px 10px; border: 1px solid #c9a86a; border-radius: 999px; background: #fff; color: inherit; }
-.urouro-sumo-bgm-toggle[aria-pressed="false"] { opacity: 0.55; }
-.urouro-sumo-title-actions { display: inline-flex; align-items: center; gap: 6px; }
+.urouro-sumo-title {
+  margin: -12px -12px 8px;
+  padding: 8px 12px;
+  border-radius: 12px 12px 0 0;
+  border-bottom: 1px solid rgba(242, 193, 78, 0.35);
+  background: linear-gradient(180deg, #0e1122 0%, #191c34 100%);
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.urouro-sumo-title-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.urouro-sumo-title-badge {
+  padding: 1px 6px;
+  border-radius: 4px;
+  border: 1px solid rgba(253, 224, 71, 0.65);
+  background: linear-gradient(180deg, #b45309 0%, #78350f 100%);
+  color: #fef08a;
+  font-size: 0.58rem;
+  font-weight: 900;
+  letter-spacing: 0.12em;
+  line-height: 1.4;
+}
+.urouro-sumo-title-name {
+  font-size: 0.95rem;
+  font-weight: 900;
+  font-style: italic;
+  letter-spacing: 0.06em;
+  color: #fde047;
+  text-shadow: 0 2px 0 #7c2d12;
+  white-space: nowrap;
+}
+.urouro-sumo-bgm-toggle {
+  font: inherit;
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 3px 9px;
+  border: 1px solid rgba(242, 193, 78, 0.65);
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.85);
+  color: #fde68a;
+  white-space: nowrap;
+}
+.urouro-sumo-bgm-toggle[aria-pressed="false"] { opacity: 0.55; color: #94a3b8; border-color: rgba(148, 163, 184, 0.45); }
+.urouro-sumo-title-actions { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; }
 /* 閉じる×は他のパネル（もちもの等）と同じ丸ボタン */
 .urouro-sumo-close {
   flex: none;
@@ -4257,106 +4313,358 @@ body.famicom-mode .urouro-notif-panel .event {
   height: 28px;
   padding: 0;
   border-radius: 999px;
-  border: 1px solid rgba(203, 213, 225, 0.9);
-  background: #f8fafc;
-  color: #475569;
+  border: 1px solid rgba(242, 193, 78, 0.45);
+  background: rgba(30, 41, 59, 0.9);
+  color: #fde68a;
   font-size: 16px;
   line-height: 1;
   cursor: pointer;
 }
+.urouro-sumo-close:hover { background: rgba(51, 65, 85, 0.95); }
+/* ステージ・乱入・連勝・モードを表示する固定高HUDバー（土俵の縦位置を揺らさない） */
+.urouro-sumo-hud-bar {
+  min-height: 28px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  margin-bottom: 6px;
+  flex-shrink: 0;
+}
+.urouro-sumo-mode-tag {
+  margin: 0;
+  padding: 2px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(242, 193, 78, 0.35);
+  background: rgba(9, 11, 22, 0.72);
+  color: rgba(253, 230, 138, 0.85);
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  line-height: 1.35;
+}
+.urouro-sumo-mode-tag.is-demo {
+  border-color: rgba(248, 113, 113, 0.55);
+  background: rgba(127, 29, 29, 0.38);
+  color: #fde68a;
+}
+.urouro-sumo-mode-tag.is-pvp {
+  border-color: rgba(96, 165, 250, 0.65);
+  background: linear-gradient(90deg, rgba(37, 99, 235, 0.32) 0%, rgba(220, 38, 38, 0.32) 100%);
+  color: #f8fafc;
+}
 .urouro-sumo-challenger {
-  font-size: 1.6rem; font-weight: 900; text-align: center; margin: 10px 0;
-  color: #c0392b; letter-spacing: 0.08em;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 6;
+  width: 288px;
+  font-size: 1.22rem;
+  font-weight: 900;
+  font-style: italic;
+  text-align: center;
+  white-space: nowrap;
+  margin: 0;
+  padding: 6px 12px;
+  color: #fff7d6;
+  letter-spacing: 0.1em;
+  text-shadow: 0 2px 0 #5a120c, 0 0 8px rgba(255, 196, 0, 0.7);
+  background: repeating-linear-gradient(-45deg, #b91c1c, #b91c1c 10px, #dc2626 10px, #dc2626 20px);
+  border-top: 2px solid #facc15;
+  border-bottom: 2px solid #facc15;
+  border-radius: 6px;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.55);
+  pointer-events: none;
+  transform: translate(-50%, -50%) rotate(-3deg);
   animation: urouro-sumo-challenger-pop 0.45s ease-out;
 }
 @keyframes urouro-sumo-challenger-pop {
-  0% { transform: scale(2.2); opacity: 0; }
-  60% { transform: scale(0.94); opacity: 1; }
+  0% { transform: translate(-50%, -50%) rotate(-3deg) scale(1.65); opacity: 0; }
+  60% { transform: translate(-50%, -50%) rotate(-3deg) scale(0.95); opacity: 1; }
+  100% { transform: translate(-50%, -50%) rotate(-3deg) scale(1); opacity: 1; }
+}
+@keyframes urouro-sumo-overlay-pop {
+  0% { transform: translate(-50%, -50%) scale(1.55); opacity: 0; }
+  60% { transform: translate(-50%, -50%) scale(0.96); opacity: 1; }
+  100% { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+}
+@keyframes urouro-sumo-text-pop {
+  0% { transform: scale(1.4); opacity: 0; }
+  60% { transform: scale(0.96); opacity: 1; }
   100% { transform: scale(1); opacity: 1; }
 }
-/* コイン投入の確認は「もう一回」／乱入ボタンがあった位置に枠付きで出す */
+/* コイン投入の確認は「勝負開始！」／乱入ボタンがあった位置に枠付きで出す */
 .urouro-sumo-coin-box {
-  margin: 16px 0 10px;
-  padding: 14px 10px;
-  border: 2px dashed #c9a86a;
+  margin: 8px 0 6px;
+  padding: 12px 10px;
+  border: 2px solid rgba(242, 193, 78, 0.72);
   border-radius: 12px;
-  background: #fff8e8;
+  background: linear-gradient(180deg, rgba(15, 18, 36, 0.94) 0%, rgba(30, 22, 42, 0.94) 100%);
+  box-shadow: inset 0 0 0 1px rgba(253, 224, 71, 0.18), 0 6px 16px rgba(0, 0, 0, 0.35);
+  color: #f8fafc;
 }
-.urouro-sumo-coin-confirm { font-size: 1.05rem; font-weight: 700; margin: 0 0 10px; }
-.urouro-sumo-coin-box button { font-size: 0.95rem; padding: 6px 12px; white-space: nowrap; }
-.urouro-sumo-names { display: flex; justify-content: space-between; font-size: 0.85rem; }
-/* 土俵は平らな上面として描く。縁は低く、力士が上に立つ。
+.urouro-sumo-coin-confirm { font-size: 0.98rem; font-weight: 800; color: #fef08a; margin: 0 0 10px; text-shadow: 0 1px 0 #090b16; }
+.urouro-sumo-coin-actions { display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; }
+.urouro-sumo-names {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 4px;
+  font-size: 0.72rem;
+  flex-shrink: 0;
+}
+.urouro-sumo-name-plate {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 3px 5px;
+  border-radius: 6px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: #f8fafc;
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.65);
+}
+.urouro-sumo-name-plate.is-a {
+  border-left: 3px solid #60a5fa;
+  background: rgba(37, 99, 235, 0.22);
+}
+.urouro-sumo-name-plate.is-b {
+  border-right: 3px solid #f87171;
+  background: rgba(220, 38, 38, 0.22);
+  justify-content: flex-end;
+}
+.urouro-sumo-side-tag {
+  flex: none;
+  padding: 0 3px;
+  border-radius: 3px;
+  font-size: 0.54rem;
+  font-weight: 900;
+  letter-spacing: 0.02em;
+  line-height: 1.45;
+  color: #0f172a;
+}
+.urouro-sumo-name-plate.is-a .urouro-sumo-side-tag { background: #60a5fa; }
+.urouro-sumo-name-plate.is-b .urouro-sumo-side-tag { background: #f87171; }
+.urouro-sumo-name-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.urouro-sumo-names-vs {
+  font-size: 0.62rem;
+  font-weight: 900;
+  font-style: italic;
+  letter-spacing: 0.04em;
+  color: #fde047;
+  text-shadow: 0 1px 0 #7f1d1d;
+}
+/* ステージ背景枠（幕＋スポットライト＋床面）。
+   overflow:hidden にすると帽子・頭・乱入帯が切れるので使わない */
+.urouro-sumo-arena {
+  --sumo-arena-glow: rgba(251, 191, 36, 0.24);
+  --sumo-arena-top: #141933;
+  --sumo-arena-mid: #231f3b;
+  --sumo-arena-floor: #2f2018;
+  --sumo-arena-border: rgba(242, 193, 78, 0.42);
+  position: relative;
+  margin: 6px 0 8px;
+  padding: 26px 8px 18px;
+  border-radius: 10px;
+  border: 1.5px solid var(--sumo-arena-border);
+  background:
+    radial-gradient(ellipse 72% 58% at 50% 4%, var(--sumo-arena-glow) 0%, transparent 72%),
+    linear-gradient(180deg, var(--sumo-arena-top) 0%, var(--sumo-arena-mid) 56%, var(--sumo-arena-floor) 56%, rgba(10, 10, 18, 0.94) 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 6px 14px rgba(0, 0, 0, 0.32);
+  flex-shrink: 0;
+  transition: border-color 0.5s ease;
+}
+.urouro-sumo-arena::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 7px;
+  border-radius: 8px 8px 0 0;
+  background:
+    repeating-linear-gradient(90deg, #991b1b 0 14px, #b45309 14px 16px, #1e293b 16px 30px, #b45309 30px 32px);
+  border-bottom: 1.5px solid #f2c14e;
+  opacity: 0.9;
+  pointer-events: none;
+}
+.urouro-sumo-arena.is-pvp {
+  --sumo-arena-top: #101730;
+  --sumo-arena-mid: #1c1932;
+  --sumo-arena-floor: #201a28;
+  --sumo-arena-border: rgba(250, 204, 21, 0.55);
+  background:
+    radial-gradient(ellipse 46% 64% at 18% 8%, rgba(59, 130, 246, 0.34) 0%, transparent 70%),
+    radial-gradient(ellipse 46% 64% at 82% 8%, rgba(239, 68, 68, 0.34) 0%, transparent 70%),
+    linear-gradient(180deg, var(--sumo-arena-top) 0%, var(--sumo-arena-mid) 56%, var(--sumo-arena-floor) 56%, rgba(10, 10, 18, 0.94) 100%);
+}
+.urouro-sumo-arena.is-stage-1 {
+  --sumo-arena-glow: rgba(253, 224, 71, 0.25);
+  --sumo-arena-top: #1d1930;
+  --sumo-arena-mid: #32242a;
+  --sumo-arena-floor: #3b281c;
+}
+.urouro-sumo-arena.is-stage-2 {
+  --sumo-arena-glow: rgba(45, 212, 191, 0.26);
+  --sumo-arena-top: #0f2030;
+  --sumo-arena-mid: #163240;
+  --sumo-arena-floor: #1d2c30;
+  --sumo-arena-border: rgba(127, 168, 160, 0.6);
+}
+.urouro-sumo-arena.is-stage-3 {
+  --sumo-arena-glow: rgba(134, 239, 172, 0.24);
+  --sumo-arena-top: #10241c;
+  --sumo-arena-mid: #1c3824;
+  --sumo-arena-floor: #262e1c;
+  --sumo-arena-border: rgba(111, 158, 95, 0.65);
+}
+.urouro-sumo-arena.is-stage-4 {
+  --sumo-arena-glow: rgba(251, 146, 60, 0.32);
+  --sumo-arena-top: #2b1316;
+  --sumo-arena-mid: #4c211d;
+  --sumo-arena-floor: #3a1f16;
+  --sumo-arena-border: rgba(217, 119, 70, 0.68);
+}
+.urouro-sumo-arena.is-stage-5 {
+  --sumo-arena-glow: rgba(250, 204, 21, 0.34);
+  --sumo-arena-top: #1e0b38;
+  --sumo-arena-mid: #3b175c;
+  --sumo-arena-floor: #241036;
+  --sumo-arena-border: #facc15;
+  box-shadow: inset 0 1px 0 rgba(254, 240, 138, 0.35), 0 0 14px rgba(250, 204, 21, 0.22), 0 6px 14px rgba(0, 0, 0, 0.45);
+}
+/* 土俵は平らな上面＋立体土台＋編み込み俵として描く。
    overflow:hidden にすると帽子・頭が切れて「穴の中」に見えるので使わない */
 .urouro-sumo-dohyo {
   --sumo-dohyo-edge: #c9a86a;
-  --sumo-dohyo-in: #f8ecd2;
-  --sumo-dohyo-mid: #f3e2c2;
-  --sumo-dohyo-out: #e8cf9f;
-  --sumo-dohyo-ring: rgba(185, 141, 79, 0.55);
+  --sumo-dohyo-wall: #9c7940;
+  --sumo-dohyo-base: #6e5225;
+  --sumo-dohyo-in: #fbf2de;
+  --sumo-dohyo-mid: #f2dfb9;
+  --sumo-dohyo-out: #e3c48d;
+  --sumo-dohyo-straw: #a87b35;
+  --sumo-dohyo-ring-out: rgba(110, 74, 24, 0.45);
   position: relative;
   width: 264px;
   height: 128px;
-  margin: 36px auto 18px;
+  margin: 0 auto;
   border: 3px solid var(--sumo-dohyo-edge);
   border-radius: 50%;
-  background: radial-gradient(ellipse at 50% 42%, var(--sumo-dohyo-in) 0%, var(--sumo-dohyo-mid) 62%, var(--sumo-dohyo-out) 100%);
-  box-shadow: 0 9px 0 var(--sumo-dohyo-edge), 0 12px 14px rgba(120, 90, 40, 0.25);
+  background: radial-gradient(ellipse at 50% 38%, var(--sumo-dohyo-in) 0%, var(--sumo-dohyo-mid) 58%, var(--sumo-dohyo-out) 100%);
+  box-shadow: 0 2px 0 var(--sumo-dohyo-edge), 0 7px 0 var(--sumo-dohyo-wall), 0 11px 0 var(--sumo-dohyo-base), 0 15px 18px rgba(0, 0, 0, 0.62), inset 0 2px 6px rgba(255, 255, 255, 0.48), inset 0 -6px 10px rgba(55, 30, 8, 0.24);
   transition: border-color 0.6s ease, box-shadow 0.6s ease;
 }
 /* 土俵の色はNPCステージで変わる（進むほど濃く、横綱は紫＋金）。
    ステージが変わったことが色でも分かるように */
 .urouro-sumo-dohyo.is-stage-1 {
-  --sumo-dohyo-edge: #c9a86a; --sumo-dohyo-in: #f8ecd2;
-  --sumo-dohyo-mid: #f3e2c2; --sumo-dohyo-out: #e8cf9f;
-  --sumo-dohyo-ring: rgba(185, 141, 79, 0.55);
+  --sumo-dohyo-edge: #c9a86a; --sumo-dohyo-wall: #9c7940; --sumo-dohyo-base: #6e5225;
+  --sumo-dohyo-in: #fbf2de; --sumo-dohyo-mid: #f2dfb9; --sumo-dohyo-out: #e3c48d;
+  --sumo-dohyo-straw: #a87b35; --sumo-dohyo-ring-out: rgba(110, 74, 24, 0.45);
 }
 .urouro-sumo-dohyo.is-stage-2 {
-  --sumo-dohyo-edge: #7fa8a0; --sumo-dohyo-in: #eef6f2;
-  --sumo-dohyo-mid: #d9ebe2; --sumo-dohyo-out: #bcd8cb;
-  --sumo-dohyo-ring: rgba(90, 140, 128, 0.55);
+  --sumo-dohyo-edge: #7fa8a0; --sumo-dohyo-wall: #517d76; --sumo-dohyo-base: #33544f;
+  --sumo-dohyo-in: #f2faf7; --sumo-dohyo-mid: #d7ebe3; --sumo-dohyo-out: #b5d5ca;
+  --sumo-dohyo-straw: #4d8078; --sumo-dohyo-ring-out: rgba(40, 76, 70, 0.42);
 }
 .urouro-sumo-dohyo.is-stage-3 {
-  --sumo-dohyo-edge: #6f9e5f; --sumo-dohyo-in: #f2f7e4;
-  --sumo-dohyo-mid: #e0edc4; --sumo-dohyo-out: #c2da9c;
-  --sumo-dohyo-ring: rgba(95, 140, 70, 0.55);
+  --sumo-dohyo-edge: #6f9e5f; --sumo-dohyo-wall: #4c753e; --sumo-dohyo-base: #314f27;
+  --sumo-dohyo-in: #f4f9e8; --sumo-dohyo-mid: #deecc2; --sumo-dohyo-out: #bdd696;
+  --sumo-dohyo-straw: #4f7b3b; --sumo-dohyo-ring-out: rgba(44, 76, 30, 0.45);
 }
 .urouro-sumo-dohyo.is-stage-4 {
-  --sumo-dohyo-edge: #c47b4a; --sumo-dohyo-in: #fdf0e2;
-  --sumo-dohyo-mid: #f7dcbc; --sumo-dohyo-out: #eeb98a;
-  --sumo-dohyo-ring: rgba(180, 110, 60, 0.55);
+  --sumo-dohyo-edge: #d97746; --sumo-dohyo-wall: #a14d28; --sumo-dohyo-base: #692e15;
+  --sumo-dohyo-in: #fff2e5; --sumo-dohyo-mid: #f7d8b5; --sumo-dohyo-out: #ebb280;
+  --sumo-dohyo-straw: #a34d22; --sumo-dohyo-ring-out: rgba(120, 48, 18, 0.45);
 }
 .urouro-sumo-dohyo.is-stage-5 {
-  --sumo-dohyo-edge: #b8860b; --sumo-dohyo-in: #f3eafd;
-  --sumo-dohyo-mid: #e2d0f7; --sumo-dohyo-out: #c3a6e8;
-  --sumo-dohyo-ring: rgba(130, 90, 180, 0.55);
+  --sumo-dohyo-edge: #facc15; --sumo-dohyo-wall: #6b21a8; --sumo-dohyo-base: #3b0764;
+  --sumo-dohyo-in: #faf5ff; --sumo-dohyo-mid: #e6d5fa; --sumo-dohyo-out: #c4a3eb;
+  --sumo-dohyo-straw: #eab308; --sumo-dohyo-ring-out: rgba(107, 33, 168, 0.55);
 }
-/* ステージ開始バナー（土俵中央に短く重ねる） */
+/* ステージ開始バナー（土俵中央のVSカットイン） */
 .urouro-sumo-stage-banner {
   position: absolute;
   left: 50%;
   top: 50%;
   z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-width: 224px;
+  max-width: 256px;
   margin: 0;
-  padding: 4px 14px;
-  border: 2px solid #8a6d3b;
-  border-radius: 999px;
-  background: rgba(255, 248, 232, 0.92);
-  color: #6b5320;
-  font-size: 1rem;
-  font-weight: 900;
-  letter-spacing: 0.04em;
-  white-space: nowrap;
+  padding: 8px 12px 9px;
+  border: 2px solid #f2c14e;
+  border-radius: 12px;
+  background: linear-gradient(155deg, rgba(24, 24, 42, 0.96) 0%, rgba(44, 28, 36, 0.96) 100%);
+  color: #fff7d6;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.42), inset 0 0 0 1px rgba(255, 232, 138, 0.35);
   pointer-events: none;
   transform: translate(-50%, -50%);
   animation: urouro-sumo-stage-banner-pop 0.45s ease-out;
 }
 .urouro-sumo-stage-banner.is-stage-5 {
-  border-color: #b8860b;
-  background: rgba(243, 234, 253, 0.94);
-  color: #5b3a8a;
+  border-color: #facc15;
+  background: linear-gradient(155deg, rgba(39, 16, 68, 0.97) 0%, rgba(88, 22, 62, 0.97) 100%);
+  box-shadow: 0 8px 22px rgba(44, 15, 76, 0.55), inset 0 0 0 1px rgba(250, 204, 21, 0.55);
+}
+.urouro-sumo-vs-stage {
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: #fde68a;
+  white-space: nowrap;
+}
+.urouro-sumo-vs-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+.urouro-sumo-vs-portrait {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 8px;
+  border: 2px solid #f2c14e;
+  background: #1e293b;
+  color: #fff7d6;
+  font-size: 1.1rem;
+  font-weight: 900;
+  overflow: hidden;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+}
+.urouro-sumo-vs-portrait.is-a { border-color: #60a5fa; }
+.urouro-sumo-vs-portrait.is-b { border-color: #f87171; }
+.urouro-sumo-vs-portrait img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.urouro-sumo-vs-badge {
+  font-size: 1.35rem;
+  font-weight: 900;
+  font-style: italic;
+  letter-spacing: 0.04em;
+  color: #fde047;
+  -webkit-text-stroke: 0.5px #450a0a;
+  text-shadow: 0 2px 0 #b91c1c, 0 3px 0 #450a0a;
+}
+.urouro-sumo-vs-quote {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #f8fafc;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
 }
 @keyframes urouro-sumo-stage-banner-pop {
-  0% { transform: translate(-50%, -50%) scale(1.8); opacity: 0; }
+  0% { transform: translate(-50%, -50%) scale(1.65); opacity: 0; }
   60% { transform: translate(-50%, -50%) scale(0.96); opacity: 1; }
   100% { transform: translate(-50%, -50%) scale(1); opacity: 1; }
 }
@@ -4367,14 +4675,16 @@ body.famicom-mode .urouro-notif-panel .event {
   top: 50%;
   z-index: 5;
   margin: 0;
-  padding: 2px 12px;
-  border: 2px solid #c0392b;
+  padding: 4px 14px;
+  border: 2px solid #f2c14e;
   border-radius: 999px;
-  background: rgba(255, 248, 232, 0.88);
-  color: #c0392b;
-  font-size: 1.15rem;
+  background: linear-gradient(180deg, rgba(22, 18, 36, 0.94) 0%, rgba(56, 18, 28, 0.94) 100%);
+  color: #fde047;
+  font-size: 1.1rem;
   font-weight: 900;
   letter-spacing: 0.08em;
+  text-shadow: 0 2px 0 #450a0a;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
   white-space: nowrap;
   pointer-events: none;
   transform: translate(-50%, -50%);
@@ -4388,12 +4698,13 @@ body.famicom-mode .urouro-notif-panel .event {
 .urouro-sumo-attract-call.is-note {
   width: max-content;
   max-width: 248px;
-  padding: 4px 14px;
-  border-color: #8a6d3b;
-  color: #6b5320;
-  font-size: 0.92rem;
+  padding: 5px 14px;
+  border-color: rgba(242, 193, 78, 0.8);
+  color: #fef08a;
+  font-size: 0.88rem;
   letter-spacing: 0.02em;
   line-height: 1.35;
+  text-shadow: none;
   white-space: normal;
   animation: none;
 }
@@ -4408,9 +4719,10 @@ body.famicom-mode .urouro-notif-panel .event {
   z-index: 5;
   width: 208px;
   height: 136px;
-  border: 2px solid rgba(138, 109, 59, 0.65);
-  border-radius: 18px;
-  background: rgba(255, 248, 232, 0.88);
+  border: 2px solid #f2c14e;
+  border-radius: 16px;
+  background: rgba(16, 18, 34, 0.94);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.5);
   pointer-events: none;
   transform: translate(-50%, -50%);
 }
@@ -4425,25 +4737,25 @@ body.famicom-mode .urouro-notif-panel .event {
   stroke-width: 3;
   stroke-linecap: round;
 }
-.urouro-sumo-attract-arrows > path.is-tsuppari { stroke: #d9534f; }
-.urouro-sumo-attract-arrows > path.is-gappuri { stroke: #3b82c4; }
-.urouro-sumo-attract-arrows > path.is-inasu { stroke: #2e9e6b; }
+.urouro-sumo-attract-arrows > path.is-tsuppari { stroke: #f87171; }
+.urouro-sumo-attract-arrows > path.is-gappuri { stroke: #60a5fa; }
+.urouro-sumo-attract-arrows > path.is-inasu { stroke: #34d399; }
 .urouro-sumo-attract-chip {
   position: absolute;
   z-index: 1;
   padding: 3px 9px;
   border: 2px solid #c9a86a;
   border-radius: 999px;
-  background: #fff;
-  font-size: 0.8rem;
-  font-weight: 700;
+  background: #1e293b;
+  font-size: 0.78rem;
+  font-weight: 800;
   line-height: 1.25;
   white-space: nowrap;
   transform: translate(-50%, -50%);
 }
-.urouro-sumo-attract-chip.is-tsuppari { left: 50%; top: 20px; border-color: #d9534f; background: #fdecea; color: #a93226; }
-.urouro-sumo-attract-chip.is-gappuri { left: 77%; top: 108px; border-color: #3b82c4; background: #e8f2fb; color: #1f5c8b; }
-.urouro-sumo-attract-chip.is-inasu { left: 23%; top: 108px; border-color: #2e9e6b; background: #e6f5ec; color: #1e6e4a; }
+.urouro-sumo-attract-chip.is-tsuppari { left: 50%; top: 20px; border-color: #f87171; background: rgba(127, 29, 29, 0.92); color: #fee2e2; }
+.urouro-sumo-attract-chip.is-gappuri { left: 77%; top: 108px; border-color: #60a5fa; background: rgba(30, 58, 138, 0.92); color: #dbeafe; }
+.urouro-sumo-attract-chip.is-inasu { left: 23%; top: 108px; border-color: #34d399; background: rgba(6, 78, 59, 0.92); color: #d1fae5; }
 /* 中央ラベル。矢印は外周を回るので重ならない（英語 "Three-way cycle" でも）。
    地色ピルは付けず、濃い文字だけにする */
 .urouro-sumo-attract-cycle-label {
@@ -4452,19 +4764,20 @@ body.famicom-mode .urouro-notif-panel .event {
   top: 50%;
   z-index: 1;
   font-size: 0.78rem;
-  font-weight: 700;
+  font-weight: 800;
   letter-spacing: 0.04em;
-  color: #6b5320;
+  color: #fde68a;
   white-space: nowrap;
   transform: translate(-50%, -50%);
 }
-/* 俵の輪と仕切り線 */
+/* 俵の輪（編み込み風）と仕切り線 */
 .urouro-sumo-dohyo::before {
   content: "";
   position: absolute;
-  inset: 13px 24px;
-  border: 5px solid var(--sumo-dohyo-ring);
+  inset: 12px 22px;
+  border: 5px dashed var(--sumo-dohyo-straw);
   border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--sumo-dohyo-ring-out), inset 0 0 0 1.5px rgba(255, 255, 255, 0.35);
   pointer-events: none;
 }
 .urouro-sumo-dohyo::after {
@@ -4476,9 +4789,11 @@ body.famicom-mode .urouro-notif-panel .event {
   height: 26px;
   transform: translate(-50%, -50%);
   background:
-    linear-gradient(#fff, #fff) left center / 5px 100% no-repeat,
-    linear-gradient(#fff, #fff) right center / 5px 100% no-repeat;
-  opacity: 0.75;
+    linear-gradient(#ffffff, #f8fafc) left center / 5px 100% no-repeat,
+    linear-gradient(#ffffff, #f8fafc) right center / 5px 100% no-repeat,
+    linear-gradient(rgba(55, 30, 8, 0.25), rgba(55, 30, 8, 0.25)) calc(0% + 1px) calc(50% + 1px) / 5px 100% no-repeat,
+    linear-gradient(rgba(55, 30, 8, 0.25), rgba(55, 30, 8, 0.25)) calc(100% - 1px) calc(50% + 1px) / 5px 100% no-repeat;
+  opacity: 0.9;
   pointer-events: none;
 }
 /* 力士はうろびと姿（顔アイコン＋体＋まわし＋帽子）。位置は外側、
@@ -4538,7 +4853,9 @@ body.famicom-mode .urouro-notif-panel .event {
   background: #fff;
 }
 .urouro-sumo-face.is-circle { border-radius: 50%; }
+.urouro-sumo-face.is-npc { padding: 0; }
 .urouro-sumo-face img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.urouro-sumo-npc-pixel { width: 100%; height: 100%; display: block; image-rendering: pixelated; }
 .urouro-sumo-topknot {
   position: absolute;
   top: -5px;
@@ -4629,18 +4946,40 @@ body.famicom-mode .urouro-notif-panel .event {
   75% { rotate: -2deg; scale: 1.06 0.94; }
 }
 .urouro-sumo-kimarite {
-  font-size: 1.35rem;
+  font-size: 1.3rem;
   font-weight: 900;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.08em;
   line-height: 1.2;
   min-height: 1.2em;
-  color: #8f6528;
-  margin: 6px 0 0;
-  animation: urouro-sumo-challenger-pop 0.4s ease-out;
+  color: #fde047;
+  text-shadow: 0 2px 0 #991b1b, 0 3px 0 #450a0a;
+  margin: 2px 0 0;
+  animation: urouro-sumo-text-pop 0.4s ease-out;
 }
 .urouro-sumo-kimarite.is-empty { animation: none; }
 /* 前ターンの手（つっぱり vs いなす等）。無い間も空行で高さを確保 */
-.urouro-sumo-last { line-height: 1.5; min-height: 1.5em; }
+.urouro-sumo-last {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  align-self: center;
+  margin: 0 auto 6px;
+  padding: 2px 12px;
+  min-height: 24px;
+  line-height: 1.4;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #cbd5e1;
+  border-radius: 999px;
+  background: rgba(9, 11, 22, 0.72);
+  border: 1px solid rgba(242, 193, 78, 0.28);
+  flex-shrink: 0;
+}
+.urouro-sumo-last.is-empty {
+  background: transparent;
+  border-color: transparent;
+}
 /* 手ごとのモーション（--sumo-dir: 相手の方向。A=+1 / B=-1） */
 .urouro-sumo-fighter.is-motion-tsuppari { animation: urouro-sumo-tsuppari 0.55s ease-out; }
 @keyframes urouro-sumo-tsuppari {
@@ -4825,77 +5164,456 @@ body.famicom-mode .urouro-notif-panel .event {
   40%, 85% { transform: rotate(-96deg); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .urouro-sumo-fighter, .urouro-sumo-kimarite, .urouro-sumo-arm, .urouro-sumo-shadow, .urouro-sumo-attract-call, .urouro-sumo-stage-banner { animation: none; }
+  .urouro-sumo-fighter, .urouro-sumo-kimarite, .urouro-sumo-arm, .urouro-sumo-shadow, .urouro-sumo-attract-call, .urouro-sumo-stage-banner, .urouro-sumo-challenger, .urouro-sumo-insert-coin, .urouro-sumo-continue-num, .urouro-sumo-gameover { animation: none; }
 }
-.urouro-sumo-queue, .urouro-sumo-next, .urouro-sumo-streak { font-size: 0.85rem; opacity: 0.85; margin: 6px 0; }
-.urouro-sumo-hands { display: flex; gap: 6px; justify-content: center; align-items: center; flex-wrap: wrap; margin: 8px 0; }
+.urouro-sumo-deck {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 5px;
+}
+.urouro-sumo-queue, .urouro-sumo-next { font-size: 0.8rem; color: #e2e8f0; margin: 4px 0; }
+.urouro-sumo-next {
+  display: inline-block;
+  align-self: center;
+  padding: 2px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(242, 193, 78, 0.45);
+  background: rgba(15, 23, 42, 0.8);
+  color: #fde68a;
+  font-weight: 800;
+}
+.urouro-sumo-streak {
+  margin: 0;
+  padding: 2px 12px;
+  border-radius: 999px;
+  border: 1px solid #facc15;
+  background: linear-gradient(90deg, #991b1b 0%, #b45309 100%);
+  color: #fef08a;
+  font-size: 0.78rem;
+  font-weight: 900;
+  text-shadow: 0 1px 0 #450a0a;
+}
+.urouro-sumo-prompt {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  align-self: center;
+  margin: 2px auto 0;
+  padding: 3px 10px 3px 12px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.8);
+  border: 1px solid rgba(242, 193, 78, 0.35);
+  font-size: 0.85rem;
+  font-weight: 800;
+  color: #f8fafc;
+}
+.urouro-sumo-timer {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 26px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(250, 204, 21, 0.18);
+  border: 1px solid #f2c14e;
+  color: #fde047;
+  font-size: 0.82rem;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.3;
+}
+.urouro-sumo-hands { display: flex; gap: 8px; justify-content: center; align-items: center; flex-wrap: wrap; margin: 4px 0; }
 .urouro-sumo-panel button { cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 .urouro-sumo-hands button {
   padding: 10px 14px;
-  border: 2px solid #c9a86a;
+  border: 2px solid #cbd5e1;
   border-radius: 999px;
-  background: #fff;
+  background: #334155;
+  color: #fff;
   font: inherit;
-  transition: transform 0.08s ease, background 0.08s ease;
+  font-weight: 800;
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.45);
+  transition: transform 0.08s ease, box-shadow 0.08s ease, filter 0.08s ease;
 }
-.urouro-sumo-hands button:active { transform: scale(0.94); background: #f3e2c2; }
+.urouro-sumo-hands button:active:not(:disabled) { transform: translateY(2px); }
 .urouro-sumo-hands button:disabled { opacity: 0.45; cursor: default; }
-/* 手ごとに色を分ける。選んだ手はその手の色で塗る（なにもしないは白・グレー） */
-.urouro-sumo-hands button.is-tsuppari { border-color: #d9534f; background: #fdecea; color: #a93226; }
-.urouro-sumo-hands button.is-gappuri { border-color: #3b82c4; background: #e8f2fb; color: #1f5c8b; }
-.urouro-sumo-hands button.is-inasu { border-color: #2e9e6b; background: #e6f5ec; color: #1e6e4a; }
+/* 手ごとに色を分ける（ゲーセンの3Dプッシュボタン風） */
+.urouro-sumo-hands button.is-tsuppari {
+  border-color: #fca5a5;
+  background: linear-gradient(180deg, #ef4444 0%, #b91c1c 100%);
+  box-shadow: 0 3px 0 #7f1d1d, 0 4px 10px rgba(0, 0, 0, 0.35);
+}
+.urouro-sumo-hands button.is-tsuppari:active:not(:disabled) { box-shadow: 0 1px 0 #7f1d1d; }
+.urouro-sumo-hands button.is-gappuri {
+  border-color: #93c5fd;
+  background: linear-gradient(180deg, #3b82f6 0%, #1d4ed8 100%);
+  box-shadow: 0 3px 0 #1e3a8a, 0 4px 10px rgba(0, 0, 0, 0.35);
+}
+.urouro-sumo-hands button.is-gappuri:active:not(:disabled) { box-shadow: 0 1px 0 #1e3a8a; }
+.urouro-sumo-hands button.is-inasu {
+  border-color: #6ee7b7;
+  background: linear-gradient(180deg, #10b981 0%, #047857 100%);
+  box-shadow: 0 3px 0 #064e3b, 0 4px 10px rgba(0, 0, 0, 0.35);
+}
+.urouro-sumo-hands button.is-inasu:active:not(:disabled) { box-shadow: 0 1px 0 #064e3b; }
 /* なにもしないは小さめに（主役は3つの手） */
-.urouro-sumo-hands button.is-idle { border-color: #b8bcc0; background: #fff; color: #6b7075; padding: 5px 10px; font-size: 0.8rem; }
+.urouro-sumo-hands button.is-idle {
+  border-color: rgba(148, 163, 184, 0.5);
+  background: rgba(30, 41, 59, 0.9);
+  color: #cbd5e1;
+  padding: 5px 10px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-shadow: none;
+  box-shadow: 0 2px 0 rgba(15, 23, 42, 0.9);
+}
+.urouro-sumo-hands button.is-idle:active:not(:disabled) { box-shadow: 0 0 0 rgba(15, 23, 42, 0.9); }
 .urouro-sumo-hands button.is-selected {
   color: #fff;
-  font-weight: 700;
+  font-weight: 900;
   opacity: 1;
+  border-color: #fde047;
+  box-shadow: 0 0 0 2px rgba(253, 224, 71, 0.55), 0 0 12px rgba(250, 204, 21, 0.45);
 }
-.urouro-sumo-hands button.is-tsuppari.is-selected { background: #d9534f; box-shadow: 0 0 0 3px rgba(217, 83, 79, 0.35); }
-.urouro-sumo-hands button.is-gappuri.is-selected { background: #3b82c4; box-shadow: 0 0 0 3px rgba(59, 130, 196, 0.35); }
-.urouro-sumo-hands button.is-inasu.is-selected { background: #2e9e6b; box-shadow: 0 0 0 3px rgba(46, 158, 107, 0.35); }
-.urouro-sumo-hands button.is-idle.is-selected { background: #9aa0a6; border-color: #9aa0a6; box-shadow: 0 0 0 3px rgba(154, 160, 166, 0.35); }
-/* 「なにもしない」と「やめる」は同じ行。なにもしないは中央、
-   やめるは右下（縦に並ぶと間延びするため） */
+.urouro-sumo-hands button.is-idle.is-selected { background: #64748b; border-color: #fde047; color: #fff; }
+/* 「なにもしない」と「退出」は同じ行。なにもしないは中央、
+   退出は右下（縦に並ぶと間延びするため） */
 .urouro-sumo-hands.urouro-sumo-subrow {
   display: grid;
   grid-template-columns: 1fr auto 1fr;
   align-items: center;
-  margin: 0 0 4px;
+  margin: 2px 0 0;
 }
 .urouro-sumo-subrow button.is-idle { grid-column: 2; }
 .urouro-sumo-subrow .urouro-sumo-quit { grid-column: 3; justify-self: end; }
-/* やめるは控えめに（不戦敗なので主役の手より目立たせない。
-   なにもしないと同じ小ささ） */
+/* 退出は控えめに（不戦敗なので主役の手より目立たせない） */
 .urouro-sumo-panel button.urouro-sumo-quit {
   padding: 5px 10px;
-  border: 1px solid #d8c9a8;
+  border: 1px solid rgba(248, 113, 113, 0.45);
   border-radius: 999px;
-  background: #fff;
-  color: #8a7a55;
+  background: rgba(69, 10, 10, 0.45);
+  color: #fecaca;
   font: inherit;
-  font-size: 0.8rem;
+  font-size: 0.78rem;
+  font-weight: 700;
 }
 .urouro-sumo-quit-row { display: flex; justify-content: flex-end; margin: 4px 0; }
-.urouro-sumo-chosen { font-weight: 700; }
-.urouro-sumo-chosen.is-tsuppari { color: #a93226; }
-.urouro-sumo-chosen.is-gappuri { color: #1f5c8b; }
-.urouro-sumo-chosen.is-inasu { color: #1e6e4a; }
-.urouro-sumo-chosen.is-idle { color: #6b7075; }
+/* 共通CTA（勝負開始！／コンティニュー／コイン投入／乱入する！） */
+.urouro-sumo-cta-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 4px 0;
+}
+.urouro-sumo-panel button.urouro-sumo-cta {
+  padding: 8px 18px;
+  border: 2px solid #fef08a;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #fde047 0%, #f59e0b 100%);
+  color: #2b1404;
+  font: inherit;
+  font-size: 0.92rem;
+  font-weight: 900;
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+  box-shadow: 0 3px 0 #92400e, 0 5px 14px rgba(245, 158, 11, 0.35);
+  transition: transform 0.08s ease, box-shadow 0.08s ease;
+}
+.urouro-sumo-panel button.urouro-sumo-cta:active { transform: translateY(2px); box-shadow: 0 1px 0 #92400e; }
+.urouro-sumo-panel button.urouro-sumo-cta.is-join {
+  border-color: #fde047;
+  background: linear-gradient(180deg, #f87171 0%, #dc2626 100%);
+  color: #fff;
+  text-shadow: 0 1px 0 #450a0a;
+  box-shadow: 0 3px 0 #7f1d1d, 0 5px 14px rgba(220, 38, 38, 0.4);
+}
+.urouro-sumo-panel button.urouro-sumo-cta.is-join:active { box-shadow: 0 1px 0 #7f1d1d; }
+.urouro-sumo-panel button.urouro-sumo-btn-sub {
+  padding: 7px 14px;
+  border: 1.5px solid rgba(148, 163, 184, 0.65);
+  border-radius: 999px;
+  background: rgba(30, 41, 59, 0.92);
+  color: #e2e8f0;
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 700;
+  white-space: nowrap;
+  box-shadow: 0 2px 0 rgba(15, 23, 42, 0.95);
+}
+.urouro-sumo-panel button.urouro-sumo-btn-sub:active { transform: translateY(1px); box-shadow: 0 1px 0 rgba(15, 23, 42, 0.95); }
+.urouro-sumo-chosen { font-weight: 800; }
+.urouro-sumo-chosen.is-tsuppari { color: #fca5a5; border-color: rgba(248, 113, 113, 0.6); }
+.urouro-sumo-chosen.is-gappuri { color: #93c5fd; border-color: rgba(96, 165, 250, 0.6); }
+.urouro-sumo-chosen.is-inasu { color: #6ee7b7; border-color: rgba(52, 211, 153, 0.6); }
+.urouro-sumo-chosen.is-idle { color: #cbd5e1; border-color: rgba(148, 163, 184, 0.5); }
 /* 「つっぱり vs いなす」表示も手ボタンの色に合わせる */
-.urouro-sumo-hand { font-weight: 700; }
-.urouro-sumo-hand.is-tsuppari { color: #a93226; }
-.urouro-sumo-hand.is-gappuri { color: #1f5c8b; }
-.urouro-sumo-hand.is-inasu { color: #1e6e4a; }
-.urouro-sumo-hand.is-idle { color: #6b7075; }
-.urouro-sumo-stage { font-size: 0.85rem; font-weight: 700; margin: 2px 0 6px; }
-.urouro-sumo-nofunds { font-size: 0.85rem; color: #a93226; margin: 4px 0; }
-.urouro-sumo-cleared { font-weight: 700; color: #b8860b; margin: 4px 0; }
-.urouro-sumo-fee { font-size: 0.8rem; opacity: 0.75; }
-.urouro-sumo-queue { display: flex; align-items: center; justify-content: center; gap: 6px; flex-wrap: wrap; }
-.urouro-sumo-queue-chip { display: inline-flex; flex-direction: column; align-items: center; gap: 1px; width: 44px; }
-.urouro-sumo-queue-face { width: 32px; height: 32px; border-radius: 50%; object-fit: cover; background: #eee; }
-.urouro-sumo-queue-face.is-doll { display: inline-flex; align-items: center; justify-content: center; font-size: 20px; }
-.urouro-sumo-queue-chip.is-me .urouro-sumo-queue-face { box-shadow: 0 0 0 3px #f2c14e, 0 0 10px rgba(242, 193, 78, 0.8); }
+.urouro-sumo-hand { font-weight: 800; }
+.urouro-sumo-hand.is-tsuppari { color: #fca5a5; }
+.urouro-sumo-hand.is-gappuri { color: #93c5fd; }
+.urouro-sumo-hand.is-inasu { color: #6ee7b7; }
+.urouro-sumo-hand.is-idle { color: #cbd5e1; }
+/* ステージ表示プレート（土俵の色に合わせてアクセント変化） */
+.urouro-sumo-stage {
+  margin: 0;
+  padding: 2px 12px;
+  border-radius: 999px;
+  border: 1.5px solid #d4a017;
+  background: rgba(11, 13, 26, 0.86);
+  color: #fde68a;
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  line-height: 1.35;
+}
+.urouro-sumo-stage.is-stage-2 { border-color: #7fa8a0; color: #ccfbf1; }
+.urouro-sumo-stage.is-stage-3 { border-color: #6f9e5f; color: #dcfce7; }
+.urouro-sumo-stage.is-stage-4 { border-color: #d97746; color: #ffedd5; }
+.urouro-sumo-stage.is-stage-5 {
+  border-color: #facc15;
+  background: linear-gradient(90deg, rgba(59, 7, 100, 0.92) 0%, rgba(112, 26, 70, 0.92) 100%);
+  color: #fef08a;
+  box-shadow: 0 0 10px rgba(250, 204, 21, 0.35);
+}
+.urouro-sumo-result { font-size: 1rem; font-weight: 900; color: #fff; margin: 2px 0; text-shadow: 0 1px 0 rgba(0, 0, 0, 0.6); }
+.urouro-sumo-searching, .urouro-sumo-spectating {
+  margin: 6px auto;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.75);
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  color: #e2e8f0;
+  font-size: 0.84rem;
+  font-weight: 700;
+}
+.urouro-sumo-join-pending { font-size: 0.8rem; color: #fde68a; margin: 4px 0; }
+.urouro-sumo-nofunds { font-size: 0.8rem; font-weight: 700; color: #fca5a5; margin: 0 0 4px; }
+.urouro-sumo-cleared { font-weight: 900; color: #fde047; margin: 2px 0; text-shadow: 0 1px 0 #78350f; }
+.urouro-sumo-clear-reward { font-size: 0.84rem; font-weight: 800; color: #6ee7b7; margin: 2px 0; }
+.urouro-sumo-fee {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: #fde68a;
+  background: rgba(253, 224, 71, 0.12);
+  border: 1px solid rgba(242, 193, 78, 0.32);
+  border-radius: 999px;
+  padding: 2px 8px;
+  white-space: nowrap;
+}
+.urouro-sumo-queue {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  max-height: 112px;
+  overflow-y: auto;
+  padding: 6px 6px 4px;
+  border-radius: 10px;
+  background: rgba(9, 11, 22, 0.55);
+  border: 1px solid rgba(242, 193, 78, 0.22);
+}
+.urouro-sumo-host-lost { font-size: 0.8rem; color: #fca5a5; margin: 4px 0; }
+.urouro-sumo-queue-full { font-size: 0.76rem; font-weight: 700; color: #fde68a; margin: 2px 0; }
+.urouro-sumo-queue-chip { display: inline-flex; flex-direction: column; align-items: center; gap: 1px; width: 44px; color: #cbd5e1; }
+.urouro-sumo-queue-face { width: 32px; height: 32px; border-radius: 50%; object-fit: cover; background: #1e293b; border: 1.5px solid rgba(242, 193, 78, 0.4); }
+.urouro-sumo-queue-face.is-doll { display: inline-flex; align-items: center; justify-content: center; font-size: 18px; }
+.urouro-sumo-queue-chip.is-me .urouro-sumo-queue-face { border-color: #fde047; box-shadow: 0 0 0 2px #f2c14e, 0 0 10px rgba(242, 193, 78, 0.8); }
 .urouro-sumo-queue-name { font-size: 0.65rem; max-width: 44px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.urouro-sumo-queue-chip.is-me .urouro-sumo-queue-name { font-weight: 700; }
+.urouro-sumo-queue-chip.is-me .urouro-sumo-queue-name { font-weight: 800; color: #fde047; }
+/* タイトル画面オーバーレイ（探索完了後のプレビュー土俵中央） */
+.urouro-sumo-title-screen {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 16px 8px;
+  border: 2px solid #f2c14e;
+  border-radius: 12px;
+  background: linear-gradient(180deg, rgba(22, 18, 36, 0.9) 0%, rgba(52, 22, 28, 0.92) 100%);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.38), inset 0 0 0 1px rgba(255, 232, 138, 0.3);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  white-space: nowrap;
+}
+.urouro-sumo-title-sub {
+  font-size: 0.65rem;
+  font-weight: 800;
+  letter-spacing: 0.28em;
+  color: #fde68a;
+}
+.urouro-sumo-title-logo {
+  font-size: 1.55rem;
+  font-weight: 900;
+  font-style: italic;
+  letter-spacing: 0.08em;
+  line-height: 1.1;
+  color: #fde047;
+  -webkit-text-stroke: 0.5px #450a0a;
+  text-shadow: 0 2px 0 #b91c1c, 0 3px 0 #2b0a0a, 0 0 10px rgba(245, 158, 11, 0.5);
+}
+.urouro-sumo-insert-coin {
+  font-size: 0.72rem;
+  font-weight: 900;
+  letter-spacing: 0.16em;
+  color: #fef08a;
+  text-shadow: 0 1px 0 #3f130a;
+  animation: urouro-sumo-insert-blink 1s steps(2, start) infinite;
+}
+@keyframes urouro-sumo-insert-blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.25; }
+}
+/* コンティニューカウントダウン & GAME OVER */
+.urouro-sumo-continue-overlay {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 6px 18px 4px;
+  border: 2px solid #f2c14e;
+  border-radius: 12px;
+  background: rgba(18, 16, 28, 0.9);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.42);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+.urouro-sumo-continue-label {
+  font-size: 0.78rem;
+  font-weight: 900;
+  letter-spacing: 0.14em;
+  color: #fde68a;
+}
+.urouro-sumo-continue-num {
+  font-size: 2.3rem;
+  font-weight: 900;
+  line-height: 1;
+  color: #fff;
+  text-shadow: 0 3px 0 #991b1b, 0 0 12px rgba(250, 204, 21, 0.65);
+  animation: urouro-sumo-count-pop 0.4s ease-out;
+}
+.urouro-sumo-continue-num.is-tick {
+  animation: urouro-sumo-count-pop-alt 0.4s ease-out;
+}
+@keyframes urouro-sumo-count-pop {
+  0% { transform: scale(1.5); color: #fef08a; }
+  100% { transform: scale(1); color: #fff; }
+}
+@keyframes urouro-sumo-count-pop-alt {
+  0% { transform: scale(1.5); color: #fef08a; }
+  100% { transform: scale(1); color: #fff; }
+}
+.urouro-sumo-gameover {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 5;
+  margin: 0;
+  padding: 6px 16px;
+  border: 2px solid #ef4444;
+  border-radius: 10px;
+  background: rgba(20, 12, 16, 0.94);
+  color: #fca5a5;
+  font-size: 1.35rem;
+  font-weight: 900;
+  letter-spacing: 0.12em;
+  white-space: nowrap;
+  text-shadow: 0 2px 0 #450a0a;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  animation: urouro-sumo-overlay-pop 0.45s ease-out;
+}
+/* クリア時リザルトカード */
+.urouro-sumo-clear-card {
+  margin: 4px 0 6px;
+  padding: 10px 8px;
+  border: 2px solid #facc15;
+  border-radius: 12px;
+  background: linear-gradient(160deg, rgba(46, 16, 101, 0.96) 0%, rgba(88, 28, 52, 0.96) 100%);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45), inset 0 0 0 1px rgba(253, 224, 71, 0.35);
+}
+.urouro-sumo-clear-head {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.urouro-sumo-clear-congrats {
+  font-size: 0.9rem;
+  font-weight: 900;
+  font-style: italic;
+  letter-spacing: 0.06em;
+  color: #fde047;
+  text-shadow: 0 2px 0 #450a0a;
+}
+.urouro-sumo-clear-rank {
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  font-size: 0.78rem;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  color: #fff;
+  background: #475569;
+}
+.urouro-sumo-clear-rank.is-rank-s { background: linear-gradient(135deg, #f59e0b, #dc2626); border-color: #fef08a; box-shadow: 0 0 10px rgba(250, 204, 21, 0.7); }
+.urouro-sumo-clear-rank.is-rank-a { background: linear-gradient(135deg, #3b82f6, #1d4ed8); }
+.urouro-sumo-clear-rank.is-rank-b { background: linear-gradient(135deg, #10b981, #047857); }
+.urouro-sumo-clear-rank.is-rank-c { background: #64748b; }
+.urouro-sumo-clear-roster {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.urouro-sumo-clear-slot {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  border-radius: 8px;
+  border: 2px solid #f2c14e;
+  overflow: hidden;
+  background: #0f172a;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+}
+.urouro-sumo-clear-ko {
+  position: absolute;
+  right: -2px;
+  bottom: 1px;
+  padding: 0 4px;
+  border: 1px solid #fee2e2;
+  border-radius: 3px;
+  background: rgba(185, 28, 28, 0.94);
+  color: #fff;
+  font-size: 0.58rem;
+  font-weight: 900;
+  line-height: 1.2;
+  transform: rotate(-12deg);
+}
+.urouro-sumo-clear-stats {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 6px;
+  font-size: 0.74rem;
+  font-weight: 800;
+  color: #fef08a;
+}
+.urouro-sumo-clear-stats > span {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(9, 11, 22, 0.55);
+  border: 1px solid rgba(253, 224, 71, 0.28);
+}

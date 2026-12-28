@@ -2573,6 +2573,21 @@ describe('UrouroEngine coin event', () => {
       expect(engine.avatars.has(pkBeta)).toBe(true);
     });
 
+    it('delivers sumo signals to onRemoteSumo in background mode without spawning avatars', () => {
+      const calls = [];
+      const engine = makeCrossEngine({
+        onRemoteSumo: (pk, sig, target) => calls.push([pk, sig, target])
+      });
+      engine.setBackgroundMode(true);
+      engine.handleAction(pkProd, 'sumo', BASE_MS, {
+        origin: 'production',
+        sumoSignal: 'probe',
+        sumoTarget: ''
+      });
+      expect(engine.avatars.has(pkProd)).toBe(false);
+      expect(calls).toEqual([[pkProd, 'probe', '']]);
+    });
+
     it('keeps jukebox, achievement notices and equipment env-local', () => {
       const jukeboxCalls = [];
       const achievementCalls = [];

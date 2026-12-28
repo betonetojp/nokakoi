@@ -71,6 +71,8 @@ export function sumoNpcStage(stage) {
 }
 /** ターン上限（決着がつかなければ引き分け） */
 export const SUMO_MAX_TURNS = 30;
+/** 順番待ちの列の上限人数 */
+export const SUMO_MAX_QUEUE = 12;
 
 const BEATS = { tsuppari: 'gappuri', gappuri: 'inasu', inasu: 'tsuppari' };
 
@@ -200,7 +202,7 @@ export function resolveSumoTurn(state, handA, handB) {
     if (idleOut.length === 2) {
       next.finished = true;
       next.winner = 'draw';
-      next.kimarite = 'draw';
+      next.kimarite = 'double_forfeit';
     } else if (idleOut.length === 1) {
       next.finished = true;
       next.winner = 1 - idleOut[0];
@@ -235,6 +237,7 @@ export function resolveSumoTurn(state, handA, handB) {
  * （cleared は主の確定で決まる）。 */
 export function sumoRewardFor(state, playerIndex, cleared = false) {
   if (!state || !state.finished) return 0;
+  if (state.kimarite === 'cancel') return 0;
   const isNpc = state.players.includes(SUMO_NPC_ID);
   const clearBonus = cleared ? SUMO_REWARD_CLEAR : 0;
   if (state.winner === 'draw') return 0;
@@ -277,6 +280,12 @@ export function forfeitSumoMatch(state, loserIndex) {
   return { ...state, finished: true, winner: 1 - loserIndex, kimarite: 'forfeit' };
 }
 
+/** 開始前の辞退・残高不足で試合を取り消す（報酬なし、相手は残る） */
+export function cancelSumoMatch(state, cancelerIndex) {
+  if (!state || state.finished || (cancelerIndex !== 0 && cancelerIndex !== 1)) return state;
+  return { ...state, finished: true, winner: 1 - cancelerIndex, kimarite: 'cancel' };
+}
+
 /**
  * 勝ち残りの次試合を決める（決定的。全員の画面で同じ組み合わせ）。
  * queuePks は順番待ちの列（先頭が次の対戦者）。
@@ -287,8 +296,9 @@ export function forfeitSumoMatch(state, loserIndex) {
  * （players[0]）が対人戦に勝った後に再開するNPCステージを表す
  * 乱入された側が勝てば乱入されたステージをもう一度やり直し、乱入者が
  * 勝てばステージ1から始める。引き分けは、対人戦なら同じ相手・同じ
- * 再開ステージで再戦（rematch: true。列はそのまま待つ）、NPC戦なら
- * ゲームオーバー（列の先頭がステージ1から挑み、列が空なら null）。
+ * 再開ステージで再戦（rematch: true。列はそのまま待つ）、ただし両者
+ * 3回なにもしない（double_forfeit）は両者退場して列の先頭へ回す。
+ * NPC戦ならゲームオーバー（列の先頭がステージ1から挑み、列が空なら null）。
  */
 export function sumoNextPairing(state, queuePks, stage = 1) {
   if (!state || !state.finished) return null;
@@ -304,6 +314,19 @@ export function sumoNextPairing(state, queuePks, stage = 1) {
       const rest = queue.filter(pk => !state.players.includes(pk));
       if (!rest.length) return null;
       return { players: [rest[0], SUMO_NPC_ID], queue: rest.slice(1), stage: 1 };
+    }
+    const doubleForfeit = state.kimarite === 'double_forfeit'
+      || (Array.isArray(state.idleCounts)
+        && state.idleCounts[0] >= SUMO_IDLE_FORFEIT
+        && state.idleCounts[1] >= SUMO_IDLE_FORFEIT);
+    if (doubleForfeit) {
+      // 両者放置は再戦せず両者退場し、列の先頭へ回す（無限ループ防止）
+      const rest = queue.filter(pk => !state.players.includes(pk));
+      if (!rest.length) return null;
+      if (rest.length === 1) {
+        return { players: [rest[0], SUMO_NPC_ID], queue: [], stage: 1 };
+      }
+      return { players: [rest[0], rest[1]], queue: rest.slice(2), stage: 1 };
     }
     // 対人戦の引き分けは再戦。同じ相手・同じ再開ステージでもう一度
     // （列の人は待ったまま）。プレイ料の再徴収もなし
@@ -387,21 +410,30 @@ export function decodeSumoCabinetState(text) {
     const bytes = Uint8Array.from(bin, c => c.charCodeAt(0));
     const obj = JSON.parse(new TextDecoder().decode(bytes));
     if (!obj || typeof obj !== 'object') return null;
-    const queue = (Array.isArray(obj.q) ? obj.q : [])
-      .filter(e => Array.isArray(e) && e[0] && e[0] !== SUMO_NPC_ID)
-      .map(e => ({ pk: String(e[0]), name: String(e[1] || '') }));
-    const next = Array.isArray(obj.next) && obj.next.length === 2
-      ? [String(obj.next[0]), String(obj.next[1])] : null;
-    // 現在の試合（後から来た人が筐体に合流するために主が載せる）
-    const cur = Array.isArray(obj.cur) && obj.cur.length === 3 && obj.cur[0]
-      ? { matchId: String(obj.cur[0]), players: [String(obj.cur[1]), String(obj.cur[2])] }
-      : null;
     const names = {};
     if (obj.names && typeof obj.names === 'object') {
       for (const [pk, name] of Object.entries(obj.names)) {
         if (pk && name) names[pk] = String(name);
       }
     }
+    const queue = (Array.isArray(obj.q) ? obj.q : [])
+      .map((e) => {
+        if (typeof e === 'string' && e && e !== SUMO_NPC_ID) {
+          return { pk: e, name: names[e] || '' };
+        }
+        if (Array.isArray(e) && e[0] && e[0] !== SUMO_NPC_ID) {
+          const pk = String(e[0]);
+          return { pk, name: String(e[1] || names[pk] || '') };
+        }
+        return null;
+      })
+      .filter(Boolean);
+    const next = Array.isArray(obj.next) && obj.next.length === 2
+      ? [String(obj.next[0]), String(obj.next[1])] : null;
+    // 現在の試合（後から来た人が筐体に合流するために主が載せる）
+    const cur = Array.isArray(obj.cur) && obj.cur.length === 3 && obj.cur[0]
+      ? { matchId: String(obj.cur[0]), players: [String(obj.cur[1]), String(obj.cur[2])] }
+      : null;
     const pics = {};
     if (obj.pics && typeof obj.pics === 'object') {
       for (const [pk, pic] of Object.entries(obj.pics)) {
@@ -429,10 +461,10 @@ export function decodeSumoCabinetState(text) {
 }
 
 /**
- * うろずもうBGM（まずは全ステージ共通の1曲。ステージ別は後で）。
+ * うろずもう・コンティニューBGM（旧・全ステージ共通曲）。
  * sfx-song 形式の生データ（音名表記）。再生側で sanitizeSfxSong を通す。
- * 都節音階（D・Eb・G・A・Bb）の三味線風メロディ＋太鼓＋鉦で、
- * 8小節ループ。アトラクトでもこの曲だけが鳴る（効果音なし）。
+ * 都節音階（D・Eb・G・A・Bb）の三味線風メロディ＋太鼓＋鉦で、8小節ループ。
+ * ステージ1〜5・乱入・勝利／ゲームオーバージングル・エンディングは urouro-sumo-bgm.js。
  */
 export function sumoBgmSong() {
   // メロディ（square）: 呼びかけと応答の8小節
