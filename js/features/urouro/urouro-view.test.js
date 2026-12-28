@@ -4834,8 +4834,13 @@ it('resizes history overlay by dragging its top handle within min/max', () => {
     // 実績帳: もちものボタン→実績タブ。チュートリアル系が先、条件秘密・隠しは後ろ（隠しは未達成で出ない）
     container.querySelector('.urouro-bag-btn').click();
     container.querySelector('.urouro-item-box-tab[data-mode="achievements"]').click();
-    const titles = [...container.querySelectorAll('.urouro-ach-title')]
-      .map(el => el.textContent);
+    const titles = [];
+    for (let pg = 0; pg < 10; pg++) {
+      titles.push(...[...container.querySelectorAll('.urouro-ach-title')].map(el => el.textContent));
+      const nextBtn = container.querySelectorAll('.urouro-item-pager .urouro-shop-pager-btn')[1];
+      if (!nextBtn || nextBtn.disabled) break;
+      nextBtn.click();
+    }
     expect(titles.slice(0, 11)).toEqual([
       '看板を読んだ', '広場の履歴を開いた', '通知パネルを開いた',
       '広場からこんにちは', '広場からリアクション',
@@ -4857,7 +4862,7 @@ it('resizes history overlay by dragging its top handle within min/max', () => {
     expect(titles).not.toContain('ウーロ大長者');
     expect(titles).not.toContain('ウーロ王');
     expect(container.querySelector('.urouro-item-box-title').textContent)
-      .toContain('5 / 33');
+      .toContain('5 / 40');
 
     pauseUrouroView();
   });
@@ -4905,8 +4910,13 @@ it('resizes history overlay by dragging its top handle within min/max', () => {
     // 隠し実績は解除されると一覧に出る
     container.querySelector('.urouro-bag-btn').click();
     container.querySelector('.urouro-item-box-tab[data-mode="achievements"]').click();
-    const titles = [...container.querySelectorAll('.urouro-ach-title')]
-      .map(el => el.textContent);
+    const titles = [];
+    for (let pg = 0; pg < 10; pg++) {
+      titles.push(...[...container.querySelectorAll('.urouro-ach-title')].map(el => el.textContent));
+      const nextBtn = container.querySelectorAll('.urouro-item-pager .urouro-shop-pager-btn')[1];
+      if (!nextBtn || nextBtn.disabled) break;
+      nextBtn.click();
+    }
     expect(titles).toContain('ウーロ大長者');
     expect(titles).not.toContain('ウーロ王');
     expect(titles).toContain('シャワーコレクター');
@@ -4934,8 +4944,17 @@ it('resizes history overlay by dragging its top handle within min/max', () => {
 
     container.querySelector('.urouro-bag-btn').click();
     container.querySelector('.urouro-item-box-tab[data-mode="achievements"]').click();
-    const titles = () => [...container.querySelectorAll('.urouro-ach-title')]
-      .map(el => el.textContent);
+    const titles = () => {
+      const all = [];
+      for (let pg = 0; pg < 10; pg++) {
+        all.push(...[...container.querySelectorAll('.urouro-ach-title')].map(el => el.textContent));
+        const nextBtn = container.querySelectorAll('.urouro-item-pager .urouro-shop-pager-btn')[1];
+        if (!nextBtn || nextBtn.disabled) break;
+        nextBtn.click();
+      }
+      view._itemBoxPageIndex = 1; view._renderItemBox();
+      return all;
+    };
     const titleText = () =>
       container.querySelector('.urouro-item-box-title').textContent;
 
@@ -4947,7 +4966,7 @@ it('resizes history overlay by dragging its top handle within min/max', () => {
     expect(titles()).toContain('お店の常連');
     expect(titles()).not.toContain('太っ腹');
     expect(titles()).not.toContain('大盤振る舞い');
-    expect(titleText()).toContain('/ 33');
+    expect(titleText()).toContain('/ 40');
 
     // 消費150: 常連が解除され、太っ腹が出る（大盤振る舞いはまだ。分母34）
     view._equipment.uro = { earned: 150, spent: 150 };
@@ -4957,7 +4976,7 @@ it('resizes history overlay by dragging its top handle within min/max', () => {
     expect(ach.unlocked['spent-500']).toBeFalsy();
     expect(titles()).toContain('太っ腹');
     expect(titles()).not.toContain('大盤振る舞い');
-    expect(titleText()).toContain('/ 34');
+    expect(titleText()).toContain('/ 41');
 
     // 消費600: 太っ腹が解除され、大盤振る舞いが出る（分母35）
     view._equipment.uro = { earned: 600, spent: 600 };
@@ -4966,7 +4985,7 @@ it('resizes history overlay by dragging its top handle within min/max', () => {
     expect(ach.unlocked['spent-500']).toBeTruthy();
     expect(ach.unlocked['spent-1000']).toBeFalsy();
     expect(titles()).toContain('大盤振る舞い');
-    expect(titleText()).toContain('/ 35');
+    expect(titleText()).toContain('/ 42');
 
     // 消費1200: 3件とも解除済みで全部見える
     view._equipment.uro = { earned: 1200, spent: 1200 };
@@ -4979,6 +4998,45 @@ it('resizes history overlay by dragging its top handle within min/max', () => {
     expect(titles()).toContain('太っ腹');
     expect(titles()).toContain('大盤振る舞い');
 
+    pauseUrouroView();
+  });
+
+  it('unlocks sumo achievements, grants reward hats, pages and sorts achievements', () => {
+    const myPk = 'a'.repeat(64);
+    const state = makeState({ pubkey: myPk });
+    const sm = makeSettingsManager();
+    getAppState.mockReturnValue(state);
+    getSettingsManager.mockReturnValue(sm);
+    const container = document.getElementById('feed-urouro');
+    initUrouroView(container, state, sm);
+    resumeUrouroView();
+    const view = _getUrouroControllerForTest();
+    view._ensureOwnEquipment();
+    view._performAction = vi.fn();
+    const ach = view._ensureAchievements();
+    Object.assign(ach.counters, {
+      sumoPlays: 3, sumoNpcWins: 5, sumoMaxStage: 5, sumoClears: 1,
+      sumoIntrudeWins: 1, sumoBestStreak: 3,
+      sumoKimariteThrow: 1, sumoKimariteOshidashi: 1, sumoKimariteSukashi: 1
+    });
+    view._checkAchievements({ silent: true });
+    for (const id of ['sumo-debut','sumo-first-win','sumo-makuuchi','sumo-yokozuna-challenge','sumo-yokozuna-win','sumo-intruder','sumo-champion','sumo-kimarite']) {
+      expect(ach.unlocked[id], id).toBeTruthy();
+    }
+    expect(view._equipment.owned).toEqual(expect.arrayContaining(['sumo-hachimaki','sumo-eboshi','sumo-tsuna']));
+    container.querySelector('.urouro-bag-btn').click();
+    container.querySelector('.urouro-item-box-tab[data-mode="achievements"]').click();
+    // 1ページ目はまとめ（実績一覧は出ない）
+    expect(container.querySelectorAll('.urouro-ach-title')).toHaveLength(0);
+    expect(container.querySelector('.urouro-item-page-label').textContent).toContain('まとめ');
+    const sortBtn = container.querySelector('.urouro-zukan-sort-btn');
+    expect(sortBtn.textContent).toBe('今まで通り');
+    sortBtn.click();
+    expect(sortBtn.textContent).toBe('未取得を上');
+    expect(localStorage.getItem('urouro-ach-sort')).toBe('lockedFirst');
+    const titles = [...container.querySelectorAll('.urouro-ach-title')].map(el => el.textContent);
+    expect(titles.length).toBeGreaterThan(0);
+    expect(container.querySelector('.urouro-ach-row').classList.contains('is-locked')).toBe(true);
     pauseUrouroView();
   });
 
@@ -5427,7 +5485,7 @@ it('resizes history overlay by dragging its top handle within min/max', () => {
       Object.defineProperty(ev, 'changedTouches', { value: [{ screenX: x, screenY: y }] });
       gridEl.dispatchEvent(ev);
     }
-    expect(pageLabel()).toContain('て');
+    expect(pageLabel()).toContain('あたま');
     sortBtn.click();
     expect(sortBtn.textContent).toBe('名前順');
     expect(pageLabel()).toContain('1 / 4');

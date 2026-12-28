@@ -4,7 +4,7 @@
 
 import { truncateByGraphemeVisible, truncateName, getGraphemeClusterEnd, createIconEl } from '../../utils/utils.js';
 import { sanitizeUrlCandidate } from '../../utils/sanitize-url.js';
-import { getUrouroItem, isBadgeHandRef, BADGE_MEDAL_HAND, URO_COIN_DROP_ID, URO_COIN_IMAGE_SRC, URO_COIN_RED_IMAGE_SRC, OMIKUJI_RESULTS } from './urouro-equipment.js';
+import { getUrouroItem, isBadgeHandRef, BADGE_MEDAL_HAND, URO_COIN_DROP_ID, URO_COIN_IMAGE_SRC, URO_COIN_RED_IMAGE_SRC, OMIKUJI_RESULTS, sumoHatSvg } from './urouro-equipment.js';
 import { LOTTERY_DROP_ID, lotteryTicketSvg } from './urouro-lottery.js';
 import { betaMarkDimmed, BETA_MARK_DIM_OPACITY } from './urouro-engine.js';
 import { t } from '../../utils/i18n.js';
@@ -1475,12 +1475,13 @@ export class UrouroRenderer {
       el.hidden = false;
       if (item.draw) {
         // 年末宝くじの券は描画で色分けする（絵文字では金銀銅が出せない）
-        el.innerHTML = lotteryTicketSvg(item.draw);
+        el.innerHTML = item.draw.startsWith('sumo-') ? sumoHatSvg(item.draw) : lotteryTicketSvg(item.draw);
       } else {
         el.textContent = item.emoji;
       }
       el.className = `urouro-equip is-${slot} is-${item.id}`;
       el.style.fontSize = `${r.size || 28}px`;
+      el.style.width = item.draw && item.draw.startsWith('sumo-') ? `${r.size || 48}px` : '';
       if (slot === 'head') {
         el.style.transform = `translate(calc(-50% + ${r.dx || 0}px), calc(50% + ${r.dy || 0}px)) rotate(${r.rotate || 0}deg)`;
       } else if (umbrellaOpen) {

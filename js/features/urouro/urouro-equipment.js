@@ -151,8 +151,20 @@ export const UROURO_ITEMS = [
   { id: 'lottery-gold', yomi: 'きんのうろくじ', slot: 'hand', emoji: '🎫', rarity: 'legendary', lottery: true, draw: 'ticket-gold', render: { dx: 0, dy: 0, size: 30, rotate: -8 } },
   { id: 'lottery-silver', yomi: 'ぎんのうろくじ', slot: 'hand', emoji: '🎫', rarity: 'epic', lottery: true, draw: 'ticket-silver', render: { dx: 0, dy: 0, size: 30, rotate: -8 } },
   { id: 'lottery-bronze', yomi: 'どうのうろくじ', slot: 'hand', emoji: '🎫', rarity: 'super', lottery: true, draw: 'ticket-bronze', render: { dx: 0, dy: 0, size: 30, rotate: -8 } },
-  { id: 'lottery-hazure', yomi: 'はずれうろくじ', slot: 'hand', emoji: '🎫', rarity: 'common', lottery: true, draw: 'ticket-hazure', render: { dx: 0, dy: 0, size: 30, rotate: -8 } }
+  { id: 'lottery-hazure', yomi: 'はずれうろくじ', slot: 'hand', emoji: '🎫', rarity: 'common', lottery: true, draw: 'ticket-hazure', render: { dx: 0, dy: 0, size: 30, rotate: -8 } },
+  // --- うろずもう報酬帽子（ドロップには出ない。描画SVG、位置は試作初版から8px下げ） ---
+  { id: 'sumo-hachimaki', yomi: 'はちまき', slot: 'head', emoji: '🎌', rarity: 'super', reward: true, draw: 'sumo-hachimaki', render: { dx: 0, dy: 8, size: 48, rotate: 0 } },
+  { id: 'sumo-eboshi', yomi: 'えぼし', slot: 'head', emoji: '🎩', rarity: 'epic', reward: true, draw: 'sumo-eboshi', render: { dx: 0, dy: 8, size: 48, rotate: 0 } },
+  { id: 'sumo-tsuna', yomi: 'よこづなのつな', slot: 'head', emoji: '⛩️', rarity: 'legendary', reward: true, draw: 'sumo-tsuna', render: { dx: 0, dy: 8, size: 52, rotate: 0 } }
 ];
+
+// うろずもう報酬帽子の描画（絵文字ではなくSVG。顔44pxに合わせた形）
+export function sumoHatSvg(draw) {
+  if (draw === 'sumo-hachimaki') return '<svg viewBox="0 0 56 28" width="100%" height="100%" aria-hidden="true"><path d="M4 16 Q28 6 52 16 L52 24 Q28 15 4 24 Z" fill="#2f6fb2" stroke="#1d4e7e" stroke-width="2"/><circle cx="28" cy="15" r="6" fill="#fff"/><text x="28" y="19" text-anchor="middle" font-size="9" font-weight="700" fill="#2f6fb2">う</text><path d="M50 18 l6-4 M50 21 l6 1" stroke="#2f6fb2" stroke-width="3" stroke-linecap="round"/></svg>';
+  if (draw === 'sumo-eboshi') return '<svg viewBox="0 0 56 36" width="100%" height="100%" aria-hidden="true"><path d="M20 30 L24 6 Q28 1 32 6 L36 30 Z" fill="#22242a" stroke="#000" stroke-width="2"/><path d="M14 31 Q28 25 42 31 L42 35 Q28 30 14 35 Z" fill="#22242a"/><path d="M24 28 Q28 32 32 28" fill="none" stroke="#c9a227" stroke-width="2.5"/></svg>';
+  if (draw === 'sumo-tsuna') return '<svg viewBox="0 0 60 34" width="100%" height="100%" aria-hidden="true"><path d="M3 15 Q30 5 57 15 L57 23 Q30 14 3 23 Z" fill="#f7f2e2" stroke="#cbbd93" stroke-width="2"/><path d="M8 20 l4 9 M52 20 l-4 9" stroke="#f7f2e2" stroke-width="5" stroke-linecap="round"/><circle cx="30" cy="14" r="5" fill="#c9a227" stroke="#8f7214" stroke-width="1.5"/></svg>';
+  return '';
+}
 
 
 // --- カバン・図鑑のページ分けと並び順 ---
@@ -575,7 +587,9 @@ export const UROURO_COUNTER_KEYS = [
   'sumoWins', 'sumoLosses', 'sumoDraws',
   'sumoNpcWins', 'sumoNpcLosses', 'sumoNpcDraws',
   // 連勝記録（対人戦の最高連勝。max統合）・投入／獲得ウーロ・クリア回数
-  'sumoBestStreak', 'sumoFeesPaid', 'sumoRewardsEarned', 'sumoClears'
+  'sumoBestStreak', 'sumoFeesPaid', 'sumoRewardsEarned', 'sumoClears',
+  'sumoPlays', 'sumoMaxStage', 'sumoIntrudeWins',
+  'sumoKimariteThrow', 'sumoKimariteOshidashi', 'sumoKimariteSukashi'
 ];
 export const UROURO_COUNTER_MAX = 10_000_000;
 
@@ -1257,7 +1271,7 @@ const RARITY_WEIGHT = { common: 10, rare: 4, super: 4, epic: 1, legendary: 0.22 
  */
 export function dropWeight(item, context = {}) {
   // 年末宝くじの景品アイテムはドロップには出ない（景品専用）
-  if (item.lottery) return 0;
+  if (item.lottery || item.reward) return 0;
   // 季節イベント限定は期間外に落ちない。期間中は短い窓でも揃えられるよう出やすくする
   if (item.event) {
     const events = context.events instanceof Set

@@ -164,7 +164,8 @@ import {
   addProfileBadgeTags,
   removeProfileBadgeTags,
   moveProfileBadgeTags,
-  awardReferencesBadge
+  awardReferencesBadge,
+  sumoHatSvg
 } from './urouro-equipment.js';
 import { publishReplaceableEvent } from '../../core/replaceable-event.js';
 import {
@@ -483,6 +484,27 @@ const FALLBACK_TEXT = {
   'urouro.ach.stars-10.desc': '流れ星を10回見る',
   'urouro.ach.festive-10': '花火職人',
   'urouro.ach.festive-10.desc': '花火・クラッカー・焚き火を合計10回使う',
+  'urouro.ach.sumo-debut': '土俵デビュー',
+  'urouro.ach.sumo-debut.desc': 'うろずもうを1回遊ぶ',
+  'urouro.ach.sumo-first-win': '初白星',
+  'urouro.ach.sumo-first-win.desc': 'NPC力士に1勝する',
+  'urouro.ach.sumo-makuuchi': '幕内入り',
+  'urouro.ach.sumo-makuuchi.desc': 'ステージ3まで進む',
+  'urouro.ach.sumo-yokozuna-challenge': '横綱への挑戦',
+  'urouro.ach.sumo-yokozuna-challenge.desc': '横綱ステージに到達する（鉢巻き解禁）',
+  'urouro.ach.sumo-yokozuna-win': '横綱撃破',
+  'urouro.ach.sumo-yokozuna-win.desc': '横綱に勝ってクリアする（烏帽子解禁）',
+  'urouro.ach.sumo-intruder': '乱入者',
+  'urouro.ach.sumo-intruder.desc': '乱入して1勝する',
+  'urouro.ach.sumo-champion': '王者防衛',
+  'urouro.ach.sumo-champion.desc': '対人戦で3連勝する（横綱の綱はクリアも必要）',
+  'urouro.ach.sumo-kimarite': '？？？',
+  'urouro.ach.sumo-kimarite.name': '決まり手コレクター',
+  'urouro.ach.sumo-kimarite.desc': '投げ・押し出し・すかしの3種で勝つ',
+  'urouro.achSort.default': '今まで通り',
+  'urouro.achSort.lockedFirst': '未取得を上',
+  'urouro.achPage.summary': 'まとめ',
+  'urouro.achPage.list': '実績一覧',
   'urouro.returnBoost.start': 'おかえり！しばらく落とし物が出やすいよ',
   'urouro.returnBoost.active': 'おかえりブースト中',
   'urouro.plazaPost.reward': '広場投稿ボーナス',
@@ -661,6 +683,14 @@ const UROURO_ACHIEVEMENTS = [
   { id: 'spent-100' },
   { id: 'spent-500', revealAfter: 'spent-100' },
   { id: 'spent-1000', revealAfter: 'spent-500' },
+  // うろずもう
+  { id: 'sumo-debut' },
+  { id: 'sumo-first-win' },
+  { id: 'sumo-makuuchi' },
+  { id: 'sumo-yokozuna-challenge' },
+  { id: 'sumo-yokozuna-win' },
+  { id: 'sumo-intruder' },
+  { id: 'sumo-champion' },
   // 条件秘密
   { id: 'rain-shelter', local: true },
   { id: 'dance-circle', local: true },
@@ -669,7 +699,8 @@ const UROURO_ACHIEVEMENTS = [
   { id: 'uro-100', hidden: true },
   { id: 'uro-500', hidden: true },
   { id: 'uro-1000', hidden: true },
-  { id: 'crown', hidden: true }
+  { id: 'crown', hidden: true },
+  { id: 'sumo-kimarite', hidden: true }
 ];
 
 // 案内看板の書き手（べたみゅ）。署名タップでプロフィールを開く
@@ -708,6 +739,8 @@ const UROURO_SHOP_NEW_ITEM_IDS = ['faceFrameCircle', 'faceFrameStar', 'faceFrame
 const UROURO_SHOP_SEEN_KEY = 'urouro-shop-seen-new';
 const UROURO_ZUKAN_SORT_KEY = 'urouro-zukan-sort';
 const UROURO_SUMO_BGM_KEY = 'urouro-sumo-bgm';
+const UROURO_ACH_SORT_KEY = 'urouro-ach-sort';
+const UROURO_ACH_PAGE_SIZE = 12;
 
 const UROURO_HISTORY_HEIGHT_KEY = 'urouro-history-height';
 const UROURO_HISTORY_MIN_HEIGHT = 96;
@@ -1949,7 +1982,7 @@ class UrouroController {
     const zukanSortBtn = document.createElement('button');
     zukanSortBtn.type = 'button';
     zukanSortBtn.className = 'urouro-zukan-sort-btn';
-    zukanSortBtn.addEventListener('click', () => this._cycleZukanSort());
+    zukanSortBtn.addEventListener('click', () => { if (this._itemBoxMode === 'achievements') this._cycleAchSort(); else this._cycleZukanSort(); });
     const itemPrevBtn = document.createElement('button');
     itemPrevBtn.type = 'button';
     itemPrevBtn.className = 'urouro-shop-pager-btn';
@@ -4042,6 +4075,13 @@ class UrouroController {
       }
     }
     this._sumoRewarded = false;
+    if (me && this._sumoMyIndex() >= 0) {
+      this._bumpCounter('sumoPlays');
+      if (this._sumoMatch.players.includes(SUMO_NPC_ID)) {
+        this._recordCounterMax('sumoMaxStage', this._sumoStage || 1);
+      }
+      this._checkAchievements();
+    }
     this._sumoTurnDeadline = Date.now() + SUMO_TURN_MS;
     // 自分の試合が始まったらパネルを開く（観戦の筐体では勝手に開かない）
     if (this._sumoMyIndex() >= 0 && this.sumoPanelEl) {
@@ -4385,6 +4425,14 @@ class UrouroController {
       const outcome = match.winner === 'draw' ? 'Draws'
         : match.winner === idx ? 'Wins' : 'Losses';
       this._bumpCounter(`${prefix}${outcome}`);
+      if (match.winner === idx) {
+        if (!isNpcMatch && this._sumoIntruderPk === this._sumoMyPk()) {
+          this._bumpCounter('sumoIntrudeWins');
+        }
+        const kim = { throw: 'sumoKimariteThrow', oshidashi: 'sumoKimariteOshidashi', sukashi: 'sumoKimariteSukashi' }[match.kimarite];
+        if (kim) this._bumpCounter(kim);
+      }
+      this._checkAchievements();
     }
     this._sumoMaybeAwardClearBonus();
     // 連勝は対人戦だけを数える。NPC戦に勝っても増えず、対人戦で
@@ -4463,6 +4511,7 @@ class UrouroController {
       };
       this._sumoHands = [null, null];
     }
+    if (next.intrude) this._sumoIntruderPk = next.players[1];
     if (next.intrude) {
       // 乱入戦の頭でも「挑戦者現る！」を少し残す
       this._sumoChallengerUntil = Date.now() + 1200;
@@ -4561,7 +4610,9 @@ class UrouroController {
         || (pk === this._sumoMyPk() && this._equipment ? this._equipment.equipped : null) || {};
       // 装備は帽子（あたま）だけ。手持ち・お供は土俵に出さない（武器禁止）
       const headItem = getUrouroItem(equipped.head);
-      if (headItem && headItem.slot === 'head' && headItem.emoji) {
+      if (headItem && headItem.slot === 'head' && headItem.draw && headItem.draw.startsWith('sumo-')) {
+        extra += `<span class="urouro-sumo-equip is-head is-sumo-hat" aria-hidden="true">${sumoHatSvg(headItem.draw)}</span>`;
+      } else if (headItem && headItem.slot === 'head' && headItem.emoji) {
         extra += `<span class="urouro-sumo-equip is-head" aria-hidden="true">${escapeHtml(headItem.emoji)}</span>`;
       }
     }
@@ -6208,8 +6259,53 @@ class UrouroController {
       case 'stars-10': return (ach.counters.shootingStars || 0) >= 10;
       case 'festive-10': return (ach.counters.fireworks || 0)
         + (ach.counters.bonfires || 0) + (ach.counters.crackers || 0) >= 10;
+      case 'sumo-debut': return (ach.counters.sumoPlays || 0) > 0
+        || (ach.counters.sumoFeesPaid || 0) > 0
+        || ['sumoWins','sumoLosses','sumoNpcWins','sumoNpcLosses'].some(k => (ach.counters[k] || 0) > 0);
+      case 'sumo-first-win': return (ach.counters.sumoNpcWins || 0) > 0;
+      case 'sumo-makuuchi': return (ach.counters.sumoMaxStage || 0) >= 3 || (ach.counters.sumoClears || 0) > 0;
+      case 'sumo-yokozuna-challenge': return (ach.counters.sumoMaxStage || 0) >= 5 || (ach.counters.sumoClears || 0) > 0;
+      case 'sumo-yokozuna-win': return (ach.counters.sumoClears || 0) > 0;
+      case 'sumo-intruder': return (ach.counters.sumoIntrudeWins || 0) > 0;
+      case 'sumo-champion': return (ach.counters.sumoBestStreak || 0) >= 3;
+      case 'sumo-kimarite': return (ach.counters.sumoKimariteThrow || 0) > 0
+        && (ach.counters.sumoKimariteOshidashi || 0) > 0
+        && (ach.counters.sumoKimariteSukashi || 0) > 0;
       default: return false;
     }
+  }
+
+  // 報酬帽子は条件を満たしたら所持に加える（遡及あり）
+  _grantSumoRewardHats() {
+    const ach = this._achievements;
+    if (!ach || !this._equipment) return;
+    const c = mergeCounters(this._equipment.counters, ach.counters);
+    const grants = [];
+    if ((c.sumoMaxStage || 0) >= 5 || (c.sumoClears || 0) > 0) grants.push('sumo-hachimaki');
+    if ((c.sumoClears || 0) > 0) grants.push('sumo-eboshi');
+    if ((c.sumoClears || 0) > 0 && (c.sumoBestStreak || 0) >= 3) grants.push('sumo-tsuna');
+    const owned = this._equipment.owned || [];
+    const add = grants.filter(id => !owned.includes(id));
+    if (!add.length) return;
+    this._equipment.owned = [...owned, ...add];
+    this._saveOwnEquipment();
+    this._scheduleEquipmentPublish({ batch: true });
+  }
+
+  _achSortMode() {
+    if (!this._achSort) {
+      let saved = '';
+      try { saved = localStorage.getItem(UROURO_ACH_SORT_KEY) || ''; } catch (_e) { }
+      this._achSort = saved === 'lockedFirst' ? 'lockedFirst' : 'default';
+    }
+    return this._achSort;
+  }
+
+  _cycleAchSort() {
+    this._achSort = this._achSortMode() === 'default' ? 'lockedFirst' : 'default';
+    try { localStorage.setItem(UROURO_ACH_SORT_KEY, this._achSort); } catch (_e) { }
+    this._itemBoxPageIndex = 1;
+    this._renderItemBox();
   }
 
   _checkAchievements(options = {}) {
@@ -6238,6 +6334,7 @@ class UrouroController {
       this._saveAchievements();
       this._syncAchievementFlags();
     }
+    this._grantSumoRewardHats();
   }
 
   // 解除フラグは装備データ（kind:30078）に混ぜて端末間で同期する
@@ -6433,7 +6530,7 @@ class UrouroController {
     this.itemBoxGrid.replaceChildren();
     this.itemBoxGrid.classList.toggle('is-achievements', achMode);
     this.itemBoxGrid.classList.toggle('is-invest', investMode);
-    if (this.itemPagerEl) this.itemPagerEl.hidden = achMode || badgeMode;
+    if (this.itemPagerEl) this.itemPagerEl.hidden = badgeMode;
     if (achMode) {
       this._renderAchievements();
       return;
@@ -6513,7 +6610,7 @@ class UrouroController {
       emoji.className = 'urouro-item-box-emoji';
       if (item.draw) {
         // うろくじの券は描画で色分けする
-        emoji.innerHTML = lotteryTicketSvg(item.draw);
+        emoji.innerHTML = item.draw.startsWith('sumo-') ? sumoHatSvg(item.draw) : lotteryTicketSvg(item.draw);
       } else {
         emoji.textContent = item.emoji;
       }
@@ -6735,12 +6832,12 @@ class UrouroController {
    * 注文済みの日は現在の注文を選択状態の初期値にする。
    */
   /** カバン・図鑑・投資で共通のページャ表示 */
-  _renderItemPager(label, count, index, sortMode = null) {
+  _renderItemPager(label, count, index, sortMode = null, sortLabelKey = 'urouro.zukanSort') {
     if (!this.itemPagerEl) return;
     this.itemPagerEl.hidden = count === 0;
     if (this.zukanSortBtn) {
       this.zukanSortBtn.hidden = !sortMode;
-      if (sortMode) this.zukanSortBtn.textContent = tr(`urouro.zukanSort.${sortMode}`);
+      if (sortMode) this.zukanSortBtn.textContent = tr(`${sortLabelKey}.${sortMode}`);
     }
     if (this.itemPrevBtn) {
       this.itemPrevBtn.disabled = index <= 0;
@@ -7100,7 +7197,19 @@ class UrouroController {
 
   _renderAchievements() {
     const ach = this._ensureAchievements() || { unlocked: {}, bumps: {}, counters: {} };
-    const grid = this.itemBoxGrid;
+    // ページ分け: 1ページ目=レベル・タイプ・バッジ棚・ランキング、以降=実績一覧
+    const visibleDefs = UROURO_ACHIEVEMENTS.filter(d => this._achievementVisible(d, ach));
+    const sortedDefs = this._achSortMode() === 'lockedFirst'
+      ? [...visibleDefs].sort((a, b) => (ach.unlocked[a.id] ? 1 : 0) - (ach.unlocked[b.id] ? 1 : 0))
+      : visibleDefs;
+    const listPages = Math.max(1, Math.ceil(sortedDefs.length / UROURO_ACH_PAGE_SIZE));
+    this._itemBoxPageCount = 1 + listPages;
+    this._itemBoxPageIndex = Math.max(0, Math.min(this._itemBoxPageCount - 1, this._itemBoxPageIndex || 0));
+    const achPage = this._itemBoxPageIndex;
+    this._renderItemPager(
+      achPage === 0 ? tr('urouro.achPage.summary') : tr('urouro.achPage.list'),
+      this._itemBoxPageCount, achPage, this._achSortMode(), 'urouro.achSort');
+    const grid = achPage === 0 ? this.itemBoxGrid : document.createElement('div');
     // ランキング: 一番近くに来た人トップ3
     const ranking = Object.entries(ach.bumps)
       .sort((a, b) => b[1] - a[1])
@@ -7257,8 +7366,9 @@ class UrouroController {
       row.appendChild(times);
       grid.appendChild(row);
     });
+    if (achPage === 0) return;
     // 実績一覧（隠し・段階公開の未公開分は出ない）
-    for (const def of UROURO_ACHIEVEMENTS) {
+    for (const def of sortedDefs.slice((achPage - 1) * UROURO_ACH_PAGE_SIZE, achPage * UROURO_ACH_PAGE_SIZE)) {
       const done = !!ach.unlocked[def.id];
       if (!this._achievementVisible(def, ach)) continue;
       const row = document.createElement('div');
@@ -7270,9 +7380,10 @@ class UrouroController {
       texts.className = 'urouro-ach-texts';
       const title = document.createElement('span');
       title.className = 'urouro-ach-title';
-      title.textContent = tr(`urouro.ach.${def.id}`);
+      title.textContent = def.hidden && done && tr(`urouro.ach.${def.id}.name`) !== `urouro.ach.${def.id}.name`
+        ? tr(`urouro.ach.${def.id}.name`) : tr(`urouro.ach.${def.id}`);
       texts.appendChild(title);
-      if (!def.hidden) {
+      if (!def.hidden || done) {
         const desc = document.createElement('span');
         desc.className = 'urouro-ach-desc';
         // 条件秘密の実績はレベルでヒントが段階的に開く
@@ -7288,7 +7399,7 @@ class UrouroController {
       }
       row.appendChild(check);
       row.appendChild(texts);
-      grid.appendChild(row);
+      this.itemBoxGrid.appendChild(row);
     }
   }
 

@@ -1160,27 +1160,28 @@ describe('urouro-equipment', () => {
 describe('カバン・図鑑のページ分けと並び順', () => {
   it('カテゴリページは部位ごと9枠で、空カテゴリは出ない', () => {
     const pages = categoryItemPages(UROURO_ITEMS.map(item => ({ slot: item.slot, item })));
-    expect(pages.map(pg => pg.slot)).toEqual(['head', 'hand', 'hand', 'companion']);
-    expect(pages.map(pg => pg.entries.length)).toEqual([8, 9, 7, 7]);
+    expect(pages.map(pg => pg.slot)).toEqual(['head', 'head', 'hand', 'hand', 'companion']);
+    expect(pages.map(pg => pg.entries.length)).toEqual([9, 2, 9, 7, 7]);
     expect(categoryItemPages([{ slot: 'hand' }]).map(pg => pg.slot)).toEqual(['hand']);
     expect(paginateItems([1, 2, 3], 2)).toEqual([[1, 2], [3]]);
     expect(paginateItems([])).toEqual([]);
+    for (const id of ['sumo-hachimaki','sumo-eboshi','sumo-tsuna']) expect(dropWeight(getUrouroItem(id), {})).toBe(0);
   });
 
   it('図鑑の並び順: 追加順はカタログ順、カテゴリ順は部位で安定ソート', () => {
     expect(sortZukanItems(UROURO_ITEMS, 'added', i => i.id).map(i => i.id))
       .toEqual(UROURO_ITEMS.map(i => i.id));
     const byCategory = sortZukanItems(UROURO_ITEMS, 'category', i => i.id);
-    expect(byCategory.slice(0, 8).every(i => i.slot === 'head')).toBe(true);
-    expect(byCategory.slice(8, 24).every(i => i.slot === 'hand')).toBe(true);
-    expect(byCategory.slice(24).every(i => i.slot === 'companion')).toBe(true);
+    expect(byCategory.slice(0, 11).every(i => i.slot === 'head')).toBe(true);
+    expect(byCategory.slice(11, 27).every(i => i.slot === 'hand')).toBe(true);
+    expect(byCategory.slice(27).every(i => i.slot === 'companion')).toBe(true);
     // 部位内は追加順のまま（イベント頭アイテムは頭の末尾）
-    expect(byCategory[7].id).toBe('kagami-mochi');
+    expect(byCategory[10].id).toBe('sumo-tsuna');
   });
 
   it('名前順は読み仮名の50音順、レア度順は高い順', () => {
     const byName = sortZukanItems(UROURO_ITEMS, 'name', i => i.id, 'ja');
-    expect(byName.slice(0, 3).map(i => i.id)).toEqual(['dog', 'crown', 'kagami-mochi']);
+    expect(byName.slice(0, 3).map(i => i.id)).toEqual(['dog', 'sumo-eboshi', 'crown']);
     const byRarity = sortZukanItems(UROURO_ITEMS, 'rarity', i => i.id);
     expect(byRarity.slice(0, 2).map(i => i.id)).toEqual(['crown', 'lottery-gold']);
     expect(byRarity[byRarity.length - 1].rarity).toBe('common');
