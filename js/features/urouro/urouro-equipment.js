@@ -168,7 +168,6 @@ export function sumoHatSvg(draw) {
 
 
 // --- カバン・図鑑のページ分けと並び順 ---
-export const UROURO_ITEM_PAGE_SIZE = 9;
 export const UROURO_ITEM_CATEGORIES = ['head', 'hand', 'companion'];
 export const UROURO_ZUKAN_SORTS = ['added', 'category', 'name', 'rarity'];
 const UROURO_RARITY_RANK = { common: 0, rare: 1, super: 2, epic: 3, legendary: 4 };
@@ -191,19 +190,15 @@ export function sortZukanItems(items, mode, nameOf, lang = 'ja') {
   return list;
 }
 
-/** 9枠ずつのページに割る（空なら空配列） */
-export function paginateItems(entries, size = UROURO_ITEM_PAGE_SIZE) {
-  const pages = [];
-  for (let i = 0; i < entries.length; i += size) pages.push(entries.slice(i, i + size));
-  return pages;
-}
-
-/** 部位カテゴリごとのページ。entries は slot を持つこと。空カテゴリは出さない */
+/**
+ * 部位カテゴリごとのページ。entries は slot を持つこと。空カテゴリは出さない。
+ * ページ割は種類毎で個数によらない（1カテゴリ=1ページ、多い分は縦スクロール）。
+ */
 export function categoryItemPages(entries) {
   const pages = [];
   for (const slot of UROURO_ITEM_CATEGORIES) {
     const inSlot = entries.filter(e => e.slot === slot);
-    for (const chunk of paginateItems(inSlot)) pages.push({ slot, entries: chunk });
+    if (inSlot.length > 0) pages.push({ slot, entries: inSlot });
   }
   return pages;
 }

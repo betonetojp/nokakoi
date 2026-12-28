@@ -1429,7 +1429,7 @@
   "urouro.ach.sumo-kimarite": "？？？",
   "urouro.ach.sumo-kimarite.name": "決まり手コレクター",
   "urouro.ach.sumo-kimarite.desc": "投げ・押し出し・すかしの3種で勝つ",
-  "urouro.achSort.default": "今まで通り",
+  "urouro.achSort.default": "システム順",
   "urouro.achSort.lockedFirst": "未取得を上",
   "urouro.achPage.summary": "まとめ",
   "urouro.achPage.list": "実績一覧"

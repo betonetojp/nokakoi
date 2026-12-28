@@ -1429,7 +1429,7 @@
   "urouro.ach.sumo-kimarite": "???",
   "urouro.ach.sumo-kimarite.name": "Kimarite collector",
   "urouro.ach.sumo-kimarite.desc": "Win by throw, push-out, and sidestep",
-  "urouro.achSort.default": "Default order",
+  "urouro.achSort.default": "System order",
   "urouro.achSort.lockedFirst": "Locked first",
   "urouro.achPage.summary": "Summary",
   "urouro.achPage.list": "Achievements"

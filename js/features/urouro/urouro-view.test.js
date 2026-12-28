@@ -5030,7 +5030,7 @@ it('resizes history overlay by dragging its top handle within min/max', () => {
     expect(container.querySelectorAll('.urouro-ach-title')).toHaveLength(0);
     expect(container.querySelector('.urouro-item-page-label').textContent).toContain('まとめ');
     const sortBtn = container.querySelector('.urouro-zukan-sort-btn');
-    expect(sortBtn.textContent).toBe('今まで通り');
+    expect(sortBtn.textContent).toBe('システム順');
     sortBtn.click();
     expect(sortBtn.textContent).toBe('未取得を上');
     expect(localStorage.getItem('urouro-ach-sort')).toBe('lockedFirst');
@@ -5466,19 +5466,23 @@ it('resizes history overlay by dragging its top handle within min/max', () => {
     // もう一度押すとまる顔に戻る
     frameCellsAfter[0].click();
     expect(view._equipment.faceFrame.current).toBe('circle');
-    // カバンは部位カテゴリページ（顔枠はあたまページの末尾）。空き枠で9枠固定
+    // カバンは部位カテゴリページ（顔枠はあたまページの末尾）。個数で区切らず空き枠も出さない
     const pageLabel = () => container.querySelector('.urouro-item-page-label').textContent;
     expect(pageLabel()).toContain('あたま');
-    expect(container.querySelectorAll('.urouro-item-box-grid .urouro-item-box-item')).toHaveLength(9);
+    expect(container.querySelectorAll('.urouro-item-box-grid .is-empty-slot')).toHaveLength(0);
     // 図鑑は並び順を切り替えられる（追加順→カテゴリ順→名前順→レア度順）
     container.querySelector('.urouro-item-box-tab[data-mode="zukan"]').click();
     const sortBtn = container.querySelector('.urouro-zukan-sort-btn');
     expect(sortBtn.hidden).toBe(false);
     expect(sortBtn.textContent).toBe('追加順');
-    expect(pageLabel()).toContain('1 / 4');
+    // 追加順は個数で区切らず1ページ全部（縦スクロール）
+    expect(pageLabel()).toContain('1 / 1');
+    expect(container.querySelectorAll('.urouro-item-box-grid .urouro-item-box-item').length)
+      .toBeGreaterThan(9);
     sortBtn.click();
     expect(sortBtn.textContent).toBe('カテゴリ順');
     expect(pageLabel()).toContain('あたま');
+    expect(pageLabel()).toContain('1 / 3');
     expect(localStorage.getItem('urouro-zukan-sort')).toBe('category');
     // グリッドの横スワイプでページめくり（左で次）
     const gridEl = container.querySelector('.urouro-item-box-grid');
@@ -5487,10 +5491,11 @@ it('resizes history overlay by dragging its top handle within min/max', () => {
       Object.defineProperty(ev, 'changedTouches', { value: [{ screenX: x, screenY: y }] });
       gridEl.dispatchEvent(ev);
     }
-    expect(pageLabel()).toContain('あたま');
+    expect(pageLabel()).toContain('て');
+    expect(pageLabel()).toContain('2 / 3');
     sortBtn.click();
     expect(sortBtn.textContent).toBe('名前順');
-    expect(pageLabel()).toContain('1 / 4');
+    expect(pageLabel()).toContain('1 / 1');
     const firstName = container.querySelector('.urouro-item-box-name').textContent;
     expect(['いぬ', '？？？']).toContain(firstName);
     sortBtn.click();

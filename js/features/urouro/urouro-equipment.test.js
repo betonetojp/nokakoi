@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import {
   UROURO_ITEMS,
   sortZukanItems,
-  paginateItems,
   categoryItemPages,
   activeSeasonalEvents,
   buildEquipmentContent,
@@ -1158,13 +1157,12 @@ describe('urouro-equipment', () => {
 });
 
 describe('カバン・図鑑のページ分けと並び順', () => {
-  it('カテゴリページは部位ごと9枠で、空カテゴリは出ない', () => {
+  it('カテゴリページは種類毎で個数によらない（1カテゴリ=1ページ全部）', () => {
     const pages = categoryItemPages(UROURO_ITEMS.map(item => ({ slot: item.slot, item })));
-    expect(pages.map(pg => pg.slot)).toEqual(['head', 'head', 'hand', 'hand', 'companion']);
-    expect(pages.map(pg => pg.entries.length)).toEqual([9, 2, 9, 7, 7]);
+    expect(pages.map(pg => pg.slot)).toEqual(['head', 'hand', 'companion']);
+    expect(pages.map(pg => pg.entries.length)).toEqual([11, 16, 7]);
     expect(categoryItemPages([{ slot: 'hand' }]).map(pg => pg.slot)).toEqual(['hand']);
-    expect(paginateItems([1, 2, 3], 2)).toEqual([[1, 2], [3]]);
-    expect(paginateItems([])).toEqual([]);
+    expect(categoryItemPages([])).toEqual([]);
     for (const id of ['sumo-hachimaki','sumo-eboshi','sumo-tsuna']) expect(dropWeight(getUrouroItem(id), {})).toBe(0);
   });
 

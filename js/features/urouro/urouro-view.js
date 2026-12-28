@@ -88,10 +88,8 @@ import {
 } from './urouro-lottery.js';
 import {
   UROURO_ITEMS,
-  UROURO_ITEM_PAGE_SIZE,
   UROURO_ZUKAN_SORTS,
   sortZukanItems,
-  paginateItems,
   categoryItemPages,
   UROURO_EQUIPMENT_KIND,
   UROURO_EQUIPMENT_D_TAG,
@@ -501,7 +499,7 @@ const FALLBACK_TEXT = {
   'urouro.ach.sumo-kimarite': '？？？',
   'urouro.ach.sumo-kimarite.name': '決まり手コレクター',
   'urouro.ach.sumo-kimarite.desc': '投げ・押し出し・すかしの3種で勝つ',
-  'urouro.achSort.default': '今まで通り',
+  'urouro.achSort.default': 'システム順',
   'urouro.achSort.lockedFirst': '未取得を上',
   'urouro.achPage.summary': 'まとめ',
   'urouro.achPage.list': '実績一覧',
@@ -723,7 +721,7 @@ const EQUIPMENT_PUBLISH_BATCH_MS = 60_000;
 // （top:8px + 44px）と曲名表示（top:52px、2行まで）・残高行に
 // 被らないよう 96px の余裕を残す。最小は数行分。
 
-// お店ページ構成（1ページ3枠固定・高さ固定で装備スクロール欄を圧迫しない）。
+// お店ページ構成（種類毎のページ割: 消費アイテム／顔枠。個数で区切らない）。
 // 上位アイテム（クラッカー・花火・焚き火の上位）は consumables の次のページに
 // 3枠固定で置き、さらに上位もページを足していく。未実装の上位ページは
 // items が空のまま置いても表示されない（空ページは出さない）。
@@ -6543,7 +6541,8 @@ class UrouroController {
       return;
     }
     // カバンは部位カテゴリページ（顔枠はあたまの末尾）。
-    // 図鑑は並び順で切り替え: カテゴリ順は同じページ分け、それ以外は9個ずつ
+    // 図鑑は並び順で切り替え: カテゴリ順は同じページ分け、それ以外は
+    // 並び順を保ったまま1ページ全部（個数で区切らず縦スクロール）
     const sortMode = zukan ? this._zukanSortMode() : 'category';
     let pages;
     if (sortMode === 'category') {
@@ -6565,8 +6564,9 @@ class UrouroController {
     } else {
       const lang = this._speechFallbackLang().startsWith('en') ? 'en' : 'ja';
       const sorted = sortZukanItems(items, sortMode, item => tr(`urouro.item.${item.id}`), lang);
-      pages = paginateItems(sorted.map(item => ({ slot: item.slot, item })))
-        .map(entries => ({ label: '', entries }));
+      pages = sorted.length > 0
+        ? [{ label: '', entries: sorted.map(item => ({ slot: item.slot, item })) }]
+        : [];
     }
     this._itemBoxPageCount = pages.length;
     this._itemBoxPageIndex = Math.max(0, Math.min(pages.length - 1, this._itemBoxPageIndex || 0));
@@ -6632,13 +6632,6 @@ class UrouroController {
       }
       btn.addEventListener('click', () => this._equipFromBox(item.id));
       this.itemBoxGrid.appendChild(btn);
-    }
-    // 空き枠は薄いプレースホルダで埋めて、ページをめくっても高さが跳ねないようにする
-    for (let i = pageEntries.length; i < UROURO_ITEM_PAGE_SIZE; i++) {
-      const cell = document.createElement('div');
-      cell.className = 'urouro-item-box-item is-empty-slot';
-      cell.setAttribute('aria-hidden', 'true');
-      this.itemBoxGrid.appendChild(cell);
     }
   }
 
