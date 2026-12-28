@@ -7,6 +7,7 @@ import { applyTranslations, t } from '../../utils/i18n.js';
 import { showToast } from '../../utils/utils.js';
 import { getBuildInfo } from '../../core/app-context.js';
 import { setupInstallButton } from './install-button.js';
+import { ensureAnyZapLoaded } from '../setup/anyzap-loader.js';
 
 export function setupInfoHubModal() {
   const brand = document.querySelector('.brand');
@@ -35,6 +36,12 @@ export function setupInfoHubModal() {
     } catch (e) { }
 
     infoHubModal.hidden = false;
+
+    try {
+      if (infoHubModal.querySelector('any-zap')) {
+        ensureAnyZapLoaded();
+      }
+    } catch (e) { }
   };
 
   if (infoHubClose) {

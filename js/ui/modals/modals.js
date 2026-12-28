@@ -1168,12 +1168,31 @@ export function showOmochatSettingsModal(settingsManager) {
   };
 }
 
+function hasOpenNativeDialog(event) {
+  try {
+    if (event && typeof event.composedPath === 'function') {
+      if (event.composedPath().some((node) => node && node.tagName === 'DIALOG' && node.open)) {
+        return true;
+      }
+    }
+    if (document.querySelector('dialog[open]')) return true;
+    const children = document.body ? Array.from(document.body.children) : [];
+    for (const child of children) {
+      if (child.shadowRoot && child.shadowRoot.querySelector('dialog[open]')) {
+        return true;
+      }
+    }
+  } catch (e) { }
+  return false;
+}
+
 /**
  * 全モーダル共通: ESCキーで閉じる（モーダル外クリックと同じ）
  */
 export function setupModalEscClose() {
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
+    if (hasOpenNativeDialog(e)) return;
     const openModals = Array.from(document.querySelectorAll('.modal:not([hidden])'));
     if (!openModals.length) return;
     // 最前面のモーダルを z-index 優先で判定（同値時は後勝ち）

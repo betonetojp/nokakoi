@@ -171,6 +171,17 @@ body,
   font-size: 0.8em;
 }
 
+.info-hub-anyzap {
+  padding: 8px 12px;
+  background: var(--bg-secondary);
+  border-radius: var(--radius-md);
+}
+
+.info-hub-anyzap any-zap:not(:defined) {
+  display: block;
+  min-height: 40px;
+}
+
 .info-hub-actions-section,
 .info-hub-debug-section {
   border-top: 1px solid var(--border);

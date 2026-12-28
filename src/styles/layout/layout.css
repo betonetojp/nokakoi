@@ -102,6 +102,23 @@
   scroll-margin-top: 8px;
 }
 
+.settings-anyzap {
+  border-top: 1px solid var(--border);
+  margin-top: 4px;
+  padding: 10px 0 2px;
+}
+
+.settings-anyzap-label {
+  font-size: 0.8rem;
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+
+.settings-anyzap any-zap:not(:defined) {
+  display: block;
+  min-height: 40px;
+}
+
 .panel details > *:not(summary) {
   animation: fadeSlideIn 0.2s ease-out;
 }

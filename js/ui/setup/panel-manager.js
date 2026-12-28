@@ -1,4 +1,5 @@
 import { hideComposerForOverlay, restoreComposerFromOverlay } from '../../features/post/composer-scroll.js';
+import { setupSettingsAnyZap } from './anyzap-loader.js';
 
 export let _suppressRestore = false;
 export const _panelIds = ['settingsPanel'];
@@ -183,6 +184,9 @@ function alignOpenedSectionTop(el) {
 export function setupSettingsPanelToggle() {
   try {
     setupSettingsGroupAccordion();
+  } catch (e) { }
+  try {
+    setupSettingsAnyZap();
   } catch (e) { }
   try {
     for (const id of _panelIds) {
