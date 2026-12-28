@@ -680,7 +680,7 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
 }
 
 .urouro-fx-layer {
-  z-index: 5;
+  z-index: 6;
 }
 
 /* 足跡: 歩いた気配が少し残って薄く消える */
@@ -845,8 +845,8 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   position: absolute;
   top: 88px;
   right: 12px;
-  /* アンカー（fx層 z-index:5）より奥に置き、タップ対象を隠さない */
-  z-index: 4;
+  /* アンカー（fx層 z-index:6）より奥に置き、タップ対象を隠さない */
+  z-index: 5;
   display: flex;
   flex-direction: column;
   align-items: stretch;
@@ -1185,7 +1185,7 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   position: absolute;
   left: 10px;
   top: 54px;
-  z-index: 4;
+  z-index: 5;
   container-type: inline-size;
   width: min(340px, calc(100% - 20px));
   /* 下部のアクション／投稿ボタン（下74px帯）には被らないよう、上端54pxから
@@ -2053,8 +2053,8 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
 }
 
 /* 広場右上の残高（アイコン行の下。枠・背景なし）。
-   履歴オーバーレイ（z3）・パネル類（z4）より下に置き、
-   パネルが開いたら残高はパネルの下に隠れる。ボタン類はz5で上 */
+   履歴オーバーレイ（z3）・うろずもう（z4）・パネル類（z5）より下に置き、
+   パネルが開いたら残高はパネルの下に隠れる。ボタン類はz6で上 */
 .urouro-plaza-balance {
   position: absolute;
   top: 56px;
@@ -2074,7 +2074,7 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   display: none;
 }
 
-/* おかえりブースト中の小さな表示（残高の下。コインHUD(z4)の下に隠れる） */
+/* おかえりブースト中の小さな表示（残高の下。コインHUD(z5)の下に隠れる） */
 .urouro-return-boost {
   position: absolute;
   top: 84px;
@@ -2963,7 +2963,7 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   border-radius: 50%;
   transform: translate(-50%, -50%) scaleY(0.55);
   pointer-events: none;
-  z-index: 5;
+  z-index: 6;
 }
 
 /* 季節イベントの飾りと案内 */
@@ -2998,7 +2998,7 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   color: #2f3542;
   box-shadow: 0 4px 16px rgb(0 0 0 / 18%);
   font-size: 0.85rem;
-  z-index: 4;
+  z-index: 5;
 }
 .urouro-seasonal-guide-text {
   flex: 1;
@@ -3040,7 +3040,7 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   border-radius: 999px;
   color: #7c5836;
   cursor: pointer;
-  z-index: 5;
+  z-index: 6;
   box-shadow: 0 2px 8px rgba(15, 23, 42, 0.14);
 }
 .urouro-sign-panel {
@@ -3060,7 +3060,7 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   color: #2f3542;
   box-shadow: 0 4px 16px rgb(0 0 0 / 18%);
   font-size: 0.85rem;
-  z-index: 4;
+  z-index: 5;
 }
 /* タブは固定、本文だけスクロール（スクロールバーが角丸を覆わない） */
 .urouro-sign-scroll {
@@ -3177,7 +3177,7 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   border-radius: 999px;
   color: #2f6f5e;
   cursor: pointer;
-  z-index: 5;
+  z-index: 6;
   box-shadow: 0 2px 8px rgba(15, 23, 42, 0.14);
 }
 .urouro-bag-btn[hidden] {
@@ -3204,7 +3204,7 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   border-radius: 999px;
   color: #5b4b8a;
   cursor: pointer;
-  z-index: 5;
+  z-index: 6;
   box-shadow: 0 2px 8px rgba(15, 23, 42, 0.14);
 }
 .urouro-bag-btn[hidden] ~ .urouro-jukebox-btn {
@@ -3239,7 +3239,7 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   color: #2f3542;
   box-shadow: 0 4px 16px rgb(0 0 0 / 18%);
   font-size: 0.85rem;
-  z-index: 4;
+  z-index: 5;
 }
 .urouro-jukebox-title {
   display: flex;
@@ -3506,7 +3506,7 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   border-radius: 999px;
   color: #5b4b8a;
   cursor: pointer;
-  z-index: 5;
+  z-index: 6;
   box-shadow: 0 2px 8px rgba(15, 23, 42, 0.14);
 }
 .urouro-bag-btn[hidden] ~ .urouro-jukebox-stop-btn {
@@ -3609,7 +3609,7 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   border-radius: 999px;
   color: #9a6714;
   cursor: pointer;
-  z-index: 5;
+  z-index: 6;
   box-shadow: 0 2px 8px rgba(15, 23, 42, 0.14);
 }
 .urouro-notif-btn[hidden] { display: none; }
@@ -3690,7 +3690,7 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   color: #2f3542;
   box-shadow: 0 14px 34px rgba(71, 85, 105, 0.22);
   font-size: 0.9rem;
-  z-index: 4;
+  z-index: 5;
   color-scheme: light;
 }
 .urouro-notif-panel[hidden] { display: none; }
@@ -4117,7 +4117,7 @@ body.famicom-mode .urouro-notif-panel .event {
 }
 
 /* ハイタッチ対象選択中は、相手選択だけ履歴オーバーレイより上のZ位置に置く。
-   アバター層（通常z2）を履歴（z3）・パネル類（z4）・範囲サークル（z5）より上へ上げ、
+   アバター層（通常z2）を履歴（z3）・うろずもう（z4）・パネル類（z5）・範囲サークル（z6）より上へ上げ、
    パネル自体は半透明＋クリック透過にして、余白クリックは広場の
    空きスペース扱い（キャンセル）になるようにする。
    上部のボタン類はアバターよりさらに上に残して押せるようにする */
@@ -4126,7 +4126,7 @@ body.famicom-mode .urouro-notif-panel .event {
   pointer-events: none;
 }
 .urouro-stage.is-highfive-targeting .urouro-avatars-layer {
-  z-index: 6;
+  z-index: 7;
 }
 .urouro-stage.is-highfive-targeting .urouro-sign-btn,
 .urouro-stage.is-highfive-targeting .urouro-bag-btn,
@@ -4134,7 +4134,7 @@ body.famicom-mode .urouro-notif-panel .event {
 .urouro-stage.is-highfive-targeting .urouro-jukebox-stop-btn,
 .urouro-stage.is-highfive-targeting .urouro-notif-btn,
 .urouro-stage.is-highfive-targeting .urouro-seasonal-decor {
-  z-index: 7;
+  z-index: 8;
 }
 
 /* 全画面でも広場の操作系は最大幅860pxの枠に揃える。
@@ -4230,9 +4230,8 @@ body.famicom-mode .urouro-notif-panel .event {
 }
 
 /* うろずもう: 固定サイズの狭い土俵。
-   パネル類（z4）・上部ボタン（z5）より一段下の z3 に置き、通知などの
-   パネルを開いても閉じずに下の層へ残る。履歴オーバーレイも z3 だが
-   DOM順で後にある履歴が手前に重なる */
+   履歴オーバーレイ（z3）より上、パネル類（z5）・上部ボタン（z6）より
+   一段下の z4 に置き、通知などのパネルを開いても閉じずに下の層へ残る */
 .urouro-sumo-panel {
   position: absolute;
   left: 50%;
@@ -4244,7 +4243,7 @@ body.famicom-mode .urouro-notif-panel .event {
   background: rgba(255, 255, 255, 0.97);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
   text-align: center;
-  z-index: 3;
+  z-index: 4;
 }
 .urouro-sumo-panel[hidden] { display: none; }
 .urouro-sumo-title { font-weight: 700; margin-bottom: 8px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }

@@ -4501,7 +4501,7 @@ describe('urouro-view', () => {
     expect(declaration('.urouro-plaza-balance', 'top')).toBe('56px');
     expect(declaration('.urouro-plaza-balance', 'bottom')).toBeUndefined();
     expect(declaration('.urouro-plaza-balance', 'right')).toBe('14px');
-    // 残高（z2） < 履歴オーバーレイ（z3） < パネル類5種（z4）
+    // 残高（z2） < 履歴オーバーレイ（z3） < うろずもう（z4） < パネル類5種（z5）
     const balanceZ = Number(declaration('.urouro-plaza-balance', 'z-index'));
     const historyZ = Number(declaration('.urouro-history-panel', 'z-index'));
     expect(balanceZ).toBeLessThan(historyZ);
@@ -4514,11 +4514,19 @@ describe('urouro-view', () => {
     ]) {
       expect(historyZ).toBeLessThan(Number(declaration(panelSel, 'z-index')));
     }
-    // うろずもうはパネル類（z4）・上部ボタン（z5）より一段下（z3）。
-    // 履歴オーバーレイと同順で、DOM順で後にある履歴が手前に重なる
+    // うろずもう（z4）は履歴オーバーレイ（z3）より上、
+    // パネル類（z5）・上部ボタン（z6）より一段下
     const sumoZ = Number(declaration('.urouro-sumo-panel', 'z-index'));
-    expect(sumoZ).toBe(historyZ);
-    expect(sumoZ).toBeLessThan(Number(declaration('.urouro-seasonal-guide', 'z-index')));
+    expect(historyZ).toBeLessThan(sumoZ);
+    for (const panelSel of [
+      '.urouro-item-box',
+      '.urouro-notif-panel',
+      '.urouro-seasonal-guide',
+      '.urouro-jukebox-panel',
+      '.urouro-sign-panel'
+    ]) {
+      expect(sumoZ).toBeLessThan(Number(declaration(panelSel, 'z-index')));
+    }
     for (const btnSel of [
       '.urouro-bag-btn',
       '.urouro-jukebox-btn',
@@ -5927,16 +5935,16 @@ it('resizes history overlay by dragging its top handle within min/max', () => {
       expect(historyPanel.hidden).toBe(false);
     }
 
-    // 余白クリックは上の層から1種ずつ: 季節案内 → 履歴 → うろずもう
+    // 余白クリックは上の層から1種ずつ: 季節案内 → うろずもう → 履歴
     stage.click();
     expect(container.querySelector('.urouro-seasonal-guide').hidden).toBe(true);
     expect(historyPanel.hidden).toBe(false);
     expect(sumoPanel.hidden).toBe(false);
     stage.click();
-    expect(historyPanel.hidden).toBe(true);
-    expect(sumoPanel.hidden).toBe(false);
-    stage.click();
     expect(sumoPanel.hidden).toBe(true);
+    expect(historyPanel.hidden).toBe(false);
+    stage.click();
+    expect(historyPanel.hidden).toBe(true);
 
     if (view._sumoProbeTimer) { clearTimeout(view._sumoProbeTimer); view._sumoProbeTimer = null; }
     pauseUrouroView();

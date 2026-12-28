@@ -3477,7 +3477,7 @@ class UrouroController {
   _openSumoPanel() {
     if (!this.sumoPanelEl) return;
     // うろずもうを選んだら他のパネルは閉じる（アクションメニュー含む）。
-    // 履歴オーバーレイだけは自動で閉じない（うろずもうより手前に重なる）
+    // 履歴オーバーレイだけは自動で閉じない（うろずもうの下の層に残る）
     this._closePlazaPanels({ keepHistory: true });
     this._setSumoPanelVisible(true);
     // 終了した筐体の決着演出は、閉じて開き直しても残さない
@@ -7916,14 +7916,14 @@ class UrouroController {
       this._toggleSpeechPanel(false);
       return true;
     }
-    if (includeHistory && this.historyPanelEl && !this.historyPanelEl.hidden) {
-      this._toggleHistoryPanel(false);
-      return true;
-    }
-    // うろずもうはパネル類（z4）・履歴（z3、同順で手前）より下の層なので
-    // 最後に閉じる（自分の試合中は隠すだけで不戦敗にはしない）
+    // うろずもう（z4）はパネル類（z5）より下、履歴（z3）より上の層なので
+    // パネル類の次に閉じる（自分の試合中は隠すだけで不戦敗にはしない）
     if (this.sumoPanelEl && !this.sumoPanelEl.hidden) {
       this._closeSumoPanel();
+      return true;
+    }
+    if (includeHistory && this.historyPanelEl && !this.historyPanelEl.hidden) {
+      this._toggleHistoryPanel(false);
       return true;
     }
     return false;
