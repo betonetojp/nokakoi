@@ -3583,18 +3583,23 @@ class UrouroController {
     const slide = this._sumoAttractSlide || 0;
     if (slide === 1) {
       // 三すくみを円形に: つっぱり＞がっぷり＞いなす＞つっぱり。
-      // 矢印は勝つ手から負ける手へ向ける
+      // 矢印はチップの外周を回し（案A）、色は勝つ手の色にする。
+      // 中央ラベル・ピルと重ならず、矢じりも隠れない
       const chip = (hand) => `<span class="urouro-sumo-attract-chip is-${hand}">`
         + `${escapeHtml(tr(`urouro.sumo.${hand}`))}</span>`;
+      const marker = (hand, color) => `<marker id="sumo-attract-arrow-${hand}"`
+        + ` viewBox="0 0 10 10" refX="8" refY="5" markerWidth="4.5" markerHeight="4.5"`
+        + ` orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="${color}"></path></marker>`;
+      const arrow = (hand, d) => `<path class="is-${hand}" d="${d}"`
+        + ` marker-end="url(#sumo-attract-arrow-${hand})"></path>`;
       return `<div class="urouro-sumo-attract-cycle" role="img"`
         + ` aria-label="${escapeHtml(tr('urouro.sumo.attractCycle'))}">`
-        + `<svg class="urouro-sumo-attract-arrows" viewBox="0 0 150 110" aria-hidden="true">`
-        + `<defs><marker id="sumo-attract-arrow" viewBox="0 0 10 10" refX="8" refY="5"`
-        + ` markerWidth="5" markerHeight="5" orient="auto-start-reverse">`
-        + `<path d="M0 0L10 5L0 10z" fill="#8a6d3b"></path></marker></defs>`
-        + `<path d="M94 22 Q126 42 124 66" marker-end="url(#sumo-attract-arrow)"></path>`
-        + `<path d="M92 92 Q75 106 60 92" marker-end="url(#sumo-attract-arrow)"></path>`
-        + `<path d="M26 66 Q24 42 56 22" marker-end="url(#sumo-attract-arrow)"></path>`
+        + `<svg class="urouro-sumo-attract-arrows" viewBox="0 0 208 136" aria-hidden="true">`
+        + `<defs>${marker('tsuppari', '#d9534f')}${marker('gappuri', '#3b82c4')}`
+        + `${marker('inasu', '#2e9e6b')}</defs>`
+        + arrow('tsuppari', 'M148 26 Q188 48 186 86')
+        + arrow('gappuri', 'M152 121 Q118 132 86 124')
+        + arrow('inasu', 'M22 88 Q18 44 56 27')
         + `</svg>`
         + chip('tsuppari') + chip('gappuri') + chip('inasu')
         + `<span class="urouro-sumo-attract-cycle-label">`

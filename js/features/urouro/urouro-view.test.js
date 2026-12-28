@@ -3397,15 +3397,32 @@ describe('urouro-view', () => {
       expect(cycle.textContent).toContain('つっぱり');
       expect(cycle.textContent).toContain('がっぷり');
       expect(cycle.textContent).toContain('いなす');
-      // 中央ラベルは矢印と同色で重なると読めない（英語は横に長い）。
-      // 濃い文字＋地色ピル＋矢印より手前であること
+      // 矢印はチップの外周を回し（案A）、色は勝つ手の色。
+      // 中央ラベル・ピルと重ならず、矢じりも隠れない
+      const arrows = cycle.querySelectorAll('.urouro-sumo-attract-arrows > path');
+      expect([...arrows].map((el) => el.getAttribute('class')))
+        .toEqual(['is-tsuppari', 'is-gappuri', 'is-inasu']);
+      expect([...arrows].map((el) => el.getAttribute('marker-end'))).toEqual([
+        'url(#sumo-attract-arrow-tsuppari)',
+        'url(#sumo-attract-arrow-gappuri)',
+        'url(#sumo-attract-arrow-inasu)',
+      ]);
       const attractCss = readFileSync(
         join(process.cwd(), 'src/styles/features/urouro.css'), 'utf8');
+      expect(attractCss).toContain(
+        '.urouro-sumo-attract-arrows > path.is-tsuppari { stroke: #d9534f; }');
+      expect(attractCss).toContain(
+        '.urouro-sumo-attract-arrows > path.is-gappuri { stroke: #3b82c4; }');
+      expect(attractCss).toContain(
+        '.urouro-sumo-attract-arrows > path.is-inasu { stroke: #2e9e6b; }');
+      const cycleBlock = attractCss
+        .match(/\.urouro-sumo-attract-cycle \{([^}]*)\}/)?.[1] || '';
+      expect(cycleBlock).toContain('width: 208px;');
+      expect(cycleBlock).toContain('height: 136px;');
       const labelBlock = attractCss
         .match(/\.urouro-sumo-attract-cycle-label \{([^}]*)\}/)?.[1] || '';
-      expect(labelBlock).toContain('background: rgba(255, 248, 232, 0.96);');
       expect(labelBlock).toContain('color: #6b5320;');
-      expect(labelBlock).toContain('z-index: 1;');
+      expect(labelBlock).not.toContain('background:');
       expect(view.sumoPanelEl.querySelector('.urouro-sumo-attract-call')).toBeNull();
       vi.advanceTimersByTime(2700);
       expect(view.sumoPanelEl.querySelector('.urouro-sumo-attract-cycle')).toBeNull();

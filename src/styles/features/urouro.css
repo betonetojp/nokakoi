@@ -4398,14 +4398,16 @@ body.famicom-mode .urouro-notif-panel .event {
   animation: none;
 }
 /* 三すくみを円形に（つっぱり＞がっぷり＞いなす＞つっぱり）。
-   チップの色は手ボタンと同じ、矢印は勝つ手から負ける手へ */
+   チップの色は手ボタンと同じ。矢印はチップの外周を回し（案A）、
+   色は勝つ手の色。中央ラベル・ピルと重ならず矢じりも隠れないよう、
+   箱は少し広げる */
 .urouro-sumo-attract-cycle {
   position: absolute;
   left: 50%;
   top: 50%;
   z-index: 5;
-  width: 170px;
-  height: 124px;
+  width: 208px;
+  height: 136px;
   border: 2px solid rgba(138, 109, 59, 0.65);
   border-radius: 18px;
   background: rgba(255, 248, 232, 0.88);
@@ -4414,18 +4416,18 @@ body.famicom-mode .urouro-notif-panel .event {
 }
 .urouro-sumo-attract-arrows {
   position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 150px;
-  height: 110px;
-  transform: translate(-50%, -50%);
+  inset: 0;
+  width: 100%;
+  height: 100%;
 }
-.urouro-sumo-attract-arrows path {
+.urouro-sumo-attract-arrows > path {
   fill: none;
-  stroke: #8a6d3b;
-  stroke-width: 2.5;
+  stroke-width: 3;
   stroke-linecap: round;
 }
+.urouro-sumo-attract-arrows > path.is-tsuppari { stroke: #d9534f; }
+.urouro-sumo-attract-arrows > path.is-gappuri { stroke: #3b82c4; }
+.urouro-sumo-attract-arrows > path.is-inasu { stroke: #2e9e6b; }
 .urouro-sumo-attract-chip {
   position: absolute;
   z-index: 1;
@@ -4439,20 +4441,17 @@ body.famicom-mode .urouro-notif-panel .event {
   white-space: nowrap;
   transform: translate(-50%, -50%);
 }
-.urouro-sumo-attract-chip.is-tsuppari { left: 50%; top: 17px; border-color: #d9534f; background: #fdecea; color: #a93226; }
-.urouro-sumo-attract-chip.is-gappuri { left: 78%; top: 96px; border-color: #3b82c4; background: #e8f2fb; color: #1f5c8b; }
-.urouro-sumo-attract-chip.is-inasu { left: 22%; top: 96px; border-color: #2e9e6b; background: #e6f5ec; color: #1e6e4a; }
-/* 中央ラベルは矢印と同色だと重なって読めない（英語 "Three-way cycle" は
-   横に長く矢印に届く）。濃い文字＋地色のピルで矢印を下に隠す */
+.urouro-sumo-attract-chip.is-tsuppari { left: 50%; top: 20px; border-color: #d9534f; background: #fdecea; color: #a93226; }
+.urouro-sumo-attract-chip.is-gappuri { left: 77%; top: 108px; border-color: #3b82c4; background: #e8f2fb; color: #1f5c8b; }
+.urouro-sumo-attract-chip.is-inasu { left: 23%; top: 108px; border-color: #2e9e6b; background: #e6f5ec; color: #1e6e4a; }
+/* 中央ラベル。矢印は外周を回るので重ならない（英語 "Three-way cycle" でも）。
+   地色ピルは付けず、濃い文字だけにする */
 .urouro-sumo-attract-cycle-label {
   position: absolute;
   left: 50%;
-  top: 56%;
+  top: 50%;
   z-index: 1;
-  padding: 1px 7px;
-  border-radius: 999px;
-  background: rgba(255, 248, 232, 0.96);
-  font-size: 0.7rem;
+  font-size: 0.78rem;
   font-weight: 700;
   letter-spacing: 0.04em;
   color: #6b5320;
