@@ -4442,14 +4442,20 @@ body.famicom-mode .urouro-notif-panel .event {
 .urouro-sumo-attract-chip.is-tsuppari { left: 50%; top: 17px; border-color: #d9534f; background: #fdecea; color: #a93226; }
 .urouro-sumo-attract-chip.is-gappuri { left: 78%; top: 96px; border-color: #3b82c4; background: #e8f2fb; color: #1f5c8b; }
 .urouro-sumo-attract-chip.is-inasu { left: 22%; top: 96px; border-color: #2e9e6b; background: #e6f5ec; color: #1e6e4a; }
+/* 中央ラベルは矢印と同色だと重なって読めない（英語 "Three-way cycle" は
+   横に長く矢印に届く）。濃い文字＋地色のピルで矢印を下に隠す */
 .urouro-sumo-attract-cycle-label {
   position: absolute;
   left: 50%;
   top: 56%;
-  font-size: 0.72rem;
+  z-index: 1;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(255, 248, 232, 0.96);
+  font-size: 0.7rem;
   font-weight: 700;
-  letter-spacing: 0.14em;
-  color: #8a6d3b;
+  letter-spacing: 0.04em;
+  color: #6b5320;
   white-space: nowrap;
   transform: translate(-50%, -50%);
 }

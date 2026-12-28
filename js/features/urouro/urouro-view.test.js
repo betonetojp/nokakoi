@@ -3397,6 +3397,15 @@ describe('urouro-view', () => {
       expect(cycle.textContent).toContain('つっぱり');
       expect(cycle.textContent).toContain('がっぷり');
       expect(cycle.textContent).toContain('いなす');
+      // 中央ラベルは矢印と同色で重なると読めない（英語は横に長い）。
+      // 濃い文字＋地色ピル＋矢印より手前であること
+      const attractCss = readFileSync(
+        join(process.cwd(), 'src/styles/features/urouro.css'), 'utf8');
+      const labelBlock = attractCss
+        .match(/\.urouro-sumo-attract-cycle-label \{([^}]*)\}/)?.[1] || '';
+      expect(labelBlock).toContain('background: rgba(255, 248, 232, 0.96);');
+      expect(labelBlock).toContain('color: #6b5320;');
+      expect(labelBlock).toContain('z-index: 1;');
       expect(view.sumoPanelEl.querySelector('.urouro-sumo-attract-call')).toBeNull();
       vi.advanceTimersByTime(2700);
       expect(view.sumoPanelEl.querySelector('.urouro-sumo-attract-cycle')).toBeNull();
