@@ -2395,7 +2395,7 @@ describe('urouro-view', () => {
     view._openSumoPanel();
     // まず稼働中の筐体を尋ね（probe）、返信がなければ自分のNPC戦を始める
     expect(sent.some(([sig]) => sig === 'probe')).toBe(true);
-    expect(view.sumoPanelEl.textContent).toContain('筐体を探してる');
+    expect(view.sumoPanelEl.textContent).toContain('土俵を探しています');
     // 筐体が無ければコイン投入の確認。入れるまで徴収も開始もしない
     const sfxKinds = [];
     const origPlaySumoSfx = view._playSumoSfx.bind(view);
@@ -3311,7 +3311,7 @@ describe('urouro-view', () => {
       // 開いた直後から土俵（NPC同士のプレビュー）が出て、探している間も見える
       view._openSumoPanel();
       expect(view.sumoPanelEl.querySelector('.urouro-sumo-dohyo')).not.toBeNull();
-      expect(view.sumoPanelEl.textContent).toContain('筐体を探してる');
+      expect(view.sumoPanelEl.textContent).toContain('土俵を探しています');
       expect(view.sumoPanelEl.textContent).toContain('小結ころ丸');
       expect(view.sumoPanelEl.textContent).toContain('大関つよ丸');
       // 筐体が無ければ土俵と一緒にコイン確認
@@ -3390,7 +3390,7 @@ describe('urouro-view', () => {
       expect(view.sumoPanelEl.querySelector('.urouro-sumo-dohyo')).not.toBeNull();
       expect(view.sumoPanelEl.querySelector('.urouro-sumo-result')).toBeNull();
       expect(view.sumoPanelEl.querySelector('.urouro-sumo-kimarite')).toBeNull();
-      expect(view.sumoPanelEl.textContent).toContain('筐体を探してる');
+      expect(view.sumoPanelEl.textContent).toContain('土俵を探しています');
     } finally {
       view._sumoStopAttract();
       if (view._sumoProbeTimer) { clearTimeout(view._sumoProbeTimer); view._sumoProbeTimer = null; }
