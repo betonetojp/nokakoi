@@ -550,6 +550,42 @@
   function shortNpub(hex) {
     try { var n = npubOf(hex); return n.slice(0, 16) + '…'; } catch (e) { return hex.slice(0, 12) + '…'; }
   }
+  function shortAuthorName(name, maxWidth) {
+    var limit = maxWidth || 20;
+    var s = String(name || '').replace(/\s+/g, ' ').trim();
+    if (!s) return '';
+    var units = [];
+    if (typeof Intl !== 'undefined' && Intl.Segmenter) {
+      try {
+        var seg = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+        var it = seg.segment(s)[Symbol.iterator]();
+        var step;
+        while (!(step = it.next()).done) units.push(step.value.segment);
+      } catch (e) { units = []; }
+    }
+    if (!units.length) {
+      for (var i = 0; i < s.length; i++) {
+        var c0 = s.charCodeAt(i);
+        if (c0 >= 0xD800 && c0 <= 0xDBFF && i + 1 < s.length) {
+          units.push(s.slice(i, i + 2));
+          i++;
+        } else {
+          units.push(s.charAt(i));
+        }
+      }
+    }
+    var out = '';
+    var w = 0;
+    for (var j = 0; j < units.length; j++) {
+      var u = units[j];
+      var code = u.charCodeAt(0);
+      var cw = (u.length === 1 && code <= 0x7F) ? 1 : 2;
+      if (w + cw > limit) return out + '…';
+      out += u;
+      w += cw;
+    }
+    return s;
+  }
 
   /* ================= relays ================= */
   function queryRelay(url, filter, timeoutMs) {
@@ -1261,7 +1297,8 @@
     pn.textContent = displayTitle;
     var au = document.createElement('span');
     au.className = 'author';
-    var auName = names[ev.pubkey] || shortNpub(ev.pubkey);
+    var fullAuName = names[ev.pubkey] || '';
+    var auName = fullAuName ? shortAuthorName(fullAuName, 20) : shortNpub(ev.pubkey);
     var npub = '';
     try { if (ev.pubkey) npub = npubOf(ev.pubkey); } catch (e) {}
     if (npub) {
@@ -1271,12 +1308,14 @@
       auLink.target = '_blank';
       auLink.rel = 'noopener noreferrer';
       auLink.textContent = auName;
+      if (fullAuName && auName !== fullAuName) auLink.title = fullAuName;
       au.appendChild(auLink);
       if (myPubkey && ev.pubkey === myPubkey) {
         au.appendChild(document.createTextNode(t('mine')));
       }
     } else {
       au.textContent = t('by') + auName + (myPubkey && ev.pubkey === myPubkey ? t('mine') : '');
+      if (fullAuName && auName !== fullAuName) au.title = fullAuName;
     }
     var isSongItem = item.song !== undefined;
     if (ev.pubkey && $(isSongItem ? 'songGalleryList' : 'galleryList')) {
@@ -1341,7 +1380,7 @@
   }
   function shareText(item, displayTitle, emoji, names) {
     var ev = item.ev;
-    var who = names[ev.pubkey] || shortNpub(ev.pubkey);
+    var who = names[ev.pubkey] ? shortAuthorName(names[ev.pubkey], 20) : shortNpub(ev.pubkey);
     var text = emoji + ' ' + displayTitle + '\uFF08' + who + '\uFF09';
     var url = galleryUrlFor(item);
     if (url) text += '\n' + url;
@@ -1640,7 +1679,7 @@
     authors.forEach(function (pk) {
       var o = document.createElement('option');
       o.value = pk;
-      o.textContent = ((names && names[pk]) || pk.slice(0, 8)) + ' (' + counts[pk] + ')';
+      o.textContent = ((names && names[pk]) ? shortAuthorName(names[pk], 20) : pk.slice(0, 8)) + ' (' + counts[pk] + ')';
       sel.appendChild(o);
     });
     // 段階描画の途中では対象作者がまだ届いていないことがある。
@@ -3506,7 +3545,10 @@
           if (showAuthors && anc.pubkey) {
             var byEl = document.createElement('span');
             byEl.className = 'gforksrc-by';
-            byEl.textContent = t('by') + (names[anc.pubkey] || shortNpub(anc.pubkey));
+            var fullAncName = names[anc.pubkey] || '';
+            var ancName = fullAncName ? shortAuthorName(fullAncName, 16) : shortNpub(anc.pubkey);
+            byEl.textContent = t('by') + ancName;
+            if (fullAncName && ancName !== fullAncName) byEl.title = fullAncName;
             forkSrcRow.appendChild(byEl);
           }
         });

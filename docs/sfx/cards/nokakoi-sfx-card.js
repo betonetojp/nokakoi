@@ -127,6 +127,30 @@ function sanitizeTitle(value) {
     .slice(0, 64);
 }
 
+function truncateAuthorName(value, maxWidth = 20) {
+  const s = String(value || '').replace(/\s+/g, ' ').trim();
+  if (!s) return '';
+  let units = [];
+  if (typeof Intl !== 'undefined' && Intl.Segmenter) {
+    try {
+      const seg = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+      units = Array.from(seg.segment(s), (item) => item.segment);
+    } catch {
+      units = [];
+    }
+  }
+  if (!units.length) units = Array.from(s);
+  let out = '';
+  let w = 0;
+  for (const u of units) {
+    const cw = (u.length === 1 && u.charCodeAt(0) <= 0x7f) ? 1 : 2;
+    if (w + cw > maxWidth) return out + '…';
+    out += u;
+    w += cw;
+  }
+  return s;
+}
+
 function noteNameToFreq(name) {
   const m = /^([A-G])(#|b)?(-?\d)$/.exec(String(name).trim());
   if (!m) return null;
@@ -1711,7 +1735,10 @@ const CARD_STYLES = `
 
 .author {
   min-width: 0;
-  overflow-wrap: anywhere;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .author-link {
@@ -2472,7 +2499,8 @@ export class NokakoiSfxCardElement extends BaseElement {
     badge.appendChild(document.createTextNode(' ' + badgeLabel));
     header.appendChild(badge);
 
-    const author = (this.getAttribute('author') || '').trim();
+    const fullAuthor = (this.getAttribute('author') || '').trim();
+    const author = truncateAuthorName(fullAuthor, 20);
     if (author) {
       const authorEl = document.createElement('span');
       authorEl.className = 'author';
@@ -2487,10 +2515,12 @@ export class NokakoiSfxCardElement extends BaseElement {
         link.setAttribute('target', '_blank');
         link.setAttribute('rel', 'noopener noreferrer');
         link.textContent = author;
+        if (author !== fullAuthor) link.title = fullAuthor;
         link.addEventListener('click', (e) => e.stopPropagation());
         authorEl.appendChild(link);
       } else {
         authorEl.appendChild(document.createTextNode(author));
+        if (author !== fullAuthor) authorEl.title = fullAuthor;
       }
       header.appendChild(authorEl);
     }

@@ -735,3 +735,35 @@ describe('JP-04 fork helpers (card parity)', () => {
     expect(mergeSfxSongForkSongs([mk(4), mk(4), mk(2)]).tracks).toHaveLength(8);
   });
 });
+
+describe('nokakoi-sfx-card author truncation', () => {
+  it('truncates long Japanese and ASCII author names with ellipsis and keeps full name in title', () => {
+    const longJa = 'あいうえおかきくけこさしすせそ';
+    const cardJa = document.createElement('nokakoi-sfx-card');
+    cardJa.setAttribute('author', longJa);
+    cardJa.event = packEvent();
+    document.body.appendChild(cardJa);
+    const authorJa = cardJa.shadowRoot.querySelector('.author');
+    expect(authorJa.textContent).toContain('あいうえおかきくけこ…');
+    expect(authorJa.textContent).not.toContain(longJa);
+    expect(authorJa.getAttribute('title')).toBe(longJa);
+
+    const longAscii = 'abcdefghijklmnopqrstuvwxyz';
+    const cardAscii = document.createElement('nokakoi-sfx-card');
+    cardAscii.setAttribute('author', longAscii);
+    cardAscii.setAttribute('author-href', 'https://example.com/npub1');
+    cardAscii.event = packEvent();
+    document.body.appendChild(cardAscii);
+    const linkAscii = cardAscii.shadowRoot.querySelector('.author-link');
+    expect(linkAscii.textContent).toBe('abcdefghijklmnopqrst…');
+    expect(linkAscii.getAttribute('title')).toBe(longAscii);
+
+    const cardShort = document.createElement('nokakoi-sfx-card');
+    cardShort.setAttribute('author', 'alice');
+    cardShort.event = packEvent();
+    document.body.appendChild(cardShort);
+    const authorShort = cardShort.shadowRoot.querySelector('.author');
+    expect(authorShort.textContent).toContain('alice');
+    expect(authorShort.getAttribute('title')).toBeNull();
+  });
+});
