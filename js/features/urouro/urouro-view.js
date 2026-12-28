@@ -454,7 +454,9 @@ const FALLBACK_TEXT = {
   'urouro.ach.hatsumode': '初詣',
   'urouro.ach.hatsumode.desc': '正月におみくじを引く',
   'urouro.ach.uro-100': 'ウーロ長者',
+  'urouro.ach.uro-100.desc': 'ウーロを100ためる',
   'urouro.ach.crown': '王冠を手に入れた',
+  'urouro.ach.crown.desc': '王冠を手に入れる',
   'urouro.ach.shooting-star': '流れ星を見た',
   'urouro.ach.shooting-star.desc': '夜の広場で流れ星を見る',
   'urouro.ach.coin-first': 'はじめてのシャワー',
@@ -474,7 +476,9 @@ const FALLBACK_TEXT = {
   'urouro.ach.spent-1000': '大盤振る舞い',
   'urouro.ach.spent-1000.desc': 'ウーロを累計1000使う',
   'urouro.ach.uro-500': 'ウーロ大長者',
+  'urouro.ach.uro-500.desc': 'ウーロを500ためる',
   'urouro.ach.uro-1000': 'ウーロ王',
+  'urouro.ach.uro-1000.desc': 'ウーロを1000ためる',
   'urouro.ach.pickups-50': '収集家',
   'urouro.ach.pickups-50.desc': '落とし物を50個拾う',
   'urouro.ach.reacts-50': '拍手喝采',
@@ -2289,7 +2293,6 @@ class UrouroController {
       if (this.seasonalGuideEl) this.seasonalGuideEl.hidden = true;
       if (this.speechPanelEl) this.speechPanelEl.hidden = true;
       this._toggleItemBox(false);
-      this._closeSumoPanel();
       if (this.signPanelEl) {
         this.signPanelEl.hidden = !this.signPanelEl.hidden;
         if (!this.signPanelEl.hidden) {
@@ -2355,7 +2358,6 @@ class UrouroController {
       if (this.seasonalGuideEl) this.seasonalGuideEl.hidden = true;
       if (this.speechPanelEl) this.speechPanelEl.hidden = true;
       this._toggleItemBox(false);
-      this._closeSumoPanel();
       if (this.jukeboxPanelEl) {
         this.jukeboxPanelEl.hidden = !this.jukeboxPanelEl.hidden;
         if (!this.jukeboxPanelEl.hidden) this._renderJukeboxPanel();
@@ -2417,7 +2419,6 @@ class UrouroController {
       if (this.notifPanelEl) this.notifPanelEl.hidden = true;
       if (this.speechPanelEl) this.speechPanelEl.hidden = true;
       this._toggleItemBox(false);
-      this._closeSumoPanel();
       if (this.seasonalGuideEl) {
         this.seasonalGuideEl.hidden = !this.seasonalGuideEl.hidden;
       }
@@ -3475,10 +3476,13 @@ class UrouroController {
 
   _openSumoPanel() {
     if (!this.sumoPanelEl) return;
-    // うろずもうを選んだら他のパネルは全部閉じる（アクションメニュー含む）
-    this._closePlazaPanels();
+    // うろずもうを選んだら他のパネルは閉じる（アクションメニュー含む）。
+    // 履歴オーバーレイだけは自動で閉じない（うろずもうより手前に重なる）
+    this._closePlazaPanels({ keepHistory: true });
     this._setSumoPanelVisible(true);
     // 終了した筐体の決着演出は、閉じて開き直しても残さない
+    // （捨てる前に、自分の負けか観戦だったかで権利を確定する）
+    this._sumoUpdateContinueStage();
     this._sumoDiscardFinishedMatch();
     // 進行中・次試合待ちの筐体があれば、それを観戦（または参加）する。
     // 無ければ、まず「probe」で稼働中の筐体がないか尋ね、主の状態再送を
@@ -3497,6 +3501,7 @@ class UrouroController {
           && !this._sumoAttractMatch) {
           // いきなり徴収せず、土俵と一緒にコイン投入の確認を出す。
           // 直前の決着画面は捨てて、演出が再生されないようにする
+          this._sumoUpdateContinueStage();
           this._sumoDiscardFinishedMatch();
           this._sumoCoinConfirm = this._sumoContinueStage ? 'continue' : 'cabinet';
         }
@@ -3550,6 +3555,7 @@ class UrouroController {
   _sumoStartAttract() {
     if (!this.sumoPanelEl || this.sumoPanelEl.hidden) return;
     if (!this._sumoIsIdleCabinet() || this._sumoAttractMatch) return;
+    this._sumoUpdateContinueStage();
     this._sumoDiscardFinishedMatch();
     this._sumoSearching = false;
     // NPCに負けた後の放置でも、コンティニューの権利は消さない
@@ -3767,7 +3773,12 @@ class UrouroController {
       && match.winner !== idx) {
       this._sumoContinueStage = Math.min(SUMO_MAX_STAGE,
         Math.max(1, Math.floor(Number(this._sumoStage) || 1)));
-    } else if (this._sumoCleared) {
+    } else if (this._sumoCleared
+      || (match && match.finished && (this._sumoSessionEnded || this._sumoNext))) {
+      // 観戦していた試合が終わった／次試合が決まっている場合は、
+      // 前の自分の負けで残っていた権利を持ち越さない（観戦者に
+      // コンティニュー表示が出ないように）。決着画面を捨てた後の
+      // アトラクト・コイン確認中は match が無いので権利は残る
       this._sumoContinueStage = null;
     }
   }
@@ -4000,8 +4011,8 @@ class UrouroController {
     this._applySumoForfeit(this._sumoMyPk());
   }
 
-  // パネルを閉じる（×・外側タップ・Esc・他のパネルを開く、の共通経路。
-  // 他のパネルと同じルール）。下部の「やめる」ボタンは廃止し、自分の
+  // パネルを閉じる（×・外側タップ・Escの共通経路。他のパネルを開いても
+  // うろずもうは閉じず、下の層に残る）。下部の「やめる」ボタンは廃止し、自分の
   // 試合中だけ不戦敗用の「退出」を残す。
   // 誤閉じ配慮: 自分の試合中は閉じても不戦敗にせず、パネルを隠すだけ
   // （試合は進み、手を出さなければ「なにもしない」扱い。アクションから
@@ -4671,12 +4682,17 @@ class UrouroController {
         + `</div>`;
     };
     // NPCに負けた直後は「もう一回」ではなく「コンティニュー」
-    // （負けたステージから再戦）。それ以外は従来どおり「もう一回」
-    const againHtml = () => (this._sumoContinueStage
+    // （負けたステージから再戦）。それ以外は従来どおり「もう一回」。
+    // 観戦していた試合の決着では、権利が残っていても出さない
+    // （決着画面を捨てた後のアトラクト・確認中は match が無い）
+    const showContinue = !!this._sumoContinueStage && (!match
+      || (myIdx >= 0 && match.players.includes(SUMO_NPC_ID)
+        && match.winner !== myIdx));
+    const againHtml = () => (showContinue
       ? `<button type="button" data-sumo="continue">${escapeHtml(tr('urouro.sumo.continue'))}</button>`
       : `<button type="button" data-sumo="again">${escapeHtml(tr('urouro.sumo.again'))}</button>`)
       + ` <span class="urouro-sumo-fee">${escapeHtml(tr('urouro.sumo.fee', {
-        n: this._sumoContinueStage ? SUMO_CONTINUE_FEE : SUMO_START_FEE
+        n: showContinue ? SUMO_CONTINUE_FEE : SUMO_START_FEE
       }))}</span>`;
     let html = `<div class="urouro-sumo-title"><span>${escapeHtml(tr('urouro.sumo.title'))}</span>`
       + `<span class="urouro-sumo-title-actions">`
@@ -5433,12 +5449,12 @@ class UrouroController {
   // アクションメニューも同じ扱い）。投稿コンポーザも閉じる（×ボタンで
   // 閉じても下書きは残るため。closeComposerForUrouro は入力欄の値を
   // 消さない）。コイン HUD と結果表示はイベント自身の UI なので残す。
-  _closePlazaPanels() {
+  _closePlazaPanels({ keepHistory = false } = {}) {
     this._closeActionMenu();
     this._setHighfiveTargeting(false);
     this._toggleItemBox(false);
     this._toggleNotifPanel(false);
-    this._toggleHistoryPanel(false);
+    if (!keepHistory) this._toggleHistoryPanel(false);
     if (this.signPanelEl) this.signPanelEl.hidden = true;
     if (this.jukeboxPanelEl) this.jukeboxPanelEl.hidden = true;
     if (this.seasonalGuideEl) this.seasonalGuideEl.hidden = true;
@@ -6383,7 +6399,6 @@ class UrouroController {
       this.bagBtnEl.setAttribute('aria-pressed', open ? 'true' : 'false');
     }
     if (open) {
-      this._closeSumoPanel();
       this._ensureOwnEquipment();
       // 日付が変わっていたら、昨日の投資を精算してから表示する
       this._settleInvestments();
@@ -7877,12 +7892,6 @@ class UrouroController {
       this._setHighfiveTargeting(false);
       return true;
     }
-    // うろずもうも他のパネルと同じく余白クリック・Escで閉じる
-    // （自分の試合中は隠すだけで不戦敗にはしない）
-    if (this.sumoPanelEl && !this.sumoPanelEl.hidden) {
-      this._closeSumoPanel();
-      return true;
-    }
     if (this.itemBoxEl && !this.itemBoxEl.hidden) {
       this._toggleItemBox(false);
       return true;
@@ -7909,6 +7918,12 @@ class UrouroController {
     }
     if (includeHistory && this.historyPanelEl && !this.historyPanelEl.hidden) {
       this._toggleHistoryPanel(false);
+      return true;
+    }
+    // うろずもうはパネル類（z4）・履歴（z3、同順で手前）より下の層なので
+    // 最後に閉じる（自分の試合中は隠すだけで不戦敗にはしない）
+    if (this.sumoPanelEl && !this.sumoPanelEl.hidden) {
+      this._closeSumoPanel();
       return true;
     }
     return false;
@@ -9439,7 +9454,6 @@ class UrouroController {
     if (this.signPanelEl) this.signPanelEl.hidden = true;
     if (this.jukeboxPanelEl) this.jukeboxPanelEl.hidden = true;
     this._toggleItemBox(false);
-    this._closeSumoPanel();
     if (this.seasonalGuideEl) this.seasonalGuideEl.hidden = true;
     if (this.speechPanelEl) this.speechPanelEl.hidden = true;
     this.notifPanelEl.hidden = false;
@@ -9733,7 +9747,6 @@ class UrouroController {
       if (this.notifPanelEl) this.notifPanelEl.hidden = true;
       if (this.seasonalGuideEl) this.seasonalGuideEl.hidden = true;
       this._toggleItemBox(false);
-      this._closeSumoPanel();
       this._syncSpeechPanelUi();
     }
     this.speechPanelEl.hidden = !next;

@@ -3043,6 +3043,55 @@ describe('urouro-view', () => {
     view._sumoStopAttract();
   });
 
+  it('うろずもう: 観戦していたNPC戦でプレイヤーが負けてもコンティニュー表示にならない', async () => {
+    const myPk = 'c'.repeat(64);
+    const hostPk = 'a'.repeat(64);
+    localStorage.setItem('pubkey', myPk);
+    const state = makeState({ pubkey: myPk });
+    const sm = makeSettingsManager();
+    getAppState.mockReturnValue(state);
+    getSettingsManager.mockReturnValue(sm);
+    initUrouroView(document.getElementById('feed-urouro'), state, sm);
+    resumeUrouroView();
+    const view = _getUrouroControllerForTest();
+    view._ensureOwnEquipment();
+    view._equipment.uro = { earned: 10, spent: 0 };
+    view._sendSumoSignal = () => {};
+    const { createSumoMatch, encodeSumoCabinetState } =
+      await import('./urouro-sumo.js');
+    // 主 vs NPCを観戦中。前の自分の負けの権利が残っていても持ち越さない
+    view._sumoCabinetId = 'cab1';
+    view._sumoHostPk = hostPk;
+    view._sumoStateSeq = 0;
+    view._sumoNames = { [hostPk]: '主の人' };
+    view._sumoRound = 1;
+    view._sumoQueue = [];
+    view._sumoNext = null;
+    view._sumoSessionEnded = false;
+    view._sumoStage = 3;
+    view._sumoContinueStage = 3;
+    view._sumoMatch = createSumoMatch('cab1', hostPk, 'npc-betamyu', Date.now());
+    view.sumoPanelEl.hidden = false;
+    // プレイヤーがNPCに負けて筐体終了（主の確定）
+    view._sumoMatch = { ...view._sumoMatch, finished: true, winner: 1 };
+    view._onSumoMatchFinished();
+    const payload = encodeSumoCabinetState({
+      seq: 1, round: 1, q: [], next: null, ended: true, stage: 3,
+      names: { [hostPk]: '主の人' }
+    });
+    view._onRemoteSumo(hostPk, `state:cab1:${payload}`, '');
+    expect(view._sumoSessionEnded).toBe(true);
+    expect(view._sumoContinueStage).toBeFalsy();
+    view._renderSumoPanel();
+    expect(view.sumoPanelEl.querySelector('[data-sumo="continue"]')).toBeNull();
+    expect(view.sumoPanelEl.querySelector('[data-sumo="again"]')).not.toBeNull();
+    expect(view.sumoPanelEl.textContent).toContain('プレイ料 2ウーロ');
+    if (view._sumoTimer) { clearInterval(view._sumoTimer); view._sumoTimer = null; }
+    if (view._sumoNextTimer) { clearTimeout(view._sumoNextTimer); view._sumoNextTimer = null; }
+    if (view._sumoProbeTimer) { clearTimeout(view._sumoProbeTimer); view._sumoProbeTimer = null; }
+    view._sumoStopAttract();
+  });
+
   it('うろずもう: 対人勝ち+3で報酬音、引き分けは報酬なしで再戦（再徴収なし）', () => {
     const myPk = 'f'.repeat(64);
     const otherPk = 'b'.repeat(64);
@@ -3400,7 +3449,7 @@ describe('urouro-view', () => {
     }
   });
 
-  it('うろずもう: 閉じるのは×・余白・他パネルと同じルール、試合中だけ「退出」が残る', async () => {
+  it('うろずもう: 閉じるのは×・余白、他パネルでは閉じず、試合中だけ「退出」が残る', async () => {
     const myPk = 'e'.repeat(64);
     const hostPk = 'a'.repeat(64);
     const rivalPk = 'b'.repeat(64);
@@ -3462,8 +3511,8 @@ describe('urouro-view', () => {
     expect(view._sumoCoinConfirm).toBeNull();
     expect(view._equipment.uro.spent).toBe(0);
 
-    // 自分の試合中: 「やめる」が残る。×・余白・他パネルでは隠すだけで
-    // 不戦敗にならず、開き直せば戻れる
+    // 自分の試合中: 「やめる」が残る。×・余白では隠すだけで不戦敗に
+    // ならず、開き直せば戻れる。他パネルを開いても閉じない
     view._sumoSessionEnded = false;
     view._sumoMatch = createSumoMatch('cab1-r2', myPk, rivalPk, Date.now());
     view.sumoPanelEl.hidden = false;
@@ -3481,10 +3530,10 @@ describe('urouro-view', () => {
     view._openSumoPanel();
     view._toggleItemBox(true);
     expect(view.itemBoxEl.hidden).toBe(false);
-    expect(view.sumoPanelEl.hidden).toBe(true);
+    expect(view.sumoPanelEl.hidden).toBe(false);
     expect(view._sumoMatch.finished).toBe(false);
     view._toggleItemBox(false);
-    view._openSumoPanel();
+    expect(view.sumoPanelEl.hidden).toBe(false);
     // 「やめる」で初めて不戦敗
     view.sumoPanelEl.querySelector('[data-sumo="quit"]').click();
     expect(sent.some(s => s.startsWith('quit:'))).toBe(true);
@@ -4465,6 +4514,19 @@ describe('urouro-view', () => {
     ]) {
       expect(historyZ).toBeLessThan(Number(declaration(panelSel, 'z-index')));
     }
+    // うろずもうはパネル類（z4）・上部ボタン（z5）より一段下（z3）。
+    // 履歴オーバーレイと同順で、DOM順で後にある履歴が手前に重なる
+    const sumoZ = Number(declaration('.urouro-sumo-panel', 'z-index'));
+    expect(sumoZ).toBe(historyZ);
+    expect(sumoZ).toBeLessThan(Number(declaration('.urouro-seasonal-guide', 'z-index')));
+    for (const btnSel of [
+      '.urouro-bag-btn',
+      '.urouro-jukebox-btn',
+      '.urouro-sign-btn',
+      '.urouro-notif-btn'
+    ]) {
+      expect(sumoZ).toBeLessThan(Number(declaration(btnSel, 'z-index')));
+    }
     // 履歴オーバーレイは既定で下半分、上端ドラッグで高さ変更。
     // 最大でもアイコン行・曲名表示・残高行（上96px）に被らない
     expect(declaration('.urouro-history-panel', 'height')).toBe('calc(50% - 74px)');
@@ -4746,6 +4808,23 @@ it('resizes history overlay by dragging its top handle within min/max', () => {
     expect(view).toContain("tr('urouro.jukebox.easyCompose')");
     expect(ja['urouro.jukebox.easyCompose']).toBe('かんたん作曲');
     expect(en['urouro.jukebox.easyCompose']).toBe('Easy compose');
+  });
+
+  it('has a description for every achievement in both dictionaries', () => {
+    const view = readFileSync(
+      join(process.cwd(), 'js/features/urouro/urouro-view.js'),
+      'utf8'
+    );
+    const ja = JSON.parse(readFileSync(join(process.cwd(), 'public/i18n/ja.json'), 'utf8'));
+    const en = JSON.parse(readFileSync(join(process.cwd(), 'public/i18n/en.json'), 'utf8'));
+    const catalog = view.split('const UROURO_ACHIEVEMENTS = [')[1].split('];')[0];
+    const ids = [...catalog.matchAll(/\{ id: '([a-z0-9-]+)'/g)].map(m => m[1]);
+    expect(ids.length).toBeGreaterThan(0);
+    for (const id of ids) {
+      expect(ja[`urouro.ach.${id}.desc`], `ja ${id}`).toBeTruthy();
+      expect(en[`urouro.ach.${id}.desc`], `en ${id}`).toBeTruthy();
+      expect(view, `fallback ${id}`).toContain(`'urouro.ach.${id}.desc':`);
+    }
   });
 
   it('shows the song author next to the title under the jukebox button', () => {
@@ -5805,6 +5884,61 @@ it('resizes history overlay by dragging its top handle within min/max', () => {
     stage.click();
     expect(stage.classList.contains('is-highfive-targeting')).toBe(false);
 
+    pauseUrouroView();
+  });
+
+  it('うろずもうは他のパネルを開いても閉じず、開くときに履歴も閉じない', () => {
+    const myPk = 'a'.repeat(64);
+    localStorage.setItem('pubkey', myPk);
+    const state = makeState({ pubkey: myPk });
+    const sm = makeSettingsManager();
+    getAppState.mockReturnValue(state);
+    getSettingsManager.mockReturnValue(sm);
+
+    const container = document.getElementById('feed-urouro');
+    initUrouroView(container, state, sm);
+    resumeUrouroView();
+    const view = _getUrouroControllerForTest();
+    view._sendSumoSignal = () => {};
+
+    const stage = container.querySelector('.urouro-stage');
+    const historyPanel = container.querySelector('.urouro-history-panel');
+    const sumoPanel = container.querySelector('.urouro-sumo-panel');
+
+    // 履歴を開いたままうろずもうを開いても、履歴は自動で閉じない
+    container.querySelector('.urouro-history-btn').click();
+    expect(historyPanel.hidden).toBe(false);
+    view._openSumoPanel();
+    expect(sumoPanel.hidden).toBe(false);
+    expect(historyPanel.hidden).toBe(false);
+
+    // 上部ボタン・季節イベントのパネルを開いても、うろずもうは下の層に残る
+    const panels = [
+      { btn: '.urouro-bag-btn', panel: '.urouro-item-box' },
+      { btn: '.urouro-jukebox-btn', panel: '.urouro-jukebox-panel' },
+      { btn: '.urouro-sign-btn', panel: '.urouro-sign-panel' },
+      { btn: '.urouro-notif-btn', panel: '.urouro-notif-panel' },
+      { btn: '.urouro-seasonal-decor', panel: '.urouro-seasonal-guide' }
+    ];
+    for (const entry of panels) {
+      container.querySelector(entry.btn).click();
+      expect(container.querySelector(entry.panel).hidden).toBe(false);
+      expect(sumoPanel.hidden).toBe(false);
+      expect(historyPanel.hidden).toBe(false);
+    }
+
+    // 余白クリックは上の層から1種ずつ: 季節案内 → 履歴 → うろずもう
+    stage.click();
+    expect(container.querySelector('.urouro-seasonal-guide').hidden).toBe(true);
+    expect(historyPanel.hidden).toBe(false);
+    expect(sumoPanel.hidden).toBe(false);
+    stage.click();
+    expect(historyPanel.hidden).toBe(true);
+    expect(sumoPanel.hidden).toBe(false);
+    stage.click();
+    expect(sumoPanel.hidden).toBe(true);
+
+    if (view._sumoProbeTimer) { clearTimeout(view._sumoProbeTimer); view._sumoProbeTimer = null; }
     pauseUrouroView();
   });
 

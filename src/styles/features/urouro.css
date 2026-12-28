@@ -4229,7 +4229,10 @@ body.famicom-mode .urouro-notif-panel .event {
   clip-path: path('M15.0 28.6 Q13.6 28.6 12.1 27.1 Q1.4 18.6 0.7 11.4 Q0.0 3.2 7.5 2.1 Q12.9 1.4 15.0 6.8 Q17.1 1.4 22.5 2.1 Q30.0 3.2 29.3 11.4 Q28.6 18.6 17.9 27.1 Q16.4 28.6 15.0 28.6 Z');
 }
 
-/* うろずもう（試作）: 固定サイズの狭い土俵 */
+/* うろずもう: 固定サイズの狭い土俵。
+   パネル類（z4）・上部ボタン（z5）より一段下の z3 に置き、通知などの
+   パネルを開いても閉じずに下の層へ残る。履歴オーバーレイも z3 だが
+   DOM順で後にある履歴が手前に重なる */
 .urouro-sumo-panel {
   position: absolute;
   left: 50%;
@@ -4241,7 +4244,7 @@ body.famicom-mode .urouro-notif-panel .event {
   background: rgba(255, 255, 255, 0.97);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
   text-align: center;
-  z-index: 30;
+  z-index: 3;
 }
 .urouro-sumo-panel[hidden] { display: none; }
 .urouro-sumo-title { font-weight: 700; margin-bottom: 8px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
