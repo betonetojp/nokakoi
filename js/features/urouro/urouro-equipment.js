@@ -153,16 +153,16 @@ export const UROURO_ITEMS = [
   { id: 'lottery-bronze', yomi: 'どうのうろくじ', slot: 'hand', emoji: '🎫', rarity: 'super', lottery: true, draw: 'ticket-bronze', render: { dx: 0, dy: 0, size: 30, rotate: -8 } },
   { id: 'lottery-hazure', yomi: 'はずれうろくじ', slot: 'hand', emoji: '🎫', rarity: 'common', lottery: true, draw: 'ticket-hazure', render: { dx: 0, dy: 0, size: 30, rotate: -8 } },
   // --- うろずもう報酬帽子（ドロップには出ない。描画SVG、位置は試作初版から8px下げ） ---
-  { id: 'sumo-hachimaki', yomi: 'はちまき', slot: 'head', emoji: '🎌', rarity: 'super', reward: true, draw: 'sumo-hachimaki', render: { dx: 0, dy: 8, size: 48, rotate: 0 } },
-  { id: 'sumo-eboshi', yomi: 'えぼし', slot: 'head', emoji: '🎩', rarity: 'epic', reward: true, draw: 'sumo-eboshi', render: { dx: 0, dy: 8, size: 48, rotate: 0 } },
-  { id: 'sumo-tsuna', yomi: 'よこづなのつな', slot: 'head', emoji: '⛩️', rarity: 'legendary', reward: true, draw: 'sumo-tsuna', render: { dx: 0, dy: 8, size: 52, rotate: 0 } }
+  { id: 'sumo-hachimaki', yomi: 'はちまき', slot: 'head', emoji: '🎌', rarity: 'super', reward: true, draw: 'sumo-hachimaki', render: { dx: 0, dy: 8, size: 56, rotate: 0 } },
+  { id: 'sumo-eboshi', yomi: 'えぼし', slot: 'head', emoji: '🎩', rarity: 'epic', reward: true, draw: 'sumo-eboshi', render: { dx: 0, dy: -8, size: 46, rotate: 0 } },
+  { id: 'sumo-tsuna', yomi: 'よこづなのつな', slot: 'head', emoji: '⛩️', rarity: 'legendary', reward: true, draw: 'sumo-tsuna', render: { dx: 0, dy: 8, size: 54, rotate: 0 } }
 ];
 
 // うろずもう報酬帽子の描画（絵文字ではなくSVG。顔44pxに合わせた形）
 export function sumoHatSvg(draw) {
-  if (draw === 'sumo-hachimaki') return '<svg viewBox="0 0 56 28" width="100%" height="100%" aria-hidden="true"><path d="M4 16 Q28 6 52 16 L52 24 Q28 15 4 24 Z" fill="#2f6fb2" stroke="#1d4e7e" stroke-width="2"/><circle cx="28" cy="15" r="6" fill="#fff"/><text x="28" y="19" text-anchor="middle" font-size="9" font-weight="700" fill="#2f6fb2">う</text><path d="M50 18 l6-4 M50 21 l6 1" stroke="#2f6fb2" stroke-width="3" stroke-linecap="round"/></svg>';
-  if (draw === 'sumo-eboshi') return '<svg viewBox="0 0 56 36" width="100%" height="100%" aria-hidden="true"><path d="M20 30 L24 6 Q28 1 32 6 L36 30 Z" fill="#22242a" stroke="#000" stroke-width="2"/><path d="M14 31 Q28 25 42 31 L42 35 Q28 30 14 35 Z" fill="#22242a"/><path d="M24 28 Q28 32 32 28" fill="none" stroke="#c9a227" stroke-width="2.5"/></svg>';
-  if (draw === 'sumo-tsuna') return '<svg viewBox="0 0 60 34" width="100%" height="100%" aria-hidden="true"><path d="M3 15 Q30 5 57 15 L57 23 Q30 14 3 23 Z" fill="#f7f2e2" stroke="#cbbd93" stroke-width="2"/><path d="M8 20 l4 9 M52 20 l-4 9" stroke="#f7f2e2" stroke-width="5" stroke-linecap="round"/><circle cx="30" cy="14" r="5" fill="#c9a227" stroke="#8f7214" stroke-width="1.5"/></svg>';
+  if (draw === 'sumo-hachimaki') return '<svg viewBox="0 0 60 24" width="100%" height="100%" aria-hidden="true"><path d="M6 9 Q30 5 50 9 L50 16 Q30 12 6 16 Z" fill="#2f6fb2" stroke="#1d4e7e" stroke-width="1.8"/><circle cx="28" cy="12" r="5" fill="#fff"/><text x="28" y="15.5" text-anchor="middle" font-size="8" font-weight="700" fill="#2f6fb2">う</text><path d="M50 10 l8-3 -2 5 2 5 -8-3" fill="#2f6fb2" stroke="#1d4e7e" stroke-width="1.5" stroke-linejoin="round"/></svg>';
+  if (draw === 'sumo-eboshi') return '<svg viewBox="0 0 48 48" width="100%" height="100%" aria-hidden="true"><path d="M11 40 L17 8 Q24 2 31 8 L37 40 Z" fill="#22242a" stroke="#000" stroke-width="1.8"/><path d="M6 40 Q24 35 42 40 L42 44 Q24 40 6 44 Z" fill="#22242a"/><path d="M16 38 Q24 42 32 38" fill="none" stroke="#c9a227" stroke-width="2.2"/></svg>';
+  if (draw === 'sumo-tsuna') return '<svg viewBox="0 0 60 28" width="100%" height="100%" aria-hidden="true"><path d="M4 9 Q30 3 56 9 L56 17 Q30 11 4 17 Z" fill="#f3e8c8" stroke="#a98f4e" stroke-width="2"/><path d="M8 13 l2 7 M52 13 l-2 7" stroke="#e8d9ae" stroke-width="4.5" stroke-linecap="round"/><path d="M10 20 l-4 6 8 0 Z M50 20 l-4 6 8 0 Z" fill="#fff" stroke="#a98f4e" stroke-width="1.4"/><circle cx="30" cy="11" r="4" fill="#c9a227" stroke="#8f7214" stroke-width="1.3"/></svg>';
   return '';
 }
 

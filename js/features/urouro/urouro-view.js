@@ -740,7 +740,6 @@ const UROURO_SHOP_SEEN_KEY = 'urouro-shop-seen-new';
 const UROURO_ZUKAN_SORT_KEY = 'urouro-zukan-sort';
 const UROURO_SUMO_BGM_KEY = 'urouro-sumo-bgm';
 const UROURO_ACH_SORT_KEY = 'urouro-ach-sort';
-const UROURO_ACH_PAGE_SIZE = 12;
 
 const UROURO_HISTORY_HEIGHT_KEY = 'urouro-history-height';
 const UROURO_HISTORY_MIN_HEIGHT = 96;
@@ -4611,7 +4610,7 @@ class UrouroController {
       // 装備は帽子（あたま）だけ。手持ち・お供は土俵に出さない（武器禁止）
       const headItem = getUrouroItem(equipped.head);
       if (headItem && headItem.slot === 'head' && headItem.draw && headItem.draw.startsWith('sumo-')) {
-        extra += `<span class="urouro-sumo-equip is-head is-sumo-hat" aria-hidden="true">${sumoHatSvg(headItem.draw)}</span>`;
+        extra += `<span class="urouro-sumo-equip is-head is-sumo-hat is-${headItem.draw}" aria-hidden="true">${sumoHatSvg(headItem.draw)}</span>`;
       } else if (headItem && headItem.slot === 'head' && headItem.emoji) {
         extra += `<span class="urouro-sumo-equip is-head" aria-hidden="true">${escapeHtml(headItem.emoji)}</span>`;
       }
@@ -7197,13 +7196,12 @@ class UrouroController {
 
   _renderAchievements() {
     const ach = this._ensureAchievements() || { unlocked: {}, bumps: {}, counters: {} };
-    // ページ分け: 1ページ目=レベル・タイプ・バッジ棚・ランキング、以降=実績一覧
+    // ページ分け: 1ページ目=レベル・タイプ・バッジ棚・ランキング、2ページ目=実績一覧（件数で区切らず全部）
     const visibleDefs = UROURO_ACHIEVEMENTS.filter(d => this._achievementVisible(d, ach));
     const sortedDefs = this._achSortMode() === 'lockedFirst'
       ? [...visibleDefs].sort((a, b) => (ach.unlocked[a.id] ? 1 : 0) - (ach.unlocked[b.id] ? 1 : 0))
       : visibleDefs;
-    const listPages = Math.max(1, Math.ceil(sortedDefs.length / UROURO_ACH_PAGE_SIZE));
-    this._itemBoxPageCount = 1 + listPages;
+    this._itemBoxPageCount = 2;
     this._itemBoxPageIndex = Math.max(0, Math.min(this._itemBoxPageCount - 1, this._itemBoxPageIndex || 0));
     const achPage = this._itemBoxPageIndex;
     this._renderItemPager(
@@ -7368,7 +7366,7 @@ class UrouroController {
     });
     if (achPage === 0) return;
     // 実績一覧（隠し・段階公開の未公開分は出ない）
-    for (const def of sortedDefs.slice((achPage - 1) * UROURO_ACH_PAGE_SIZE, achPage * UROURO_ACH_PAGE_SIZE)) {
+    for (const def of sortedDefs) {
       const done = !!ach.unlocked[def.id];
       if (!this._achievementVisible(def, ach)) continue;
       const row = document.createElement('div');

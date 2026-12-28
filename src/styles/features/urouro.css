@@ -1268,7 +1268,10 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
 }
 
 .urouro-item-box-emoji svg { width:44px; height:30px; display:block; }
-.urouro-sumo-equip.is-sumo-hat { width:52px; top:-24px; }
+.urouro-item-box-emoji:has(> svg) { display:flex; align-items:center; justify-content:center; min-height:30px; }
+.urouro-sumo-equip.is-head.is-sumo-hat { width:52px; top:0; }
+.urouro-sumo-equip.is-head.is-sumo-hat.is-sumo-eboshi { width:42px; top:-24px; }
+.urouro-sumo-equip.is-head.is-sumo-hat.is-sumo-tsuna { width:54px; top:-1px; }
 .urouro-sumo-equip.is-sumo-hat svg { width:100%; height:auto; display:block; }
 .urouro-item-box-emoji {
   font-size: 30px;
@@ -2365,6 +2368,12 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   width: 1.5em;
   height: auto;
   display: block;
+}
+/* 報酬帽子は装備枠（render.size）いっぱいに描く。1.5emだと枠からはみ出して右にずれる */
+.urouro-equip.is-sumo-hachimaki svg,
+.urouro-equip.is-sumo-eboshi svg,
+.urouro-equip.is-sumo-tsuna svg {
+  width: 100%;
 }
 .urouro-drop-ticket {
   position: absolute;

@@ -5035,7 +5035,9 @@ it('resizes history overlay by dragging its top handle within min/max', () => {
     expect(sortBtn.textContent).toBe('未取得を上');
     expect(localStorage.getItem('urouro-ach-sort')).toBe('lockedFirst');
     const titles = [...container.querySelectorAll('.urouro-ach-title')].map(el => el.textContent);
-    expect(titles.length).toBeGreaterThan(0);
+    // 一覧は件数で区切らず1ページに全部（まとめ＋一覧の2ページだけ）
+    expect(titles.length).toBeGreaterThan(12);
+    expect(container.querySelector('.urouro-item-page-label').textContent).toContain('2 / 2');
     expect(container.querySelector('.urouro-ach-row').classList.contains('is-locked')).toBe(true);
     pauseUrouroView();
   });
@@ -5952,6 +5954,9 @@ it('resizes history overlay by dragging its top handle within min/max', () => {
 
     const equipSvgBlock = urouroCss.match(/\.urouro-equip svg \{([^}]*)\}/)?.[1] || '';
     expect(equipSvgBlock).not.toContain('filter:');
+    // 報酬帽子SVGは装備枠いっぱい（1.5emだと枠からはみ出して右にずれる）
+    expect(urouroCss).toContain('.urouro-equip.is-sumo-eboshi svg');
+    expect(urouroCss).toMatch(/\.urouro-equip\.is-sumo-tsuna svg \{\s*width: 100%;/);
 
     const urouroHiddenComposer = urouroCss.match(/body:has\(#feed-urouro\.active\):not\(\.urouro-composer-open\) #composer \{([^}]*)\}/)?.[1] || '';
     expect(urouroHiddenComposer).toContain('backdrop-filter: none !important;');
