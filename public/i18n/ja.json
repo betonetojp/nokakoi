@@ -375,6 +375,7 @@
   "json.copy": "JSONをコピー",
   "json.copy_json": "JSONをコピー",
   "json.copy_nevent": "neventをコピー",
+  "json.open_eventlink": "{title}で開く",
   "json.relays_seen_on": "受信リレー",
   "json.relays_seen_on.none": "—",
   "mute.public_label": "公開ミュート：",

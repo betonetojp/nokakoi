@@ -7,6 +7,8 @@ import { t, applyTranslations } from '../../utils/i18n.js';
 import { getEventSeenOn, getReadRelays } from '../../core/relay.js';
 import { getNip19 as getNip19Compat } from '../../core/nostr-compat.js';
 import { isProtectedEvent } from '../renderers/render-helpers.js';
+import { EVENTLINK_DEFAULT_TITLE, EVENTLINK_DEFAULT_URL } from '../../config/constants.js';
+import { sanitizeUrlCandidate } from '../../utils/sanitize-url.js';
 
 /**
  * イベントオブジェクトから nevent1... 形式の識別子を生成
@@ -88,6 +90,22 @@ function renderSeenOnList(event) {
 }
 
 /**
+ * イベント表示連携アプリのURLを安全に組み立てる（http/https のみ許可）
+ * @param {string} baseUrl
+ * @param {string} nevent
+ * @returns {string|null}
+ */
+export function buildEventLinkUrl(baseUrl, nevent) {
+  if (!nevent || typeof nevent !== 'string') return null;
+  const raw = typeof baseUrl === 'string' ? baseUrl.trim() : '';
+  const candidate = raw || EVENTLINK_DEFAULT_URL;
+  const safeBase = sanitizeUrlCandidate(candidate);
+  if (!safeBase || !/^https?:\/\//i.test(safeBase)) return null;
+  const separator = safeBase.endsWith('/') ? '' : '/';
+  return safeBase + separator + nevent;
+}
+
+/**
  * JSONビューアモーダルを表示
  */
 export function showJsonModal(event) {
@@ -97,6 +115,7 @@ export function showJsonModal(event) {
   const copyBtn = $('#jsonCopy');
   const neventEl = $('#jsonNevent');
   const copyNeventBtn = $('#jsonCopyNevent');
+  const openEventLinkBtn = $('#jsonOpenEventLink');
 
   if (!modal || !content) return;
 
@@ -163,6 +182,29 @@ export function showJsonModal(event) {
   }
   if (neventEl) {
     neventEl.onclick = handleCopyNevent;
+  }
+
+  // イベント表示連携アプリで開くボタンセットアップ
+  if (openEventLinkBtn) {
+    const sm = (typeof window !== 'undefined' && window.settingsManager) ? window.settingsManager : null;
+    const rawTitle = (sm && typeof sm.get === 'function') ? sm.get('eventLinkTitle') : '';
+    const appTitle = (typeof rawTitle === 'string' && rawTitle.trim()) ? rawTitle.trim() : EVENTLINK_DEFAULT_TITLE;
+    const rawUrl = (sm && typeof sm.get === 'function') ? sm.get('eventLinkUrl') : '';
+    const eventLinkUrl = buildEventLinkUrl(rawUrl, nevent);
+
+    if (eventLinkUrl) {
+      openEventLinkBtn.textContent = t('json.open_eventlink', { title: appTitle });
+      openEventLinkBtn.title = eventLinkUrl;
+      openEventLinkBtn.classList.remove('d-none');
+      openEventLinkBtn.onclick = function () {
+        window.open(eventLinkUrl, '_blank', 'noopener,noreferrer');
+      };
+    } else {
+      openEventLinkBtn.textContent = '';
+      openEventLinkBtn.removeAttribute('title');
+      openEventLinkBtn.classList.add('d-none');
+      openEventLinkBtn.onclick = null;
+    }
   }
 
   // JSONコピー機能セットアップ

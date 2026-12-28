@@ -377,6 +377,7 @@
   "json.copy": "Copy JSON",
   "json.copy_json": "Copy JSON",
   "json.copy_nevent": "Copy nevent",
+  "json.open_eventlink": "Open in {title}",
   "json.relays_seen_on": "Relays seen on",
   "json.relays_seen_on.none": "—",
   "mute.public_label": "Public mutes:",

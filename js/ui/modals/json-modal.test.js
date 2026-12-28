@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { encodeEventToNevent } from './json-modal.js';
+import { encodeEventToNevent, buildEventLinkUrl } from './json-modal.js';
 
 describe('json-modal encodeEventToNevent', () => {
   const mockNip19 = {
@@ -64,5 +64,26 @@ describe('json-modal encodeEventToNevent', () => {
     expect(decoded.type).toBe('nevent');
     expect(decoded.data.id).toBe(event.id);
     expect(decoded.data.author).toBe(event.pubkey);
+  });
+});
+
+describe('json-modal buildEventLinkUrl', () => {
+  it('falls back to default lumilumi URL when baseUrl is empty or null', () => {
+    expect(buildEventLinkUrl('', 'nevent1abc')).toBe('https://lumilumi.app/nevent1abc');
+    expect(buildEventLinkUrl(null, 'nevent1abc')).toBe('https://lumilumi.app/nevent1abc');
+    expect(buildEventLinkUrl('   ', 'nevent1abc')).toBe('https://lumilumi.app/nevent1abc');
+  });
+
+  it('normalizes trailing slash for custom http/https URLs', () => {
+    expect(buildEventLinkUrl('https://njump.me', 'nevent1abc')).toBe('https://njump.me/nevent1abc');
+    expect(buildEventLinkUrl('https://example.com/events', 'nevent1abc')).toBe('https://example.com/events/nevent1abc');
+    expect(buildEventLinkUrl('https://example.com/events/', 'nevent1abc')).toBe('https://example.com/events/nevent1abc');
+  });
+
+  it('returns null for non-http(s) schemes or missing nevent', () => {
+    expect(buildEventLinkUrl('javascript:alert(1)', 'nevent1abc')).toBeNull();
+    expect(buildEventLinkUrl('data:image/png;base64,AAAA', 'nevent1abc')).toBeNull();
+    expect(buildEventLinkUrl('https://lumilumi.app/', '')).toBeNull();
+    expect(buildEventLinkUrl('https://lumilumi.app/', null)).toBeNull();
   });
 });
