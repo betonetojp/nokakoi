@@ -2978,12 +2978,14 @@ describe('urouro-view', () => {
     view._onSumoMatchFinished();
     expect(view._equipment.uro.earned).toBe(15);
     expect(sfxKinds.filter(k => k === 'urouroSumoReward').length).toBe(1);
-    // クリア後の「もう一回」でもクリア演出を再表示せず、確認だけ出す
-    view.sumoPanelEl.querySelector('[data-sumo="again"]').click();
+    // クリア画面には「勝負開始！」を出さず、パネルタップでクリア演出を閉じてデモ＋確認へ戻る
+    expect(view.sumoPanelEl.querySelector('[data-sumo="again"]')).toBeNull();
+    view.sumoPanelEl.querySelector('.urouro-sumo-scroll').click();
     expect(view.sumoPanelEl.textContent).toContain('勝負開始（2ウーロ）');
     expect(view.sumoPanelEl.textContent).not.toContain('クリア報酬');
     expect(view.sumoPanelEl.querySelector('.urouro-sumo-dohyo')).not.toBeNull();
     expect(view.sumoPanelEl.querySelector('.urouro-sumo-cleared')).toBeNull();
+    view._sumoStopAttract();
     if (view._sumoTimer) { clearInterval(view._sumoTimer); view._sumoTimer = null; }
     if (view._sumoNextTimer) { clearTimeout(view._sumoNextTimer); view._sumoNextTimer = null; }
     if (view._sumoProbeTimer) { clearTimeout(view._sumoProbeTimer); view._sumoProbeTimer = null; }
@@ -4029,9 +4031,15 @@ describe('urouro-view', () => {
     expect(card.querySelectorAll('.urouro-sumo-clear-slot').length).toBe(5);
     expect(card.querySelectorAll('.urouro-sumo-clear-slot svg.urouro-sumo-npc-pixel').length).toBe(5);
     expect(card.querySelectorAll('.urouro-sumo-clear-ko').length).toBe(5);
+    expect(view.sumoPanelEl.querySelector('[data-sumo="again"]')).toBeNull();
+    expect(view.sumoPanelEl.querySelector('.urouro-sumo-scroll.is-clear-tap')).not.toBeNull();
 
-    view.sumoPanelEl.querySelector('[data-sumo="again"]').click();
+    // クリア画面をタップすると即デモ画面（アトラクト）へ戻る
+    card.click();
     expect(view.sumoPanelEl.querySelector('.urouro-sumo-clear-card')).toBeNull();
+    expect(view._sumoCleared).toBe(false);
+    expect(view._sumoAttractMatch).toBeTruthy();
+    expect(view._sumoAttractIdleTimer).toBeNull();
     if (view._sumoTimer) { clearInterval(view._sumoTimer); view._sumoTimer = null; }
     if (view._sumoProbeTimer) { clearTimeout(view._sumoProbeTimer); view._sumoProbeTimer = null; }
     view._sumoStopAttract();

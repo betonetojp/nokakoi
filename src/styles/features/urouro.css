@@ -4446,6 +4446,7 @@ body.famicom-mode .urouro-notif-panel .event {
   scrollbar-width: thin;
   scrollbar-color: rgba(226, 232, 240, 0.42) transparent;
 }
+.urouro-sumo-scroll.is-clear-tap { cursor: pointer; }
 .urouro-sumo-scroll::-webkit-scrollbar,
 .urouro-sumo-queue::-webkit-scrollbar {
   width: 5px;

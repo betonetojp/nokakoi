@@ -3758,6 +3758,10 @@ class UrouroController {
   _sumoStartAttract() {
     if (!this.sumoPanelEl || this.sumoPanelEl.hidden) return;
     if (!this._sumoIsIdleCabinet() || this._sumoAttractMatch) return;
+    if (this._sumoAttractIdleTimer) {
+      clearTimeout(this._sumoAttractIdleTimer);
+      this._sumoAttractIdleTimer = null;
+    }
     const hadGameOver = !!this._sumoGameOver;
     this._sumoUpdateContinueStage();
     if (hadGameOver) this._sumoContinueStage = null;
@@ -5577,7 +5581,10 @@ class UrouroController {
           if (this._sumoHostLost) {
             html += `<p class="urouro-sumo-host-lost">${escapeHtml(tr('urouro.sumo.hostLost'))}</p>`;
           }
-          html += againHtml();
+          // クリア画面は「勝負開始！」ボタンを出さず、放置かパネルタップでデモへ戻る
+          if (!this._sumoCleared) {
+            html += againHtml();
+          }
         }
       } else if (this._sumoNext && this._sumoNext.intrude
         && match.players.includes(SUMO_NPC_ID)) {
@@ -5738,6 +5745,18 @@ class UrouroController {
     panel.querySelectorAll('[data-sumo-hand]').forEach((btn) => {
       btn.addEventListener('click', () => this._sumoChooseHand(btn.getAttribute('data-sumo-hand')));
     });
+    if (this._sumoCleared && this._sumoSessionEnded && !this._sumoCoinConfirm) {
+      const scrollEl = panel.querySelector('.urouro-sumo-scroll');
+      if (scrollEl) {
+        scrollEl.classList.add('is-clear-tap');
+        scrollEl.addEventListener('click', (e) => {
+          if (e.target && e.target.closest && e.target.closest('button, a, [data-sumo]')) return;
+          if (this._sumoCleared && this._sumoSessionEnded && !this._sumoCoinConfirm && !this._sumoAttractMatch) {
+            this._sumoStartAttract();
+          }
+        });
+      }
+    }
   }
 
   _gainUro(amount) {
