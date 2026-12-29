@@ -41,6 +41,7 @@ import {
   toggleSfxSongPlayback,
   startSfxSongPlayback,
   fadeOutSfxSongPlayback,
+  setSfxSongPlaybackVolume,
   stopSfxSongPlayback,
   _resetSfxSongForTest
 } from './sfx-song.js';
@@ -558,6 +559,45 @@ describe('sfx song playback', () => {
       ctx.currentTime = 10;
       vi.advanceTimersByTime(600);
       expect(onEnded).not.toHaveBeenCalled();
+    } finally {
+      stopSfxSongPlayback();
+      vi.useRealTimers();
+    }
+  });
+
+  it('setSfxSongPlaybackVolume updates gain only for matching button and not during fade', () => {
+    vi.useFakeTimers();
+    try {
+      const song = sanitizeSfxSong(JSON.parse(songEvent({
+        content: JSON.stringify({
+          version: 1,
+          title: '音量テスト',
+          bpm: 120,
+          loop: true,
+          tracks: [{ wave: 'square', volume: 0.12, steps: [['C5', 4]] }]
+        })
+      }).content));
+      const button = makeButton();
+      const otherBtn = makeButton();
+      expect(setSfxSongPlaybackVolume(button, 0.5)).toBe(false);
+      expect(startSfxSongPlayback(song, button, { volume: 0.45 })).toBe(true);
+      const ctx = FakeAudioContext.instances[0];
+      const masterGain = ctx.createGain.mock.results[0].value;
+      expect(masterGain.gain.value).toBe(0.45);
+
+      expect(setSfxSongPlaybackVolume(otherBtn, 0.9)).toBe(false);
+      expect(masterGain.gain.value).toBe(0.45);
+
+      expect(setSfxSongPlaybackVolume(button, 0.75)).toBe(true);
+      expect(masterGain.gain.value).toBe(0.75);
+
+      expect(setSfxSongPlaybackVolume(button, 1.5)).toBe(true);
+      expect(masterGain.gain.value).toBe(1);
+
+      expect(fadeOutSfxSongPlayback(500)).toBe(true);
+      const callsBefore = masterGain.gain.setValueAtTime.mock.calls.length;
+      expect(setSfxSongPlaybackVolume(button, 0.2)).toBe(true);
+      expect(masterGain.gain.setValueAtTime.mock.calls.length).toBe(callsBefore);
     } finally {
       stopSfxSongPlayback();
       vi.useRealTimers();

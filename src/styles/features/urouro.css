@@ -3434,6 +3434,39 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   background: color-mix(in srgb, var(--accent) 20%, transparent);
   border-color: var(--accent);
 }
+.urouro-jukebox-volume {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 10px;
+}
+.urouro-jukebox-volume-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.8rem;
+  color: #334155;
+}
+.urouro-jukebox-volume-value {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  color: #0369a1;
+}
+.urouro-jukebox-panel input[type="range"].urouro-jukebox-range {
+  width: 100%;
+  margin: 0;
+  color-scheme: light;
+  accent-color: var(--accent);
+  background: #e2e8f0;
+  cursor: pointer;
+}
+.urouro-jukebox-panel input[type="range"].urouro-jukebox-range:hover {
+  background: color-mix(in srgb, var(--accent) 22%, #e2e8f0);
+}
+.urouro-jukebox-panel input[type="range"].urouro-jukebox-range:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
 .urouro-jukebox-tabs {
   display: flex;
   gap: 4px;

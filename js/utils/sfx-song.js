@@ -952,6 +952,24 @@ export function fadeOutSfxSongPlayback(fadeMs = 2000) {
   return true;
 }
 
+// 再生中の曲のマスターゲインだけを即時変更する（ボタン一致時・フェード中は触らない）
+export function setSfxSongPlaybackVolume(button, volume) {
+  const state = _currentPlayback;
+  if (!state || !button || state.button !== button) return false;
+  if (typeof volume !== 'number' || !Number.isFinite(volume)) return false;
+  const vol = Math.min(1, Math.max(0, volume));
+  state.volume = vol;
+  if (state.fadeTimer || !state.masterGain) return true;
+  try {
+    const param = state.masterGain.gain;
+    const now = state.ctx.currentTime;
+    if (typeof param.cancelScheduledValues === 'function') param.cancelScheduledValues(now);
+    param.setValueAtTime(vol, now);
+    param.value = vol;
+  } catch (e) { }
+  return true;
+}
+
 // フォーク解決結果と重ね聴きモードをイベントごとに覚えて、
 // フィード再描画後もボタンとロール表示を引き継ぐ
 const _forkCardCache = new Map(); // eventId -> { song, mode }

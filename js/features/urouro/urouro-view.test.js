@@ -4311,6 +4311,118 @@ describe('urouro-view', () => {
     }
   });
 
+  it('ジュークボックス音量スライダー: 初期45%・変更時に保存され再生中の音量も即時反映・0%でミュート扱いになる', async () => {
+    const myPk = '8'.repeat(64);
+    localStorage.setItem('pubkey', myPk);
+    localStorage.setItem('appSettings', JSON.stringify({ famicomSfx: true }));
+    const prevAudioContext = window.AudioContext;
+    const gainNodes = [];
+    class FakeAudioContext {
+      constructor() {
+        this.currentTime = 0;
+        this.state = 'running';
+        this.destination = {};
+      }
+      resume() { return Promise.resolve(); }
+      createOscillator() {
+        return {
+          type: 'square',
+          frequency: { value: 440, setValueAtTime() {} },
+          connect() {},
+          start() {},
+          stop() {},
+          disconnect() {}
+        };
+      }
+      createGain() {
+        const g = {
+          gain: {
+            value: 1,
+            setValueAtTime: vi.fn((v) => { g.gain.value = v; }),
+            cancelScheduledValues: vi.fn(),
+            linearRampToValueAtTime: vi.fn()
+          },
+          connect() {},
+          disconnect() {}
+        };
+        gainNodes.push(g);
+        return g;
+      }
+      createBuffer() { return { getChannelData: () => new Float32Array(1) }; }
+      createBufferSource() { return { buffer: null, loop: false, connect() {}, start() {}, stop() {}, disconnect() {} }; }
+    }
+    window.AudioContext = FakeAudioContext;
+    const { sanitizeSfxSong, stopSfxSongPlayback, _resetSfxSongForTest } =
+      await import('../../utils/sfx-song.js');
+    const { _resetFamicomSfxForTest } = await import('../../utils/famicom-sfx.js');
+    const state = makeState({ pubkey: myPk });
+    const sm = makeSettingsManager({ famicomSfx: true });
+    getAppState.mockReturnValue(state);
+    getSettingsManager.mockReturnValue(sm);
+    initUrouroView(document.getElementById('feed-urouro'), state, sm);
+    resumeUrouroView();
+    const view = _getUrouroControllerForTest();
+    _resetSfxSongForTest();
+    _resetFamicomSfxForTest();
+    try {
+      const jukeSong = sanitizeSfxSong({
+        version: 1, title: '音量テスト曲', bpm: 120, loop: true,
+        tracks: [{ wave: 'square', volume: 0.1, steps: [['C5', 4]] }]
+      });
+      view._enqueueJukebox({ naddr: 'naddr1voltest', title: '音量テスト曲', song: jukeSong, by: myPk, own: true });
+      const masterGain = gainNodes[0];
+      expect(masterGain.gain.value).toBe(0.45);
+
+      view._renderJukeboxPanel();
+      const modeBtns = view.jukeboxPanelEl.querySelectorAll('.urouro-jukebox-mode');
+      expect(modeBtns.length).toBe(2);
+      const slider = view.jukeboxPanelEl.querySelector('#urouro-jukebox-volume');
+      const valEl = view.jukeboxPanelEl.querySelector('.urouro-jukebox-volume-value');
+      expect(slider).not.toBeNull();
+      expect(slider.value).toBe('45');
+      expect(valEl.textContent).toBe('45%');
+
+      slider.value = '80';
+      slider.dispatchEvent(new Event('input', { bubbles: true }));
+      expect(valEl.textContent).toBe('80%');
+      expect(masterGain.gain.value).toBe(0.8);
+      expect(JSON.parse(localStorage.getItem('urouro-jukebox')).volume).toBe(0.8);
+      const jukeboxIcon = () => view.jukeboxBtnEl.querySelector('.urouro-btn-icon')?.dataset.icon;
+      expect(jukeboxIcon()).toBe('icon/music.png');
+
+      // 0% でミュートアイコンに切り替わり、他人のリクエスト取得もスキップされる
+      slider.value = '0';
+      slider.dispatchEvent(new Event('input', { bubbles: true }));
+      expect(valEl.textContent).toBe('0%');
+      expect(masterGain.gain.value).toBe(0);
+      expect(jukeboxIcon()).toBe('icon/mute.png');
+      const fetchSpy = vi.spyOn(view, '_fetchJukeboxSong');
+      view._onRemoteJukebox('f'.repeat(64), 'naddr1remote');
+      expect(fetchSpy).not.toHaveBeenCalled();
+
+      // 5% に戻すと元のアイコンに戻る
+      slider.value = '5';
+      slider.dispatchEvent(new Event('input', { bubbles: true }));
+      expect(jukeboxIcon()).toBe('icon/music.png');
+
+      // リロード相当で保存値が復元され、範囲外の値はクランプ、旧 mode:'off' は volume:0 に移行される
+      localStorage.setItem('urouro-jukebox', JSON.stringify({ mode: 'others', volume: 1.8, history: [], saved: [] }));
+      view._jukeboxState = null;
+      expect(view._ensureJukeboxState().volume).toBe(1);
+
+      localStorage.setItem('urouro-jukebox', JSON.stringify({ mode: 'off', volume: 0.5, history: [], saved: [] }));
+      view._jukeboxState = null;
+      expect(view._ensureJukeboxState().mode).toBe('others');
+      expect(view._ensureJukeboxState().volume).toBe(0);
+    } finally {
+      stopSfxSongPlayback();
+      _resetSfxSongForTest();
+      _resetFamicomSfxForTest();
+      window.AudioContext = prevAudioContext;
+      if (view._jukeboxAdvanceTimer) { clearTimeout(view._jukeboxAdvanceTimer); view._jukeboxAdvanceTimer = null; }
+    }
+  });
+
   it('うろずもうBGM: ステージ1〜5・乱入・勝利・エンディング・コンティニュー・ゲームオーバーが状態に連動する', async () => {
     const myPk = '9'.repeat(64);
     const otherPk = 'a'.repeat(64);
@@ -6404,7 +6516,7 @@ it('resizes history overlay by dragging its top handle within min/max', () => {
     expect(iconSrc(jukeboxBtn)).toBe('icon/headphones.png');
     expect(iconSrc(stopBtn)).toBe('icon/skip.png');
 
-    controller._ensureJukeboxState().mode = 'off';
+    controller._ensureJukeboxState().volume = 0;
     controller._jukeboxQueue = [];
     controller._syncJukeboxUi();
     expect(iconSrc(jukeboxBtn)).toBe('icon/mute.png');

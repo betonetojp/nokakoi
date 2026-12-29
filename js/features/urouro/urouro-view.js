@@ -174,10 +174,14 @@ import {
   stopSfxSongPlayback,
   isSfxSongPlaybackWithButton,
   fadeOutSfxSongPlayback,
+  setSfxSongPlaybackVolume,
   resolveSfxSongFork,
   fetchSfxSongEventById
 } from '../../utils/sfx-song.js';
 import { sanitizeUrlCandidate } from '../../utils/sanitize-url.js';
+
+// ジュークボックスの初期音量（うろずもうBGMと同じ基準）
+const JUKEBOX_DEFAULT_VOLUME = 0.45;
 
 // うろずもうのアトラクト（放置時のNPC同士の無音デモ）
 const SUMO_ATTRACT_IDLE_MS = 8_000;
@@ -634,7 +638,6 @@ const FALLBACK_TEXT = {
   'urouro.jukebox.clearQueue': 'キューをクリア',
   'urouro.jukebox.mode.others': 'みんなの曲も流す',
   'urouro.jukebox.mode.own': '自分の曲だけ',
-  'urouro.jukebox.mode.off': '流さない',
   'urouro.jukebox.history': '履歴',
   'urouro.jukebox.saved': '保存した曲',
   'urouro.jukebox.save': '保存',
@@ -648,6 +651,7 @@ const FALLBACK_TEXT = {
   'urouro.jukebox.addSong': '曲を入れる',
   'urouro.jukebox.loading': '読み込み中…',
   'urouro.jukebox.error.sfxOff': '「8-bit 効果音を鳴らす」がオフだよ',
+  'urouro.jukebox.volume': '音量',
   'urouro.notifications.title': '通知',
   'urouro.notifications.empty': '通知はまだないよ',
   'urouro.notifications.fetchPast': '過去の通知を取得',
@@ -8895,9 +8899,17 @@ class UrouroController {
     try {
       parsed = JSON.parse(localStorage.getItem('urouro-jukebox') || 'null');
     } catch (_e) { }
-    const mode = parsed && ['others', 'own', 'off'].includes(parsed.mode) ? parsed.mode : 'others';
+    const legacyOff = !!(parsed && parsed.mode === 'off');
+    const mode = parsed && ['others', 'own'].includes(parsed.mode) ? parsed.mode : 'others';
+    const rawVol = legacyOff
+      ? 0
+      : (parsed && typeof parsed.volume === 'number' && Number.isFinite(parsed.volume)
+        ? parsed.volume
+        : JUKEBOX_DEFAULT_VOLUME);
+    const volume = Math.round(Math.min(1, Math.max(0, rawVol)) * 20) / 20;
     this._jukeboxState = {
       mode,
+      volume,
       history: sanitizeList(parsed && parsed.history, true),
       saved: sanitizeList(parsed && parsed.saved, false)
     };
@@ -9051,8 +9063,7 @@ class UrouroController {
     this._saveJukeboxState();
     const started = this.jukeboxPlayBtnEl
       ? startSfxSongPlayback(entry.song, this.jukeboxPlayBtnEl, {
-        // 広場のBGMとして控えめな音量
-        volume: 0.1,
+        volume: state.volume,
         onEnded: () => {
           if (this._jukeboxCurrent !== entry) return;
           this._jukeboxCurrent = null;
@@ -9138,18 +9149,21 @@ class UrouroController {
     if (queued) {
       this._markTutorialCounter('jukeboxRequests');
       // リクエスト時のモードで振り分ける（曲名・作者は含めない）。
-      // 「流さない」モードのリクエストはどちらにも数えない
-      const jukeboxMode = this._ensureJukeboxState().mode;
-      if (jukeboxMode === 'others') this._bumpCounter('jukeboxRequestsAll');
-      else if (jukeboxMode === 'own') this._bumpCounter('jukeboxRequestsMine');
+      // 音量0%のリクエストはどちらにも数えない
+      const jukeboxState = this._ensureJukeboxState();
+      if (jukeboxState.volume > 0) {
+        if (jukeboxState.mode === 'others') this._bumpCounter('jukeboxRequestsAll');
+        else if (jukeboxState.mode === 'own') this._bumpCounter('jukeboxRequestsMine');
+      }
       this._jukeboxInputValue = '';
       const inputEl = this.jukeboxPanelEl
         ? this.jukeboxPanelEl.querySelector('.urouro-jukebox-input') : null;
       if (inputEl) inputEl.value = '';
     }
-    // 放流は「みんなの曲も流す」のときだけ。🎧自分の曲だけ／🔇流さないは自分の耳だけ
+    // 放流は「みんなの曲も流す」かつ音量>0のときだけ。🎧自分の曲だけ／音量0%は自分の耳だけ
+    const jukeboxState = this._ensureJukeboxState();
     if (queued && myPubkey && !this._isReadOnly()
-      && this._ensureJukeboxState().mode === 'others') {
+      && jukeboxState.mode === 'others' && jukeboxState.volume > 0) {
       this._performAction('jukebox', [['naddr', parsed.naddr]]);
     }
     this._syncJukeboxUi();
@@ -9158,7 +9172,8 @@ class UrouroController {
   _onRemoteJukebox(pk, naddr) {
     const myPubkey = getCurrentPubkey(this.state || getAppState());
     if (!pk || pk === myPubkey) return;
-    if (this._ensureJukeboxState().mode !== 'others') return;
+    const jukeboxState = this._ensureJukeboxState();
+    if (jukeboxState.mode !== 'others' || jukeboxState.volume === 0) return;
     if (!isFamicomSfxEnabled()) return;
     if (this._jukeboxHas(naddr)) return;
     const now = Date.now();
@@ -9168,7 +9183,8 @@ class UrouroController {
     if (!parsed) return;
     this._fetchJukeboxSong(parsed).then((found) => {
       if (!found || !this.active) return;
-      if (this._ensureJukeboxState().mode !== 'others') return;
+      const latest = this._ensureJukeboxState();
+      if (latest.mode !== 'others' || latest.volume === 0) return;
       this._enqueueJukebox({
         naddr: parsed.naddr,
         title: found.title,
@@ -9180,16 +9196,21 @@ class UrouroController {
     }).catch(() => { });
   }
 
+  _syncJukeboxBtnIcon() {
+    if (!this.jukeboxBtnEl) return;
+    const state = this._ensureJukeboxState();
+    const iconSrc = state.volume === 0
+      ? 'icon/mute.png'
+      : state.mode === 'own'
+        ? 'icon/headphones.png'
+        : 'icon/music.png';
+    setPlazaIcon(this.jukeboxBtnEl, iconSrc);
+  }
+
   _syncJukeboxUi() {
     if (this.jukeboxBtnEl) {
       this.jukeboxBtnEl.classList.toggle('is-playing', !!this._jukeboxCurrent);
-      const mode = this._ensureJukeboxState().mode;
-      const iconSrc = mode === 'off'
-        ? 'icon/mute.png'
-        : mode === 'own'
-          ? 'icon/headphones.png'
-          : 'icon/music.png';
-      setPlazaIcon(this.jukeboxBtnEl, iconSrc);
+      this._syncJukeboxBtnIcon();
       const jukeboxTitle = tr('urouro.jukebox.title');
       this.jukeboxBtnEl.title = jukeboxTitle;
       this.jukeboxBtnEl.setAttribute('aria-label', jukeboxTitle);
@@ -9219,9 +9240,12 @@ class UrouroController {
       }
     }
     if (!this.jukeboxPanelEl || this.jukeboxPanelEl.hidden) return;
-    // 入力中はパネルを作り直さない（フォーカスと入力内容を守る）
+    // 入力中・音量操作中はパネルを作り直さない（フォーカスと操作状態を守る）
     const active = typeof document !== 'undefined' ? document.activeElement : null;
-    if (active && active.classList && active.classList.contains('urouro-jukebox-input')) {
+    if (active && active.classList && (
+      active.classList.contains('urouro-jukebox-input')
+      || active.classList.contains('urouro-jukebox-range')
+    )) {
       const nowEl = this.jukeboxPanelEl.querySelector('.urouro-jukebox-now');
       if (nowEl) nowEl.innerHTML = this._jukeboxNowHtml();
       return;
@@ -9464,7 +9488,7 @@ class UrouroController {
 
     const modeRow = document.createElement('div');
     modeRow.className = 'urouro-jukebox-modes';
-    for (const mode of ['others', 'own', 'off']) {
+    for (const mode of ['others', 'own']) {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = `urouro-jukebox-mode${state.mode === mode ? ' is-active' : ''}`;
@@ -9477,8 +9501,44 @@ class UrouroController {
       });
       modeRow.appendChild(btn);
     }
-    // 設定（モード）の下に「曲を入れる」アコーディオンを置く
+    // 設定（モード）の下に音量スライダーと「曲を入れる」アコーディオンを置く
     panel.insertBefore(modeRow, formToggle);
+
+    const volField = document.createElement('div');
+    volField.className = 'urouro-jukebox-volume';
+    const volRow = document.createElement('div');
+    volRow.className = 'urouro-jukebox-volume-row';
+    const volLabel = document.createElement('label');
+    volLabel.setAttribute('for', 'urouro-jukebox-volume');
+    volLabel.textContent = tr('urouro.jukebox.volume');
+    const volValue = document.createElement('span');
+    volValue.className = 'urouro-jukebox-volume-value';
+    const volPct = Math.round(state.volume * 100);
+    volValue.textContent = `${volPct}%`;
+    volRow.appendChild(volLabel);
+    volRow.appendChild(volValue);
+    const volInput = document.createElement('input');
+    volInput.id = 'urouro-jukebox-volume';
+    volInput.className = 'urouro-jukebox-range';
+    volInput.type = 'range';
+    volInput.min = '0';
+    volInput.max = '100';
+    volInput.step = '5';
+    volInput.value = String(volPct);
+    volInput.addEventListener('input', (e) => {
+      e.stopPropagation();
+      const wasMuted = state.volume === 0;
+      const pct = Math.min(100, Math.max(0, Number(volInput.value) || 0));
+      const volume = Math.round(pct) / 100;
+      state.volume = volume;
+      volValue.textContent = `${Math.round(volume * 100)}%`;
+      if (this.jukeboxPlayBtnEl) setSfxSongPlaybackVolume(this.jukeboxPlayBtnEl, volume);
+      if (wasMuted !== (volume === 0)) this._syncJukeboxBtnIcon();
+      this._saveJukeboxState();
+    });
+    volField.appendChild(volRow);
+    volField.appendChild(volInput);
+    panel.insertBefore(volField, formToggle);
 
     if (this._jukeboxTab == null) {
       this._jukeboxTab = state.saved.length === 0 && state.history.length > 0 ? 'history' : 'saved';
