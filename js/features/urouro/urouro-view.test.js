@@ -2446,6 +2446,18 @@ describe('urouro-view', () => {
     expect(enDict['urouro.sumo.npc1']).toBe('Maegashira Uromaru');
     expect(enDict['urouro.sumo.npc5']).toBe('Yokozuna Uro-no-Fuji');
     expect(jaDict['urouro.sumo.npc5']).toBe('横綱うろの富士');
+    expect(enDict['urouro.sumo.npcRank1']).toBe('Maegashira');
+    expect(enDict['urouro.sumo.npcRank2']).toBe('Komusubi');
+    expect(enDict['urouro.sumo.npcRank3']).toBe('Sekiwake');
+    expect(enDict['urouro.sumo.npcRank4']).toBe('Ozeki');
+    expect(enDict['urouro.sumo.npcRank5']).toBe('Yokozuna');
+    expect(jaDict['urouro.sumo.npcRank1']).toBe('前頭');
+    expect(jaDict['urouro.sumo.npcRank2']).toBe('小結');
+    expect(jaDict['urouro.sumo.npcRank3']).toBe('関脇');
+    expect(jaDict['urouro.sumo.npcRank4']).toBe('大関');
+    expect(jaDict['urouro.sumo.npcRank5']).toBe('横綱');
+    // ネームプレートは階級のみ（フルネームは上のステージ表示）
+    expect(view.sumoPanelEl.querySelector('.urouro-sumo-name-plate.is-b .urouro-sumo-name-text')?.textContent).toBe('前頭');
     expect(view.sumoPanelEl.querySelectorAll('[data-sumo="quit"]').length).toBe(1);
     expect(view.sumoPanelEl.querySelector('[data-sumo="challenge"]')).toBeNull();
     // 力士はうろびと姿（顔＋体＋まわし）、NPCは番付の格で小さめ＋髷
@@ -3363,8 +3375,8 @@ describe('urouro-view', () => {
       view._openSumoPanel();
       expect(view.sumoPanelEl.querySelector('.urouro-sumo-dohyo')).not.toBeNull();
       expect(view.sumoPanelEl.textContent).toContain('土俵を探しています');
-      expect(view.sumoPanelEl.textContent).toContain('小結ころ丸');
-      expect(view.sumoPanelEl.textContent).toContain('大関つよ丸');
+      expect(view.sumoPanelEl.textContent).toContain('小結');
+      expect(view.sumoPanelEl.textContent).toContain('大関');
       // 筐体が無ければ土俵と一緒にコイン確認
       vi.advanceTimersByTime(2500);
       expect(view.sumoPanelEl.querySelector('.urouro-sumo-dohyo')).not.toBeNull();
@@ -4053,6 +4065,8 @@ describe('urouro-view', () => {
     expect(view.sumoPanelEl.querySelector('.urouro-sumo-mode-tag')).not.toBeNull();
     expect(view.sumoPanelEl.querySelector('.urouro-sumo-name-plate.is-a')).not.toBeNull();
     expect(view.sumoPanelEl.querySelector('.urouro-sumo-name-plate.is-b')).not.toBeNull();
+    expect(view.sumoPanelEl.querySelector('.urouro-sumo-name-plate.is-a .urouro-sumo-name-text')?.textContent).toBe('小結');
+    expect(view.sumoPanelEl.querySelector('.urouro-sumo-name-plate.is-b .urouro-sumo-name-text')?.textContent).toBe('大関');
     expect(view.sumoPanelEl.querySelector('.urouro-sumo-arena .urouro-sumo-dohyo')).not.toBeNull();
     expect(view.sumoPanelEl.querySelector('.urouro-sumo-deck')).not.toBeNull();
 

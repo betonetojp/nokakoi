@@ -273,6 +273,11 @@ const FALLBACK_TEXT = {
   'urouro.sumo.npc3': '関脇ぼよ丸',
   'urouro.sumo.npc4': '大関つよ丸',
   'urouro.sumo.npc5': '横綱うろの富士',
+  'urouro.sumo.npcRank1': '前頭',
+  'urouro.sumo.npcRank2': '小結',
+  'urouro.sumo.npcRank3': '関脇',
+  'urouro.sumo.npcRank4': '大関',
+  'urouro.sumo.npcRank5': '横綱',
   'urouro.sumo.fee': '🪙 {n}ウーロ',
   'urouro.sumo.coinConfirm': '勝負開始（{n}ウーロ）',
   'urouro.sumo.coinConfirmJoin': '乱入する（{n}ウーロ）',
@@ -3895,6 +3900,12 @@ class UrouroController {
     return tr(`urouro.sumo.npc${st.stage}`);
   }
 
+  _sumoNpcRank(stage) {
+    // 狭いネームプレートは階級のみ表示する（フルネームは上のステージ表示にある）
+    const st = sumoNpcStage(stage || this._sumoStage || 1);
+    return tr(`urouro.sumo.npcRank${st.stage}`);
+  }
+
   _sumoDisplayName(pk) {
     if (pk === SUMO_NPC_ID) return this._sumoNpcName();
     if (this._sumoNames && this._sumoNames[pk]) return this._sumoNames[pk];
@@ -5398,7 +5409,8 @@ class UrouroController {
       const match = displayMatch;
       const [a, b] = match.players;
       const displayNameOf = (pk, idx) => displayStages
-        ? this._sumoNpcName(displayStages[idx]) : nameOf(pk);
+        ? this._sumoNpcRank(displayStages[idx])
+        : (pk === SUMO_NPC_ID ? this._sumoNpcRank(this._sumoStage || 1) : nameOf(pk));
       const tagA = displayStages ? 'CPU' : (a === SUMO_NPC_ID ? 'CPU' : '1P');
       const tagB = displayStages ? 'CPU' : (b === SUMO_NPC_ID ? 'CPU' : '2P');
       html += `<div class="urouro-sumo-names">`
