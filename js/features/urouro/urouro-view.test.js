@@ -2979,8 +2979,15 @@ describe('urouro-view', () => {
     view._onSumoMatchFinished();
     expect(view._equipment.uro.earned).toBe(15);
     expect(sfxKinds.filter(k => k === 'urouroSumoReward').length).toBe(1);
-    // クリア画面には「勝負開始！」を出さず、パネルタップでクリア演出を閉じてデモ＋確認へ戻る
+    // クリア直後の勝利ジングル中は誤タップで閉じない
     expect(view.sumoPanelEl.querySelector('[data-sumo="again"]')).toBeNull();
+    expect(view._resolveSumoBgmCue()?.id).toBe('victory');
+    view.sumoPanelEl.querySelector('.urouro-sumo-scroll').click();
+    expect(view.sumoPanelEl.querySelector('.urouro-sumo-cleared')).not.toBeNull();
+    // ジングル終了後はパネルタップでクリア演出を閉じてデモ＋確認へ戻る
+    view._sumoStopClearFanfare();
+    view._renderSumoPanel();
+    expect(view._resolveSumoBgmCue()?.id).toBe('ending');
     view.sumoPanelEl.querySelector('.urouro-sumo-scroll').click();
     expect(view.sumoPanelEl.textContent).toContain('勝負開始（2ウーロ）');
     expect(view.sumoPanelEl.textContent).not.toContain('クリア報酬');
@@ -4074,36 +4081,57 @@ describe('urouro-view', () => {
     const sfx = [];
     view._playSumoSfx = (kind) => sfx.push(kind);
 
-    view._openSumoPanel();
-    view._sumoStartCabinet();
-    view._sumoRunStats = { totalTurns: 20, continues: 0, pvpWins: 1 };
-    view._sumoStage = 5;
-    view._sumoMatch = { ...view._sumoMatch, finished: true, winner: 0, kimarite: 'throw' };
-    view._onSumoMatchFinished();
-    view._renderSumoPanel();
-    expect(sfx).toContain('urouroSumoClear');
-    const card = view.sumoPanelEl.querySelector('.urouro-sumo-clear-card');
-    expect(card).not.toBeNull();
-    expect(card.textContent).toContain('CONGRATULATIONS!');
-    expect(card.textContent).toContain('RANK S');
-    expect(card.textContent).toContain('総ターン 20');
-    expect(card.textContent).toContain('ノーコンティニュー！');
-    expect(card.textContent).toContain('乱入撃退 1勝');
-    expect(card.querySelectorAll('.urouro-sumo-clear-slot').length).toBe(5);
-    expect(card.querySelectorAll('.urouro-sumo-clear-slot svg.urouro-sumo-npc-pixel').length).toBe(5);
-    expect(card.querySelectorAll('.urouro-sumo-clear-ko').length).toBe(5);
-    expect(view.sumoPanelEl.querySelector('[data-sumo="again"]')).toBeNull();
-    expect(view.sumoPanelEl.querySelector('.urouro-sumo-scroll.is-clear-tap')).not.toBeNull();
+    vi.useFakeTimers();
+    try {
+      view._openSumoPanel();
+      view._sumoStartCabinet();
+      view._sumoRunStats = { totalTurns: 20, continues: 0, pvpWins: 1 };
+      view._sumoStage = 5;
+      view._sumoMatch = { ...view._sumoMatch, finished: true, winner: 0, kimarite: 'throw' };
+      view._onSumoMatchFinished();
+      view._renderSumoPanel();
+      expect(sfx).toContain('urouroSumoClear');
+      const card = view.sumoPanelEl.querySelector('.urouro-sumo-clear-card');
+      expect(card).not.toBeNull();
+      expect(card.textContent).toContain('CONGRATULATIONS!');
+      expect(card.textContent).toContain('RANK S');
+      expect(card.textContent).toContain('総ターン 20');
+      expect(card.textContent).toContain('ノーコンティニュー！');
+      expect(card.textContent).toContain('乱入撃退 1勝');
+      expect(card.querySelectorAll('.urouro-sumo-clear-slot').length).toBe(5);
+      expect(card.querySelectorAll('.urouro-sumo-clear-slot svg.urouro-sumo-npc-pixel').length).toBe(5);
+      expect(card.querySelectorAll('.urouro-sumo-clear-ko').length).toBe(5);
+      expect(view.sumoPanelEl.querySelector('[data-sumo="again"]')).toBeNull();
+      // 勝利ジングル再生中（3秒間）はタップしても進まない
+      expect(view._resolveSumoBgmCue()?.id).toBe('victory');
+      expect(view.sumoPanelEl.querySelector('.urouro-sumo-scroll.is-clear-tap')).toBeNull();
+      card.click();
+      expect(view.sumoPanelEl.querySelector('.urouro-sumo-clear-card')).not.toBeNull();
+      expect(view._sumoCleared).toBe(true);
 
-    // クリア画面をタップすると即デモ画面（アトラクト）へ戻る
-    card.click();
-    expect(view.sumoPanelEl.querySelector('.urouro-sumo-clear-card')).toBeNull();
-    expect(view._sumoCleared).toBe(false);
-    expect(view._sumoAttractMatch).toBeTruthy();
-    expect(view._sumoAttractIdleTimer).toBeNull();
-    if (view._sumoTimer) { clearInterval(view._sumoTimer); view._sumoTimer = null; }
-    if (view._sumoProbeTimer) { clearTimeout(view._sumoProbeTimer); view._sumoProbeTimer = null; }
-    view._sumoStopAttract();
+      // 3秒経過でエンディング曲へ切り替わり、タップ復帰が有効になる
+      vi.advanceTimersByTime(3000);
+      expect(view._resolveSumoBgmCue()?.id).toBe('ending');
+      expect(view.sumoPanelEl.querySelector('.urouro-sumo-scroll.is-clear-tap')).not.toBeNull();
+
+      // 放置しても（8秒以上たっても）自動でデモ画面には戻らない
+      vi.advanceTimersByTime(15_000);
+      expect(view._sumoCleared).toBe(true);
+      expect(view._sumoAttractMatch).toBeFalsy();
+      expect(view.sumoPanelEl.querySelector('.urouro-sumo-clear-card')).not.toBeNull();
+
+      // ジングル後にクリア画面をタップすると即デモ画面（アトラクト）へ戻る
+      view.sumoPanelEl.querySelector('.urouro-sumo-clear-card').click();
+      expect(view.sumoPanelEl.querySelector('.urouro-sumo-clear-card')).toBeNull();
+      expect(view._sumoCleared).toBe(false);
+      expect(view._sumoAttractMatch).toBeTruthy();
+      expect(view._sumoAttractIdleTimer).toBeNull();
+      if (view._sumoTimer) { clearInterval(view._sumoTimer); view._sumoTimer = null; }
+      if (view._sumoProbeTimer) { clearTimeout(view._sumoProbeTimer); view._sumoProbeTimer = null; }
+      view._sumoStopAttract();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('うろずもう: 統一筐体レイアウト（HUDバー・1P/2Pネームプレート・操作デッキ）と最小高さを維持する', () => {
