@@ -857,32 +857,12 @@ body.famicom-mode.theme-light .info-hub-link:focus-visible {
   outline-offset: 2px;
 }
 
-body.famicom-mode .timeline-filter-bar {
-  border: 2px solid var(--fc-white) !important;
-  border-radius: 0 !important;
-  background: var(--fc-black) !important;
-  box-shadow: 2px 2px 0 var(--fc-black) !important;
-  -webkit-backdrop-filter: none !important;
-  backdrop-filter: none !important;
-}
-
-body.famicom-mode.theme-light .timeline-filter-bar {
-  border: 2px solid var(--fc-dark-red) !important;
-  border-radius: 0 !important;
-  background: var(--fc-cream-panel) !important;
-  box-shadow: 2px 2px 0 var(--fc-dark-red) !important;
-  -webkit-backdrop-filter: none !important;
-  backdrop-filter: none !important;
-}
-
-body.famicom-mode .timeline-filter-chip.is-active,
-body.famicom-mode .timeline-filter-toggle.is-active {
+body.famicom-mode .search-toggle.is-active {
   border-color: var(--fc-gold) !important;
   color: var(--fc-gold) !important;
 }
 
-body.famicom-mode.theme-light .timeline-filter-chip.is-active,
-body.famicom-mode.theme-light .timeline-filter-toggle.is-active {
+body.famicom-mode.theme-light .search-toggle.is-active {
   border-color: var(--fc-red) !important;
   background-color: #fff0f3 !important;
   color: var(--fc-red) !important;

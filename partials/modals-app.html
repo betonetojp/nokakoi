@@ -504,3 +504,24 @@
       <div class="muted mt-8" id="zapStatus"></div>
     </div>
   </div>
+
+  <!-- 投稿検索モーダル（Argus / search.yabu.me） -->
+  <div id="searchModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="searchModalTitle" hidden>
+    <div class="modal-body panel search-modal-body">
+      <h2 id="searchModalTitle" class="search-modal-visually-hidden" data-i18n="search.title">投稿を検索</h2>
+      <form id="searchModalForm" class="search-modal-form">
+        <input type="search" id="searchModalInput" class="search-modal-input" autocomplete="off" spellcheck="false" enterkeyhint="search" data-i18n-placeholder="search.placeholder" placeholder="キーワードで投稿を検索" data-i18n-aria-label="search.placeholder" aria-label="キーワードで投稿を検索" data-i18n-title="search.hint" title="search.yabu.me（Argus）で全体から探します。スペース区切りはAND、-語で除外、#タグも使えます。">
+        <button type="submit" id="searchModalSubmit" data-i18n="search.button">検索</button>
+        <button id="searchModalClose" class="secondary modal-close search-modal-close" type="button" data-i18n-aria-label="search.close" data-i18n-title="search.close" title="検索を閉じる">✕</button>
+      </form>
+      <div class="search-modal-subrow">
+        <div class="search-modal-sort" role="radiogroup" data-i18n-aria-label="search.sort_label" aria-label="並び替え">
+          <button type="button" class="search-modal-sort-btn is-active" data-sort="newest" role="radio" aria-checked="true" data-i18n="search.sort_newest">新しい順</button>
+          <button type="button" class="search-modal-sort-btn" data-sort="relevance" role="radio" aria-checked="false" data-i18n="search.sort_relevance">関連度順</button>
+          <button type="button" class="search-modal-sort-btn" data-sort="top" role="radio" aria-checked="false" data-i18n="search.sort_top">反応順</button>
+        </div>
+        <div id="searchModalStatus" class="muted search-modal-status" aria-live="polite"></div>
+      </div>
+      <div id="searchModalResults" class="search-modal-results"></div>
+    </div>
+  </div>

@@ -48,7 +48,7 @@
         <button id="nsecLoginBtn" class="secondary" type="button" hidden data-i18n="login.nsec">nsec</button>
         <button id="nip46LoginBtn" class="secondary" type="button" hidden data-i18n="login.nip46">NIP-46</button>
         <button id="loginBtn" class="secondary" type="button" hidden data-i18n="login.nip07">NIP-07</button>
-        <button id="timelineFilterToggleBtn" class="secondary timeline-filter-toggle" type="button" aria-expanded="false" aria-controls="timelineFilterBar" data-i18n-title="timelineFilter.open_title" data-i18n-aria-label="timelineFilter.open_title" title="表示中の投稿を絞り込み (/)"><img src="icon/search.png" alt="" class="icon-btn" aria-hidden="true"></button>
+        <button id="searchToggleBtn" class="secondary search-toggle" type="button" aria-expanded="false" aria-controls="searchModal" data-i18n-title="search.open_title" data-i18n-aria-label="search.open_title" title="投稿を検索 (/)"><img src="icon/search.png" alt="" class="icon-btn" aria-hidden="true"></button>
         <button id="userInfo" class="muted" type="button" data-i18n-title="account.modal.title" title="アカウント管理"></button>
       </nav>
     </div>
@@ -613,12 +613,6 @@
       </div>
     </section>
 
-    <section id="timelineFilterBar" class="timeline-filter-bar" hidden>
-      <input type="text" id="timelineFilterInput" class="timeline-filter-input" autocomplete="off" spellcheck="false" data-i18n-placeholder="timelineFilter.placeholder" placeholder="表示中の投稿を絞り込み（スペース区切り・#タグ可）" data-i18n-aria-label="timelineFilter.placeholder" aria-label="表示中の投稿を絞り込み">
-      <button type="button" id="timelineFilterMediaBtn" class="secondary timeline-filter-chip" aria-pressed="false" data-i18n="timelineFilter.media_only">メディアのみ</button>
-      <span id="timelineFilterCount" class="timeline-filter-count muted" aria-live="polite"></span>
-      <button type="button" id="timelineFilterCloseBtn" class="secondary timeline-filter-close" data-i18n-aria-label="timelineFilter.close" data-i18n-title="timelineFilter.close" title="絞り込みを閉じる">✕</button>
-    </section>
 
     <section id="feeds">
       <div id="feed-urouro" class="feed"></div>

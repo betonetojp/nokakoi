@@ -426,10 +426,8 @@ export function activateTab(tabOrId, settingsManager, options = {}) {
         if (typeof document === 'undefined') return;
         const tabsBar = document.querySelector('.tabs');
         const tabsBarHeight = tabsBar ? tabsBar.getBoundingClientRect().height : 0;
-        const filterBar = document.getElementById('timelineFilterBar');
-        const filterBarHeight = (filterBar && !filterBar.hidden) ? filterBar.getBoundingClientRect().height : 0;
         try {
-          const top = Math.max(0, targetFeed.getBoundingClientRect().top + window.scrollY - tabsBarHeight - filterBarHeight);
+          const top = Math.max(0, targetFeed.getBoundingClientRect().top + window.scrollY - tabsBarHeight);
           window.scrollTo({ top, behavior: 'auto' });
         } catch (e) { }
       }, 50);

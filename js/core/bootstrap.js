@@ -32,7 +32,7 @@ import { setupPostLinkUI, updatePostLinkButtonAndModal } from '../features/post/
 import { setupEhagakiPublicChatsPicker } from '../ui/ehagaki-public-chats-picker.js';
 import { t, detectBrowserLang, initI18n, applyTranslations } from '../utils/i18n.js';
 import { setupKeyboardShortcuts } from '../ui/keyboard-shortcuts.js';
-import { setupTimelineFilter } from '../ui/timeline-filter.js';
+import { setupSearchModal, closeSearchModal } from '../ui/search-modal.js';
 import { setupShortcutHelpModal } from '../ui/modals/shortcut-help.js';
 import { initFeedRenderer, renderFeed } from '../features/timeline/feed-renderer.js';
 import { shouldConnectOmochatOnBoot } from '../features/timeline/omochat-lifecycle.js';
@@ -498,10 +498,22 @@ export async function initApp() {
     console.warn('[Main] setupKeyboardShortcuts に失敗', e);
   }
 
+
   try {
-    setupTimelineFilter();
+    setupSearchModal({
+      state,
+      nip19,
+      getSettings: () => settings,
+      settingsManager,
+      reactToEvent: (ev, sym) => reactToEvent(state, ev, sym),
+      replyToEvent: (ev) => {
+        closeSearchModal();
+        setReplyTarget(state, ev, nip19);
+      },
+      repostEvent: (ev) => repostEvent(state, ev)
+    });
   } catch (e) {
-    console.warn('[Main] setupTimelineFilter に失敗', e);
+    console.warn('[Main] setupSearchModal に失敗', e);
   }
 
   try {

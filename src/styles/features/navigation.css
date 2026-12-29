@@ -97,75 +97,107 @@ body.no-glass-effect .scroll-to-top:hover {
   }
 }
 
-/* ===============================
-   ローカルタイムライン絞り込みバー
-   =============================== */
-.event.feed-filter-hidden {
-  display: none !important;
-}
-
-.timeline-filter-toggle {
+/* 上部バーの投稿検索ボタン */
+.search-toggle {
   display: inline-flex;
   align-items: center;
   justify-content: center;
 }
 
-.timeline-filter-toggle.is-active {
-  border-color: var(--accent) !important;
-  color: var(--accent) !important;
-  background: var(--accent-muted) !important;
-}
+/* ===============================
+   投稿検索モーダル（Argus）
+   =============================== */
+#searchModal { z-index: 240; }
 
-.timeline-filter-bar {
-  position: sticky;
-  top: var(--timeline-filter-top, 46px);
-  z-index: 9;
+.search-modal-body {
   display: flex;
-  align-items: center;
-  flex-wrap: wrap;
+  flex-direction: column;
+  width: min(640px, calc(100% - 24px));
+  max-width: 640px;
+  overflow: hidden;
+}
+
+.search-modal-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.search-modal-form {
+  display: flex;
   gap: 6px;
-  padding: 8px 10px;
-  margin: 0 0 6px;
-  scroll-margin-top: calc(var(--timeline-filter-top, 46px) + 6px);
-  background: var(--tab-bg);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  -webkit-backdrop-filter: blur(16px) saturate(180%);
-  backdrop-filter: blur(16px) saturate(180%);
+  align-items: stretch;
 }
 
-body.no-glass-effect .timeline-filter-bar {
-  background: var(--panel);
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-}
-
-.timeline-filter-input {
-  flex: 1 1 180px;
+.search-modal-input {
+  flex: 1 1 auto;
   min-width: 0;
   padding: 6px 10px;
-  font-size: 0.9rem;
+  font-size: 1rem;
 }
 
-.timeline-filter-chip {
-  padding: 5px 10px;
-  font-size: 0.82rem;
-  white-space: nowrap;
+.search-modal-close {
+  flex: 0 0 auto;
+  padding-inline: 10px;
 }
 
-.timeline-filter-chip.is-active {
-  border-color: var(--accent);
-  color: var(--accent);
-  background: var(--accent-muted);
+/* 並び替えチップと件数を1行に収めて、上部を薄く保つ */
+.search-modal-subrow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+  margin: 6px 0 4px;
 }
 
-.timeline-filter-count {
+.search-modal-sort {
+  display: inline-flex;
+  flex: 0 0 auto;
+  border: 1px solid var(--border, rgba(128, 128, 128, 0.4));
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.search-modal-sort-btn {
+  border: 0;
+  background: transparent;
+  color: var(--text, inherit);
+  padding: 3px 10px;
   font-size: 0.8rem;
+  line-height: 1.5;
+  cursor: pointer;
+  opacity: 0.75;
+}
+
+.search-modal-sort-btn.is-active {
+  background: var(--accent, #888);
+  color: var(--accent-contrast, #fff);
+  opacity: 1;
+  font-weight: 600;
+}
+
+.search-modal-status {
+  flex: 1 1 auto;
+  min-width: 0;
+  text-align: right;
+  font-size: 0.82rem;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.timeline-filter-close {
-  padding: 4px 10px;
-  line-height: 1.2;
+.search-modal-results {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.search-modal-results .event {
+  margin-bottom: 6px;
 }

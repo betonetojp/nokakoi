@@ -2,7 +2,7 @@ import { isReadOnlyAccount } from '../core/account-manager.js';
 import { showToast } from '../utils/utils.js';
 import { t } from '../utils/i18n.js';
 import { isFeedLoading } from './reload-handler.js';
-import { openTimelineFilter, closeTimelineFilter, isTimelineFilterOpen } from './timeline-filter.js';
+import { openSearchModal } from './search-modal.js';
 import { toggleShortcutHelpModal } from './modals/shortcut-help.js';
 import { playFamicomSfx } from '../utils/famicom-sfx.js';
 
@@ -89,8 +89,7 @@ export function setupKeyboardShortcuts(state, options) {
     if (!activeFeed) return [];
     return Array.from(activeFeed.querySelectorAll('.event')).filter(el =>
       el.style.display !== 'none' &&
-      !el.classList.contains('muted-hidden') &&
-      !el.classList.contains('feed-filter-hidden')
+      !el.classList.contains('muted-hidden')
     );
   }
 
@@ -103,8 +102,7 @@ export function setupKeyboardShortcuts(state, options) {
     if (!activeFeed) return [];
     return Array.from(activeFeed.querySelectorAll('.event')).filter(el =>
       el.style.display !== 'none' &&
-      !el.classList.contains('muted-hidden') &&
-      !el.classList.contains('feed-filter-hidden')
+      !el.classList.contains('muted-hidden')
     );
   }
 
@@ -257,12 +255,6 @@ export function setupKeyboardShortcuts(state, options) {
         clearReplyTarget();
         return;
       }
-      const openModals = Array.from(document.querySelectorAll('.modal:not([hidden])'));
-      if (openModals.length === 0 && isTimelineFilterOpen()) {
-        e.preventDefault();
-        closeTimelineFilter({ clear: true });
-        return;
-      }
     }
 
     if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -280,11 +272,11 @@ export function setupKeyboardShortcuts(state, options) {
 
     if (visibleModals.some(modal => modal.id !== 'profileModal' && modal.id !== 'eventModal')) return;
 
-    // /キー: タイムライン絞り込みバーを開く
+    // /キー: 投稿検索モーダルを開く
     if (e.key === '/') {
       if (visibleModals.length > 0) return;
       e.preventDefault();
-      openTimelineFilter();
+      openSearchModal();
       return;
     }
     const isNavKey = e.key === 'w' || e.key === 'W' || e.key === 's' || e.key === 'S';
