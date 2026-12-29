@@ -5361,7 +5361,8 @@ class UrouroController {
       // 閉じるのは他のパネルと同じ右上の×（外側タップ・Escでも閉じる）
       + `<button type="button" class="urouro-sumo-close" data-sumo="close"`
       + ` aria-label="${escapeHtml(tr('urouro.sumo.close'))}">×</button>`
-      + `</span></div>`;
+      + `</span></div>`
+      + `<div class="urouro-sumo-scroll">`;
     const showStage = !cabinetConfirm && !attractMatch && match && match.players.includes(SUMO_NPC_ID);
     const showChallenger = !cabinetConfirm && !attractMatch && !!(this._sumoChallengerUntil && Date.now() < this._sumoChallengerUntil);
     // 連勝表示は対人戦中（決着後の幕間含む）だけ。NPC戦では出さない
@@ -5659,6 +5660,7 @@ class UrouroController {
     if (displayMatch) {
       html += `</div>`;
     }
+    html += `</div>`;
     this._syncSumoBgm();
     this._syncGameButtonLiveDot();
     // 残り時間だけが変わった再描画では DOM を作り直さない。250ms ごとの
@@ -5682,7 +5684,13 @@ class UrouroController {
       return;
     }
     panel._sumoHtmlSig = sig;
+    const prevBody = panel.querySelector('.urouro-sumo-scroll');
+    const prevScrollTop = prevBody ? prevBody.scrollTop : 0;
     panel.innerHTML = html;
+    if (prevScrollTop) {
+      const nextBody = panel.querySelector('.urouro-sumo-scroll');
+      if (nextBody) nextBody.scrollTop = prevScrollTop;
+    }
     panel.querySelectorAll('[data-sumo]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const act = btn.getAttribute('data-sumo');

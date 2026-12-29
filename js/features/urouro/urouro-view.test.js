@@ -6513,7 +6513,7 @@ it('resizes history overlay by dragging its top handle within min/max', () => {
     expect(gameMenu.hidden).toBe(true);
   });
 
-  it('うろずもうCSS: 横スクロールバーの一瞬表示を抑止し、arena/dohyo は overflow:hidden を使わない', () => {
+  it('うろずもうCSS: 固定ヘッダ＋内側の細い暗色スクロールバーにし、arena/dohyo は overflow:hidden を使わない', () => {
     const css = readFileSync(join(process.cwd(), 'src/styles/features/urouro.css'), 'utf8');
     const ruleBody = (selector) => {
       const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -6521,16 +6521,44 @@ it('resizes history overlay by dragging its top handle within min/max', () => {
       return m ? m[1] : '';
     };
     const panelBody = ruleBody('.urouro-sumo-panel');
+    const bodyScroll = ruleBody('.urouro-sumo-scroll');
     const queueBody = ruleBody('.urouro-sumo-queue');
     const arenaBody = ruleBody('.urouro-sumo-arena');
     const dohyoBody = ruleBody('.urouro-sumo-dohyo');
 
-    expect(panelBody).toMatch(/overflow-x:\s*hidden/);
-    expect(panelBody).toMatch(/overflow-y:\s*auto/);
+    expect(panelBody).toMatch(/overflow:\s*hidden/);
+    expect(panelBody).toMatch(/padding:\s*0\b/);
+    expect(bodyScroll).toMatch(/overflow-x:\s*hidden/);
+    expect(bodyScroll).toMatch(/overflow-y:\s*auto/);
+    expect(bodyScroll).toMatch(/scrollbar-width:\s*thin/);
     expect(queueBody).toMatch(/overflow-x:\s*hidden/);
     expect(queueBody).toMatch(/overflow-y:\s*auto/);
+    expect(queueBody).toMatch(/scrollbar-width:\s*thin/);
     expect(arenaBody).not.toMatch(/overflow:\s*hidden/);
     expect(dohyoBody).not.toMatch(/overflow:\s*hidden/);
+    // 力士の胴体クラス .urouro-sumo-body と重複しないこと
+    expect((css.match(/\.urouro-sumo-body\s*\{/g) || []).length).toBe(1);
+
+    const myPk = 'c'.repeat(64);
+    localStorage.setItem('pubkey', myPk);
+    const state = makeState({ pubkey: myPk });
+    const sm = makeSettingsManager();
+    getAppState.mockReturnValue(state);
+    getSettingsManager.mockReturnValue(sm);
+    const container = document.getElementById('feed-urouro');
+    initUrouroView(container, state, sm);
+    resumeUrouroView();
+    const view = _getUrouroControllerForTest();
+    view._openSumoPanel();
+    const panel = container.querySelector('.urouro-sumo-panel');
+    const title = panel.querySelector(':scope > .urouro-sumo-title');
+    const scrollBody = panel.querySelector(':scope > .urouro-sumo-scroll');
+    expect(title).not.toBeNull();
+    expect(scrollBody).not.toBeNull();
+    expect(scrollBody.contains(title)).toBe(false);
+    expect(scrollBody.querySelector('.urouro-sumo-arena')).not.toBeNull();
+    view._closeSumoPanel();
+    pauseUrouroView();
   });
 
   it('closes transient plaza layers one at a time in descending Z-order on whitespace click and Escape', () => {

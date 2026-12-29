@@ -478,10 +478,10 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   height: 48px;
   padding: 0;
   border-radius: 999px;
-  border: 1.5px solid rgba(250, 204, 21, 0.9);
-  background: linear-gradient(180deg, rgba(30, 27, 75, 0.95) 0%, rgba(19, 17, 46, 0.96) 100%);
-  color: #fde047;
-  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.28), 0 2px 8px rgba(245, 158, 11, 0.22), inset 0 1px 0 rgba(254, 240, 138, 0.28);
+  border: 1.5px solid rgba(252, 211, 77, 0.95);
+  background: rgba(255, 251, 235, 0.95);
+  color: #b45309;
+  box-shadow: 0 8px 24px rgba(217, 119, 6, 0.16), 0 2px 8px rgba(15, 23, 42, 0.08);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -490,13 +490,13 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
 }
 
 .urouro-shell button.urouro-game-btn:hover:not(:disabled) {
-  filter: brightness(1.08);
+  filter: brightness(1.03);
   transform: translateY(-2px);
 }
 
 .urouro-game-wrap.is-open .urouro-game-btn {
-  border-color: #fef08a;
-  box-shadow: 0 0 0 3px rgba(250, 204, 21, 0.35), 0 8px 24px rgba(15, 23, 42, 0.35), inset 0 1px 0 rgba(254, 240, 138, 0.35);
+  border-color: #f59e0b;
+  box-shadow: 0 0 0 3px rgba(251, 191, 36, 0.3), 0 8px 24px rgba(217, 119, 6, 0.2);
 }
 
 .urouro-game-btn.is-live::after {
@@ -507,9 +507,9 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   width: 9px;
   height: 9px;
   border-radius: 999px;
-  border: 1.5px solid #0f172a;
-  background: #f87171;
-  box-shadow: 0 0 0 2px rgba(250, 204, 21, 0.55);
+  border: 1.5px solid #fffbeb;
+  background: #ef4444;
+  box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.55);
   animation: urouro-game-live-pulse 1.6s ease-in-out infinite;
 }
 
@@ -553,10 +553,10 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
 }
 
 .urouro-game-item.is-arcade {
-  border-color: rgba(250, 204, 21, 0.9);
-  background: linear-gradient(180deg, rgba(22, 25, 46, 0.96) 0%, rgba(29, 26, 49, 0.96) 100%);
-  color: #fde047;
-  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.28), 0 2px 8px rgba(245, 158, 11, 0.16);
+  border-color: rgba(245, 158, 11, 0.9);
+  background: linear-gradient(180deg, rgba(254, 243, 199, 0.97) 0%, rgba(253, 230, 138, 0.95) 100%);
+  color: #78350f;
+  box-shadow: 0 8px 24px rgba(217, 119, 6, 0.16), 0 2px 8px rgba(15, 23, 42, 0.08);
 }
 
 .urouro-shell button.urouro-game-item:hover:not(:disabled) {
@@ -4371,25 +4371,23 @@ body.famicom-mode .urouro-notif-panel .event {
   width: min(320px, calc(100% - 20px));
   min-height: min(468px, calc(100% - 70px));
   max-height: calc(100% - 70px);
-  padding: 12px;
-  border: 2px solid #d4a017;
+  padding: 0;
+  border: 2px solid #d6b45a;
   border-radius: 14px;
-  background: linear-gradient(180deg, #16192e 0%, #1d1a31 58%, #141323 100%);
+  background: linear-gradient(180deg, rgba(60, 70, 106, 0.92) 0%, rgba(56, 60, 94, 0.93) 58%, rgba(44, 51, 80, 0.94) 100%);
   color: #f8fafc;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45), inset 0 0 0 1px rgba(253, 224, 71, 0.22);
+  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.22), inset 0 0 0 1px rgba(255, 255, 255, 0.16);
   text-align: center;
   z-index: 4;
-  overflow-x: hidden;
-  overflow-y: auto;
+  overflow: hidden;
   overscroll-behavior: contain;
 }
 .urouro-sumo-panel[hidden] { display: none; }
 .urouro-sumo-title {
-  margin: -12px -12px 8px;
+  margin: 0;
   padding: 8px 12px;
-  border-radius: 12px 12px 0 0;
   border-bottom: 1px solid rgba(242, 193, 78, 0.35);
-  background: linear-gradient(180deg, #0e1122 0%, #191c34 100%);
+  background: linear-gradient(180deg, rgba(40, 48, 78, 0.95) 0%, rgba(54, 63, 98, 0.94) 100%);
   font-weight: 700;
   display: flex;
   align-items: center;
@@ -4436,6 +4434,35 @@ body.famicom-mode .urouro-notif-panel .event {
 }
 .urouro-sumo-bgm-toggle[aria-pressed="false"] { opacity: 0.55; color: #94a3b8; border-color: rgba(148, 163, 184, 0.45); }
 .urouro-sumo-title-actions { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.urouro-sumo-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 8px 12px 12px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(226, 232, 240, 0.42) transparent;
+}
+.urouro-sumo-scroll::-webkit-scrollbar,
+.urouro-sumo-queue::-webkit-scrollbar {
+  width: 5px;
+}
+.urouro-sumo-scroll::-webkit-scrollbar-track,
+.urouro-sumo-queue::-webkit-scrollbar-track {
+  background: transparent;
+}
+.urouro-sumo-scroll::-webkit-scrollbar-thumb,
+.urouro-sumo-queue::-webkit-scrollbar-thumb {
+  background: rgba(226, 232, 240, 0.42);
+  border-radius: 999px;
+}
+.urouro-sumo-scroll::-webkit-scrollbar-thumb:hover,
+.urouro-sumo-queue::-webkit-scrollbar-thumb:hover {
+  background: rgba(253, 224, 71, 0.62);
+}
 /* 閉じる×は他のパネル（もちもの等）と同じ丸ボタン */
 .urouro-sumo-close {
   flex: none;
@@ -5543,6 +5570,8 @@ body.famicom-mode .urouro-notif-panel .event {
   max-height: 112px;
   overflow-x: hidden;
   overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(226, 232, 240, 0.42) transparent;
   padding: 6px 6px 4px;
   border-radius: 10px;
   background: rgba(9, 11, 22, 0.55);
