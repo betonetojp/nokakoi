@@ -6561,6 +6561,57 @@ it('resizes history overlay by dragging its top handle within min/max', () => {
     pauseUrouroView();
   });
 
+  it('うろずもう: 手を選んで再描画してもアイコン img 要素を再利用し loading=lazy を使わない', async () => {
+    const myPk = 'd'.repeat(64);
+    const otherPk = 'e'.repeat(64);
+    const myPic = 'https://example.com/me.png';
+    const queuePic = 'https://example.com/queue.png';
+    localStorage.setItem('pubkey', myPk);
+    const state = makeState({ pubkey: myPk });
+    const sm = makeSettingsManager();
+    getAppState.mockReturnValue(state);
+    getSettingsManager.mockReturnValue(sm);
+    const container = document.getElementById('feed-urouro');
+    initUrouroView(container, state, sm);
+    resumeUrouroView();
+    const view = _getUrouroControllerForTest();
+    view._ensureOwnEquipment();
+    view._equipment.uro = { earned: 10, spent: 0 };
+    view._sendSumoSignal = () => {};
+    view._sumoPics = { [myPk]: myPic, [otherPk]: queuePic };
+
+    const { createSumoMatch, SUMO_NPC_ID } = await import('./urouro-sumo.js');
+    view._openSumoPanel();
+    view._sumoMatch = createSumoMatch('img-reuse-1', myPk, SUMO_NPC_ID, 0);
+    view._sumoHands = [null, null];
+    view._sumoTurnDeadline = Date.now() + 10_000;
+    view._sumoSessionEnded = false;
+    view._sumoQueue = [{ pk: otherPk, name: '待機中', ts: 1 }];
+    view._sumoPics = { [myPk]: myPic, [otherPk]: queuePic };
+    view._renderSumoPanel();
+
+    const panel = container.querySelector('.urouro-sumo-panel');
+    const beforeFaceImg = panel.querySelector('.urouro-sumo-face img');
+    const beforeQueueImg = panel.querySelector('.urouro-sumo-queue-face');
+    expect(beforeFaceImg).not.toBeNull();
+    expect(beforeQueueImg).not.toBeNull();
+    expect(beforeFaceImg.getAttribute('loading')).toBeNull();
+    expect(beforeFaceImg.getAttribute('decoding')).toBe('sync');
+    expect(beforeQueueImg.getAttribute('loading')).toBeNull();
+    expect(beforeQueueImg.getAttribute('decoding')).toBe('sync');
+    expect(beforeQueueImg.getAttribute('referrerpolicy')).toBe('no-referrer');
+
+    // 手を選んで再描画しても同じ img 要素ノードを使い回す
+    view._sumoChooseHand('tsuppari');
+    const afterFaceImg = panel.querySelector('.urouro-sumo-face img');
+    const afterQueueImg = panel.querySelector('.urouro-sumo-queue-face');
+    expect(afterFaceImg).toBe(beforeFaceImg);
+    expect(afterQueueImg).toBe(beforeQueueImg);
+
+    view._closeSumoPanel();
+    pauseUrouroView();
+  });
+
   it('closes transient plaza layers one at a time in descending Z-order on whitespace click and Escape', () => {
     const myPk = 'a'.repeat(64);
     localStorage.setItem('pubkey', myPk);

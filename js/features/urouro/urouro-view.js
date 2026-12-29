@@ -5227,7 +5227,7 @@ class UrouroController {
       try { pic = this._resolveProfile(pk).picture || ''; } catch (_e) { pic = ''; }
     }
     if (/^https?:\/\//.test(pic)) {
-      return `<img src="${escapeHtml(pic)}" alt="" loading="lazy" referrerpolicy="no-referrer">`;
+      return `<img src="${escapeHtml(pic)}" alt="" decoding="sync" referrerpolicy="no-referrer">`;
     }
     return `<span>${escapeHtml((this._sumoDisplayName(pk) || '?').slice(0, 1))}</span>`;
   }
@@ -5265,7 +5265,7 @@ class UrouroController {
       const av = this.engine ? this.engine.avatars.get(pk) : null;
       const frame = av && av.faceFrame === 'circle' ? ' is-circle' : '';
       faceHtml = /^https?:\/\//.test(pic)
-        ? `<span class="urouro-sumo-face${frame}" style="border-color:${palette.bodyStroke}"><img src="${escapeHtml(pic)}" alt="" loading="lazy" referrerpolicy="no-referrer"></span>`
+        ? `<span class="urouro-sumo-face${frame}" style="border-color:${palette.bodyStroke}"><img src="${escapeHtml(pic)}" alt="" decoding="sync" referrerpolicy="no-referrer"></span>`
         : `<span class="urouro-sumo-face${frame}" style="background:${palette.bodyHighlight};border-color:${palette.bodyStroke}">${escapeHtml((this._sumoDisplayName(pk) || '?').slice(0, 1))}</span>`;
       const equipped = (av && av.equipment)
         || (pk === this._sumoMyPk() && this._equipment ? this._equipment.equipped : null) || {};
@@ -5612,7 +5612,7 @@ class UrouroController {
           try { pic = this._resolveProfile(e.pk).picture || ''; } catch (_e) { pic = ''; }
         }
         const face = /^https?:\/\//.test(pic)
-          ? `<img class="urouro-sumo-queue-face" src="${escapeHtml(pic)}" alt="" loading="lazy">`
+          ? `<img class="urouro-sumo-queue-face" src="${escapeHtml(pic)}" alt="" decoding="sync" referrerpolicy="no-referrer">`
           : '<span class="urouro-sumo-queue-face is-doll" aria-hidden="true">🪆</span>';
         const label = e.pk === me ? tr('urouro.sumo.you') : nameOf(e.pk);
         return `<span class="urouro-sumo-queue-chip${e.pk === me ? ' is-me' : ''}"`
@@ -5686,7 +5686,25 @@ class UrouroController {
     panel._sumoHtmlSig = sig;
     const prevBody = panel.querySelector('.urouro-sumo-scroll');
     const prevScrollTop = prevBody ? prevBody.scrollTop : 0;
+    const prevImgs = new Map();
+    panel.querySelectorAll('img').forEach((img) => {
+      const key = `${img.getAttribute('src') || ''}|${img.getAttribute('referrerpolicy') || ''}`;
+      if (!prevImgs.has(key)) prevImgs.set(key, []);
+      prevImgs.get(key).push(img);
+    });
     panel.innerHTML = html;
+    if (prevImgs.size) {
+      panel.querySelectorAll('img').forEach((img) => {
+        const key = `${img.getAttribute('src') || ''}|${img.getAttribute('referrerpolicy') || ''}`;
+        const pool = prevImgs.get(key);
+        if (pool && pool.length) {
+          const oldImg = pool.shift();
+          oldImg.className = img.className;
+          oldImg.alt = img.alt;
+          img.replaceWith(oldImg);
+        }
+      });
+    }
     if (prevScrollTop) {
       const nextBody = panel.querySelector('.urouro-sumo-scroll');
       if (nextBody) nextBody.scrollTop = prevScrollTop;
