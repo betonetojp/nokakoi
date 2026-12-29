@@ -223,7 +223,75 @@ body,
   min-height: 40px;
 }
 
-.info-hub-actions-section,
+.info-hub-section {
+  margin-bottom: 14px;
+}
+
+.info-hub-section:last-child {
+  margin-bottom: 0;
+}
+
+.info-hub-brand-card {
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+}
+
+.info-hub-brand-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.info-hub-brand-desc {
+  font-size: 0.78em;
+  line-height: 1.35;
+}
+
+.info-hub-quick-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  padding: 0;
+  margin: 8px 0 0;
+  list-style: none;
+}
+
+.info-hub-quick-link {
+  padding: 8px 10px;
+  font-size: 0.88em;
+}
+
+.info-hub-quick-link strong {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.info-hub-app-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+
+.info-hub-app-header .info-hub-section-title {
+  margin-bottom: 0;
+}
+
+.info-hub-version-inline {
+  font-size: 0.82em;
+}
+
+.info-hub-actions-section {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .info-hub-debug-section {
   border-top: 1px solid var(--border);
   display: flex;

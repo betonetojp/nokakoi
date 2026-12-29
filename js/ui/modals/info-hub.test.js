@@ -70,4 +70,21 @@ describe('info-hub modal', () => {
     expect(contentBlock).toContain('scrollbar-width: thin;');
     expect(scrollbarBlock).toContain('width: 5px;');
   });
+
+  it('keeps slimmed infoHubModal portal links, action buttons, and any-zap intact', async () => {
+    const { readFileSync } = await import('node:fs');
+    const { join } = await import('node:path');
+    const html = readFileSync(join(process.cwd(), 'partials/modals-support.html'), 'utf8');
+
+    expect(html).toContain('href="https://nokakoi.com/"');
+    expect(html).toContain('href="https://nokakoi.com/#guides"');
+    expect(html).toContain('href="https://nokakoi.com/#tools"');
+    expect(html).toContain('href="https://nokakoi.com/app/gyouza/"');
+    expect(html).toContain('href="https://github.com/betonetojp/nokakoi"');
+    expect(html).toContain('id="installAppFromInfoHubBtn"');
+    expect(html).toContain('id="openShortcutHelpFromInfoHubBtn"');
+    expect(html).toContain('id="fullReloadFromInfoHubBtn"');
+    expect(html).toContain('id="openDebugFromInfoHubBtn"');
+    expect(html).toContain('<any-zap');
+  });
 });
