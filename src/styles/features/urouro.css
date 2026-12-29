@@ -4369,7 +4369,7 @@ body.famicom-mode .urouro-notif-panel .event {
   display: flex;
   flex-direction: column;
   width: min(320px, calc(100% - 20px));
-  min-height: min(468px, calc(100% - 70px));
+  min-height: min(528px, calc(100% - 70px));
   max-height: calc(100% - 70px);
   padding: 0;
   border: 2px solid #d6b45a;
@@ -4875,8 +4875,8 @@ body.famicom-mode .urouro-notif-panel .event {
   left: 50%;
   top: 50%;
   z-index: 5;
-  width: 208px;
-  height: 136px;
+  width: 220px;
+  height: 148px;
   border: 2px solid #f2c14e;
   border-radius: 16px;
   background: rgba(16, 18, 34, 0.94);
@@ -4911,15 +4911,15 @@ body.famicom-mode .urouro-notif-panel .event {
   white-space: nowrap;
   transform: translate(-50%, -50%);
 }
-.urouro-sumo-attract-chip.is-tsuppari { left: 50%; top: 20px; border-color: #f87171; background: rgba(127, 29, 29, 0.92); color: #fee2e2; }
-.urouro-sumo-attract-chip.is-gappuri { left: 77%; top: 108px; border-color: #60a5fa; background: rgba(30, 58, 138, 0.92); color: #dbeafe; }
-.urouro-sumo-attract-chip.is-inasu { left: 23%; top: 108px; border-color: #34d399; background: rgba(6, 78, 59, 0.92); color: #d1fae5; }
+.urouro-sumo-attract-chip.is-tsuppari { left: 50%; top: 23px; border-color: #f87171; background: rgba(127, 29, 29, 0.92); color: #fee2e2; }
+.urouro-sumo-attract-chip.is-gappuri { left: 78%; top: 100px; border-color: #60a5fa; background: rgba(30, 58, 138, 0.92); color: #dbeafe; }
+.urouro-sumo-attract-chip.is-inasu { left: 22%; top: 100px; border-color: #34d399; background: rgba(6, 78, 59, 0.92); color: #d1fae5; }
 /* 中央ラベル。矢印は外周を回るので重ならない（英語 "Three-way cycle" でも）。
    地色ピルは付けず、濃い文字だけにする */
 .urouro-sumo-attract-cycle-label {
   position: absolute;
   left: 50%;
-  top: 50%;
+  top: 63px;
   z-index: 1;
   font-size: 0.78rem;
   font-weight: 800;
@@ -5384,6 +5384,35 @@ body.famicom-mode .urouro-notif-panel .event {
   line-height: 1.3;
 }
 .urouro-sumo-hands { display: flex; gap: 8px; justify-content: center; align-items: center; flex-wrap: wrap; margin: 4px 0; }
+/* デモの三すくみと同じ時計回り配置（上: つっぱり / 左: いなす / 右: がっぷり）にし、
+   下の「なにもしない」と合わせてアーケード4ボタンのダイヤ型に揃える */
+.urouro-sumo-hands:not(.urouro-sumo-subrow) {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(104px, auto));
+  justify-content: center;
+  align-items: center;
+  column-gap: 28px;
+  row-gap: 6px;
+  margin: 4px 0 2px;
+}
+.urouro-sumo-hands:not(.urouro-sumo-subrow) button.is-tsuppari {
+  grid-column: 1 / 3;
+  grid-row: 1;
+  justify-self: center;
+  min-width: 108px;
+}
+.urouro-sumo-hands:not(.urouro-sumo-subrow) button.is-inasu {
+  grid-column: 1;
+  grid-row: 2;
+  justify-self: end;
+  min-width: 104px;
+}
+.urouro-sumo-hands:not(.urouro-sumo-subrow) button.is-gappuri {
+  grid-column: 2;
+  grid-row: 2;
+  justify-self: start;
+  min-width: 104px;
+}
 .urouro-sumo-panel button { cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 .urouro-sumo-hands button {
   padding: 10px 14px;

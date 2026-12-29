@@ -3804,12 +3804,12 @@ class UrouroController {
         + ` marker-end="url(#sumo-attract-arrow-${hand})"></path>`;
       return `<div class="urouro-sumo-attract-cycle" role="img"`
         + ` aria-label="${escapeHtml(tr('urouro.sumo.attractCycle'))}">`
-        + `<svg class="urouro-sumo-attract-arrows" viewBox="0 0 208 136" aria-hidden="true">`
+        + `<svg class="urouro-sumo-attract-arrows" viewBox="0 0 220 148" aria-hidden="true">`
         + `<defs>${marker('tsuppari', '#f87171')}${marker('gappuri', '#60a5fa')}`
         + `${marker('inasu', '#34d399')}</defs>`
-        + arrow('tsuppari', 'M148 26 Q188 48 186 86')
-        + arrow('gappuri', 'M152 121 Q118 132 86 124')
-        + arrow('inasu', 'M22 88 Q18 44 56 27')
+        + arrow('tsuppari', 'M152 24 Q194 38 190 77')
+        + arrow('gappuri', 'M162 121 Q110 142 58 121')
+        + arrow('inasu', 'M30 77 Q26 38 68 24')
         + `</svg>`
         + chip('tsuppari') + chip('gappuri') + chip('inasu')
         + `<span class="urouro-sumo-attract-cycle-label">`

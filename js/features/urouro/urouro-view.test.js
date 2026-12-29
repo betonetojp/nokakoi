@@ -3433,8 +3433,8 @@ describe('urouro-view', () => {
         '.urouro-sumo-attract-arrows > path.is-inasu { stroke: #34d399; }');
       const cycleBlock = attractCss
         .match(/\.urouro-sumo-attract-cycle \{([^}]*)\}/)?.[1] || '';
-      expect(cycleBlock).toContain('width: 208px;');
-      expect(cycleBlock).toContain('height: 136px;');
+      expect(cycleBlock).toContain('width: 220px;');
+      expect(cycleBlock).toContain('height: 148px;');
       const labelBlock = attractCss
         .match(/\.urouro-sumo-attract-cycle-label \{([^}]*)\}/)?.[1] || '';
       expect(labelBlock).toContain('color: #fde68a;');
@@ -4048,7 +4048,11 @@ describe('urouro-view', () => {
   it('うろずもう: 統一筐体レイアウト（HUDバー・1P/2Pネームプレート・操作デッキ）と最小高さを維持する', () => {
     const css = readFileSync(join(process.cwd(), 'src/styles/features/urouro.css'), 'utf8');
     const panelBlock = css.match(/\.urouro-sumo-panel\s*\{([^}]*)\}/)?.[1] || '';
-    expect(panelBlock).toContain('min-height:');
+    expect(panelBlock).toContain('min-height: min(528px, calc(100% - 70px));');
+    expect(css).toContain('.urouro-sumo-hands:not(.urouro-sumo-subrow) {');
+    expect(css).toContain('.urouro-sumo-hands:not(.urouro-sumo-subrow) button.is-tsuppari {');
+    expect(css).toContain('.urouro-sumo-hands:not(.urouro-sumo-subrow) button.is-inasu {');
+    expect(css).toContain('.urouro-sumo-hands:not(.urouro-sumo-subrow) button.is-gappuri {');
     expect(css).not.toContain('drop-shadow(');
 
     const myPk = '4'.repeat(64);
