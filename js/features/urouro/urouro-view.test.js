@@ -6116,6 +6116,8 @@ it('resizes history overlay by dragging its top handle within min/max', () => {
 
     const bottomLeft = container.querySelector('.urouro-bottom-left');
     const actionWrap = container.querySelector('.urouro-action-wrap');
+    const gameWrap = container.querySelector('.urouro-game-wrap');
+    const gameBtn = container.querySelector('.urouro-game-btn');
     const historyBtn = container.querySelector('.urouro-history-btn');
     const actionBtn = container.querySelector('.urouro-action-btn');
     const composeBtn = container.querySelector('.urouro-compose-btn');
@@ -6127,12 +6129,15 @@ it('resizes history overlay by dragging its top handle within min/max', () => {
 
     expect(bottomLeft).not.toBeNull();
     expect(historyBtn.parentElement).toBe(bottomLeft);
+    expect(gameWrap.parentElement).toBe(bottomLeft);
     expect(actionWrap.parentElement).toBe(bottomLeft);
     expect(bottomLeft.children[0]).toBe(actionWrap);
-    expect(bottomLeft.children[1]).toBe(historyBtn);
-    // アクションメニューからアイテム・実績が外れ、左上のジュークボックス左に bagBtn がある
+    expect(bottomLeft.children[1]).toBe(gameWrap);
+    expect(bottomLeft.children[2]).toBe(historyBtn);
+    // アクションメニューからアイテム・実績・うろずもうが外れ、左上のジュークボックス左に bagBtn がある
     expect(container.querySelector('.urouro-action-menu .urouro-itembox-item')).toBeNull();
     expect(container.querySelector('.urouro-action-menu .urouro-achievements-item')).toBeNull();
+    expect(container.querySelector('.urouro-action-menu [data-action="sumo"]')).toBeNull();
     const stageChildren = [...container.querySelector('.urouro-stage').children];
     expect(stageChildren.indexOf(bagBtn)).toBeGreaterThanOrEqual(0);
     expect(stageChildren.indexOf(bagBtn)).toBeLessThan(stageChildren.indexOf(jukeboxBtn));
@@ -6143,6 +6148,8 @@ it('resizes history overlay by dragging its top handle within min/max', () => {
     };
     expect(iconSrc(actionBtn)).toBe('icon/action.png');
     expect(actionBtn.querySelector('.urouro-btn-icon').style.maskImage).toContain('icon/action.png');
+    expect(iconSrc(gameBtn)).toBe('icon/arcade.png');
+    expect(gameBtn.querySelector('.urouro-btn-icon').style.maskImage).toContain('icon/arcade.png');
     expect(iconSrc(composeBtn)).toBe('icon/edit.png');
     expect(iconSrc(historyBtn)).toBe('icon/history.png');
     expect(iconSrc(signBtn)).toBe('icon/signboard.png');
@@ -6393,6 +6400,137 @@ it('resizes history overlay by dragging its top handle within min/max', () => {
     expect(actionMenu.hidden).toBe(true);
 
     pauseUrouroView();
+  });
+
+  it('ゲームボタン・メニュー: クリックとGキーで開閉し、アクションと排他・コイン練習・稼働中ドット・非ログイン非表示が動く', async () => {
+    const myPk = 'b'.repeat(64);
+    localStorage.setItem('pubkey', myPk);
+    const state = makeState({ pubkey: myPk });
+    const sm = makeSettingsManager();
+    getAppState.mockReturnValue(state);
+    getSettingsManager.mockReturnValue(sm);
+
+    const container = document.getElementById('feed-urouro');
+    initUrouroView(container, state, sm);
+    resumeUrouroView();
+    const view = _getUrouroControllerForTest();
+    view._ensureOwnEquipment();
+
+    const stage = container.querySelector('.urouro-stage');
+    const actionBtn = container.querySelector('.urouro-action-btn');
+    const actionMenu = container.querySelector('.urouro-action-menu');
+    const gameWrap = container.querySelector('.urouro-game-wrap');
+    const gameBtn = container.querySelector('.urouro-game-btn');
+    const gameMenu = container.querySelector('.urouro-game-menu');
+    const practiceBtn = container.querySelector('.urouro-game-menu [data-game="coinPractice"]');
+
+    expect(gameWrap).not.toBeNull();
+    expect(gameBtn.getAttribute('aria-expanded')).toBe('false');
+    expect(gameMenu.hidden).toBe(true);
+    expect(practiceBtn).not.toBeNull();
+
+    // クリックで開閉し、アクションメニューとは排他
+    actionBtn.click();
+    expect(actionMenu.hidden).toBe(false);
+    gameBtn.click();
+    expect(gameMenu.hidden).toBe(false);
+    expect(gameBtn.getAttribute('aria-expanded')).toBe('true');
+    expect(gameWrap.classList.contains('is-open')).toBe(true);
+    expect(actionMenu.hidden).toBe(true);
+
+    actionBtn.click();
+    expect(actionMenu.hidden).toBe(false);
+    expect(gameMenu.hidden).toBe(true);
+
+    // G キーで開閉（アクションも閉じる）
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'g', bubbles: true }));
+    expect(gameMenu.hidden).toBe(false);
+    expect(actionMenu.hidden).toBe(true);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'G', bubbles: true }));
+    expect(gameMenu.hidden).toBe(true);
+
+    // 余白クリック・Esc で閉じる
+    gameBtn.click();
+    stage.click();
+    expect(gameMenu.hidden).toBe(true);
+    gameBtn.click();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(gameMenu.hidden).toBe(true);
+
+    // コイン練習がブロックされている時は disabled + 理由ツールチップ
+    const origBlock = view._coinPracticeBlockKey;
+    view._coinPracticeBlockKey = () => 'urouro.sign.practiceSmallStage';
+    gameBtn.click();
+    expect(practiceBtn.disabled).toBe(true);
+    expect(practiceBtn.title.length).toBeGreaterThan(0);
+    gameBtn.click();
+
+    // 開始可能な時はクリックでコイン練習を起動してメニューを閉じる
+    view._coinPracticeBlockKey = () => null;
+    const startSpy = vi.spyOn(view, '_startCoinPractice').mockReturnValue(true);
+    gameBtn.click();
+    expect(practiceBtn.disabled).toBe(false);
+    expect(practiceBtn.title).toBe('');
+    practiceBtn.click();
+    expect(startSpy).toHaveBeenCalledTimes(1);
+    expect(gameMenu.hidden).toBe(true);
+    startSpy.mockRestore();
+    view._coinPracticeBlockKey = origBlock;
+
+    // 稼働中ドット .is-live が試合中ON・終了後OFF
+    const { createSumoMatch, SUMO_NPC_ID } = await import('./urouro-sumo.js');
+    expect(gameBtn.classList.contains('is-live')).toBe(false);
+    view._sumoSessionEnded = false;
+    view._sumoMatch = createSumoMatch('live-dot-1', myPk, SUMO_NPC_ID, 0);
+    view._syncGameButtonLiveDot();
+    expect(gameBtn.classList.contains('is-live')).toBe(true);
+    view._sumoSessionEnded = true;
+    view._syncGameButtonLiveDot();
+    expect(gameBtn.classList.contains('is-live')).toBe(false);
+
+    // 読み取り専用・未ログイン時は非表示で G でも開かない
+    mocks.isReadOnlyAccount.mockReturnValue(true);
+    view._syncComposeButtonState();
+    expect(gameWrap.hidden).toBe(true);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'g', bubbles: true }));
+    expect(gameMenu.hidden).toBe(true);
+    mocks.isReadOnlyAccount.mockReturnValue(false);
+
+    localStorage.removeItem('pubkey');
+    state.pubkey = null;
+    view._syncComposeButtonState();
+    expect(gameWrap.hidden).toBe(true);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'g', bubbles: true }));
+    expect(gameMenu.hidden).toBe(true);
+
+    // pause() でメニューが閉じる
+    localStorage.setItem('pubkey', myPk);
+    state.pubkey = myPk;
+    view._syncComposeButtonState();
+    gameBtn.click();
+    expect(gameMenu.hidden).toBe(false);
+    pauseUrouroView();
+    expect(gameMenu.hidden).toBe(true);
+  });
+
+  it('うろずもうCSS: 横スクロールバーの一瞬表示を抑止し、arena/dohyo は overflow:hidden を使わない', () => {
+    const css = readFileSync(join(process.cwd(), 'src/styles/features/urouro.css'), 'utf8');
+    const ruleBody = (selector) => {
+      const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const m = css.match(new RegExp(`${escaped}\\s*\\{([^}]*)\\}`));
+      return m ? m[1] : '';
+    };
+    const panelBody = ruleBody('.urouro-sumo-panel');
+    const queueBody = ruleBody('.urouro-sumo-queue');
+    const arenaBody = ruleBody('.urouro-sumo-arena');
+    const dohyoBody = ruleBody('.urouro-sumo-dohyo');
+
+    expect(panelBody).toMatch(/overflow-x:\s*hidden/);
+    expect(panelBody).toMatch(/overflow-y:\s*auto/);
+    expect(queueBody).toMatch(/overflow-x:\s*hidden/);
+    expect(queueBody).toMatch(/overflow-y:\s*auto/);
+    expect(arenaBody).not.toMatch(/overflow:\s*hidden/);
+    expect(dohyoBody).not.toMatch(/overflow:\s*hidden/);
   });
 
   it('closes transient plaza layers one at a time in descending Z-order on whitespace click and Escape', () => {

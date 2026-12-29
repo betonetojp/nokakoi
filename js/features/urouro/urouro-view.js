@@ -229,6 +229,9 @@ const FALLBACK_TEXT = {
   'urouro.snowballHint': '雪が降っているときに投げられるよ',
   'urouro.action.highfive': 'ハイタッチ',
   'urouro.action.sumo': 'うろずもう',
+  'urouro.game': 'ゲーム',
+  'urouro.game.sumo': 'うろずもう',
+  'urouro.game.coinPractice': 'コイン練習',
   'urouro.sumo.title': 'うろずもう',
   'urouro.sumo.join': '乱入する！',
   'urouro.sumo.challenger': '挑戦者現る！',
@@ -819,8 +822,13 @@ const UROURO_ACTION_BUTTONS = [
   { action: 'clap', labelKey: 'urouro.action.clap', category: 'social' },
   { action: 'dance', labelKey: 'urouro.action.dance', category: 'social' },
   { action: 'snowball', labelKey: 'urouro.action.snowball', category: 'social' },
-  { action: 'omikuji', labelKey: 'urouro.action.omikuji', category: 'social' },
-  { action: 'sumo', labelKey: 'urouro.action.sumo', category: 'social' }
+  { action: 'omikuji', labelKey: 'urouro.action.omikuji', category: 'social' }
+];
+
+// ゲームメニューは左下「ゲーム」ボタンから上に開く（今後のミニゲーム追加先）
+const UROURO_GAME_BUTTONS = [
+  { game: 'sumo', labelKey: 'urouro.game.sumo', category: 'arcade' },
+  { game: 'coinPractice', labelKey: 'urouro.game.coinPractice', category: 'practice' }
 ];
 
 // アクションメニューのホイール式回転。スクロールバーの代わりに、
@@ -994,6 +1002,10 @@ class UrouroController {
     this.globalBtn = null;
     this.composeBtn = null;
     this.fullscreenBtn = null;
+    this.gameWrap = null;
+    this.gameBtn = null;
+    this.gameMenu = null;
+    this.gameButtons = null;
 
     this.engine = null;
     this.renderer = null;
@@ -1129,9 +1141,10 @@ class UrouroController {
     this._onKeyDown = (e) => {
       const key = e.key;
       const isPlainShortcut = this.active && !e.isComposing && !e.ctrlKey && !e.metaKey && !e.altKey;
-      // C/N: 投稿窓トグル、H: 履歴オーバーレイトグル、Z: アクションメニュートグル
+      // C/N: 投稿窓トグル、H: 履歴オーバーレイトグル、Z: アクションメニュートグル、G: ゲームメニュートグル
       if (isPlainShortcut && (key === 'c' || key === 'C' || key === 'n' || key === 'N'
-        || key === 'h' || key === 'H' || key === 'z' || key === 'Z')) {
+        || key === 'h' || key === 'H' || key === 'z' || key === 'Z'
+        || key === 'g' || key === 'G')) {
         const tag = document.activeElement ? document.activeElement.tagName : '';
         const typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT'
           || (document.activeElement && document.activeElement.isContentEditable);
@@ -1160,6 +1173,14 @@ class UrouroController {
               e.stopPropagation();
               if (this.actionMenu.hidden) this._openActionMenu();
               else this._closeActionMenu();
+              return;
+            }
+            if ((key === 'g' || key === 'G')
+              && this.gameMenu && !(this.gameWrap && this.gameWrap.hidden)) {
+              e.preventDefault();
+              e.stopPropagation();
+              if (this.gameMenu.hidden) this._openGameMenu();
+              else this._closeGameMenu();
               return;
             }
           }
@@ -1783,7 +1804,6 @@ class UrouroController {
     actionMenu.hidden = true;
     const actionButtons = new Map();
     for (const { action, labelKey, category } of UROURO_ACTION_BUTTONS) {
-      if (action === 'sumo' && !UROURO_BETA) continue;
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = `urouro-action-item is-${category}`;
@@ -1794,10 +1814,6 @@ class UrouroController {
         // メニューは開閉トグル式。アクションを押しても閉じない
         if (action === 'snowball') {
           this._performSnowball();
-          return;
-        }
-        if (action === 'sumo') {
-          this._openSumoPanel();
           return;
         }
         this._performAction(action);
@@ -1842,6 +1858,54 @@ class UrouroController {
     });
     actionWrap.appendChild(actionMenu);
     actionWrap.appendChild(actionBtn);
+
+    // ゲームボタン（アーケード筐体アイコン）。上にうろずもう・コイン練習を展開する
+    const gameWrap = document.createElement('div');
+    gameWrap.className = 'urouro-game-wrap';
+    const gameMenu = document.createElement('div');
+    gameMenu.className = 'urouro-game-menu';
+    gameMenu.hidden = true;
+    const gameButtons = new Map();
+    for (const { game, labelKey, category } of UROURO_GAME_BUTTONS) {
+      if (game === 'sumo' && !UROURO_BETA) continue;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `urouro-game-item is-${category}`;
+      btn.dataset.game = game;
+      btn.dataset.labelKey = labelKey;
+      btn.textContent = tr(labelKey);
+      btn.addEventListener('click', () => {
+        if (game === 'sumo') {
+          this._closeGameMenu();
+          this._openSumoPanel();
+          return;
+        }
+        if (game === 'coinPractice') {
+          if (this._startCoinPractice()) {
+            this._closeGameMenu();
+          } else {
+            this._syncGameMenuButtons();
+          }
+        }
+      });
+      gameButtons.set(game, btn);
+      gameMenu.appendChild(btn);
+    }
+    const gameBtn = document.createElement('button');
+    gameBtn.type = 'button';
+    gameBtn.className = 'urouro-game-btn';
+    gameBtn.setAttribute('aria-haspopup', 'true');
+    gameBtn.setAttribute('aria-expanded', 'false');
+    gameBtn.appendChild(createPlazaIcon('icon/arcade.png'));
+    gameBtn.addEventListener('click', () => {
+      if (gameMenu.hidden) {
+        this._openGameMenu();
+      } else {
+        this._closeGameMenu();
+      }
+    });
+    gameWrap.appendChild(gameMenu);
+    gameWrap.appendChild(gameBtn);
 
     const fullscreenBtn = document.createElement('button');
     fullscreenBtn.type = 'button';
@@ -2312,6 +2376,7 @@ class UrouroController {
     this.speechResetBtnEl = speechResetBtn;
     this._syncSpeechUi();
     bottomLeft.appendChild(actionWrap);
+    bottomLeft.appendChild(gameWrap);
     shell.appendChild(bottomLeft);
     container.appendChild(shell);
 
@@ -2603,6 +2668,11 @@ class UrouroController {
     this.actionBtn = actionBtn;
     this.actionMenu = actionMenu;
     this.actionButtons = actionButtons;
+    this.gameWrap = gameWrap;
+    this.gameBtn = gameBtn;
+    this.gameMenu = gameMenu;
+    this.gameButtons = gameButtons;
+    this._syncGameMenuButtons();
     this._updateSnowballButton();
     this._updateOmikujiButton();
     this.itemBoxEl = itemBox;
@@ -2935,6 +3005,7 @@ class UrouroController {
 
   _openActionMenu() {
     if (!this.actionMenu || !this.actionBtn) return;
+    this._closeGameMenu();
     this.actionMenu.hidden = false;
     this.actionBtn.setAttribute('aria-expanded', 'true');
     this.actionWrap.classList.add('is-open');
@@ -2973,6 +3044,37 @@ class UrouroController {
     this.actionMenu.hidden = true;
     this.actionBtn.setAttribute('aria-expanded', 'false');
     if (this.actionWrap) this.actionWrap.classList.remove('is-open', 'is-wheel-settled');
+  }
+
+  _syncGameButtonLiveDot() {
+    const live = !!(this._sumoMatch && !this._sumoSessionEnded);
+    if (this.gameBtn) this.gameBtn.classList.toggle('is-live', live);
+  }
+
+  _syncGameMenuButtons() {
+    const practiceBtn = this.gameButtons ? this.gameButtons.get('coinPractice') : null;
+    if (practiceBtn) {
+      const blockKey = this._coinPracticeBlockKey();
+      practiceBtn.disabled = !!blockKey;
+      practiceBtn.title = blockKey ? tr(blockKey) : '';
+    }
+    this._syncGameButtonLiveDot();
+  }
+
+  _openGameMenu() {
+    if (!this.gameMenu || !this.gameBtn) return;
+    this._closeActionMenu();
+    this._syncGameMenuButtons();
+    this.gameMenu.hidden = false;
+    this.gameBtn.setAttribute('aria-expanded', 'true');
+    if (this.gameWrap) this.gameWrap.classList.add('is-open');
+  }
+
+  _closeGameMenu() {
+    if (!this.gameMenu || !this.gameBtn) return;
+    this.gameMenu.hidden = true;
+    this.gameBtn.setAttribute('aria-expanded', 'false');
+    if (this.gameWrap) this.gameWrap.classList.remove('is-open');
   }
 
   /**
@@ -4442,6 +4544,7 @@ class UrouroController {
     }
     this._sumoMatch = createSumoMatch(matchId, playerA, playerB, Date.now());
     this._sumoNpc = this._sumoMatch.players.includes(SUMO_NPC_ID);
+    this._syncGameButtonLiveDot();
     this._clearSumoHostWaitTimer();
     // 次試合の手が先に届いていたら拾う（端末間の時計ズレ対策）
     this._sumoHands = [null, null];
@@ -4683,6 +4786,7 @@ class UrouroController {
       if (st.ended) {
         this._sumoNext = null;
         this._sumoSessionEnded = true;
+        this._syncGameButtonLiveDot();
         this._sumoCleared = !!st.cleared;
         this._sumoJoinPending = false;
         this._sumoLeavePending = false;
@@ -4922,6 +5026,7 @@ class UrouroController {
         this._sumoQueue = [];
         this._sumoSessionEnded = true;
       }
+      this._syncGameButtonLiveDot();
     }
   }
 
@@ -5011,6 +5116,7 @@ class UrouroController {
       this._sumoNext = null;
       this._sumoQueue = [];
       this._sumoSessionEnded = true;
+      this._syncGameButtonLiveDot();
       this._sumoCleared = !!(pairing && pairing.cleared);
       this._sumoUpdateContinueStage();
       this._sumoMaybeAwardClearBonus();
@@ -5554,6 +5660,7 @@ class UrouroController {
       html += `</div>`;
     }
     this._syncSumoBgm();
+    this._syncGameButtonLiveDot();
     // 残り時間だけが変わった再描画では DOM を作り直さない。250ms ごとの
     // tick でボタンが作り直されると、押下中（pointerdown〜click の間）に
     // 要素が消えてタップが無反応になる（実機フィードバックの原因）。
@@ -6111,6 +6218,7 @@ class UrouroController {
   // 消さない）。コイン HUD と結果表示はイベント自身の UI なので残す。
   _closePlazaPanels({ keepHistory = false } = {}) {
     this._closeActionMenu();
+    this._closeGameMenu();
     this._setHighfiveTargeting(false);
     this._toggleItemBox(false);
     this._toggleNotifPanel(false);
@@ -8548,6 +8656,10 @@ class UrouroController {
       this._closeActionMenu();
       return true;
     }
+    if (this.gameMenu && !this.gameMenu.hidden) {
+      this._closeGameMenu();
+      return true;
+    }
     if (this._highfiveTargeting) {
       this._setHighfiveTargeting(false);
       return true;
@@ -9744,6 +9856,10 @@ class UrouroController {
       this.actionWrap.hidden = readOnly || !loggedIn;
       if (this.actionWrap.hidden) this._closeActionMenu();
     }
+    if (this.gameWrap) {
+      this.gameWrap.hidden = readOnly || !loggedIn;
+      if (this.gameWrap.hidden) this._closeGameMenu();
+    }
     if (this.bagBtnEl) {
       this.bagBtnEl.hidden = readOnly || !loggedIn;
       if (this.bagBtnEl.hidden) this._toggleItemBox(false);
@@ -9776,6 +9892,17 @@ class UrouroController {
         btn.textContent = tr(btn.dataset.labelKey);
       }
     }
+    if (this.gameBtn) {
+      const gameLabel = tr('urouro.game');
+      this.gameBtn.title = `${gameLabel} (G)`;
+      this.gameBtn.setAttribute('aria-label', gameLabel);
+    }
+    if (this.gameButtons) {
+      for (const btn of this.gameButtons.values()) {
+        btn.textContent = tr(btn.dataset.labelKey);
+      }
+    }
+    this._syncGameMenuButtons();
     if (this.bagBtnEl) {
       const bagLabel = tr('urouro.bag');
       this.bagBtnEl.title = bagLabel;
@@ -11365,6 +11492,7 @@ class UrouroController {
     this._sumoOnLeavePlaza();
     this._toggleHistoryPanel(false);
     this._closeActionMenu();
+    this._closeGameMenu();
     this._toggleItemBox(false);
     this._unsubscribe();
     this._stopLoop();
