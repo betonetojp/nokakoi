@@ -316,10 +316,10 @@ const FALLBACK_TEXT = {
   'urouro.sumo.clearPvpWins': '乱入撃退 {n}勝',
   'urouro.sign.news': 'お知らせ',
   'urouro.sign.howto': '遊び方',
-  'urouro.sign.newsBody': '{seasonLine}\n・右上の人数は、今アクションしてる人の数だよ\n・更新情報はうろうろチャンネルで流してるよ',
+  'urouro.sign.newsBody': '{seasonLine}\n・「うろずもう」が遊べるようになったよ！左下のゲームボタンから土俵へ\n・NPC力士を倒して横綱を目指したり、対戦に乱入したりできるよ\n・進めると実績が増えて、報酬の帽子「鉢巻き・行司の烏帽子・横綱の綱」も取れるよ\n・更新情報はうろうろチャンネルで流してるよ',
   'urouro.sign.newsSeasonChristmas': '・12/25まではクリスマス限定のアイテムも落ちるよ🎄',
   'urouro.sign.newsSeasonNewYear': '・1/7までは正月限定のアイテムも落ちるよ。おみくじも引けるよ🎍',
-  'urouro.sign.newsBodyBeta': '・新しく「うろずもう」が遊べるよ。アクションから土俵へ！NPC力士を倒して横綱を目指したり、対戦に乱入したりできるよ\n・進めると実績が増えて、報酬の帽子「鉢巻き・行司の烏帽子・横綱の綱」も取れるよ\n・ここはβテスト広場だよ。通常の広場とはデータが別だよ\n・装備・ウーロ・実績はまっさらから始まるよ\n・更新情報はうろうろチャンネルで流してるよ',
+  'urouro.sign.newsBodyBeta': '・ここはβテスト広場だよ。通常の広場とはデータもうろずもうの対戦も別だよ\n・装備・ウーロ・実績はまっさらから始まるよ\n・ゲームボタンから「うろずもう」や「今日のコイン練習」を試せるよ\n・更新情報はうろうろチャンネルで流してるよ',
   'urouro.sign.channel': 'うろうろチャンネルを見る',
   'urouro.sign.stats': 'みんなの統計を見る',
   'urouro.sign.practice': '今日のコイン練習',
@@ -328,8 +328,8 @@ const FALLBACK_TEXT = {
   'urouro.sign.practiceShowerNow': 'いまシャワーが降ってるよ。終わったら練習できるよ',
   'urouro.sign.practiceUnavailable': 'いまは練習できないよ',
   'urouro.betaGround': 'ここはベータテスト用広場です🧸',
-  'urouro.sign.howtoBody': '・落ちてるものに近づくと拾えるよ。うろびとをタップすると投稿が見えるよ\n・アクションメニューでジャンプ・ダンス・ハイタッチ\n・アイテムボックスで付け替え、図鑑でコレクション確認\n・クラッカーと花火と焚き火はウーロで買えるよ\n・ときどき赤いコインのシャワーが降るよ。アンカーをタップするとダッシュできるよ\n・練習は上のボタンから毎日できるよ。練習はみんな40まい、シャワーは画面の大きさで数が変わるよ\n・べたみゅにZapのコメントで「シャワー」と聞くと、次のシャワーのヒントが返ってくるよ\n・βマークはベータ広場から来てるうろびとの印だよ',
-  'urouro.sign.howtoBodyBeta': '・うろずもうはアクションメニューから。つっぱり・がっぷり・いなすの三すくみで、5秒以内に手を選んで相手を押し出そう\n・NPC力士を倒して横綱を目指すよ。対戦中なら乱入もできるよ\n・NPC戦は2ウーロ、乱入・対人戦は1ウーロ。対人戦に勝つと3ウーロ、横綱を倒すと5ウーロもらえるよ\n・ときどき赤いコインのシャワーが降るよ。アンカーをタップするとダッシュできるよ\n・練習は上のボタンから毎日できるよ。練習はみんな40まい、シャワーは画面の大きさで数が変わるよ\n・べたみゅにZapのコメントで「シャワー」と聞くと、次のシャワーのヒントが返ってくるよ',
+  'urouro.sign.howtoBody': '・うろずもうはゲームボタンから。つっぱり・がっぷり・いなすの三すくみで、5秒以内に手を選んで相手を押し出そう\n・NPC力士を倒して横綱を目指すよ。対戦中なら乱入もできるよ\n・ときどき赤いコインのシャワーが降るよ。アンカーをタップするとダッシュできるよ\n・コイン練習もゲームボタンから毎日できるよ。練習はみんな40まい、シャワーは画面の大きさで数が変わるよ\n・べたみゅにZapのコメントで「シャワー」と聞くと、次のシャワーのヒントが返ってくるよ\n・βマークはベータ広場から来てるうろびとの印だよ',
+  'urouro.sign.howtoBodyBeta': '・うろずもうはゲームボタンから。つっぱり・がっぷり・いなすの三すくみで、5秒以内に手を選んで相手を押し出そう\n・NPC力士を倒して横綱を目指すよ。対戦中なら乱入もできるよ\n・ときどき赤いコインのシャワーが降るよ。アンカーをタップするとダッシュできるよ\n・コイン練習もゲームボタンから毎日できるよ。練習はみんな40まい、シャワーは画面の大きさで数が変わるよ\n・べたみゅにZapのコメントで「シャワー」と聞くと、次のシャワーのヒントが返ってくるよ\n・β広場とうろずもうの対戦は通常の広場とは別だよ',
   'urouro.sign.from': 'べたみゅより🧸',
   'urouro.event.christmas.name': 'クリスマスイベント',
   'urouro.event.christmas.guide': '12月20日から25日まで、クリスマス限定のアイテムが広場に落ちるよ。拾ったものはイベントが終わっても使えるよ。',
@@ -1627,30 +1627,6 @@ class UrouroController {
       scroll.appendChild(channelBtn);
       this._renderSignLottery();
     } else {
-      // 日替わりコイン練習の入口はタブ直下（狭い画面でもスクロールなしで届く）
-      const practiceBtn = document.createElement('button');
-      practiceBtn.type = 'button';
-      practiceBtn.className = 'urouro-sign-channel-btn urouro-sign-practice-btn';
-      practiceBtn.textContent = tr('urouro.sign.practice');
-      // 始められない状態では非活性にして理由を添える（押して無反応に見せない）
-      const practiceBlockKey = this._coinPracticeBlockKey();
-      if (practiceBlockKey) practiceBtn.disabled = true;
-      practiceBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        if (this._startCoinPractice() && this.signPanelEl) {
-          this.signPanelEl.hidden = true;
-        } else {
-          // 状態が変わっていたら理由表示を更新する
-          this._renderSignPanel();
-        }
-      });
-      scroll.appendChild(practiceBtn);
-      if (practiceBlockKey) {
-        const note = document.createElement('div');
-        note.className = 'urouro-sign-practice-note';
-        note.textContent = tr(practiceBlockKey);
-        scroll.appendChild(note);
-      }
       scroll.appendChild(body);
       // 遊び方の末尾に統計ページへのリンク（ベータはベータ用統計へ）
       const statsBtn = document.createElement('button');
@@ -1872,7 +1848,6 @@ class UrouroController {
     gameMenu.hidden = true;
     const gameButtons = new Map();
     for (const { game, labelKey, category } of UROURO_GAME_BUTTONS) {
-      if (game === 'sumo' && !UROURO_BETA) continue;
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = `urouro-game-item is-${category}`;
@@ -4697,9 +4672,8 @@ class UrouroController {
       return;
     }
     if (parts[0] === 'start' && parts[1]) {
-      // 筐体の開始を受け付けるのはβだけ（本番には入口自体がない）。
       // 筐体が動いている間は新しい開始を受け付けない（先に見た筐体が正）
-      if (!UROURO_BETA || pk === me) return;
+      if (pk === me) return;
       if (this._sumoMatch && !this._sumoSessionEnded) return;
       if (this._sumoProbeTimer) { clearTimeout(this._sumoProbeTimer); this._sumoProbeTimer = null; }
       this._clearSumoHostWaitTimer();
@@ -4767,8 +4741,7 @@ class UrouroController {
       if (!st) return;
       const adopting = parts[1] !== this._sumoCabinetId;
       if (adopting) {
-        // 合流はβ、または自分がパネルを開いて探している時だけ
-        if ((!UROURO_BETA && !this._sumoSearching) || pk === me || !st.cur || st.ended) return;
+        if (pk === me || !st.cur || st.ended) return;
         if (this._sumoProbeTimer) { clearTimeout(this._sumoProbeTimer); this._sumoProbeTimer = null; }
         this._clearSumoHostWaitTimer();
         this._sumoSearching = false;

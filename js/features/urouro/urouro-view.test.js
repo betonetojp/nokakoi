@@ -1882,14 +1882,15 @@ describe('urouro-view', () => {
 
     view._signTab = 'howto';
     view._renderSignPanel();
-    const practiceBtn = container.querySelector('.urouro-sign-practice-btn');
+    expect(container.querySelector('.urouro-sign-practice-btn')).toBeNull();
+    const practiceBtn = container.querySelector('.urouro-game-menu [data-game="coinPractice"]');
     expect(practiceBtn).not.toBeNull();
     expect(practiceBtn.textContent).toContain('コイン練習');
-    view.signPanelEl.hidden = false;
+    view._openGameMenu();
     practiceBtn.click();
     expect(view.engine.coinEvent).not.toBeNull();
     expect(view.engine.coinEvent.practice).toBe(true);
-    expect(view.signPanelEl.hidden).toBe(true);
+    expect(view.gameMenu.hidden).toBe(true);
     view._syncCoinEventHud();
     expect(view.coinHudNameEl.textContent).toContain('コイン練習');
 
@@ -2100,40 +2101,34 @@ describe('urouro-view', () => {
     const view = _getUrouroControllerForTest();
     view._signTab = 'howto';
     view._renderSignPanel();
-    const btn = container.querySelector('.urouro-sign-practice-btn');
-    expect(btn).not.toBeNull();
-    expect(btn.disabled).toBe(true);
-    const note = container.querySelector('.urouro-sign-practice-note');
-    expect(note).not.toBeNull();
-    expect(note.textContent).toContain('ログイン');
+    expect(container.querySelector('.urouro-sign-practice-btn')).toBeNull();
+    expect(container.querySelector('.urouro-sign-practice-note')).toBeNull();
+    expect(view._coinPracticeBlockKey()).toBe('urouro.sign.practiceNeedLogin');
   });
 
-  it('signboard practice button explains itself during a shower, also after a failed press (v2.3.2)', () => {
+  it('game menu practice button explains itself during a shower, also after a failed press', () => {
     const myPk = 'a'.repeat(64);
     const { view, container } = initResumedView(myPk);
     view._signTab = 'howto';
+    view._renderSignPanel();
+    expect(container.querySelector('.urouro-sign-practice-btn')).toBeNull();
 
-    // 本番シャワー開催中は押せない＋理由が出る
+    // 本番シャワー開催中は押せない＋理由ツールチップが出る
     view.engine.coinEvent = { test: false, practice: false };
-    view._renderSignPanel();
-    let btn = container.querySelector('.urouro-sign-practice-btn');
+    view._openGameMenu();
+    const btn = container.querySelector('.urouro-game-menu [data-game="coinPractice"]');
     expect(btn.disabled).toBe(true);
-    expect(container.querySelector('.urouro-sign-practice-note').textContent)
-      .toContain('シャワー');
+    expect(btn.title).toContain('シャワー');
 
-    // 描画後にシャワーが始まって押せなかった場合も、押下で理由が出て看板は閉じない
+    // メニューを開いた後にシャワーが始まって押せなかった場合も、押下で理由が出てメニューは閉じない
     view.engine.coinEvent = null;
-    view._renderSignPanel();
-    btn = container.querySelector('.urouro-sign-practice-btn');
+    view._syncGameMenuButtons();
     expect(btn.disabled).toBe(false);
-    view.signPanelEl.hidden = false;
     view.engine.coinEvent = { test: false, practice: false };
     btn.click();
-    expect(view.signPanelEl.hidden).toBe(false);
-    btn = container.querySelector('.urouro-sign-practice-btn');
+    expect(view.gameMenu.hidden).toBe(false);
     expect(btn.disabled).toBe(true);
-    expect(container.querySelector('.urouro-sign-practice-note').textContent)
-      .toContain('シャワー');
+    expect(btn.title).toContain('シャワー');
     view.engine.coinEvent = null;
   });
 
@@ -2527,6 +2522,12 @@ describe('urouro-view', () => {
     expect(view.sumoPanelEl.textContent).toContain('挑戦者現る！');
     expect(view.sumoPanelEl.querySelector('.urouro-sumo-dohyo .urouro-sumo-challenger')).not.toBeNull();
     expect(view.sumoPanelEl.querySelector('.urouro-sumo-hud-bar .urouro-sumo-challenger')).toBeNull();
+    const challengerCss = readFileSync(join(process.cwd(), 'src/styles/features/urouro.css'), 'utf8');
+    const challengerBlock = challengerCss.match(/\.urouro-sumo-challenger\s*\{([^}]*)\}/)?.[1] || '';
+    expect(challengerBlock).toContain('white-space: normal;');
+    expect(challengerBlock).toContain('text-wrap: balance;');
+    expect(challengerBlock).toContain('width: min(274px, calc(100% + 4px));');
+    expect(challengerCss).toContain('.urouro-sumo-challenger:lang(en)');
     // 中断されたNPC戦では報酬も記録も付かない
     expect(view._equipment.uro.earned).toBe(10);
     const spentBeforeIntrude = view._equipment.uro.spent;
@@ -6513,6 +6514,7 @@ it('resizes history overlay by dragging its top handle within min/max', () => {
     expect(gameWrap).not.toBeNull();
     expect(gameBtn.getAttribute('aria-expanded')).toBe('false');
     expect(gameMenu.hidden).toBe(true);
+    expect(container.querySelector('.urouro-game-menu [data-game="sumo"]')).not.toBeNull();
     expect(practiceBtn).not.toBeNull();
 
     // クリックで開閉し、アクションメニューとは排他

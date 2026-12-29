@@ -3248,30 +3248,6 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   border-color: #cbd5e1;
 }
 
-/* 日替わりコイン練習の入口（赤コインの気配だけ薄く） */
-.urouro-sign-practice-btn {
-  margin: 0 auto 10px;
-  border-color: #fecaca;
-  background: #fff7f7;
-  color: #b91c1c;
-}
-.urouro-sign-practice-btn:hover {
-  background: #fef2f2;
-  border-color: #fca5a5;
-}
-.urouro-sign-practice-btn:disabled {
-  border-color: #e2e8f0;
-  background: #f8fafc;
-  color: #94a3b8;
-  cursor: default;
-}
-.urouro-sign-practice-note {
-  margin: -4px auto 10px;
-  text-align: center;
-  font-size: 0.78rem;
-  color: #64748b;
-}
-
 .urouro-sign-from {
   display: block;
   margin: 8px 0 0 auto;
@@ -4517,14 +4493,17 @@ body.famicom-mode .urouro-notif-panel .event {
   left: 50%;
   top: 50%;
   z-index: 6;
-  width: 288px;
+  width: min(274px, calc(100% + 4px));
+  box-sizing: border-box;
   font-size: 1.22rem;
   font-weight: 900;
   font-style: italic;
   text-align: center;
-  white-space: nowrap;
+  white-space: normal;
+  text-wrap: balance;
+  line-height: 1.18;
   margin: 0;
-  padding: 6px 12px;
+  padding: 6px 10px;
   color: #fff7d6;
   letter-spacing: 0.1em;
   text-shadow: 0 2px 0 #5a120c, 0 0 8px rgba(255, 196, 0, 0.7);
@@ -4536,6 +4515,11 @@ body.famicom-mode .urouro-notif-panel .event {
   pointer-events: none;
   transform: translate(-50%, -50%) rotate(-3deg);
   animation: urouro-sumo-challenger-pop 0.45s ease-out;
+}
+.urouro-sumo-challenger:lang(en) {
+  font-size: 0.96rem;
+  letter-spacing: 0.04em;
+  padding: 7px 10px;
 }
 @keyframes urouro-sumo-challenger-pop {
   0% { transform: translate(-50%, -50%) rotate(-3deg) scale(1.65); opacity: 0; }
