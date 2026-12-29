@@ -6,9 +6,6 @@
   <meta name="color-scheme" content="light dark">
   <!-- CSP の正本は scripts/csp-policy.js。変更は npm run csp:sync で伝播させる -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; connect-src 'self' wss: https: ws://localhost:* ws://127.0.0.1:*; img-src 'self' data: https: blob:; media-src 'self' https: blob:; frame-src 'self' https:; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self';">
-  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
-  <meta http-equiv="Pragma" content="no-cache">
-  <meta http-equiv="Expires" content="0">
   <meta name="description" content="Tiny but cute web client.">
   <title>nokakoi</title>
   <link rel="stylesheet" href="./style.css">
@@ -23,7 +20,6 @@
   <link rel="canonical" href="https://nokakoi.com/app/">
   <script src="./js/boot/theme-color.js" type="module" data-cfasync="false"></script>
   <!-- iOS Safari: standalone display -->
-  <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <!-- iOS ホーム画面のアイコン名 (ベータでは beta-pwa.js が β 付きへ差し替える) -->
   <meta name="apple-mobile-web-app-title" content="nokakoi">

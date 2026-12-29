@@ -3,7 +3,7 @@
   "short_name": "nokakoi β",
   "description": "Tiny but cute web client. (beta)",
   "lang": "ja",
-  "id": "./",
+  "id": "/nokakoi/",
   "scope": "./",
   "categories": [
     "social"

@@ -5,7 +5,7 @@
 
 // バージョンは js/config/version.js で一元管理
 // (リリース時は `npm run version:update` で自動同期されます)
-const CACHE_VERSION = 'v2.6.4';
+const CACHE_VERSION = 'v2.6.5';
 const CACHE_NAME = `nokakoi-${CACHE_VERSION}`;
 
 // ローカル開発時のみ詳細ログを有効化
@@ -108,6 +108,10 @@ self.addEventListener('fetch', (event) => {
     }
     // no-store / no-cache 指定のリクエストはキャッシュを介さない
     if (request.cache === 'no-store' || request.cache === 'no-cache') {
+      return;
+    }
+    // Web App Manifest はブラウザ標準の取得に任せる（no-store 強制で PWA インストール判定を妨げない）
+    if (url.pathname.endsWith('/manifest.json') || url.pathname.endsWith('/manifest-beta.json')) {
       return;
     }
     // HTML/CSS/JSは常にネットワーク優先（バージョン付きファイルはキャッシュしない）

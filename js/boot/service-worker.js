@@ -24,30 +24,26 @@ if (isLocal) {
   }
 } else if ('serviceWorker' in navigator) {
   const hadController = Boolean(navigator.serviceWorker.controller);
-  window.addEventListener('load', () => {
-    setTimeout(() => {
-      const basePath = location.pathname.substring(0, location.pathname.lastIndexOf('/') + 1);
-      navigator.serviceWorker.register(`${basePath}sw.js`, { scope: basePath })
-        .then((registration) => {
-          swLog('Registered:', registration.scope);
-          // 新ワーカーは install 時に skipWaiting するため、確認モーダルは使わない。
-          setInterval(() => registration.update(), 30 * 60 * 1000);
-        })
-        .catch((error) => {
-          swError('Registration failed:', error);
-        });
+  const basePath = location.pathname.substring(0, location.pathname.lastIndexOf('/') + 1);
+  navigator.serviceWorker.register(`${basePath}sw.js`, { scope: basePath })
+    .then((registration) => {
+      swLog('Registered:', registration.scope);
+      // 新ワーカーは install 時に skipWaiting するため、確認モーダルは使わない。
+      setInterval(() => registration.update(), 30 * 60 * 1000);
+    })
+    .catch((error) => {
+      swError('Registration failed:', error);
+    });
 
-      navigator.serviceWorker.addEventListener('controllerchange', () => {
-        if (!hadController) {
-          swLog('First install controller change; skipping reload');
-          return;
-        }
-        if (refreshing) return;
-        refreshing = true;
-        swLog('Controller changed, reloading...');
-        window.location.reload();
-      });
-    }, 500);
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController) {
+      swLog('First install controller change; skipping reload');
+      return;
+    }
+    if (refreshing) return;
+    refreshing = true;
+    swLog('Controller changed, reloading...');
+    window.location.reload();
   });
 } else {
   swWarn('Service Worker not supported in this browser');

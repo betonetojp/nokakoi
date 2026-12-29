@@ -74,4 +74,30 @@ describe('applyBetaPwaAssets', () => {
     const sw = readFileSync(join(root, 'public/sw.js'), 'utf8');
     expect(sw).toContain("'beta-manifest.js'");
   });
+
+  it('Android PWA インストール判定を妨げない設定になっている', () => {
+    const root = process.cwd();
+    const betaManifest = JSON.parse(readFileSync(join(root, 'public/manifest-beta.json'), 'utf8'));
+    expect(betaManifest.id).toBe('/nokakoi/');
+
+    const prodManifest = JSON.parse(readFileSync(join(root, 'public/manifest.json'), 'utf8'));
+    expect(prodManifest.id).toBe('./');
+
+    const indexHtml = readFileSync(join(root, 'index.html'), 'utf8');
+    expect(indexHtml).not.toContain('http-equiv="Cache-Control"');
+    expect(indexHtml).not.toContain('name="mobile-web-app-capable"');
+    expect(indexHtml).toContain('name="apple-mobile-web-app-capable"');
+
+    const sw = readFileSync(join(root, 'public/sw.js'), 'utf8');
+    const bypassIndex = sw.indexOf("url.pathname.endsWith('/manifest.json')");
+    const betaBypassIndex = sw.indexOf("url.pathname.endsWith('/manifest-beta.json')");
+    const noStoreIndex = sw.indexOf("cache: 'no-store'");
+    expect(bypassIndex).toBeGreaterThan(-1);
+    expect(betaBypassIndex).toBeGreaterThan(-1);
+    expect(noStoreIndex).toBeGreaterThan(bypassIndex);
+    expect(noStoreIndex).toBeGreaterThan(betaBypassIndex);
+
+    const swBoot = readFileSync(join(root, 'js/boot/service-worker.js'), 'utf8');
+    expect(swBoot).not.toContain('setTimeout');
+  });
 });
