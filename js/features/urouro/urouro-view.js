@@ -3750,6 +3750,7 @@ class UrouroController {
     this._sumoAttractStages = null;
     this._sumoAttractSlide = 0;
     this._sumoStopContinueCountdown();
+    this._sumoClearStageBanner();
   }
 
   // アトラクト開始: NPC同士が音なしで戦い、中央に「挑戦者求む！」。
@@ -4541,8 +4542,30 @@ class UrouroController {
     const idx = match.players.indexOf(cancelerPk);
     if (idx < 0) return;
     this._sumoMatch = cancelSumoMatch(match, idx);
+    this._sumoClearStageBanner();
     this._onSumoMatchFinished();
     this._renderSumoPanel();
+  }
+
+  _sumoStageBannerActive(now = Date.now()) {
+    return !!(this._sumoMatch && !this._sumoMatch.finished
+      && this._sumoMatch.players.includes(SUMO_NPC_ID)
+      && this._sumoStageBannerUntil && now < this._sumoStageBannerUntil
+      && this._sumoStageBannerStage === Math.min(SUMO_MAX_STAGE, Math.max(1, this._sumoStage || 1)));
+  }
+
+  _sumoClearStageBanner() {
+    this._sumoStageBannerUntil = 0;
+    this._sumoStageBannerStage = 0;
+    if (this._sumoStageBannerTimer) {
+      clearTimeout(this._sumoStageBannerTimer);
+      this._sumoStageBannerTimer = null;
+    }
+  }
+
+  _sumoTurnRemainSec(now = Date.now()) {
+    const base = this._sumoStageBannerActive(now) ? this._sumoStageBannerUntil : now;
+    return Math.max(0, Math.ceil((this._sumoTurnDeadline - base) / 1000));
   }
 
   _startSumoMatch(matchId, playerA, playerB) {
@@ -4616,15 +4639,19 @@ class UrouroController {
     // 太鼓風の開始音で区切る（決着音→バナー＋開始音→次のステージ）。
     // 土俵の色とBGMもステージごとに切り替わる（タイトル・アトラクトは無音）
     if (this._sumoMatch.players.includes(SUMO_NPC_ID)) {
+      const bannerNow = Date.now();
       this._sumoStageBannerStage = Math.min(SUMO_MAX_STAGE,
         Math.max(1, this._sumoStage || 1));
-      this._sumoStageBannerUntil = Date.now() + 1600;
+      this._sumoStageBannerUntil = bannerNow + 1600;
+      this._sumoTurnDeadline = this._sumoStageBannerUntil + SUMO_TURN_MS;
       if (this._sumoStageBannerTimer) clearTimeout(this._sumoStageBannerTimer);
       this._sumoStageBannerTimer = setTimeout(() => {
         this._sumoStageBannerTimer = null;
         this._renderSumoPanel();
       }, 1650);
       this._playSumoSfx('urouroSumoStage', 0.65);
+    } else {
+      this._sumoClearStageBanner();
     }
     this._maybeResolveSumoTurn();
     this._renderSumoPanel();
@@ -4637,6 +4664,7 @@ class UrouroController {
     if (!match || match.finished || idx < 0 || !isSumoHand(hand)) return;
     if (this._sumoHands[idx]) return;
     this._sumoHands[idx] = hand;
+    this._sumoClearStageBanner();
     this._playSumoSfx('urouroSumoHand', 0.55);
     // NPC戦でも手を知らせる（観戦者が同じ進行を見るため）
     this._sendSumoSignal(`hand:${match.matchId}:${match.turn}:${hand}`);
@@ -4951,6 +4979,7 @@ class UrouroController {
     if (lr && lr.thrown) this._playSumoSfx('urouroSumoThrow', 0.8);
     else if (lr && lr.sukashi) this._playSumoSfx('urouroSumoSukashi', 0.65);
     else if (lr && lr.push) this._playSumoSfx('urouroSumoPush', 0.6);
+    this._sumoClearStageBanner();
     this._sumoTurnDeadline = Date.now() + SUMO_TURN_MS;
     if (this._sumoMatch.finished) this._onSumoMatchFinished();
     this._renderSumoPanel();
@@ -5051,6 +5080,7 @@ class UrouroController {
     const match = this._sumoMatch;
     if (!match || !match.finished) return;
     if (this._sumoTimer) { clearInterval(this._sumoTimer); this._sumoTimer = null; }
+    this._sumoClearStageBanner();
     const idx = this._sumoMyIndex();
     const isNpcMatch = match.players.includes(SUMO_NPC_ID);
     const isCanceled = match.kimarite === 'cancel';
@@ -5440,7 +5470,7 @@ class UrouroController {
         && !match.finished && this._sumoStageBannerUntil
         && Date.now() < this._sumoStageBannerUntil
         && this._sumoStageBannerStage === dohyoStage
-        ? `<div class="urouro-sumo-stage-banner is-stage-${dohyoStage}">`
+        ? `<div class="urouro-sumo-stage-banner is-stage-${dohyoStage}" data-sumo-stage-banner="${escapeHtml(match.matchId)}:${dohyoStage}">`
           + `<span class="urouro-sumo-vs-stage">${escapeHtml(tr('urouro.sumo.stage', {
             n: dohyoStage, max: SUMO_MAX_STAGE,
             name: this._sumoNpcName(dohyoStage)
@@ -5591,7 +5621,7 @@ class UrouroController {
         // 乱入で中断されたNPC戦。手は出さず乱入戦の開始を待つ
         html += `<p class="urouro-sumo-spectating">${escapeHtml(tr('urouro.sumo.spectating'))}</p>`;
       } else if (myIdx >= 0) {
-        const remain = Math.max(0, Math.ceil((this._sumoTurnDeadline - Date.now()) / 1000));
+        const remain = this._sumoTurnRemainSec();
         const chosen = this._sumoHands[myIdx];
         const prompt = chosen
           ? tr('urouro.sumo.chosen', { hand: tr(`urouro.sumo.${chosen}`) })
@@ -5690,7 +5720,7 @@ class UrouroController {
       .replace(/data-sumo-countdown>\d+</, 'data-sumo-countdown><');
     if (panel._sumoHtmlSig === sig) {
       const remainEl = panel.querySelector('[data-sumo-remain]');
-      const remain = Math.max(0, Math.ceil((this._sumoTurnDeadline - Date.now()) / 1000));
+      const remain = this._sumoTurnRemainSec();
       if (remainEl) remainEl.textContent = String(remain);
       const countdownEl = panel.querySelector('[data-sumo-countdown]');
       if (countdownEl) {
@@ -5705,15 +5735,27 @@ class UrouroController {
     panel._sumoHtmlSig = sig;
     const prevBody = panel.querySelector('.urouro-sumo-scroll');
     const prevScrollTop = prevBody ? prevBody.scrollTop : 0;
+    const prevBanner = panel.querySelector('.urouro-sumo-stage-banner');
+    const prevBannerKey = prevBanner ? prevBanner.getAttribute('data-sumo-stage-banner') : null;
     const prevImgs = new Map();
     panel.querySelectorAll('img').forEach((img) => {
+      if (prevBanner && prevBanner.contains(img)) return;
       const key = `${img.getAttribute('src') || ''}|${img.getAttribute('referrerpolicy') || ''}`;
       if (!prevImgs.has(key)) prevImgs.set(key, []);
       prevImgs.get(key).push(img);
     });
     panel.innerHTML = html;
+    let reusedBanner = null;
+    if (prevBanner && prevBannerKey) {
+      const nextBanner = panel.querySelector('.urouro-sumo-stage-banner');
+      if (nextBanner && nextBanner.getAttribute('data-sumo-stage-banner') === prevBannerKey) {
+        nextBanner.replaceWith(prevBanner);
+        reusedBanner = prevBanner;
+      }
+    }
     if (prevImgs.size) {
       panel.querySelectorAll('img').forEach((img) => {
+        if (reusedBanner && reusedBanner.contains(img)) return;
         const key = `${img.getAttribute('src') || ''}|${img.getAttribute('referrerpolicy') || ''}`;
         const pool = prevImgs.get(key);
         if (pool && pool.length) {

@@ -3937,6 +3937,66 @@ describe('urouro-view', () => {
     }
   });
 
+  it('うろずもう: VSカットイン中はカウントダウンを進めず、無関係な再描画で再生し直さず、手選択で即解除する', () => {
+    vi.useFakeTimers();
+    try {
+      const myPk = '7'.repeat(64);
+      localStorage.setItem('pubkey', myPk);
+      const state = makeState({ pubkey: myPk });
+      const sm = makeSettingsManager();
+      getAppState.mockReturnValue(state);
+      getSettingsManager.mockReturnValue(sm);
+      initUrouroView(document.getElementById('feed-urouro'), state, sm);
+      resumeUrouroView();
+      const view = _getUrouroControllerForTest();
+      view._ensureOwnEquipment();
+      view._equipment.uro = { earned: 10, spent: 0 };
+      view._sendSumoSignal = () => { };
+
+      // 1) VSカットイン中はタイマー5のまま、無関係な再描画（BGM切替）でも同じDOM要素を再利用する
+      view._openSumoPanel();
+      view._sumoStartCabinet();
+      const vsBefore = view.sumoPanelEl.querySelector('.urouro-sumo-stage-banner');
+      expect(vsBefore).not.toBeNull();
+      expect(view.sumoPanelEl.querySelector('[data-sumo-remain]')?.textContent).toBe('5');
+
+      vi.advanceTimersByTime(1000);
+      expect(view.sumoPanelEl.querySelector('[data-sumo-remain]')?.textContent).toBe('5');
+      view.sumoPanelEl.querySelector('[data-sumo="bgm"]').click();
+      const vsAfterBgm = view.sumoPanelEl.querySelector('.urouro-sumo-stage-banner');
+      expect(vsAfterBgm).toBe(vsBefore);
+
+      // 1650ms経過でカットインが消え、そこからカウントダウン開始（5000ms時点ではまだ1ターン目）
+      vi.advanceTimersByTime(650);
+      expect(view.sumoPanelEl.querySelector('.urouro-sumo-stage-banner')).toBeNull();
+      expect(view.sumoPanelEl.querySelector('[data-sumo-remain]')?.textContent).toBe('5');
+      // 250ms周期tickの境界（t=2750ms）で 6600-2750=3850ms → 4秒表示になる
+      vi.advanceTimersByTime(1100);
+      expect(view.sumoPanelEl.querySelector('[data-sumo-remain]')?.textContent).toBe('4');
+      vi.advanceTimersByTime(2250); // t = 5000ms
+      expect(view._sumoMatch.turn).toBe(1);
+      vi.advanceTimersByTime(1750); // t = 6750ms (> 1600 + 5000)
+      expect(view._sumoMatch.turn).toBe(2);
+
+      // 2) 新しい試合でVSカットイン中に手を選ぶと即カットイン解除・1ターン目解決・再表示なし
+      if (view._sumoTimer) { clearInterval(view._sumoTimer); view._sumoTimer = null; }
+      view._sumoStopAttract();
+      view._sumoMatch = null;
+      view._sumoStartCabinet();
+      expect(view.sumoPanelEl.querySelector('.urouro-sumo-stage-banner')).not.toBeNull();
+      view._sumoChooseHand('tsuppari');
+      expect(view.sumoPanelEl.querySelector('.urouro-sumo-stage-banner')).toBeNull();
+      expect(view._sumoMatch.turn).toBe(2);
+      vi.advanceTimersByTime(2000);
+      expect(view.sumoPanelEl.querySelector('.urouro-sumo-stage-banner')).toBeNull();
+
+      if (view._sumoTimer) { clearInterval(view._sumoTimer); view._sumoTimer = null; }
+      view._sumoStopAttract();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('うろずもう: コンティニューカウントダウン9→0でGAME OVERになり、操作で停止できる', () => {
     vi.useFakeTimers();
     try {

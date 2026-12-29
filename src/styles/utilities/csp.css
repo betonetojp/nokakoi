@@ -97,6 +97,47 @@ body,
 #infoHubModal .modal-body {
   width: 90%;
   max-width: 480px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 0;
+}
+
+#infoHubModal .modal-header-row {
+  flex-shrink: 0;
+  align-items: center;
+  margin-bottom: 0;
+  padding: 14px 16px 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+#infoHubModal .info-hub-content {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin-top: 0;
+  padding: 12px 16px 16px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) transparent;
+}
+
+#infoHubModal .info-hub-content::-webkit-scrollbar {
+  width: 5px;
+}
+
+#infoHubModal .info-hub-content::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+#infoHubModal .info-hub-content::-webkit-scrollbar-thumb {
+  background: var(--scrollbar-thumb);
+  border-radius: 999px;
+}
+
+#infoHubModal .info-hub-content::-webkit-scrollbar-thumb:hover {
+  background: var(--scrollbar-thumb-hover);
 }
 
 .info-hub-summary {
