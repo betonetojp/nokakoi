@@ -2,712 +2,1677 @@
 <html lang="ja">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>セクシー餃子 - nokakoi</title>
-  <link rel="stylesheet" href="../style.css">
-  <link rel="icon" type="image/png" href="../icon/nokakoi.png">
-  <meta name="theme-color" content="#ffeaf5">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <title>セクシー餃子ツール — nokakoi</title>
+  <meta name="description" content="絵文字の中に秘密のメッセージを隠して作る・読む。nokakoi の Unicode タグ文字（U+E00F0–U+E01EF）ステガノグラフィーツール。">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;600;700&family=Shippori+Mincho:wght@600;700&display=swap" rel="stylesheet">
+  <script>
+    (function () {
+      try {
+        var meta = document.querySelector('meta[name="color-scheme"]');
+        var stored = localStorage.getItem('color-scheme');
+        if (stored !== 'light' && stored !== 'dark') {
+          var legacy = localStorage.getItem('gyouzaTheme');
+          if (legacy === 'light' || legacy === 'dark') {
+            stored = legacy;
+            localStorage.setItem('color-scheme', legacy);
+          }
+        }
+        if (meta && (stored === 'light' || stored === 'dark')) {
+          meta.content = stored;
+        }
+      } catch (_) {}
+    })();
+  </script>
   <style>
     :root {
-      --bg: #0e0b14;
-      --panel: #1c1726;
-      --text: #f0edf5;
-      --muted: #9b93a8;
-      --border: rgba(228, 0, 125, 0.2);
-      --accent: #e4007d;
-      --accent-light: #ff5cad;
-      --radius: 12px;
+      color-scheme: light dark;
+
+      --bg-light: #fcfaf8;
+      --surface-light: #ffffff;
+      --surface-alt-light: #f4f0eb;
+      --ink-light: #18181b;
+      --muted-light: #65636e;
+      --line-light: #e7e2da;
+      --accent-light: #d6006e;
+      --accent-hover-light: #b3005c;
+      --accent-soft-light: rgba(214, 0, 110, 0.09);
+      --accent-ink-light: #ffffff;
+      --header-bg-light: rgba(252, 250, 248, 0.88);
+      --ok-light: #15803d;
+      --ok-soft-light: #dcfce7;
+      --err-light: #dc2626;
+      --err-soft-light: #fee2e2;
+
+      --bg-dark: #121316;
+      --surface-dark: #1a1c21;
+      --surface-alt-dark: #22252c;
+      --ink-dark: #f1f2f5;
+      --muted-dark: #989ba6;
+      --line-dark: #2a2d36;
+      --accent-dark: #f24b98;
+      --accent-hover-dark: #ff6eb1;
+      --accent-soft-dark: rgba(242, 75, 152, 0.14);
+      --accent-ink-dark: #121316;
+      --header-bg-dark: rgba(18, 19, 22, 0.88);
+      --ok-dark: #4ade80;
+      --ok-soft-dark: rgba(74, 222, 128, 0.14);
+      --err-dark: #f87171;
+      --err-soft-dark: rgba(248, 113, 113, 0.14);
+
+      --bg: var(--bg-light);
+      --surface: var(--surface-light);
+      --surface-alt: var(--surface-alt-light);
+      --ink: var(--ink-light);
+      --muted: var(--muted-light);
+      --line: var(--line-light);
+      --accent: var(--accent-light);
+      --accent-hover: var(--accent-hover-light);
+      --accent-soft: var(--accent-soft-light);
+      --accent-ink: var(--accent-ink-light);
+      --header-bg: var(--header-bg-light);
+      --ok: var(--ok-light);
+      --ok-soft: var(--ok-soft-light);
+      --err: var(--err-light);
+      --err-soft: var(--err-soft-light);
+
+      --font-sans: 'Inter', 'Noto Sans JP', -apple-system, BlinkMacSystemFont, 'Hiragino Sans', sans-serif;
+      --font-serif: 'Shippori Mincho', 'Hiragino Mincho ProN', 'Yu Mincho', serif;
+      --font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+
+      --radius: 10px;
+      --radius-lg: 16px;
+      --radius-pill: 999px;
+      --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.04), 0 1px 2px rgba(0, 0, 0, 0.02);
     }
-    body.theme-light {
-      --bg: #fffafa;
-      --panel: #ffffff;
-      --text: #1a0e14;
-      --muted: #7a6872;
-      --border: rgba(228, 0, 125, 0.15);
-      --accent: #e4007d;
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: var(--bg-dark);
+        --surface: var(--surface-dark);
+        --surface-alt: var(--surface-alt-dark);
+        --ink: var(--ink-dark);
+        --muted: var(--muted-dark);
+        --line: var(--line-dark);
+        --accent: var(--accent-dark);
+        --accent-hover: var(--accent-hover-dark);
+        --accent-soft: var(--accent-soft-dark);
+        --accent-ink: var(--accent-ink-dark);
+        --header-bg: var(--header-bg-dark);
+        --ok: var(--ok-dark);
+        --ok-soft: var(--ok-soft-dark);
+        --err: var(--err-dark);
+        --err-soft: var(--err-soft-dark);
+      }
     }
+
+    :root:has(> head > meta[name="color-scheme"][content="dark"]) {
+      --bg: var(--bg-dark);
+      --surface: var(--surface-dark);
+      --surface-alt: var(--surface-alt-dark);
+      --ink: var(--ink-dark);
+      --muted: var(--muted-dark);
+      --line: var(--line-dark);
+      --accent: var(--accent-dark);
+      --accent-hover: var(--accent-hover-dark);
+      --accent-soft: var(--accent-soft-dark);
+      --accent-ink: var(--accent-ink-dark);
+      --header-bg: var(--header-bg-dark);
+      --ok: var(--ok-dark);
+      --ok-soft: var(--ok-soft-dark);
+      --err: var(--err-dark);
+      --err-soft: var(--err-soft-dark);
+    }
+
+    :root:has(> head > meta[name="color-scheme"][content="light"]) {
+      --bg: var(--bg-light);
+      --surface: var(--surface-light);
+      --surface-alt: var(--surface-alt-light);
+      --ink: var(--ink-light);
+      --muted: var(--muted-light);
+      --line: var(--line-light);
+      --accent: var(--accent-light);
+      --accent-hover: var(--accent-hover-light);
+      --accent-soft: var(--accent-soft-light);
+      --accent-ink: var(--accent-ink-light);
+      --header-bg: var(--header-bg-light);
+      --ok: var(--ok-light);
+      --ok-soft: var(--ok-soft-light);
+      --err: var(--err-light);
+      --err-soft: var(--err-soft-light);
+    }
+
+    @supports (color: light-dark(white, black)) {
+      :root {
+        --bg: light-dark(var(--bg-light), var(--bg-dark));
+        --surface: light-dark(var(--surface-light), var(--surface-dark));
+        --surface-alt: light-dark(var(--surface-alt-light), var(--surface-alt-dark));
+        --ink: light-dark(var(--ink-light), var(--ink-dark));
+        --muted: light-dark(var(--muted-light), var(--muted-dark));
+        --line: light-dark(var(--line-light), var(--line-dark));
+        --accent: light-dark(var(--accent-light), var(--accent-dark));
+        --accent-hover: light-dark(var(--accent-hover-light), var(--accent-hover-dark));
+        --accent-soft: light-dark(var(--accent-soft-light), var(--accent-soft-dark));
+        --accent-ink: light-dark(var(--accent-ink-light), var(--accent-ink-dark));
+        --header-bg: light-dark(var(--header-bg-light), var(--header-bg-dark));
+        --ok: light-dark(var(--ok-light), var(--ok-dark));
+        --ok-soft: light-dark(var(--ok-soft-light), var(--ok-soft-dark));
+        --err: light-dark(var(--err-light), var(--err-dark));
+        --err-soft: light-dark(var(--err-soft-light), var(--err-soft-dark));
+      }
+    }
+
     * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+
     body {
       margin: 0;
-      padding: 0;
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
       background: var(--bg);
-      color: var(--text);
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", "Noto Sans JP", sans-serif;
-      line-height: 1.5;
+      color: var(--ink);
+      font-family: var(--font-sans);
+      font-size: 15px;
+      line-height: 1.65;
+      -webkit-font-smoothing: antialiased;
     }
-    .topbar {
+
+    a {
+      color: var(--accent);
+      text-decoration: none;
+    }
+    a:hover { text-decoration: underline; }
+
+    /* ===== Header ===== */
+    .site-header {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: var(--header-bg);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--line);
+    }
+
+    .header-inner {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 12px 24px;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 12px 20px;
-      background: var(--panel);
-      border-bottom: 1px solid var(--border);
+      gap: 16px;
     }
-    .container {
-      max-width: 640px;
-      margin: 24px auto;
-      padding: 0 16px;
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      color: var(--ink);
+      font-weight: 700;
+      font-size: 1.02rem;
+      letter-spacing: -0.01em;
+      white-space: nowrap;
     }
-    .panel {
-      background: var(--panel);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 20px;
-      margin-bottom: 20px;
+    .brand:hover { text-decoration: none; opacity: 0.9; }
+
+    .brand-mark {
+      width: 28px;
+      height: 28px;
+      border-radius: 7px;
+      background: var(--accent);
+      color: var(--accent-ink);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-family: var(--font-serif);
+      font-size: 16px;
+      font-weight: 700;
+      flex: none;
     }
-    button, textarea, input[type="text"] {
-      font-family: inherit;
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
     }
-    button {
-      padding: 8px 16px;
-      border-radius: 8px;
-      border: 1px solid var(--border);
-      background: rgba(228, 0, 125, 0.15);
-      color: var(--text);
-      cursor: pointer;
+
+    .nav-link {
+      color: var(--muted);
+      font-size: 0.86rem;
+      font-weight: 500;
+      padding: 5px 10px;
+      border-radius: var(--radius-pill);
+      white-space: nowrap;
+    }
+    .nav-link:hover {
+      color: var(--ink);
+      background: var(--surface-alt);
+      text-decoration: none;
+    }
+
+    .ctrl-btn {
+      font: inherit;
+      font-size: 0.8rem;
       font-weight: 600;
-      transition: background 0.2s;
+      color: var(--ink);
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-pill);
+      padding: 5px 12px;
+      min-height: 32px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      transition: background 0.15s ease, border-color 0.15s ease;
     }
-    button:hover {
-      background: rgba(228, 0, 125, 0.25);
+    .ctrl-btn:hover {
+      background: var(--surface-alt);
+      border-color: var(--muted);
     }
-    button.secondary {
-      background: transparent;
+
+    .theme-btn {
+      width: 34px;
+      padding: 0;
+    }
+    .icon-sun, .icon-moon {
+      width: 16px;
+      height: 16px;
+      display: block;
+    }
+    .icon-sun { display: none; }
+    .icon-moon { display: block; }
+    @media (prefers-color-scheme: dark) {
+      .icon-sun { display: block; }
+      .icon-moon { display: none; }
+    }
+    :root:has(> head > meta[name="color-scheme"][content="dark"]) .icon-sun { display: block; }
+    :root:has(> head > meta[name="color-scheme"][content="dark"]) .icon-moon { display: none; }
+    :root:has(> head > meta[name="color-scheme"][content="light"]) .icon-sun { display: none; }
+    :root:has(> head > meta[name="color-scheme"][content="light"]) .icon-moon { display: block; }
+
+    /* ===== Main ===== */
+    main {
+      flex: 1;
+      width: 100%;
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 36px 24px 64px;
+    }
+
+    .hero {
+      margin-bottom: 32px;
+      padding-bottom: 24px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .kicker {
+      display: inline-block;
+      font-size: 0.76rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin-bottom: 8px;
+    }
+
+    h1 {
+      margin: 0 0 10px;
+      font-family: var(--font-serif);
+      font-size: clamp(1.75rem, 3.6vw, 2.4rem);
+      font-weight: 700;
+      line-height: 1.25;
+      letter-spacing: -0.02em;
+      color: var(--ink);
+    }
+
+    .lead {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.96rem;
+      max-width: 66ch;
+    }
+
+    /* ===== 2-column workspace ===== */
+    .workspace {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 24px;
+      align-items: start;
+    }
+    @media (min-width: 900px) {
+      .workspace {
+        grid-template-columns: 1fr 1fr;
+        gap: 28px;
+      }
+    }
+
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-lg);
+      padding: 24px;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .panel-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 18px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .panel-title {
+      margin: 0;
+      font-family: var(--font-serif);
+      font-size: 1.25rem;
+      font-weight: 700;
+      color: var(--ink);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .layer-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 10px;
+      border-radius: var(--radius-pill);
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-size: 0.76rem;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    /* ===== Forms ===== */
+    .field {
+      margin-bottom: 16px;
+    }
+
+    .field-label {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 0.84rem;
+      font-weight: 600;
+      color: var(--ink);
+      margin-bottom: 6px;
+    }
+
+    .field-hint {
+      font-weight: 400;
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+
+    .carrier-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .base-input {
+      width: 72px;
+      height: 40px;
+      padding: 4px 10px;
+      text-align: center;
+      font-size: 1.25rem;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: var(--surface-alt);
+      color: var(--ink);
+      font-family: var(--font-sans);
+      flex: none;
+    }
+
+    .emoji-presets {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      flex: 1;
+    }
+
+    .preset-btn {
+      width: 34px;
+      height: 34px;
+      padding: 0;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: var(--surface-alt);
+      font-size: 1.1rem;
+      line-height: 1;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: transform 0.12s ease, border-color 0.15s ease, background 0.15s ease;
+    }
+    .preset-btn:hover {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+      transform: translateY(-1px);
+    }
+    .preset-btn.is-active {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+      box-shadow: 0 0 0 1px var(--accent);
+    }
+
+    input[type="text"], textarea {
+      width: 100%;
+      font-family: var(--font-sans);
+      font-size: 0.94rem;
+      line-height: 1.55;
+      color: var(--ink);
+      background: var(--surface-alt);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 10px 12px;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    input[type="text"]:focus, textarea:focus, .base-input:focus {
+      outline: none;
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-soft);
     }
     textarea {
-      width: 100%;
-      padding: 8px 12px;
-      border-radius: 8px;
-      border: 1px solid var(--border);
-      background: var(--bg);
-      color: var(--text);
       resize: vertical;
+      min-height: 92px;
     }
-    .gyouza-container {
-      max-width: 640px;
-      padding-bottom: 48px;
+
+    /* Collapsible surrounding text */
+    .surround-details {
+      margin-bottom: 16px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: var(--surface-alt);
+      padding: 8px 12px;
     }
-    .panel-title {
-      margin: 0 0 12px;
-      font-size: 1.1em;
+    .surround-details > summary {
+      cursor: pointer;
+      font-size: 0.84rem;
       font-weight: 600;
+      color: var(--ink);
+      list-style-position: inside;
+      user-select: none;
     }
-    .field-label {
-      display: block;
-      margin-bottom: 4px;
-      font-size: 0.9em;
+    .surround-details[open] > summary {
+      margin-bottom: 10px;
     }
-    #gyouzaEmoji {
-      width: 100%;
-      font-size: 1.2em;
-      text-align: center;
-      padding: 8px;
-      border-radius: 8px;
-      border: 1px solid var(--border);
-      background: var(--panel);
-      color: var(--text);
+    .surround-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 8px;
     }
-    #gyouzaEmoji::placeholder {
-      color: var(--muted);
-      opacity: 1;
-      font-family: "Segoe UI Symbol", "Noto Sans Symbols2", "Noto Sans JP", sans-serif;
+    @media (min-width: 520px) {
+      .surround-grid {
+        grid-template-columns: 1fr 1fr;
+      }
     }
-    .gyouza-preview {
-      font-size: 2.5rem;
-      line-height: 1.4;
-      padding: 16px;
-      border-radius: 8px;
-      border: 1px solid var(--border);
-      background: var(--panel);
-      min-height: 4rem;
-      word-break: break-all;
+    .surround-grid input[type="text"] {
+      background: var(--surface);
+      padding: 8px 10px;
+      font-size: 0.88rem;
     }
-    .gyouza-decode-result {
-      font-size: 1.1rem;
-      line-height: 1.6;
-      padding: 12px;
-      border-radius: 8px;
-      border: 1px solid var(--border);
-      background: var(--panel);
-      min-height: 3rem;
-      white-space: pre-wrap;
+
+    /* Output box */
+    .output-box {
+      background: var(--surface-alt);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 12px 14px;
+      min-height: 60px;
+      display: flex;
+      align-items: center;
       word-break: break-word;
+      white-space: pre-wrap;
+      font-size: 1.05rem;
+      line-height: 1.6;
+      color: var(--ink);
     }
-    .gyouza-actions {
+    .output-box.is-empty {
+      color: var(--muted);
+      font-size: 0.88rem;
+    }
+
+    .metrics {
+      margin-top: 8px;
+      font-size: 0.78rem;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px 12px;
+    }
+
+    /* Buttons */
+    .btn-row {
       display: flex;
       flex-wrap: wrap;
       gap: 8px;
       margin-top: 12px;
-    }
-    .gyouza-info {
-      font-size: 0.85em;
-      margin-top: 8px;
-    }
-    .topbar .brand-link {
-      display: flex;
       align-items: center;
-      gap: 4px;
-      text-decoration: none;
-      color: inherit;
     }
-    body.theme-light .topbar .brand-link {
-      color: var(--accent);
-    }
-    /* ===== ステガノグラフィ (隠し文字) 表示 ===== */
-    .steganography-emoji {
-      position: relative;
-      display: inline-block;
+
+    .btn {
+      font: inherit;
+      font-size: 0.86rem;
+      font-weight: 600;
+      padding: 8px 16px;
+      min-height: 38px;
+      border-radius: var(--radius-pill);
+      border: 1px solid var(--line);
+      background: var(--surface);
+      color: var(--ink);
       cursor: pointer;
-      border-radius: 3px;
-      outline: 1.5px dashed rgba(255, 180, 0, 0.65);
-      padding: 0 1px;
-      transition: outline-color 0.2s;
-      user-select: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: background 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
     }
-    .steganography-emoji:hover {
-      outline-color: rgba(255, 200, 0, 1);
+    .btn:hover:not(:disabled) {
+      background: var(--surface-alt);
+      border-color: var(--muted);
     }
-    .steganography-emoji.steganography-open {
-      display: inline-block;
-      max-width: 100%;
-      box-sizing: border-box;
-      vertical-align: top;
-      padding: 4px 8px;
-      margin: 2px 0;
-      border-radius: 6px;
-      outline: none;
-      border: 1.5px dashed rgba(255, 180, 0, 0.65);
-      transition: border-color 0.2s;
+    .btn:active:not(:disabled) {
+      transform: translateY(1px);
     }
-    .steganography-emoji.steganography-open:hover {
-      border-color: rgba(255, 200, 0, 1);
+    .btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
     }
-    .steganography-revealed {
-      display: inline;
-      margin-left: 4px;
-      padding: 0 4px;
-      border-radius: 4px;
-      font-size: 0.95em;
-      color: var(--text);
+
+    .btn-primary {
+      background: var(--accent);
+      border-color: transparent;
+      color: var(--accent-ink);
+    }
+    .btn-primary:hover:not(:disabled) {
+      background: var(--accent-hover);
+      border-color: transparent;
+    }
+
+    .btn-sm {
+      font-size: 0.78rem;
+      padding: 4px 11px;
+      min-height: 28px;
+    }
+
+    .btn.is-done {
+      border-color: var(--ok);
+      color: var(--ok);
+      background: var(--ok-soft);
+    }
+
+    .status-inline {
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+    .status-inline.is-err {
+      color: var(--err);
+    }
+    .status-inline.is-ok {
+      color: var(--ok);
+    }
+
+    /* ===== Decode preview & cards ===== */
+    .preview-box {
+      background: var(--surface-alt);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 12px 14px;
+      min-height: 52px;
+      font-size: 0.96rem;
+      line-height: 1.85;
       white-space: pre-wrap;
       word-break: break-word;
-      overflow-wrap: anywhere;
-      cursor: default;
-      vertical-align: baseline;
-      user-select: text;
     }
-    .gyouza-preview .steganography-revealed {
-      font-size: 1rem;
+    .preview-box.is-empty {
+      color: var(--muted);
+      font-size: 0.86rem;
+    }
+
+    .carrier-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      margin: 0 2px;
+      padding: 1px 8px;
+      border-radius: var(--radius-pill);
+      border: 1px solid var(--accent);
+      background: var(--accent-soft);
+      color: var(--ink);
+      font: inherit;
+      font-size: 0.9rem;
+      line-height: 1.45;
+      cursor: pointer;
       vertical-align: baseline;
+      transition: transform 0.1s ease, background 0.15s ease;
+    }
+    .carrier-pill:hover {
+      background: var(--accent);
+      color: var(--accent-ink);
+    }
+    .carrier-pill .pill-depth {
+      font-size: 0.72rem;
+      font-weight: 700;
+      color: var(--accent);
+    }
+    .carrier-pill:hover .pill-depth {
+      color: var(--accent-ink);
+    }
+
+    .secrets-list {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      margin-top: 14px;
+    }
+
+    .secret-card {
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: var(--surface-alt);
+      padding: 12px 14px;
+      transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+    .secret-card.is-highlighted {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px var(--accent-soft);
+    }
+
+    .secret-card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 8px;
+    }
+
+    .secret-card-title {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.84rem;
+      font-weight: 700;
+      color: var(--ink);
+    }
+
+    .secret-card-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .secret-body {
+      padding: 8px 10px;
+      border-radius: 8px;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      white-space: pre-wrap;
+      word-break: break-word;
+      font-size: 0.94rem;
+      line-height: 1.6;
+      color: var(--ink);
+    }
+
+    .layer-tree {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .layer-node {
+      border-left: 3px solid var(--accent);
+      padding-left: 10px;
+    }
+
+    .layer-meta {
+      font-size: 0.76rem;
+      font-weight: 700;
+      color: var(--accent);
+      margin-bottom: 3px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .layer-text {
+      padding: 6px 10px;
+      border-radius: 7px;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      white-space: pre-wrap;
+      word-break: break-word;
+      font-size: 0.9rem;
+      line-height: 1.55;
+      color: var(--ink);
+    }
+    .layer-children {
+      margin-top: 8px;
       margin-left: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .empty-note {
+      font-size: 0.88rem;
+      color: var(--muted);
+      padding: 12px 14px;
+      border: 1px dashed var(--line);
+      border-radius: var(--radius);
+      background: var(--bg);
+      margin: 0;
+    }
+
+    /* ===== Info footer note ===== */
+    .tech-note {
+      margin-top: 28px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius-lg);
+      background: var(--surface);
+      padding: 14px 20px;
+      font-size: 0.88rem;
+      color: var(--muted);
+    }
+    .tech-note > summary {
+      cursor: pointer;
+      font-weight: 600;
+      color: var(--ink);
+      user-select: none;
+    }
+    .tech-note p {
+      margin: 10px 0 0;
+      line-height: 1.7;
+    }
+    .tech-note code {
+      font-family: var(--font-mono);
+      font-size: 0.82em;
+      background: var(--surface-alt);
+      padding: 1px 6px;
+      border-radius: 5px;
+      color: var(--ink);
+    }
+
+    .site-footer {
+      border-top: 1px solid var(--line);
+      padding: 20px 24px;
+      text-align: center;
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+    .site-footer a {
+      color: var(--muted);
+      margin: 0 8px;
+    }
+    .site-footer a:hover {
+      color: var(--accent);
+    }
+
+    @media (max-width: 640px) {
+      .header-inner { padding: 10px 16px; gap: 10px; }
+      .nav-link { font-size: 0.8rem; padding: 4px 8px; }
+      main { padding: 24px 16px 48px; }
+      .panel { padding: 18px; }
+      .emoji-presets { gap: 4px; }
+      .preset-btn { width: 32px; height: 32px; font-size: 1.02rem; }
     }
   </style>
-  <script>
-    (function () {
-      function updateThemeColor() {
-        try {
-          var dark = !document.body.classList.contains('theme-light');
-          var meta = document.querySelector('meta[name="theme-color"]');
-          if (meta) meta.content = dark ? '#232633' : '#ffeaf5';
-        } catch (e) {}
-      }
-      window.__gyouzaUpdateThemeColor = updateThemeColor;
-    })();
-  </script>
 </head>
 <body>
-  <header class="topbar">
-    <a class="brand brand-link" href="../">
-      <img class="brand-icon" src="../icon/nokakoi.png" alt="" width="24" height="24">
-      <span class="brand-text">🥟 セクシー餃子</span>
-    </a>
-    <div class="actions">
-      <button id="themeToggleBtn" class="secondary" type="button" title="テーマ切替">🌓</button>
-      <a href="../" class="secondary topbar-link">nokakoi</a>
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="brand" href="https://nokakoi.com/">
+        <span class="brand-mark" aria-hidden="true">の</span>
+        <span>nokakoi</span>
+      </a>
+      <div class="header-actions">
+        <a class="nav-link" href="../" data-i18n="nav.app">Webアプリ</a>
+        <button id="langToggle" type="button" class="ctrl-btn" aria-label="Switch to English">EN</button>
+        <button id="themeToggle" type="button" class="ctrl-btn theme-btn" aria-label="テーマ切替">
+          <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"></circle>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+          </svg>
+          <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+          </svg>
+        </button>
+      </div>
     </div>
   </header>
 
-  <main class="container gyouza-container">
-    <section class="panel" id="createPanel">
-      <h2 class="panel-title">作成</h2>
-      <div style="margin-bottom: 12px;">
-        <label class="field-label" for="gyouzaEmoji">絵文字</label>
-        <input type="text" id="gyouzaEmoji" placeholder="絵文字を入力" value="🥟">
-      </div>
-      <div style="margin-bottom: 12px;">
-        <label class="field-label" for="gyouzaText">隠すテキスト</label>
-        <textarea id="gyouzaText" rows="3" placeholder="秘密のメッセージ"></textarea>
-      </div>
-      <div id="createStatus" class="muted" style="min-height: 1.2em; margin-bottom: 12px;"></div>
-      <button id="embedBtn" type="button">埋め込む</button>
-    </section>
+  <main>
+    <div class="hero">
+      <span class="kicker">nokakoi Utility</span>
+      <h1 data-i18n="hero.title">セクシー餃子ツール</h1>
+      <p class="lead" data-i18n="hero.lead">
+        絵文字の中に秘密のメッセージを Unicode タグ文字として隠し、そのまま Nostr に投稿したり、貼り付けるだけで何層もの入れ子までまとめて復号したりできます。
+      </p>
+    </div>
 
-    <section class="panel" id="previewPanel" hidden>
-      <h2 class="panel-title">プレビュー</h2>
-      <p class="muted" style="margin: 0 0 8px; font-size: 0.9em;">点線の絵文字をクリックすると隠しテキストが表示されます</p>
-      <div id="previewDisplay" class="gyouza-preview"></div>
-      <div id="previewInfo" class="gyouza-info muted"></div>
-      <div class="gyouza-actions">
-        <button id="copyBtn" type="button">コピー</button>
-      </div>
-      <div id="copyStatus" class="muted" style="min-height: 1.2em; margin-top: 8px;"></div>
-    </section>
-
-    <section class="panel" id="decodePanel">
-      <h2 class="panel-title">復号</h2>
-      <p class="muted" style="margin: 0 0 8px; font-size: 0.9em;">Nostr 投稿などからコピーしたテキストを貼り付けて復号できます</p>
-      <div style="margin-bottom: 12px;">
-        <label class="field-label" for="decodeInput">テキスト</label>
-        <textarea id="decodeInput" rows="4" placeholder="隠し文字付きテキストを貼り付け"></textarea>
-      </div>
-      <button id="decodeBtn" type="button">復号</button>
-      <div id="decodeStatus" class="muted" style="min-height: 1.2em; margin: 12px 0 8px;"></div>
-      <div id="decodeResult" class="gyouza-decode-result" hidden></div>
-    </section>
-
-    <section class="panel" id="superDecodePanel">
-      <h2 class="panel-title">🥟 スーパーセクシー餃子復号</h2>
-      <p class="muted" style="margin: 0 0 8px; font-size: 0.9em;">改行コード（\n）などを含み、通常の復号では途切れてしまう隠しテキストもすべて展開・復号します</p>
-      <div style="margin-bottom: 12px;">
-        <label class="field-label" for="superDecodeInput">テキスト</label>
-        <textarea id="superDecodeInput" rows="4" placeholder="隠し文字付きテキストを貼り付け"></textarea>
-      </div>
-      <button id="superDecodeBtn" type="button">スーパー復号</button>
-      <div id="superDecodeStatus" class="muted" style="min-height: 1.2em; margin: 12px 0 8px;"></div>
-      <div id="superDecodeResultWrapper" hidden>
-        <div id="superDecodeResult" class="gyouza-decode-result"></div>
-        <div class="gyouza-actions" style="margin-top: 8px;">
-          <button id="superCopyBtn" type="button">復号テキストをコピー</button>
+    <div class="workspace">
+      <!-- ===== Encode Panel ===== -->
+      <section class="panel" aria-labelledby="encodeHeading">
+        <div class="panel-head">
+          <h2 id="encodeHeading" class="panel-title">🥟 <span data-i18n="encode.title">作る（エンコード）</span></h2>
+          <span id="layerBadge" class="layer-badge" hidden>入れ子: 1層</span>
         </div>
-        <div id="superCopyStatus" class="muted" style="min-height: 1.2em; margin-top: 8px;"></div>
-      </div>
-    </section>
+
+        <div class="field">
+          <div class="field-label">
+            <label for="baseChar" data-i18n="encode.carrier">表の絵文字・文字</label>
+            <span class="field-hint" data-i18n="encode.carrierHint">自由入力も可</span>
+          </div>
+          <div class="carrier-row">
+            <input id="baseChar" class="base-input" type="text" value="🥟" maxlength="12" aria-label="表の絵文字・文字">
+            <div class="emoji-presets" id="emojiPresets" role="group" aria-label="絵文字プリセット"></div>
+          </div>
+        </div>
+
+        <div class="field">
+          <div class="field-label">
+            <label for="secretInput" data-i18n="encode.secret">隠したいメッセージ</label>
+            <span class="field-hint" id="secretCount">0文字 / 0バイト</span>
+          </div>
+          <textarea id="secretInput" data-i18n-ph="encode.secretPh" placeholder="ここに秘密のメッセージを入力…"></textarea>
+        </div>
+
+        <details class="surround-details" id="surroundDetails">
+          <summary data-i18n="encode.surroundTitle">通常文に差し込む（任意）</summary>
+          <div class="surround-grid">
+            <div>
+              <input id="prefixText" type="text" data-i18n-ph="encode.prefixPh" placeholder="前の文章（例: おはよう！）">
+            </div>
+            <div>
+              <input id="suffixText" type="text" data-i18n-ph="encode.suffixPh" placeholder="後の文章（例: 今日もよろしく）">
+            </div>
+          </div>
+        </details>
+
+        <div class="field" style="margin-bottom:0;">
+          <div class="field-label">
+            <span data-i18n="encode.result">できたセクシー餃子</span>
+          </div>
+          <div id="encodeOutput" class="output-box is-empty" aria-live="polite"></div>
+          <div id="encodeMetrics" class="metrics"></div>
+          <div class="btn-row">
+            <button id="copyEncodeBtn" type="button" class="btn btn-primary" disabled data-i18n="btn.copy">コピー</button>
+            <button id="testDecodeBtn" type="button" class="btn" disabled data-i18n="btn.testDecode">復号欄でテスト</button>
+            <button id="wrapNestedBtn" type="button" class="btn" disabled data-i18n="btn.wrapNested">さらに別の絵文字に包む</button>
+            <button id="clearEncodeBtn" type="button" class="btn" data-i18n="btn.clear">クリア</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== Unified Decode Panel ===== -->
+      <section class="panel" aria-labelledby="decodeHeading">
+        <div class="panel-head">
+          <h2 id="decodeHeading" class="panel-title">🔍 <span data-i18n="decode.title">読む（統合デコード）</span></h2>
+          <span id="foundBadge" class="layer-badge" hidden>0件</span>
+        </div>
+
+        <div class="field">
+          <div class="field-label">
+            <label for="decodeInput" data-i18n="decode.input">貼り付けるテキスト</label>
+            <span class="field-hint" data-i18n="decode.autoHint">貼り付けると自動で復号</span>
+          </div>
+          <textarea id="decodeInput" data-i18n-ph="decode.inputPh" placeholder="セクシー餃子を含む投稿や絵文字を貼り付けてください…"></textarea>
+          <div class="btn-row">
+            <button id="pasteDecodeBtn" type="button" class="btn" data-i18n="btn.paste">クリップボードから貼り付け</button>
+            <button id="clearDecodeBtn" type="button" class="btn" data-i18n="btn.clear">クリア</button>
+            <span id="decodeStatus" class="status-inline" role="status"></span>
+          </div>
+        </div>
+
+        <div class="field">
+          <div class="field-label">
+            <span data-i18n="decode.preview">本文プレビュー（絵文字をタップで該当カードへ）</span>
+          </div>
+          <div id="decodePreview" class="preview-box is-empty"></div>
+        </div>
+
+        <div class="field" style="margin-bottom:0;">
+          <div class="field-label">
+            <span data-i18n="decode.extracted">見つかった秘密のメッセージ</span>
+          </div>
+          <div id="secretsList" class="secrets-list"></div>
+        </div>
+      </section>
+    </div>
+
+    <details class="tech-note">
+      <summary data-i18n="note.summary">しくみ・互換性について</summary>
+      <p data-i18n="note.body">
+        隠したい文字列を UTF-8 バイト列に変換し、各バイト b（0〜255）を Unicode タグ領域 U+E00F0〜U+E01EF（0xE00F0 + b）の不可視文字として表の絵文字の直後に連結しています。nokakoi 本体のセクシー餃子表示（js/utils/helpers/dom-helpers.js）と完全互換で、マトリョーシカ状の入れ子（最大12層）も再帰的に展開して表示します。すべての処理はブラウザ内で完結し、入力内容はどこにも送信されません。
+      </p>
+    </details>
   </main>
 
+  <footer class="site-footer">
+    <a href="https://nokakoi.com/">nokakoi.com</a>
+    <a href="../" data-i18n="nav.app">Webアプリ</a>
+    <a href="https://nokakoi.com/docs/diary/" data-i18n="nav.diary">開発日記</a>
+  </footer>
+
   <script>
-    // エンコード/復号ロジックは js/utils/helpers/dom-helpers.js と同期すること
-    // (getGraphemeClusterEnd, getLastGraphemeClusterRange, encodeHiddenTagChars, processHiddenTagChars)
+    (function () {
+      'use strict';
 
-    function getGraphemeClusterEnd(text) {
-      if (!text) return 0;
-      if (typeof Intl !== 'undefined' && Intl.Segmenter) {
-        try {
-          const segmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
-          for (const segment of segmenter.segment(text)) {
-            return segment.index + segment.segment.length;
-          }
-        } catch (e) {}
-      }
-      const regionalFlagPattern = /[\u{1F1E6}-\u{1F1FF}]{2}/u;
-      const flagMatch = regionalFlagPattern.exec(text);
-      if (flagMatch && flagMatch.index === 0) {
-        return flagMatch[0].length;
-      }
-      const emojiPattern = /(?:[\p{Emoji_Presentation}\p{Extended_Pictographic}](?:\u{FE0E}|\u{FE0F})?(?:\u200D[\p{Emoji_Presentation}\p{Extended_Pictographic}](?:\u{FE0E}|\u{FE0F})?)*)(?:[\u{1F3FB}-\u{1F3FF}])?/u;
-      const match = emojiPattern.exec(text);
-      if (match) {
-        return match[0].length;
-      }
-      return text.length > 0 ? 1 : 0;
-    }
+      /* ================= Wire-compatible Codec (matches dom-helpers.js) ================= */
+      var TAG_OFFSET = 0xE00F0;
+      var TAG_MAX = 0xE01EF;
+      var TAG_RE = /[\u{E00F0}-\u{E01EF}]/u;
+      var PATTERN_SRC = '([\\u{1F1E6}-\\u{1F1FF}]{2}|[\\p{Emoji_Presentation}\\p{Extended_Pictographic}](?:[\\u{FE0E}\\u{FE0F}]?(?:\\u200D[\\p{Emoji_Presentation}\\p{Extended_Pictographic}][\\u{FE0E}\\u{FE0F}]?)*)(?:[\\u{1F3FB}-\\u{1F3FF}])?|[^\\u{E0000}-\\u{E01FF}\\s])?([\\u{E00F0}-\\u{E01EF}]+)';
 
-    function getLastGraphemeClusterRange(text) {
-      if (!text) return { start: 0, end: 0 };
-      if (typeof Intl !== 'undefined' && Intl.Segmenter) {
-        try {
-          const segmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
-          let lastSegment = null;
-          for (const segment of segmenter.segment(text)) {
-            lastSegment = segment;
-          }
-          if (lastSegment) {
-            return {
-              start: lastSegment.index,
-              end: lastSegment.index + lastSegment.segment.length,
-            };
-          }
-        } catch (e) {}
-      }
-      let start = 0;
-      let end = 0;
-      while (end < text.length) {
-        start = end;
-        const clusterLength = getGraphemeClusterEnd(text.slice(end));
-        end += clusterLength || 1;
-      }
-      return { start, end };
-    }
+      var textEncoder = new TextEncoder();
+      var textDecoder = new TextDecoder('utf-8');
 
-    function encodeHiddenTagChars(emoji, hiddenText) {
-      if (!emoji || !hiddenText) return emoji;
-      try {
-        const { start, end } = getLastGraphemeClusterRange(emoji);
-        const prefix = emoji.slice(0, start);
-        const target = emoji.slice(start, end);
-        const suffix = emoji.slice(end);
-        const encoder = new TextEncoder();
-        const bytes = encoder.encode(hiddenText);
-        let encoded = prefix + target;
-        for (const byte of bytes) {
-          const cp = byte + 0xE00F0;
-          encoded += String.fromCodePoint(cp);
+      function encodeHidden(secretText) {
+        if (!secretText) return '';
+        var bytes = textEncoder.encode(secretText);
+        var out = '';
+        for (var i = 0; i < bytes.length; i++) {
+          out += String.fromCodePoint(TAG_OFFSET + bytes[i]);
         }
-        return encoded + suffix;
-      } catch (e) {
-        console.warn('[Gyouza] encodeHiddenTagChars に失敗', e);
-        return emoji;
+        return out;
       }
-    }
-
-    function processHiddenTagChars(el) {
-      if (!el) return;
-      const TAG_RE = /[\u{E00F0}-\u{E01EF}]/u;
 
       function decodeTagChars(tagStr) {
-        try {
-          const bytes = [];
-          for (const ch of tagStr) {
-            const cp = ch.codePointAt(0);
-            if (cp >= 0xE00F0 && cp <= 0xE01EF) bytes.push(cp - 0xE00F0);
-          }
-          if (bytes.length === 0) return null;
-          return new TextDecoder('utf-8').decode(new Uint8Array(bytes));
-        } catch (e) { return null; }
-      }
-
-      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, null);
-      const textNodes = [];
-      let node;
-      while ((node = walker.nextNode())) {
-        if (TAG_RE.test(node.textContent)) textNodes.push(node);
-      }
-
-      for (const textNode of textNodes) {
-        const text = textNode.textContent;
-        const PATTERN = /([\u{1F1E6}-\u{1F1FF}]{2}|[\p{Emoji_Presentation}\p{Extended_Pictographic}](?:[\u{FE0E}\u{FE0F}]?(?:\u200D[\p{Emoji_Presentation}\p{Extended_Pictographic}][\u{FE0E}\u{FE0F}]?)*)(?:[\u{1F3FB}-\u{1F3FF}])?|[^\u{E0000}-\u{E01FF}\s])?([\u{E00F0}-\u{E01EF}]+)/gu;
-        let match;
-        let lastIndex = 0;
-        const fragment = document.createDocumentFragment();
-        let found = false;
-
-        while ((match = PATTERN.exec(text)) !== null) {
-          found = true;
-          if (match.index > lastIndex) {
-            fragment.appendChild(document.createTextNode(text.slice(lastIndex, match.index)));
-          }
-          const visibleEmoji = match[1] || '🥟';
-          const decoded = decodeTagChars(match[2]);
-          if (decoded) {
-            const span = document.createElement('span');
-            span.className = 'steganography-emoji';
-            span.dataset.hidden = decoded;
-            span.title = 'クリックで隠しテキストを表示';
-            span.textContent = visibleEmoji;
-            span.addEventListener('click', function (e) {
-              e.stopPropagation();
-              const existing = span.querySelector('.steganography-revealed');
-              if (existing) {
-                existing.remove();
-                span.classList.remove('steganography-open');
-              } else {
-                const popup = document.createElement('span');
-                popup.className = 'steganography-revealed';
-                popup.textContent = decoded;
-                popup.addEventListener('click', function (e2) {
-                  e2.stopPropagation();
-                });
-                processHiddenTagChars(popup);
-                span.appendChild(popup);
-                span.classList.add('steganography-open');
-              }
-            });
-            fragment.appendChild(span);
-          } else {
-            fragment.appendChild(document.createTextNode(visibleEmoji));
-          }
-          lastIndex = match.index + match[0].length;
-        }
-
-        if (found) {
-          if (lastIndex < text.length) {
-            fragment.appendChild(document.createTextNode(text.slice(lastIndex)));
-          }
-          textNode.parentNode.replaceChild(fragment, textNode);
-        }
-      }
-    }
-
-    function hasHiddenTagChars(text) {
-      return /[\u{E00F0}-\u{E01EF}]/u.test(text || '');
-    }
-
-    // --- UI ---
-
-    let currentEncoded = '';
-
-    const emojiInput = document.getElementById('gyouzaEmoji');
-    const textInput = document.getElementById('gyouzaText');
-    const createStatus = document.getElementById('createStatus');
-    const embedBtn = document.getElementById('embedBtn');
-    const previewPanel = document.getElementById('previewPanel');
-    const previewDisplay = document.getElementById('previewDisplay');
-    const previewInfo = document.getElementById('previewInfo');
-    const copyBtn = document.getElementById('copyBtn');
-    const copyStatus = document.getElementById('copyStatus');
-    const decodeInput = document.getElementById('decodeInput');
-    const decodeBtn = document.getElementById('decodeBtn');
-    const decodeStatus = document.getElementById('decodeStatus');
-    const decodeResult = document.getElementById('decodeResult');
-    const themeToggleBtn = document.getElementById('themeToggleBtn');
-
-    function applyTheme(mode) {
-      if (mode === 'light') {
-        document.body.classList.add('theme-light');
-      } else if (mode === 'dark') {
-        document.body.classList.remove('theme-light');
-      } else {
-        const prefersLight = window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches;
-        if (prefersLight) document.body.classList.add('theme-light');
-        else document.body.classList.remove('theme-light');
-      }
-      if (window.__gyouzaUpdateThemeColor) window.__gyouzaUpdateThemeColor();
-    }
-
-    function initTheme() {
-      const saved = localStorage.getItem('gyouzaTheme') || 'system';
-      applyTheme(saved);
-      let mq = null;
-      function setupSystemListener() {
-        if (!window.matchMedia) return;
-        mq = window.matchMedia('(prefers-color-scheme: light)');
-        const listener = () => {
-          if (localStorage.getItem('gyouzaTheme') === 'system') applyTheme('system');
-        };
-        if (mq.addEventListener) mq.addEventListener('change', listener);
-        else if (mq.addListener) mq.addListener(listener);
-      }
-      if (saved === 'system') setupSystemListener();
-
-      themeToggleBtn.addEventListener('click', () => {
-        const order = ['system', 'light', 'dark'];
-        const current = localStorage.getItem('gyouzaTheme') || 'system';
-        const next = order[(order.indexOf(current) + 1) % order.length];
-        localStorage.setItem('gyouzaTheme', next);
-        applyTheme(next);
-        const labels = { system: '🌓 システム', light: '☀️ ライト', dark: '🌙 ダーク' };
-        themeToggleBtn.title = 'テーマ: ' + (labels[next] || next);
-      });
-      const labels = { system: '🌓 システム', light: '☀️ ライト', dark: '🌙 ダーク' };
-      themeToggleBtn.title = 'テーマ: ' + (labels[saved] || saved);
-    }
-
-    function showPreview(encoded) {
-      currentEncoded = encoded;
-      previewDisplay.textContent = encoded;
-      processHiddenTagChars(previewDisplay);
-      previewInfo.textContent = '文字数: ' + encoded.length + '（Unicode Tag 含む）';
-      previewPanel.hidden = false;
-      copyStatus.textContent = '';
-    }
-
-    embedBtn.addEventListener('click', () => {
-      const emoji = (emojiInput.value || '').trim();
-      const text = (textInput.value || '').trim();
-      createStatus.textContent = '';
-      if (!emoji) {
-        createStatus.textContent = '絵文字を入力してください';
-        return;
-      }
-      if (!text) {
-        createStatus.textContent = 'テキストを入力してください';
-        return;
-      }
-      const encoded = encodeHiddenTagChars(emoji, text);
-      showPreview(encoded);
-      createStatus.textContent = '埋め込みました';
-    });
-
-    copyBtn.addEventListener('click', async () => {
-      copyStatus.textContent = '';
-      if (!currentEncoded) return;
-      try {
-        await navigator.clipboard.writeText(currentEncoded);
-        copyStatus.textContent = 'クリップボードにコピーしました';
-      } catch (e) {
-        try {
-          const ta = document.createElement('textarea');
-          ta.value = currentEncoded;
-          ta.style.position = 'fixed';
-          ta.style.left = '-9999px';
-          document.body.appendChild(ta);
-          ta.select();
-          document.execCommand('copy');
-          document.body.removeChild(ta);
-          copyStatus.textContent = 'クリップボードにコピーしました';
-        } catch (e2) {
-          copyStatus.textContent = 'コピーに失敗しました';
-        }
-      }
-    });
-
-    decodeBtn.addEventListener('click', () => {
-      const text = decodeInput.value || '';
-      decodeStatus.textContent = '';
-      decodeResult.hidden = true;
-      decodeResult.textContent = '';
-
-      if (!text.trim()) {
-        decodeStatus.textContent = 'テキストを入力してください';
-        return;
-      }
-      if (!hasHiddenTagChars(text)) {
-        decodeStatus.textContent = '隠しテキストは見つかりませんでした';
-        return;
-      }
-
-      decodeResult.textContent = text;
-      decodeResult.hidden = false;
-      processHiddenTagChars(decodeResult);
-
-      if (decodeResult.querySelector('.steganography-emoji')) {
-        decodeStatus.textContent = '隠し文字を検出しました。点線の文字をクリックして表示してください';
-      } else {
-        decodeStatus.textContent = '隠しテキストは見つかりませんでした';
-        decodeResult.hidden = true;
-      }
-    });
-
-    // --- スーパーセクシー餃子復号 ---
-
-    function hasSuperHiddenTagChars(text) {
-      return /[\u{E00F0}-\u{E01EF}]/u.test(text || '');
-    }
-
-    function decodeSuperTagChars(tagStr) {
-      try {
-        const bytes = [];
-        for (const ch of tagStr) {
-          const cp = ch.codePointAt(0);
-          if (cp >= 0xE00F0 && cp <= 0xE01EF) {
-            bytes.push(cp - 0xE00F0);
+        var bytes = [];
+        for (var ch of tagStr) {
+          var cp = ch.codePointAt(0);
+          if (cp >= TAG_OFFSET && cp <= TAG_MAX) {
+            bytes.push(cp - TAG_OFFSET);
           }
         }
         if (bytes.length === 0) return null;
-        return new TextDecoder('utf-8').decode(new Uint8Array(bytes));
-      } catch (e) {
-        return null;
-      }
-    }
-
-    function extractSuperHiddenTexts(text) {
-      const PATTERN = /([\u{1F1E6}-\u{1F1FF}]{2}|[\p{Emoji_Presentation}\p{Extended_Pictographic}](?:[\u{FE0E}\u{FE0F}]?(?:\u200D[\p{Emoji_Presentation}\p{Extended_Pictographic}][\u{FE0E}\u{FE0F}]?)*)(?:[\u{1F3FB}-\u{1F3FF}])?|[^\u{E0000}-\u{E01FF}\s])?([\u{E00F0}-\u{E01EF}]+)/gu;
-      const results = [];
-      let match;
-      while ((match = PATTERN.exec(text)) !== null) {
-        const visible = match[1] || '';
-        const decoded = decodeSuperTagChars(match[2]);
-        if (decoded) {
-          results.push({ visible, text: decoded });
-        }
-      }
-      return results;
-    }
-
-    function recursivelyDecodeSuperHidden(text, maxDepth = 20) {
-      let current = text;
-      let depth = 0;
-      let totalLocations = 0;
-
-      while (depth < maxDepth && hasSuperHiddenTagChars(current)) {
-        const results = extractSuperHiddenTexts(current);
-        if (results.length === 0) break;
-        depth++;
-        if (depth === 1) {
-          totalLocations = results.length;
-        }
-        let nextText = '';
-        if (results.length === 1) {
-          nextText = results[0].text;
-        } else {
-          nextText = results.map((r, i) => {
-            const label = r.visible ? `[${r.visible}]` : `[#${i + 1}]`;
-            return `${label}\n${r.text}`;
-          }).join('\n\n');
-        }
-        current = nextText;
-      }
-
-      return { final: current, depth, totalLocations };
-    }
-
-    const superDecodeInput = document.getElementById('superDecodeInput');
-    const superDecodeBtn = document.getElementById('superDecodeBtn');
-    const superDecodeStatus = document.getElementById('superDecodeStatus');
-    const superDecodeResultWrapper = document.getElementById('superDecodeResultWrapper');
-    const superDecodeResult = document.getElementById('superDecodeResult');
-    const superCopyBtn = document.getElementById('superCopyBtn');
-    const superCopyStatus = document.getElementById('superCopyStatus');
-
-    let currentSuperDecodedText = '';
-
-    superDecodeBtn.addEventListener('click', () => {
-      const text = superDecodeInput.value || '';
-      superDecodeStatus.textContent = '';
-      superDecodeResultWrapper.hidden = true;
-      superDecodeResult.textContent = '';
-      currentSuperDecodedText = '';
-      if (superCopyStatus) superCopyStatus.textContent = '';
-
-      if (!text.trim()) {
-        superDecodeStatus.textContent = 'テキストを入力してください';
-        return;
-      }
-      if (!hasSuperHiddenTagChars(text)) {
-        superDecodeStatus.textContent = '隠しテキストは見つかりませんでした';
-        return;
-      }
-
-      const res = recursivelyDecodeSuperHidden(text);
-      if (res.depth === 0) {
-        superDecodeStatus.textContent = '隠しテキストは見つかりませんでした';
-        return;
-      }
-
-      currentSuperDecodedText = res.final;
-      superDecodeResult.textContent = currentSuperDecodedText;
-      superDecodeResultWrapper.hidden = false;
-
-      if (res.depth > 1) {
-        superDecodeStatus.textContent = `入れ子（${res.depth}階層）の隠しテキストを最深部まで展開しました！`;
-      } else {
-        superDecodeStatus.textContent = `隠しテキストを展開しました（${res.totalLocations}箇所）`;
-      }
-    });
-
-    superCopyBtn.addEventListener('click', async () => {
-      superCopyStatus.textContent = '';
-      if (!currentSuperDecodedText) return;
-      try {
-        await navigator.clipboard.writeText(currentSuperDecodedText);
-        superCopyStatus.textContent = 'クリップボードにコピーしました';
-      } catch (e) {
         try {
-          const ta = document.createElement('textarea');
-          ta.value = currentSuperDecodedText;
+          return textDecoder.decode(new Uint8Array(bytes));
+        } catch (e) {
+          return null;
+        }
+      }
+
+      function stripTags(str) {
+        return String(str || '').replace(/[\u{E00F0}-\u{E01EF}]+/gu, '');
+      }
+
+      function parseCarriers(text) {
+        var re = new RegExp(PATTERN_SRC, 'gu');
+        var segments = [];
+        var carriers = [];
+        var lastIndex = 0;
+        var match;
+        while ((match = re.exec(text)) !== null) {
+          if (match.index > lastIndex) {
+            segments.push({ type: 'text', value: text.slice(lastIndex, match.index) });
+          }
+          var host = match[1] || '🥟';
+          var decoded = decodeTagChars(match[2]);
+          if (decoded !== null) {
+            var idx = carriers.length;
+            var item = { index: idx, host: host, decoded: decoded, rawTags: match[2] };
+            carriers.push(item);
+            segments.push({ type: 'carrier', carrier: item });
+          } else {
+            segments.push({ type: 'text', value: match[0] });
+          }
+          lastIndex = re.lastIndex;
+        }
+        if (lastIndex < text.length) {
+          segments.push({ type: 'text', value: text.slice(lastIndex) });
+        }
+        return { segments: segments, carriers: carriers };
+      }
+
+      function decodeRecursive(text, depth, maxDepth) {
+        if (depth === undefined) depth = 1;
+        if (maxDepth === undefined) maxDepth = 12;
+        var parsed = parseCarriers(String(text || ''));
+        var results = [];
+        parsed.carriers.forEach(function (c) {
+          var children = [];
+          var hasNested = depth < maxDepth && TAG_RE.test(c.decoded);
+          if (hasNested) {
+            children = decodeRecursive(c.decoded, depth + 1, maxDepth);
+          }
+          var visibleText = hasNested ? stripTags(c.decoded) : c.decoded;
+          var maxChildDepth = depth;
+          var deepest = [];
+          if (children.length > 0) {
+            children.forEach(function (ch) {
+              if (ch.maxDepth > maxChildDepth) maxChildDepth = ch.maxDepth;
+              ch.deepest.forEach(function (d) { deepest.push(d); });
+            });
+          } else {
+            deepest.push(c.decoded);
+          }
+          results.push({
+            index: c.index,
+            host: c.host,
+            depth: depth,
+            maxDepth: maxChildDepth,
+            rawDecoded: c.decoded,
+            visibleText: visibleText,
+            children: children,
+            deepest: deepest,
+            tagCount: Array.from(c.rawTags).length
+          });
+        });
+        return results;
+      }
+
+      function flattenLayers(node, out) {
+        out.push({ depth: node.depth, host: node.host, text: node.visibleText || node.rawDecoded });
+        node.children.forEach(function (ch) { flattenLayers(ch, out); });
+      }
+
+      function measureEncodedDepth(text) {
+        var parsed = decodeRecursive(text, 1, 12);
+        var max = 0;
+        parsed.forEach(function (item) {
+          if (item.maxDepth > max) max = item.maxDepth;
+        });
+        return max;
+      }
+
+      /* ================= i18n ================= */
+      var DICT = {
+        ja: {
+          'nav.app': 'Webアプリ',
+          'nav.diary': '開発日記',
+          'hero.title': 'セクシー餃子ツール',
+          'hero.lead': '絵文字の中に秘密のメッセージを Unicode タグ文字として隠し、そのまま Nostr に投稿したり、貼り付けるだけで何層もの入れ子までまとめて復号したりできます。',
+          'encode.title': '作る（エンコード）',
+          'encode.carrier': '表の絵文字・文字',
+          'encode.carrierHint': '自由入力も可',
+          'encode.secret': '隠したいメッセージ',
+          'encode.secretPh': 'ここに秘密のメッセージを入力…',
+          'encode.surroundTitle': '通常文に差し込む（任意）',
+          'encode.prefixPh': '前の文章（例: おはよう！）',
+          'encode.suffixPh': '後の文章（例: 今日もよろしく）',
+          'encode.result': 'できたセクシー餃子',
+          'encode.empty': '秘密のメッセージを入力すると、ここに生成結果が表示されます。',
+          'decode.title': '読む（統合デコード）',
+          'decode.input': '貼り付けるテキスト',
+          'decode.autoHint': '貼り付けると自動で復号',
+          'decode.inputPh': 'セクシー餃子を含む投稿や絵文字を貼り付けてください…',
+          'decode.preview': '本文プレビュー（絵文字をタップで該当カードへ）',
+          'decode.previewEmpty': 'テキストを貼り付けると、秘密が隠された絵文字がハイライト表示されます。',
+          'decode.extracted': '見つかった秘密のメッセージ',
+          'decode.noneYet': 'まだテキストが入力されていません。',
+          'decode.noSecret': 'このテキストには隠されたメッセージ（U+E00F0〜U+E01EF）が見つかりませんでした。',
+          'btn.copy': 'コピー',
+          'btn.copied': 'コピーしました ✓',
+          'btn.copyDeepest': '最深部をコピー',
+          'btn.copyAllLayers': '全層をコピー',
+          'btn.testDecode': '復号欄でテスト',
+          'btn.wrapNested': 'さらに別の絵文字に包む',
+          'btn.clear': 'クリア',
+          'btn.paste': 'クリップボードから貼り付け',
+          'note.summary': 'しくみ・互換性について',
+          'note.body': '隠したい文字列を UTF-8 バイト列に変換し、各バイト b（0〜255）を Unicode タグ領域 U+E00F0〜U+E01EF（0xE00F0 + b）の不可視文字として表の絵文字の直後に連結しています。nokakoi 本体のセクシー餃子表示（js/utils/helpers/dom-helpers.js）と完全互換で、マトリョーシカ状の入れ子（最大12層）も再帰的に展開して表示します。すべての処理はブラウザ内で完結し、入力内容はどこにも送信されません。',
+          'paste.err': 'クリップボードを読み取れませんでした（手動で貼り付けてください）',
+          'paste.empty': 'クリップボードが空でした',
+          'layer.badge': '入れ子: {n}層',
+          'found.badge': '{n}件',
+          'depth.tag': '{n}層',
+          'layer.label': '第{n}層',
+          'layer.deepest': '最深部',
+          'metrics.secret': '秘密: {c}文字 / {b}バイト',
+          'metrics.tags': '不可視タグ: {t}文字',
+          'metrics.total': '合計長: {total}',
+          'copy.fail': 'コピーに失敗しました',
+          'theme.aria': 'テーマ切替',
+          'lang.switch': 'Switch to English'
+        },
+        en: {
+          'nav.app': 'Web App',
+          'nav.diary': 'Dev Diary',
+          'hero.title': 'Sexy Gyoza Tool',
+          'hero.lead': 'Hide secret messages inside emoji using Unicode tag characters, embed them in posts, or paste any text to automatically unwrap single and nested messages.',
+          'encode.title': 'Create (Encode)',
+          'encode.carrier': 'Visible emoji / char',
+          'encode.carrierHint': 'Custom input allowed',
+          'encode.secret': 'Secret message',
+          'encode.secretPh': 'Type the secret message to hide…',
+          'encode.surroundTitle': 'Embed in surrounding text (optional)',
+          'encode.prefixPh': 'Before (e.g. Good morning!)',
+          'encode.suffixPh': 'After (e.g. Have a nice day)',
+          'encode.result': 'Encoded output',
+          'encode.empty': 'Type a secret message above to generate your encoded emoji.',
+          'decode.title': 'Read (Unified Decode)',
+          'decode.input': 'Pasted text',
+          'decode.autoHint': 'Auto-decodes as you paste',
+          'decode.inputPh': 'Paste a post or emoji containing hidden messages…',
+          'decode.preview': 'Preview (click a highlighted pill to jump)',
+          'decode.previewEmpty': 'Hidden carriers will be highlighted here once you paste text.',
+          'decode.extracted': 'Extracted secrets',
+          'decode.noneYet': 'No text entered yet.',
+          'decode.noSecret': 'No hidden messages (U+E00F0–U+E01EF) were found in this text.',
+          'btn.copy': 'Copy',
+          'btn.copied': 'Copied ✓',
+          'btn.copyDeepest': 'Copy deepest',
+          'btn.copyAllLayers': 'Copy all layers',
+          'btn.testDecode': 'Test in decoder',
+          'btn.wrapNested': 'Wrap inside another emoji',
+          'btn.clear': 'Clear',
+          'btn.paste': 'Paste from clipboard',
+          'note.summary': 'How it works & compatibility',
+          'note.body': 'Secret text is UTF-8 encoded and each byte b (0–255) is mapped to an invisible Unicode tag character U+E00F0–U+E01EF (0xE00F0 + b) immediately after the carrier emoji. It is fully compatible with nokakoi (js/utils/helpers/dom-helpers.js) and recursively unwraps matryoshka-style nesting up to 12 layers. Everything runs locally in your browser.',
+          'paste.err': 'Could not read clipboard (please paste manually)',
+          'paste.empty': 'Clipboard was empty',
+          'layer.badge': 'Nested: {n}L',
+          'found.badge': '{n} found',
+          'depth.tag': '{n}L',
+          'layer.label': 'Layer {n}',
+          'layer.deepest': 'Deepest',
+          'metrics.secret': 'Secret: {c} chars / {b} B',
+          'metrics.tags': 'Hidden tags: {t}',
+          'metrics.total': 'Total length: {total}',
+          'copy.fail': 'Copy failed',
+          'theme.aria': 'Toggle theme',
+          'lang.switch': '日本語に切り替え'
+        }
+      };
+
+      var lang = 'ja';
+      try {
+        var savedLang = localStorage.getItem('nokakoi-top-lang');
+        if (savedLang === 'ja' || savedLang === 'en') {
+          lang = savedLang;
+        } else if (navigator.language && !navigator.language.toLowerCase().startsWith('ja')) {
+          lang = 'en';
+        }
+      } catch (_) {}
+
+      function t(key, params) {
+        var str = (DICT[lang] && DICT[lang][key]) || DICT.ja[key] || key;
+        if (params) {
+          Object.keys(params).forEach(function (k) {
+            str = str.replace(new RegExp('\\{' + k + '\\}', 'g'), String(params[k]));
+          });
+        }
+        return str;
+      }
+
+      /* ================= Theme sync ================= */
+      var metaScheme = document.querySelector('meta[name="color-scheme"]');
+      var mqlDark = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+
+      function getSystemScheme() {
+        return mqlDark && mqlDark.matches ? 'dark' : 'light';
+      }
+      function getStoredScheme() {
+        try {
+          var v = localStorage.getItem('color-scheme');
+          return (v === 'light' || v === 'dark') ? v : null;
+        } catch (_) { return null; }
+      }
+      function getEffectiveScheme() {
+        return getStoredScheme() || getSystemScheme();
+      }
+
+      var themeToggle = document.getElementById('themeToggle');
+      if (themeToggle) {
+        themeToggle.addEventListener('click', function () {
+          var next = getEffectiveScheme() === 'dark' ? 'light' : 'dark';
+          try {
+            if (next === getSystemScheme()) {
+              localStorage.removeItem('color-scheme');
+            } else {
+              localStorage.setItem('color-scheme', next);
+            }
+            localStorage.setItem('gyouzaTheme', next);
+          } catch (_) {}
+          if (metaScheme) {
+            metaScheme.content = (next === getSystemScheme()) ? 'light dark' : next;
+          }
+        });
+      }
+      window.addEventListener('storage', function (e) {
+        if (e.key === 'color-scheme' && metaScheme) {
+          metaScheme.content = getStoredScheme() || 'light dark';
+        }
+      });
+
+      /* ================= DOM Refs ================= */
+      var baseCharEl = document.getElementById('baseChar');
+      var presetsEl = document.getElementById('emojiPresets');
+      var secretInputEl = document.getElementById('secretInput');
+      var secretCountEl = document.getElementById('secretCount');
+      var prefixTextEl = document.getElementById('prefixText');
+      var suffixTextEl = document.getElementById('suffixText');
+      var encodeOutputEl = document.getElementById('encodeOutput');
+      var encodeMetricsEl = document.getElementById('encodeMetrics');
+      var layerBadgeEl = document.getElementById('layerBadge');
+      var copyEncodeBtn = document.getElementById('copyEncodeBtn');
+      var testDecodeBtn = document.getElementById('testDecodeBtn');
+      var wrapNestedBtn = document.getElementById('wrapNestedBtn');
+      var clearEncodeBtn = document.getElementById('clearEncodeBtn');
+
+      var decodeInputEl = document.getElementById('decodeInput');
+      var pasteDecodeBtn = document.getElementById('pasteDecodeBtn');
+      var clearDecodeBtn = document.getElementById('clearDecodeBtn');
+      var decodeStatusEl = document.getElementById('decodeStatus');
+      var decodePreviewEl = document.getElementById('decodePreview');
+      var secretsListEl = document.getElementById('secretsList');
+      var foundBadgeEl = document.getElementById('foundBadge');
+      var langToggle = document.getElementById('langToggle');
+
+      var PRESETS = ['🥟', '🍜', '🍣', '🎁', '💌', '✨', '🔮', '🐱', '🌸', '🔥'];
+      var currentEncoded = '';
+      var currentNestDepth = 1;
+
+      /* ================= Copy helper ================= */
+      function copyText(text, btn, defaultLabelKey) {
+        if (!text) return;
+        function done() {
+          var prev = btn.textContent;
+          btn.textContent = t('btn.copied');
+          btn.classList.add('is-done');
+          setTimeout(function () {
+            btn.classList.remove('is-done');
+            btn.textContent = defaultLabelKey ? t(defaultLabelKey) : prev;
+          }, 1500);
+        }
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(done, function () {
+            fallbackCopy(text, done);
+          });
+        } else {
+          fallbackCopy(text, done);
+        }
+      }
+
+      function fallbackCopy(text, onSuccess) {
+        try {
+          var ta = document.createElement('textarea');
+          ta.value = text;
           ta.style.position = 'fixed';
-          ta.style.left = '-9999px';
+          ta.style.opacity = '0';
           document.body.appendChild(ta);
           ta.select();
           document.execCommand('copy');
           document.body.removeChild(ta);
-          superCopyStatus.textContent = 'クリップボードにコピーしました';
-        } catch (e2) {
-          superCopyStatus.textContent = 'コピーに失敗しました';
+          onSuccess();
+        } catch (_) {
+          alert(t('copy.fail'));
         }
       }
-    });
 
-    initTheme();
+      /* ================= Emoji Presets ================= */
+      function renderPresets() {
+        presetsEl.innerHTML = '';
+        var active = baseCharEl.value;
+        PRESETS.forEach(function (emoji) {
+          var b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'preset-btn' + (active === emoji ? ' is-active' : '');
+          b.textContent = emoji;
+          b.setAttribute('aria-label', emoji);
+          b.addEventListener('click', function () {
+            baseCharEl.value = emoji;
+            updateEncode();
+          });
+          presetsEl.appendChild(b);
+        });
+      }
+
+      /* ================= Encode Logic ================= */
+      function updateEncode() {
+        var carrier = baseCharEl.value || '🥟';
+        var secret = secretInputEl.value;
+        var prefix = prefixTextEl.value;
+        var suffix = suffixTextEl.value;
+
+        var secretBytes = secret ? textEncoder.encode(secret).length : 0;
+        var secretChars = secret ? Array.from(secret).length : 0;
+        secretCountEl.textContent = t('metrics.secret', { c: secretChars, b: secretBytes }).replace(/^秘密:\s*|^Secret:\s*/, '');
+
+        var activeButtons = presetsEl.querySelectorAll('.preset-btn');
+        activeButtons.forEach(function (b) {
+          b.classList.toggle('is-active', b.textContent === carrier);
+        });
+
+        if (!secret) {
+          currentEncoded = '';
+          currentNestDepth = 1;
+          encodeOutputEl.textContent = t('encode.empty');
+          encodeOutputEl.classList.add('is-empty');
+          encodeMetricsEl.textContent = '';
+          layerBadgeEl.hidden = true;
+          copyEncodeBtn.disabled = true;
+          testDecodeBtn.disabled = true;
+          wrapNestedBtn.disabled = true;
+          return;
+        }
+
+        var hidden = encodeHidden(secret);
+        currentEncoded = prefix + carrier + hidden + suffix;
+        currentNestDepth = measureEncodedDepth(currentEncoded);
+
+        encodeOutputEl.textContent = currentEncoded;
+        encodeOutputEl.classList.remove('is-empty');
+
+        var tagCount = secretBytes;
+        var totalLen = currentEncoded.length;
+        encodeMetricsEl.innerHTML = '';
+        [
+          t('metrics.secret', { c: secretChars, b: secretBytes }),
+          t('metrics.tags', { t: tagCount }),
+          t('metrics.total', { total: totalLen })
+        ].forEach(function (txt) {
+          var s = document.createElement('span');
+          s.textContent = txt;
+          encodeMetricsEl.appendChild(s);
+        });
+
+        if (currentNestDepth > 1) {
+          layerBadgeEl.textContent = t('layer.badge', { n: currentNestDepth });
+          layerBadgeEl.hidden = false;
+        } else {
+          layerBadgeEl.hidden = true;
+        }
+
+        copyEncodeBtn.disabled = false;
+        testDecodeBtn.disabled = false;
+        wrapNestedBtn.disabled = false;
+      }
+
+      baseCharEl.addEventListener('input', updateEncode);
+      secretInputEl.addEventListener('input', updateEncode);
+      prefixTextEl.addEventListener('input', updateEncode);
+      suffixTextEl.addEventListener('input', updateEncode);
+
+      copyEncodeBtn.addEventListener('click', function () {
+        copyText(currentEncoded, copyEncodeBtn, 'btn.copy');
+      });
+
+      testDecodeBtn.addEventListener('click', function () {
+        if (!currentEncoded) return;
+        decodeInputEl.value = currentEncoded;
+        updateDecode();
+        decodePreviewEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      });
+
+      wrapNestedBtn.addEventListener('click', function () {
+        if (!currentEncoded) return;
+        secretInputEl.value = currentEncoded;
+        prefixTextEl.value = '';
+        suffixTextEl.value = '';
+        var cur = baseCharEl.value;
+        var nextIdx = (PRESETS.indexOf(cur) + 1) % PRESETS.length;
+        if (PRESETS.indexOf(cur) >= 0) {
+          baseCharEl.value = PRESETS[nextIdx];
+        }
+        updateEncode();
+        baseCharEl.focus();
+      });
+
+      clearEncodeBtn.addEventListener('click', function () {
+        secretInputEl.value = '';
+        prefixTextEl.value = '';
+        suffixTextEl.value = '';
+        baseCharEl.value = '🥟';
+        currentNestDepth = 1;
+        updateEncode();
+      });
+
+      /* ================= Unified Decode Logic ================= */
+      function buildLayerTreeEl(node) {
+        var wrapper = document.createElement('div');
+        wrapper.className = 'layer-node';
+
+        var meta = document.createElement('div');
+        meta.className = 'layer-meta';
+        var isLeaf = node.children.length === 0;
+        meta.textContent = t('layer.label', { n: node.depth }) + ' · ' + node.host + (isLeaf ? ' (' + t('layer.deepest') + ')' : '');
+        wrapper.appendChild(meta);
+
+        var bodyText = node.visibleText;
+        if (bodyText !== '') {
+          var textEl = document.createElement('div');
+          textEl.className = 'layer-text';
+          textEl.textContent = bodyText;
+          wrapper.appendChild(textEl);
+        }
+
+        if (node.children.length > 0) {
+          var childBox = document.createElement('div');
+          childBox.className = 'layer-children';
+          node.children.forEach(function (ch) {
+            childBox.appendChild(buildLayerTreeEl(ch));
+          });
+          wrapper.appendChild(childBox);
+        }
+        return wrapper;
+      }
+
+      function highlightCard(idx) {
+        var cards = secretsListEl.querySelectorAll('.secret-card');
+        cards.forEach(function (c) { c.classList.remove('is-highlighted'); });
+        var target = document.getElementById('secret-card-' + idx);
+        if (target) {
+          target.classList.add('is-highlighted');
+          target.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+      }
+
+      function updateDecode() {
+        var raw = decodeInputEl.value;
+        decodePreviewEl.innerHTML = '';
+        secretsListEl.innerHTML = '';
+        decodeStatusEl.textContent = '';
+        decodeStatusEl.className = 'status-inline';
+
+        if (!raw) {
+          decodePreviewEl.textContent = t('decode.previewEmpty');
+          decodePreviewEl.classList.add('is-empty');
+          foundBadgeEl.hidden = true;
+          var p0 = document.createElement('p');
+          p0.className = 'empty-note';
+          p0.textContent = t('decode.noneYet');
+          secretsListEl.appendChild(p0);
+          return;
+        }
+
+        var parsed = parseCarriers(raw);
+        var trees = decodeRecursive(raw, 1, 12);
+
+        decodePreviewEl.classList.remove('is-empty');
+        parsed.segments.forEach(function (seg) {
+          if (seg.type === 'text') {
+            decodePreviewEl.appendChild(document.createTextNode(seg.value));
+          } else {
+            var tree = trees[seg.carrier.index];
+            var pill = document.createElement('button');
+            pill.type = 'button';
+            pill.className = 'carrier-pill';
+            pill.appendChild(document.createTextNode(seg.carrier.host));
+            if (tree && tree.maxDepth > 1) {
+              var dp = document.createElement('span');
+              dp.className = 'pill-depth';
+              dp.textContent = t('depth.tag', { n: tree.maxDepth });
+              pill.appendChild(dp);
+            }
+            pill.addEventListener('click', (function (i) {
+              return function () { highlightCard(i); };
+            })(seg.carrier.index));
+            decodePreviewEl.appendChild(pill);
+          }
+        });
+
+        if (trees.length === 0) {
+          foundBadgeEl.hidden = true;
+          var pNone = document.createElement('p');
+          pNone.className = 'empty-note';
+          pNone.textContent = t('decode.noSecret');
+          secretsListEl.appendChild(pNone);
+          return;
+        }
+
+        foundBadgeEl.textContent = t('found.badge', { n: trees.length });
+        foundBadgeEl.hidden = false;
+
+        trees.forEach(function (item) {
+          var card = document.createElement('div');
+          card.className = 'secret-card';
+          card.id = 'secret-card-' + item.index;
+
+          var head = document.createElement('div');
+          head.className = 'secret-card-head';
+
+          var title = document.createElement('span');
+          title.className = 'secret-card-title';
+          title.textContent = '#' + (item.index + 1) + ' ' + item.host;
+          if (item.maxDepth > 1) {
+            var badge = document.createElement('span');
+            badge.className = 'layer-badge';
+            badge.textContent = t('layer.badge', { n: item.maxDepth });
+            title.appendChild(badge);
+          }
+          head.appendChild(title);
+
+          var actions = document.createElement('div');
+          actions.className = 'secret-card-actions';
+
+          if (item.maxDepth > 1) {
+            var deepestText = item.deepest.join('\n');
+            var deepBtn = document.createElement('button');
+            deepBtn.type = 'button';
+            deepBtn.className = 'btn btn-primary btn-sm';
+            deepBtn.textContent = t('btn.copyDeepest');
+            deepBtn.addEventListener('click', function () {
+              copyText(deepestText, deepBtn, 'btn.copyDeepest');
+            });
+            actions.appendChild(deepBtn);
+
+            var allLayers = [];
+            flattenLayers(item, allLayers);
+            var allText = allLayers.map(function (l) {
+              return '[' + t('layer.label', { n: l.depth }) + ' ' + l.host + '] ' + l.text;
+            }).join('\n');
+            var allBtn = document.createElement('button');
+            allBtn.type = 'button';
+            allBtn.className = 'btn btn-sm';
+            allBtn.textContent = t('btn.copyAllLayers');
+            allBtn.addEventListener('click', function () {
+              copyText(allText, allBtn, 'btn.copyAllLayers');
+            });
+            actions.appendChild(allBtn);
+          } else {
+            var copyBtn = document.createElement('button');
+            copyBtn.type = 'button';
+            copyBtn.className = 'btn btn-sm';
+            copyBtn.textContent = t('btn.copy');
+            copyBtn.addEventListener('click', function () {
+              copyText(item.rawDecoded, copyBtn, 'btn.copy');
+            });
+            actions.appendChild(copyBtn);
+          }
+
+          head.appendChild(actions);
+          card.appendChild(head);
+
+          if (item.maxDepth > 1) {
+            var treeEl = document.createElement('div');
+            treeEl.className = 'layer-tree';
+            treeEl.appendChild(buildLayerTreeEl(item));
+            card.appendChild(treeEl);
+          } else {
+            var body = document.createElement('div');
+            body.className = 'secret-body';
+            body.textContent = item.rawDecoded;
+            card.appendChild(body);
+          }
+
+          secretsListEl.appendChild(card);
+        });
+      }
+
+      decodeInputEl.addEventListener('input', updateDecode);
+      decodeInputEl.addEventListener('paste', function () {
+        setTimeout(updateDecode, 0);
+      });
+
+      pasteDecodeBtn.addEventListener('click', function () {
+        if (!navigator.clipboard || !navigator.clipboard.readText) {
+          decodeStatusEl.textContent = t('paste.err');
+          decodeStatusEl.className = 'status-inline is-err';
+          return;
+        }
+        navigator.clipboard.readText().then(function (txt) {
+          if (!txt) {
+            decodeStatusEl.textContent = t('paste.empty');
+            decodeStatusEl.className = 'status-inline';
+            return;
+          }
+          decodeInputEl.value = txt;
+          updateDecode();
+        }, function () {
+          decodeStatusEl.textContent = t('paste.err');
+          decodeStatusEl.className = 'status-inline is-err';
+        });
+      });
+
+      clearDecodeBtn.addEventListener('click', function () {
+        decodeInputEl.value = '';
+        updateDecode();
+      });
+
+      /* ================= Apply Language ================= */
+      function applyLang() {
+        document.documentElement.lang = lang;
+        document.title = lang === 'en' ? 'Sexy Gyoza Tool — nokakoi' : 'セクシー餃子ツール — nokakoi';
+        document.querySelectorAll('[data-i18n]').forEach(function (el) {
+          var key = el.getAttribute('data-i18n');
+          if (DICT[lang][key]) el.textContent = DICT[lang][key];
+        });
+        document.querySelectorAll('[data-i18n-ph]').forEach(function (el) {
+          var key = el.getAttribute('data-i18n-ph');
+          if (DICT[lang][key]) el.setAttribute('placeholder', DICT[lang][key]);
+        });
+        if (langToggle) {
+          langToggle.textContent = lang === 'en' ? 'JA' : 'EN';
+          langToggle.setAttribute('aria-label', t('lang.switch'));
+        }
+        if (themeToggle) {
+          themeToggle.setAttribute('aria-label', t('theme.aria'));
+        }
+        updateEncode();
+        updateDecode();
+      }
+
+      if (langToggle) {
+        langToggle.addEventListener('click', function () {
+          lang = lang === 'ja' ? 'en' : 'ja';
+          try { localStorage.setItem('nokakoi-top-lang', lang); } catch (_) {}
+          applyLang();
+        });
+      }
+
+      renderPresets();
+      applyLang();
+    })();
   </script>
 </body>
 </html>
