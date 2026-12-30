@@ -275,6 +275,14 @@ body.no-glass-effect .scroll-to-top:hover {
   padding: 4px 8px;
   font-size: 0.9rem;
 }
+/* iOS Safari の自動ズーム防止（form.css の対策は詳細欄の 0.9rem が
+   後読みで上書きし、date / search 型は対象外なのでここで揃える） */
+@media (max-width: 768px) {
+  .search-modal-input,
+  .search-adv-field input {
+    font-size: max(16px, 1rem);
+  }
+}
 .search-adv-checks {
   display: flex;
   flex-wrap: wrap;
