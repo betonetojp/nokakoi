@@ -1059,6 +1059,7 @@
   "urouro.sumo.plazaFighting": "In uro-sumo…",
   "urouro.sumo.bgm": "Toggle BGM",
   "urouro.sumo.joinPending": "Challenge sent… waiting for host",
+  "urouro.sumo.matchStarting": "Match starting…",
   "urouro.sumo.leavePending": "Leave request sent… waiting for host",
   "urouro.sumo.queueFull": "Queue full (max {max})",
   "urouro.sumo.hostLost": "Ended because connection to the host was lost",

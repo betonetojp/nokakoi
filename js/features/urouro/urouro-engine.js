@@ -2756,16 +2756,18 @@ export class UrouroEngine {
   }
 
   /**
-   * アンカーの px 位置。外周の少し内側に置き、隅の操作ボタン
-   * （投稿・アクション）に隠れないようにする。
+   * アンカーの px 位置。外周の少し内側に置く。下辺だけはボタン列より
+   * 上へ大きく持ち上げ、左右のボタン数や配置に出現範囲が左右されない
+   * ようにする（52pxの本体がボタン列に重ならない高さ）。
    */
   _coinAnchorPx(anchor, bounds) {
     const inset = 20;
+    const bottomInset = anchor.ry === 1 ? 72 : inset;
     const inner = {
       minX: bounds.minX + inset,
       maxX: Math.max(bounds.minX + inset + 1, bounds.maxX - inset),
       minY: bounds.minY + inset,
-      maxY: Math.max(bounds.minY + inset + 1, bounds.maxY - inset)
+      maxY: Math.max(bounds.minY + inset + 1, bounds.maxY - bottomInset)
     };
     return coinRatioToPx(anchor.rx, anchor.ry, inner);
   }

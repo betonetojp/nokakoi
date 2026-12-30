@@ -1059,6 +1059,7 @@
   "urouro.sumo.plazaFighting": "うろずもう中…",
   "urouro.sumo.bgm": "BGMのオン・オフ",
   "urouro.sumo.joinPending": "乱入申請中… 主の応答待ち",
+  "urouro.sumo.matchStarting": "対戦開始待ち…",
   "urouro.sumo.leavePending": "離脱申請中… 主の応答待ち",
   "urouro.sumo.queueFull": "順番待ち満員（最大{max}人）",
   "urouro.sumo.hostLost": "主との接続が切れたため終了したよ",

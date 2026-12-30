@@ -2857,6 +2857,11 @@ describe('urouro-view', () => {
     expect(view._sumoNext.intrude).toBe(true);
     expect(view._sumoNext.stage).toBe(3);
     expect(view.sumoPanelEl.textContent).toContain('挑戦者現る！');
+    // 乱入が確定した当事者には、開始直前に観戦表示や乱入ボタンを再表示しない
+    expect(view._sumoCanJoinQueue()).toBe(false);
+    expect(view.sumoPanelEl.querySelector('[data-sumo="join"]')).toBeNull();
+    expect(view.sumoPanelEl.textContent).toContain('対戦開始待ち…');
+    expect(view.sumoPanelEl.textContent).not.toContain('観戦中');
     view._sumoAdvanceToNext();
     expect(view._sumoMatch.players).toEqual([hostPk, myPk]);
     expect(view._sumoMatch.finished).toBe(false);
@@ -3010,6 +3015,7 @@ describe('urouro-view', () => {
   });
 
   it('うろずもう: NPCに負けたらコンティニュー1ウーロで同じステージから再戦', () => {
+    vi.useFakeTimers();
     const myPk = 'd'.repeat(64);
     const otherPk = 'b'.repeat(64);
     localStorage.setItem('pubkey', myPk);
@@ -3035,6 +3041,9 @@ describe('urouro-view', () => {
     expect(view._sumoSessionEnded).toBe(true);
     expect(view._sumoContinueStage).toBe(3);
     view._renderSumoPanel();
+    // 敗北直後の無音の間はまだ出ず、1.2秒後にコンティニューが出る
+    expect(view.sumoPanelEl.querySelector('[data-sumo="continue"]')).toBeNull();
+    vi.advanceTimersByTime(1200);
     expect(view.sumoPanelEl.querySelector('[data-sumo="continue"]')).not.toBeNull();
     expect(view.sumoPanelEl.querySelector('[data-sumo="again"]')).toBeNull();
     expect(view.sumoPanelEl.textContent).toContain('🪙 1ウーロ');
@@ -3075,6 +3084,7 @@ describe('urouro-view', () => {
     if (view._sumoNextTimer) { clearTimeout(view._sumoNextTimer); view._sumoNextTimer = null; }
     if (view._sumoProbeTimer) { clearTimeout(view._sumoProbeTimer); view._sumoProbeTimer = null; }
     view._sumoStopAttract();
+    vi.useRealTimers();
   });
 
   it('うろずもう: 観戦していたNPC戦でプレイヤーが負けてもコンティニュー表示にならない', async () => {
@@ -3483,6 +3493,8 @@ describe('urouro-view', () => {
       view._onSumoMatchFinished();
       view._renderSumoPanel();
       expect(view._sumoSessionEnded).toBe(true);
+      expect(view.sumoPanelEl.querySelector('[data-sumo="continue"]')).toBeNull();
+      vi.advanceTimersByTime(1200);
       expect(view.sumoPanelEl.querySelector('[data-sumo="continue"]')).not.toBeNull();
       expect(view.sumoPanelEl.querySelector('.urouro-sumo-result')).not.toBeNull();
       vi.advanceTimersByTime(8000);
@@ -4288,6 +4300,13 @@ describe('urouro-view', () => {
       view._sumoMatch = { ...view._sumoMatch, finished: true, winner: 1, kimarite: 'oshidashi' };
       view._onSumoMatchFinished();
       view._renderSumoPanel();
+      // 敗北直後は1.2秒、結果だけの無音の間（表示もボタンもまだ出ない）
+      expect(view._sumoContinueCount).toBe(0);
+      expect(view.sumoPanelEl.querySelector('[data-sumo-countdown]')).toBeNull();
+      expect(view.sumoPanelEl.querySelector('[data-sumo="continue"]')).toBeNull();
+      vi.advanceTimersByTime(1199);
+      expect(view._sumoContinueCount).toBe(0);
+      vi.advanceTimersByTime(1);
       expect(view._sumoContinueCount).toBe(9);
       const numEl = view.sumoPanelEl.querySelector('[data-sumo-countdown]');
       expect(numEl).not.toBeNull();
@@ -4302,7 +4321,7 @@ describe('urouro-view', () => {
       expect(view._sumoContinueTimer).toBeNull();
       expect(view._sumoContinueStage).toBe(2);
 
-      // やめておくで戻って改めて負けて0まで進むとGAME OVER → 8秒時点でアトラクト
+      // やめておくで戻って改めて負けて0まで進むとGAME OVER → 少し置いてアトラクト
       view.sumoPanelEl.querySelector('[data-sumo="coin-cancel"]').click();
       sfx.length = 0;
       view._sumoStartCabinet();
@@ -4310,7 +4329,7 @@ describe('urouro-view', () => {
       view._sumoMatch = { ...view._sumoMatch, finished: true, winner: 1, kimarite: 'oshidashi' };
       view._onSumoMatchFinished();
       view._renderSumoPanel();
-      vi.advanceTimersByTime(6300);
+      vi.advanceTimersByTime(7500);
       expect(view._sumoGameOver).toBe(true);
       expect(view._sumoContinueStage).toBeNull();
       expect(sfx).toContain('urouroSumoGameOver');
@@ -4778,7 +4797,7 @@ describe('urouro-view', () => {
       view._renderSumoPanel();
       expect(view._sumoBgmTrackId).toBe('intrude');
 
-      // NPC敗北 → コンティニューカウントダウン中は continue、確認画面も同じキーで継続
+      // NPC敗北 → 1.2秒の無音の後、カウントダウン中は continue、確認画面も同じキーで継続
       view._sumoCabinetId = 'cab-cont';
       view._sumoStage = 3;
       view._sumoMatch = { ...createSumoMatch('m-lose', myPk, SUMO_NPC_ID, 0), finished: true, winner: 1, kimarite: 'oshidashi' };
@@ -4786,6 +4805,9 @@ describe('urouro-view', () => {
       view._sumoUpdateContinueStage();
       view._sumoStartContinueCountdown();
       view._renderSumoPanel();
+      expect(view._sumoBgmOn).toBe(false);
+      expect(view._sumoBgmTrackId).toBeNull();
+      vi.advanceTimersByTime(1200);
       expect(view._sumoBgmTrackId).toBe('continue');
       const contKey = view._sumoBgmKey;
       const gainsDuringCont = createGainSpy.mock.calls.length;

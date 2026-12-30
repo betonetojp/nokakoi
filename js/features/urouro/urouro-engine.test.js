@@ -2015,6 +2015,18 @@ describe('UrouroEngine coin event', () => {
     expect(av.state).not.toBe('coin_dash');
   });
 
+  it('raises bottom anchors above the button row', () => {
+    const engine = makeEngine(800, 520);
+    // ステージ下端は520-48=472。下辺アンカー中心はそこから72px上
+    expect(engine._coinAnchorPx({ rx: 0.06, ry: 1 }, {
+      minX: 56, maxX: 744, minY: 144, maxY: 472
+    }).y).toBe(400);
+    // 上辺・左右辺は従来どおり外周から20px内側
+    expect(engine._coinAnchorPx({ rx: 0.5, ry: 0 }, {
+      minX: 56, maxX: 744, minY: 144, maxY: 472
+    }).y).toBe(164);
+  });
+
   it('picks up coins with normal movement too', () => {
     const engine = makeEngine();
     engine.setSelfPubkey(SELF);

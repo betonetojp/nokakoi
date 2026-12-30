@@ -198,7 +198,8 @@ const SUMO_PROBE_TIMEOUT_MS = 2_500;
 const SUMO_PROBE_COOLDOWN_MS = 800;
 const SUMO_JOIN_RESYNC_COOLDOWN_MS = 1_500;
 const SUMO_SIGNAL_MAX_LEN = 4_096;
-// コンティニューカウントダウン（9×700ms=6.3秒 → GAME OVER → 8秒時点でアトラクト）
+// コンティニューカウントダウン（敗北後1.2秒の無音 → 9×700ms=6.3秒 → GAME OVER → アトラクト）
+const SUMO_CONTINUE_DELAY_MS = 1_200;
 const SUMO_CONTINUE_START = 9;
 const SUMO_CONTINUE_TICK_MS = 700;
 
@@ -257,6 +258,7 @@ const FALLBACK_TEXT = {
   'urouro.sumo.plazaWaiting': 'うろずもう待ち…',
   'urouro.sumo.bgm': 'BGMのオン・オフ',
   'urouro.sumo.joinPending': '乱入申請中… 主の応答待ち',
+  'urouro.sumo.matchStarting': '対戦開始待ち…',
   'urouro.sumo.leavePending': '離脱申請中… 主の応答待ち',
   'urouro.sumo.queueFull': '順番待ち満員（最大{max}人）',
   'urouro.sumo.hostLost': '主との接続が切れたため終了したよ',
@@ -3614,14 +3616,14 @@ class UrouroController {
     return null;
   }
 
-  _stopSumoBgmPlayback(resumeJukebox = true) {
+  _stopSumoBgmPlayback(resumeJukebox = true, preserveSuspended = false) {
     this._sumoBgmOn = false;
     this._sumoBgmKey = null;
     this._sumoBgmTrackId = null;
     // 自分のBGMだけ止める（別の曲が割り込んでいたら触らない）
     if (isSfxSongPlaybackWithButton(this.sumoBgmBtnEl)) stopSfxSongPlayback();
     const suspended = this._jukeboxSuspendedBySumo;
-    this._jukeboxSuspendedBySumo = null;
+    if (!preserveSuspended) this._jukeboxSuspendedBySumo = null;
     if (resumeJukebox && suspended && this._jukeboxCurrent === suspended) {
       // 一時停止していた曲を頭から戻す（キューはその後ろに残る）
       this._jukeboxCurrent = null;
@@ -3637,7 +3639,12 @@ class UrouroController {
   _syncSumoBgm(resumeJukebox = true) {
     const cue = this._resolveSumoBgmCue();
     if (!cue || !isFamicomSfxEnabled() || !isFamicomSfxKindEnabled('urouroSumoBgm')) {
-      if (this._sumoBgmOn) this._stopSumoBgmPlayback(resumeJukebox);
+      // 敗北後の無音の間は、ジュークボックスも戻さない
+      const continueDelay = this._sumoContinueDelayActive();
+      if (this._sumoBgmOn
+        || (!continueDelay && resumeJukebox && this._jukeboxSuspendedBySumo)) {
+        this._stopSumoBgmPlayback(continueDelay ? false : resumeJukebox, continueDelay);
+      }
       return;
     }
     if (!this.sumoBgmBtnEl) return;
@@ -3739,7 +3746,7 @@ class UrouroController {
   // 誰も遊んでいない／「もう一回」待ちのまま放置されたらアトラクトへ。
   // 全制覇クリア画面はエンディング曲を最後まで聴けるよう自動では戻さない。
   // 操作（コイン確認・やめておく等）で放置タイマーは張り直す
-  _sumoScheduleAttract(force = false) {
+  _sumoScheduleAttract(force = false, delayMs = SUMO_ATTRACT_IDLE_MS) {
     if (!this.sumoPanelEl || this.sumoPanelEl.hidden) return;
     if (this._sumoCleared) return;
     if (!this._sumoIsIdleCabinet() || this._sumoAttractMatch) return;
@@ -3748,7 +3755,7 @@ class UrouroController {
     this._sumoAttractIdleTimer = setTimeout(() => {
       this._sumoAttractIdleTimer = null;
       this._sumoStartAttract();
-    }, SUMO_ATTRACT_IDLE_MS);
+    }, delayMs);
   }
 
   _sumoStopAttract() {
@@ -4086,7 +4093,18 @@ class UrouroController {
     }
   }
 
+  _sumoContinueDelayActive() {
+    return !!(this.sumoPanelEl && !this.sumoPanelEl.hidden
+      && this._sumoContinueDelayUntil
+      && Date.now() < this._sumoContinueDelayUntil);
+  }
+
   _sumoStopContinueCountdown() {
+    if (this._sumoContinueDelayTimer) {
+      clearTimeout(this._sumoContinueDelayTimer);
+      this._sumoContinueDelayTimer = null;
+    }
+    this._sumoContinueDelayUntil = 0;
     if (this._sumoContinueTimer) {
       clearInterval(this._sumoContinueTimer);
       this._sumoContinueTimer = null;
@@ -4099,6 +4117,20 @@ class UrouroController {
     this._sumoStopContinueCountdown();
     if (!this._sumoContinueStage || this._sumoCleared || !this._sumoSessionEnded) return;
     if (!this.sumoPanelEl || this.sumoPanelEl.hidden) return;
+    // 敗北直後は結果だけを見せる無音の間を置き、その後に
+    // コンティニュー表示・カウントダウン・曲を始める
+    this._sumoContinueDelayUntil = Date.now() + SUMO_CONTINUE_DELAY_MS;
+    this._sumoContinueDelayTimer = setTimeout(() => {
+      this._sumoContinueDelayTimer = null;
+      this._sumoContinueDelayUntil = 0;
+      this._sumoBeginContinueCountdown();
+    }, SUMO_CONTINUE_DELAY_MS);
+  }
+
+  _sumoBeginContinueCountdown() {
+    if (!this._sumoContinueStage || this._sumoCleared || !this._sumoSessionEnded) return;
+    if (!this.sumoPanelEl || this.sumoPanelEl.hidden
+      || this._sumoCoinConfirm || this._sumoAttractMatch) return;
     this._sumoContinueCount = SUMO_CONTINUE_START;
     this._sumoGameOver = false;
     this._sumoContinueTimer = setInterval(() => {
@@ -4126,6 +4158,7 @@ class UrouroController {
         this._renderSumoPanel();
       }
     }, SUMO_CONTINUE_TICK_MS);
+    this._renderSumoPanel();
   }
 
   _sumoClearRank() {
@@ -4278,6 +4311,9 @@ class UrouroController {
     if (this._sumoLeavePendingActive()) return false;
     if ((this._sumoQueue || []).length >= SUMO_MAX_QUEUE) return false;
     if ((this._sumoQueue || []).some(e => e.pk === pk)) return false;
+    // 即・乱入戦が確定して次試合に入っている人は、現在のNPC戦が
+    // 未決着でももう観戦者ではない。再び乱入ボタンを出さない
+    if (this._sumoNext && this._sumoNext.players.includes(pk)) return false;
     if (!this._sumoMatch.finished) return !this._sumoMatch.players.includes(pk);
     // 試合終了直後（次試合待ち）: 次に残る人以外は列に入れる（負けた人も）
     if (this._sumoNext) return !this._sumoNext.players.includes(pk);
@@ -5247,8 +5283,12 @@ class UrouroController {
       if (this._sumoCleared) {
         this._sumoEnterClearState();
       } else {
-        // 「もう一回」のまま放置されたらアトラクトへ
-        this._sumoScheduleAttract(true);
+        // 「もう一回」のまま放置されたらアトラクトへ。コンティニュー時は
+        // 無音の間とカウントダウン、GAME OVER表示の分だけ後ろへずらす
+        const attractDelay = this._sumoContinueStage
+          ? SUMO_CONTINUE_DELAY_MS + SUMO_CONTINUE_START * SUMO_CONTINUE_TICK_MS + 1_700
+          : SUMO_ATTRACT_IDLE_MS;
+        this._sumoScheduleAttract(true, attractDelay);
       }
       return;
     }
@@ -5692,15 +5732,19 @@ class UrouroController {
           if (this._sumoHostLost) {
             html += `<p class="urouro-sumo-host-lost">${escapeHtml(tr('urouro.sumo.hostLost'))}</p>`;
           }
-          // クリア画面は「勝負開始！」ボタンを出さず、放置かパネルタップでデモへ戻る
-          if (!this._sumoCleared) {
+          // クリア画面は「勝負開始！」ボタンを出さず、放置かパネルタップでデモへ戻る。
+          // 敗北後の無音の間も結果だけを見せ、コンティニュー画面はまだ出さない
+          if (!this._sumoCleared && !this._sumoContinueDelayActive()) {
             html += againHtml();
           }
         }
       } else if (this._sumoNext && this._sumoNext.intrude
         && match.players.includes(SUMO_NPC_ID)) {
-        // 乱入で中断されたNPC戦。手は出さず乱入戦の開始を待つ
-        html += `<p class="urouro-sumo-spectating">${escapeHtml(tr('urouro.sumo.spectating'))}</p>`;
+        // 乱入で中断されたNPC戦。手は出さず乱入戦の開始を待つ。
+        // 次試合の当事者は観戦者ではないので、開始待ちとして出す
+        const waitingKey = me && this._sumoNext.players.includes(me)
+          ? 'urouro.sumo.matchStarting' : 'urouro.sumo.spectating';
+        html += `<p class="urouro-sumo-spectating">${escapeHtml(tr(waitingKey))}</p>`;
       } else if (myIdx >= 0) {
         const remain = this._sumoTurnRemainSec();
         const chosen = this._sumoHands[myIdx];
@@ -5727,7 +5771,9 @@ class UrouroController {
           + `${escapeHtml(tr('urouro.sumo.quit'))}</button>`
           + '</div>';
       } else {
-        html += `<p class="urouro-sumo-spectating">${escapeHtml(tr('urouro.sumo.spectating'))}</p>`;
+        const waitingKey = me && this._sumoNext && this._sumoNext.players.includes(me)
+          ? 'urouro.sumo.matchStarting' : 'urouro.sumo.spectating';
+        html += `<p class="urouro-sumo-spectating">${escapeHtml(tr(waitingKey))}</p>`;
       }
     }
     // 順番待ちの列と乱入・離脱（観戦者にも見える）。
@@ -11794,7 +11840,8 @@ export function _resetUrouroControllerForTest() {
     '_jukeboxFadeTimer', '_notifHistTimer', '_shootingStarTimer',
     '_speechLongPressTimer', '_sumoProbeTimer', '_sumoProbeReplyTimer',
     '_sumoNextTimer', '_sumoHostWaitTimer', '_sumoStageBannerTimer', '_sumoClearFanfareTimer',
-    '_sumoAttractIdleTimer', '_sumoAttractTimer', '_sumoAttractSlideTimer'
+    '_sumoAttractIdleTimer', '_sumoAttractTimer', '_sumoAttractSlideTimer',
+    '_sumoContinueDelayTimer'
   ];
   for (const field of timerFields) {
     if (controller[field]) clearTimeout(controller[field]);
