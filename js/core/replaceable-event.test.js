@@ -1,6 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('./relay.js', () => ({
+  defaultRelays: [
+    { url: 'wss://relay-jp.nostr.wirednet.jp', read: true, write: true },
+    { url: 'wss://yabu.me', read: true, write: true },
+    { url: 'wss://relay.coinos.io', read: true, write: true },
+    { url: 'wss://relay.nostr.net', read: true, write: true }
+  ],
   getReadRelays: () => ['wss://relay.example'],
   getWriteRelays: () => [],
 }));
@@ -136,5 +142,38 @@ describe('publishDefaultNip65RelayList', () => {
     const res = await publishDefaultNip65RelayList(state);
     expect(res).toEqual({ ok: false, error: 'No enabled relays' });
     expect(state.pool.publish).not.toHaveBeenCalled();
+  });
+
+  it('falls back to defaultRelays when state.relays is empty', async () => {
+    const relayMod = await import('./relay.js');
+    vi.spyOn(relayMod, 'getWriteRelays').mockReturnValue(['wss://relay-jp.nostr.wirednet.jp/']);
+    signEventWithMode.mockImplementation(async (_state, draft) => ({
+      ...draft,
+      id: 'ev-nip65-default',
+      sig: 'sig-nip65-default'
+    }));
+    awaitAny.mockResolvedValueOnce(true);
+
+    const published = [];
+    const state = {
+      pubkey: 'a'.repeat(64),
+      relays: [],
+      pool: {
+        publish: vi.fn((_relays, ev) => {
+          published.push(ev);
+          return [Promise.resolve('ok')];
+        })
+      }
+    };
+
+    const res = await publishDefaultNip65RelayList(state);
+    expect(res.ok).toBe(true);
+    expect(published).toHaveLength(1);
+    expect(published[0].tags).toEqual([
+      ['r', 'wss://relay-jp.nostr.wirednet.jp/'],
+      ['r', 'wss://yabu.me/'],
+      ['r', 'wss://relay.coinos.io/'],
+      ['r', 'wss://relay.nostr.net/']
+    ]);
   });
 });

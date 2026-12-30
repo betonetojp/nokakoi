@@ -1,4 +1,4 @@
-import { getReadRelays, getWriteRelays } from './relay.js';
+import { defaultRelays, getReadRelays, getWriteRelays } from './relay.js';
 import { signEventWithMode } from '../features/post/actions.js';
 import { awaitAny } from '../utils/utils.js';
 import { t } from '../utils/i18n.js';
@@ -291,9 +291,10 @@ export async function publishDefaultNip65RelayList(state) {
         return { ok: false, error: 'No enabled relays' };
       }
     } else {
-      tags.push(['r', 'wss://nos.lol/']);
-      tags.push(['r', 'wss://relay-jp.nostr.wirednet.jp/']);
-      tags.push(['r', 'wss://yabu.me/']);
+      for (const r of defaultRelays) {
+        const normUrl = normalizeNip65RelayUrl(r && r.url);
+        if (normUrl) tags.push(['r', normUrl]);
+      }
     }
 
     const draft = {
