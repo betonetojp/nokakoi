@@ -60,11 +60,6 @@ export function composeAdvancedQuery(base, adv = {}) {
   return parts.join(' ');
 }
 
-export function buildExternalSearchUrl(query) {
-  const q = (typeof query === 'string' ? query : '').trim();
-  return q ? 'https://search.yabu.me/#q=' + encodeURIComponent(q) : 'https://search.yabu.me/';
-}
-
 /**
  * Argus へ検索 REQ を送り、EOSE で結果を返す。
  * live（新しい順のみ）なら EOSE 後も購読を維持し、新着 EVENT を
@@ -203,7 +198,6 @@ function els() {
     sortBtns: Array.from(document.querySelectorAll('.search-modal-sort-btn')),
     advToggle: document.getElementById('searchAdvToggle'),
     advPanel: document.getElementById('searchAdvPanel'),
-    externalLink: document.getElementById('searchExternalLink'),
     liveToggle: document.getElementById('searchLiveToggle')
   };
 }
@@ -363,15 +357,9 @@ function currentQuery() {
   return composeAdvancedQuery(input ? input.value : '', readAdvanced());
 }
 
-function updateExternalLink() {
-  const { externalLink } = els();
-  if (externalLink) externalLink.href = buildExternalSearchUrl(currentQuery());
-}
-
 async function runSearch() {
   const query = currentQuery();
   if (!query) return;
-  updateExternalLink();
   stopLive(false); // 前の購読は止めてから探し直す（スイッチ状態は保つ）
   const seq = ++_searchSeq;
   const live = liveWanted();
@@ -500,11 +488,6 @@ export function setupSearchModal(context) {
       advToggle.classList.toggle('is-active', !advPanel.hidden);
     });
   }
-  for (const id of ['searchAdvExclude','searchAdvTag','searchAdvSince','searchAdvUntil','searchAdvLikes','searchAdvImage','searchAdvVideo','searchAdvUrl','searchAdvNoBot']) {
-    const el = document.getElementById(id);
-    if (el) { el.addEventListener('input', updateExternalLink); el.addEventListener('change', updateExternalLink); }
-  }
-  if (input) input.addEventListener('input', updateExternalLink);
   const advClear = document.getElementById('searchAdvClear');
   if (advClear) {
     advClear.addEventListener('click', () => {
@@ -514,10 +497,8 @@ export function setupSearchModal(context) {
       for (const id of ['searchAdvImage','searchAdvVideo','searchAdvUrl','searchAdvNoBot']) {
         const el = document.getElementById(id); if (el) el.checked = false;
       }
-      updateExternalLink();
     });
   }
-  updateExternalLink();
 
   const closeBtn = document.getElementById('searchModalClose');
   if (closeBtn) closeBtn.addEventListener('click', () => closeSearchModal());

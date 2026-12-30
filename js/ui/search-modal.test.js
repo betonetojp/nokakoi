@@ -21,7 +21,6 @@ vi.mock('./setup/modal-helper.js', () => ({
 import {
   buildSearchFilter,
   composeAdvancedQuery,
-  buildExternalSearchUrl,
   searchArgus,
   startArgusSearch,
   setupSearchModal,
@@ -176,10 +175,6 @@ describe('composeAdvancedQuery', () => {
     expect(composeAdvancedQuery('猫', { since: '2026/12/01', likes: '0' })).toBe('猫');
     expect(composeAdvancedQuery('', {})).toBe('');
   });
-  it('builds external search.yabu.me url', () => {
-    expect(buildExternalSearchUrl('')).toBe('https://search.yabu.me/');
-    expect(buildExternalSearchUrl('猫 has:image')).toBe('https://search.yabu.me/#q=' + encodeURIComponent('猫 has:image'));
-  });
 });
 
 describe('advanced search UI', () => {
@@ -189,7 +184,6 @@ describe('advanced search UI', () => {
       <div id="searchModal" class="modal" hidden>
         <form id="searchModalForm"><input type="search" id="searchModalInput"></form>
         <button type="button" id="searchAdvToggle" aria-expanded="false">詳細</button>
-        <a id="searchExternalLink" href="https://search.yabu.me/">search.yabu.me ↗</a>
         <div id="searchAdvPanel" hidden>
           <input id="searchAdvExclude"><input id="searchAdvTag">
           <input type="date" id="searchAdvSince"><input type="date" id="searchAdvUntil">
@@ -203,7 +197,7 @@ describe('advanced search UI', () => {
       </div>`;
     setupSearchModal({ state: { profiles: new Map() }, nip19: {}, getSettings: () => ({}), settingsManager: null, reactToEvent: () => {}, replyToEvent: () => {}, repostEvent: () => {} });
   });
-  it('toggle opens panel and external link follows query', () => {
+  it('toggle opens panel and clear resets filters', () => {
     const toggle = document.getElementById('searchAdvToggle');
     toggle.click();
     expect(document.getElementById('searchAdvPanel').hidden).toBe(false);
@@ -212,8 +206,6 @@ describe('advanced search UI', () => {
     input.value = '猫'; input.dispatchEvent(new Event('input'));
     const img = document.getElementById('searchAdvImage');
     img.checked = true; img.dispatchEvent(new Event('change'));
-    expect(document.getElementById('searchExternalLink').href)
-      .toBe('https://search.yabu.me/#q=' + encodeURIComponent('猫 has:image'));
     document.getElementById('searchAdvClear').click();
     expect(img.checked).toBe(false);
   });
