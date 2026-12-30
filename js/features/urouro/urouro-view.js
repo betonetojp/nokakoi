@@ -1781,7 +1781,7 @@ class UrouroController {
     composeBtn.className = 'urouro-compose-btn';
     composeBtn.appendChild(createPlazaIcon('icon/edit.png'));
 
-    // フィールド左下に浮く操作群（アクションボタン＋履歴ボタン）
+    // フィールド左下に浮く操作群（アクションボタン＋ゲームボタン）
     const bottomLeft = document.createElement('div');
     bottomLeft.className = 'urouro-bottom-left';
     const actionWrap = document.createElement('div');
@@ -2343,8 +2343,9 @@ class UrouroController {
     shell.appendChild(toolbar);
     shell.appendChild(stageWrap);
     shell.appendChild(composeBtn);
-    shell.appendChild(speechBtn);
-    shell.appendChild(speechPanel);
+    // 読み上げは右上のアイコン行（お知らせ看板の左）。パネルもその下に開く
+    stage.appendChild(speechBtn);
+    stage.appendChild(speechPanel);
     this.speechBtnEl = speechBtn;
     this.speechPanelEl = speechPanel;
     this.speechPanelTitleEl = speechPanelTitle;
@@ -2571,7 +2572,7 @@ class UrouroController {
     this.notifListEl = notifList;
     this._syncNotifUi();
 
-    // 広場の履歴（左下、アクションボタンの右。オーバーレイが下から生える位置に合わせて配置。
+    // 広場の履歴（右下、投稿ボタンの左。オーバーレイが下から生える位置に合わせて配置。
     // 薄い黒地に投稿者ごとの色で1行ずつ出すだけのオーバーレイ）
     const historyBtn = document.createElement('button');
     historyBtn.type = 'button';
@@ -2582,7 +2583,7 @@ class UrouroController {
       e.stopPropagation();
       this._toggleHistoryPanel();
     });
-    bottomLeft.appendChild(historyBtn);
+    shell.appendChild(historyBtn);
     this.historyBtnEl = historyBtn;
     const historyPanel = document.createElement('div');
     historyPanel.className = 'urouro-history-panel';

@@ -256,7 +256,7 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   transform: translateY(14px);
 }
 
-/* --- アクションボタン＋履歴ボタン（フィールド左下に浮く） --- */
+/* --- アクションボタン＋ゲームボタン（フィールド左下に浮く） --- */
 .urouro-bottom-left {
   position: fixed;
   /* 広場の枠（.container 最大860px - 余白16px - 外枠1px = 内側端から10px = 上部ボタン揃え） */
@@ -3903,8 +3903,13 @@ body.color-theme-okramodoki:not(.theme-light) .urouro-notif-panel .reply-to-cont
   background: #f1f5f9;
 }
 
-/* --- 広場の履歴（左下、アクションボタンの右。黒半透明オーバーレイに合わせた配色） --- */
+/* --- 広場の履歴（右下、投稿ボタンの左。黒半透明オーバーレイに合わせた配色） --- */
 .urouro-history-btn {
+  position: fixed;
+  /* 投稿ボタン（右端から10px・幅48px）＋間隔10pxの左隣 */
+  right: max(85px, calc(50vw - 345px));
+  bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+  z-index: 19;
   width: 44px;
   height: 44px;
   padding: 0;
@@ -3930,56 +3935,57 @@ body.color-theme-okramodoki:not(.theme-light) .urouro-notif-panel .reply-to-cont
   color: #ffffff;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.24), 0 2px 8px rgba(0, 0, 0, 0.16);
 }
-/* --- 吹き出し自動読み上げボタン（右下、投稿ボタンの左。既定オフ。履歴ボタンと同じ半透明で白地） --- */
+/* 投稿ボタンが出ない間（未ログイン等）は右端へ寄せる */
+.urouro-compose-btn[hidden] ~ .urouro-history-btn {
+  right: max(27px, calc(50vw - 403px));
+}
+.urouro-shell.urouro-fullscreen .urouro-history-btn {
+  right: calc(var(--urouro-plaza-edge) + 68px);
+  z-index: 155;
+}
+.urouro-shell.urouro-fullscreen .urouro-compose-btn[hidden] ~ .urouro-history-btn {
+  right: calc(var(--urouro-plaza-edge) + 10px);
+}
+/* --- 吹き出し自動読み上げボタン（右上のアイコン行、お知らせ看板の左。既定オフ。
+   上部ボタンと同じ白地で、線色だけほんのり差別化） --- */
 .urouro-speech-btn {
-  position: fixed;
-  /* 投稿ボタン（右端から10px・幅48px）＋間隔10pxの左隣 */
-  right: max(85px, calc(50vw - 345px));
-  bottom: calc(18px + env(safe-area-inset-bottom, 0px));
-  z-index: 19;
+  transition: none;
+  position: absolute;
+  right: 110px;
+  top: 8px;
+  z-index: 6;
   width: 44px;
   height: 44px;
   padding: 0;
   border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.72);
-  background: rgba(255, 255, 255, 0.45);
-  color: #334155;
-  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.14), 0 2px 8px rgba(15, 23, 42, 0.08);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+  border: 1px solid rgba(203, 213, 225, 0.9);
+  background: rgba(255, 255, 255, 0.92);
+  color: #0369a1;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.14);
+  display: grid;
+  place-items: center;
   cursor: pointer;
   -webkit-touch-callout: none;
   user-select: none;
-  transition: transform 0.18s ease, background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, box-shadow 0.18s ease;
-}
-.urouro-compose-btn[hidden] ~ .urouro-speech-btn {
-  right: max(27px, calc(50vw - 403px));
 }
 .urouro-shell.urouro-fullscreen .urouro-speech-btn {
-  right: calc(var(--urouro-plaza-edge) + 68px);
-  z-index: 155;
-}
-.urouro-shell.urouro-fullscreen .urouro-compose-btn[hidden] ~ .urouro-speech-btn {
-  right: calc(var(--urouro-plaza-edge) + 10px);
+  right: calc(var(--urouro-plaza-edge) + 110px);
 }
 .urouro-speech-btn[hidden] {
   display: none;
 }
 .urouro-shell button.urouro-speech-btn:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.65);
-  border-color: rgba(255, 255, 255, 0.92);
-  transform: translateY(-2px);
-  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.18), 0 3px 10px rgba(15, 23, 42, 0.1);
+  background: rgba(255, 255, 255, 0.98);
+  border-color: rgba(148, 163, 184, 0.9);
 }
 .urouro-speech-btn.is-active {
-  background: rgba(255, 255, 255, 0.65);
+  background: rgba(240, 249, 255, 0.96);
   border-color: rgba(14, 165, 233, 0.85);
   color: #0369a1;
   box-shadow: 0 8px 24px rgba(14, 165, 233, 0.2), 0 2px 8px rgba(15, 23, 42, 0.1);
 }
 .urouro-shell button.urouro-speech-btn.is-active:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.82);
+  background: rgba(224, 242, 254, 0.98);
   border-color: #0284c7;
 }
 .urouro-speech-btn.is-speaking {
@@ -4001,17 +4007,19 @@ body.color-theme-okramodoki:not(.theme-light) .urouro-notif-panel .reply-to-cont
   --border: #e2e8f0;
   --bg-base: #ffffff;
   color-scheme: light;
-  position: fixed;
-  right: max(27px, calc(50vw - 403px));
-  bottom: calc(72px + env(safe-area-inset-bottom, 0px));
-  width: min(240px, calc(100vw - 32px));
+  position: absolute;
+  right: 10px;
+  top: 54px;
+  width: min(240px, calc(100% - 20px));
+  max-height: calc(100% - 54px - 70px - env(safe-area-inset-bottom, 0px));
+  overflow-y: auto;
   padding: 10px 12px;
   border-radius: 12px;
   border: 1px solid rgba(203, 213, 225, 0.92);
   background: rgba(255, 255, 255, 0.96);
   color: #0f172a;
   box-shadow: 0 12px 32px rgba(15, 23, 42, 0.18), 0 2px 8px rgba(15, 23, 42, 0.08);
-  z-index: 20;
+  z-index: 5;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -4019,7 +4027,6 @@ body.color-theme-okramodoki:not(.theme-light) .urouro-notif-panel .reply-to-cont
 }
 .urouro-shell.urouro-fullscreen .urouro-speech-panel {
   right: calc(var(--urouro-plaza-edge) + 10px);
-  z-index: 156;
 }
 .urouro-speech-panel[hidden] {
   display: none;

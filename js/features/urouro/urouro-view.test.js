@@ -5316,7 +5316,7 @@ describe('urouro-view', () => {
     expect(panel.hidden).toBe(true);
   });
 
-  it('shows empty history message and keeps button at left end when bell is hidden', () => {
+  it('shows empty history message and keeps button next to compose when bell is hidden', () => {
     const state = makeState({ pubkey: null });
     const sm = makeSettingsManager();
     getAppState.mockReturnValue(state);
@@ -5328,7 +5328,7 @@ describe('urouro-view', () => {
 
     const btn = container.querySelector('.urouro-history-btn');
     const panel = container.querySelector('.urouro-history-panel');
-    // 未ログインでは通知ベルが出ない。履歴ボタンは左端のまま動かない
+    // 未ログインでは通知ベルが出ない。履歴ボタンは投稿ボタンの左のまま動かない
     expect(container.querySelector('.urouro-notif-btn').hidden).toBe(true);
     expect(btn.classList.contains('is-raised')).toBe(false);
 
@@ -5355,23 +5355,26 @@ describe('urouro-view', () => {
       return block.match(new RegExp(`${property}:\\s*([^;]+);`))?.[1];
     };
 
-    // もちもの・ジュークボックス・看板・通知は上部アイコン行に揃える
+    // もちもの・ジュークボックス・読み上げ・看板・通知は上部アイコン行に揃える
     for (const selector of [
       '.urouro-sign-btn',
       '.urouro-bag-btn',
       '.urouro-jukebox-btn',
+      '.urouro-speech-btn',
       '.urouro-notif-btn'
     ]) {
       expect(declaration(selector, 'top')).toBe('8px');
     }
-    // 左上にもちもの・ジュークボックス・停止ボタン、右上に看板（お知らせ）と通知、履歴ボタンは下部左へ配置
+    // 左上にもちもの・ジュークボックス・停止ボタン、右上に読み上げ・看板（お知らせ）・通知、履歴ボタンは投稿の左へ配置
     expect(declaration('.urouro-bag-btn', 'left')).toBe('10px');
     expect(declaration('.urouro-jukebox-btn', 'left')).toBe('60px');
     expect(declaration('.urouro-jukebox-stop-btn', 'left')).toBe('110px');
+    expect(declaration('.urouro-speech-btn', 'right')).toBe('110px');
     expect(declaration('.urouro-sign-btn', 'right')).toBe('60px');
     expect(declaration('.urouro-sign-btn', 'left')).toBeUndefined();
     expect(declaration('.urouro-notif-btn', 'right')).toBe('10px');
-    expect(declaration('.urouro-history-btn', 'position')).toBeUndefined();
+    expect(declaration('.urouro-history-btn', 'position')).toBe('fixed');
+    expect(declaration('.urouro-history-btn', 'right')).toBe('max(85px, calc(50vw - 345px))');
     expect(declaration('.urouro-history-btn', 'width')).toBe('44px');
     expect(declaration('.urouro-history-btn', 'height')).toBe('44px');
     expect(declaration('.urouro-action-btn', 'width')).toBe('48px');
@@ -5386,6 +5389,7 @@ describe('urouro-view', () => {
     expect(declaration('.urouro-jukebox-btn', 'background')).toBe('rgba(255, 255, 255, 0.92)');
     expect(declaration('.urouro-sign-btn', 'background')).toBe('rgba(255, 255, 255, 0.92)');
     expect(declaration('.urouro-notif-btn', 'background')).toBe('rgba(255, 255, 255, 0.92)');
+    expect(declaration('.urouro-speech-btn', 'background')).toBe('rgba(255, 255, 255, 0.92)');
     expect(declaration('.urouro-bag-btn', 'color')).toBe('#2f6f5e');
     expect(declaration('.urouro-jukebox-btn', 'color')).toBe('#5b4b8a');
     expect(declaration('.urouro-sign-btn', 'color')).toBe('#7c5836');
@@ -6329,7 +6333,7 @@ it('resizes history overlay by dragging its top handle within min/max', () => {
     pauseUrouroView();
   });
 
-  it('places history button next to action button and renders PNG icons on plaza buttons', () => {
+  it('places history button next to compose button and renders PNG icons on plaza buttons', () => {
     const myPk = 'a'.repeat(64);
     localStorage.setItem('pubkey', myPk);
     const state = makeState({ pubkey: myPk });
@@ -6355,12 +6359,17 @@ it('resizes history overlay by dragging its top handle within min/max', () => {
     const notifBtn = container.querySelector('.urouro-notif-btn');
 
     expect(bottomLeft).not.toBeNull();
-    expect(historyBtn.parentElement).toBe(bottomLeft);
+    expect(historyBtn.parentElement).toBe(container.querySelector('.urouro-shell'));
     expect(gameWrap.parentElement).toBe(bottomLeft);
     expect(actionWrap.parentElement).toBe(bottomLeft);
     expect(bottomLeft.children[0]).toBe(actionWrap);
     expect(bottomLeft.children[1]).toBe(gameWrap);
-    expect(bottomLeft.children[2]).toBe(historyBtn);
+    expect(bottomLeft.children).toHaveLength(2);
+    // 読み上げは右上のアイコン行で、お知らせ看板より左（DOM順も看板より前）
+    const speechBtn = container.querySelector('.urouro-speech-btn');
+    expect(speechBtn.parentElement).toBe(container.querySelector('.urouro-stage'));
+    const stageKids = [...container.querySelector('.urouro-stage').children];
+    expect(stageKids.indexOf(speechBtn)).toBeLessThan(stageKids.indexOf(signBtn));
     // アクションメニューからアイテム・実績・うろずもうが外れ、左上のジュークボックス左に bagBtn がある
     expect(container.querySelector('.urouro-action-menu .urouro-itembox-item')).toBeNull();
     expect(container.querySelector('.urouro-action-menu .urouro-achievements-item')).toBeNull();
@@ -7331,13 +7340,12 @@ describe('urouro bubble speech button', () => {
     initUrouroView(container, state, makeSettingsManager());
     resumeUrouroView();
 
-    const shell = container.querySelector('.urouro-shell');
     const composeBtn = container.querySelector('.urouro-compose-btn');
     const speechBtn = container.querySelector('.urouro-speech-btn');
     const iconSrc = (el) => el.querySelector('.urouro-btn-icon')?.dataset.icon;
 
-    expect(speechBtn.parentElement).toBe(shell);
-    expect(composeBtn.nextElementSibling).toBe(speechBtn);
+    expect(speechBtn.parentElement).toBe(container.querySelector('.urouro-stage'));
+    expect(composeBtn.nextElementSibling).not.toBe(speechBtn);
     expect(speechBtn.hidden).toBe(false);
     expect(speechBtn.getAttribute('aria-pressed')).toBe('false');
     expect(speechBtn.classList.contains('is-active')).toBe(false);

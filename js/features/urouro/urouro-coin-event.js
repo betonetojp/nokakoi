@@ -309,7 +309,7 @@ export function coinAnchorSchedule(eventId, durationMs) {
   let index = 0;
   while (at + 600 <= duration) {
     const edge = Math.floor(rng() * 4); // 0:上 1:右 2:下 3:左
-    // 下辺のボタン周辺を除外する（下=アクション/読み上げ/投稿、左右=下の隅）。
+    // 下辺のボタン周辺を除外する（下=アクション/ゲーム/履歴/投稿、左右=下の隅）。
     // アンカーを狙ってボタンを誤タップしないため。上辺はステージ上端が
     // ツールバーより十分下（padTop）なので除外不要。
     // 比率で決めるので決定的・全員同じ位置のまま。
