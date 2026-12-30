@@ -2,7 +2,7 @@
 // うろうろ: ライブ専用アバター広場ビュー & ライフサイクル管理
 // ============================================================================
 
-import { subOnce, hasSubscriptionKey, getReadRelays, getWriteRelays } from '../../core/relay.js';
+import { subOnce, hasSubscriptionKey, getReadRelays, getWriteRelays, defaultRelays } from '../../core/relay.js';
 import { getAppState, getSettingsManager } from '../../core/app-context.js';
 import { getNip19, getVerifyEvent } from '../../core/nostr-compat.js';
 import { cacheEvent } from '../../core/state.js';
@@ -765,13 +765,9 @@ const UROURO_SIGN_AUTHOR_PUBKEY = '0eb777d46da351158384c48aa16ac430f2cda208b0a2b
 const UROURO_BADGE_ISSUER_PUBKEY = '21ac29561b5de90cdc21995fc0707525cd78c8a52d87721ab681d3d609d1e2df';
 // うろくじ母集団と当選番号正本の取得に含める共通リレー
 // （個人設定の読み取りリレーだけで0件になるのを防ぐ。
+// 既定4件と同順に揃えるため defaultRelays から引く。
 // relay.nostr.net は集計側が正本を公開する先）
-const LOTTERY_COMMON_RELAYS = [
-  'wss://yabu.me',
-  'wss://relay-jp.nostr.wirednet.jp',
-  'wss://nos.lol',
-  'wss://relay.nostr.net'
-];
+const LOTTERY_COMMON_RELAYS = defaultRelays.map(relay => relay.url);
 // 装備データのまとめ公開の間隔。見送り時の再試行も同じ間隔で回す
 const EQUIPMENT_PUBLISH_BATCH_MS = 60_000;
 // 広場の履歴オーバーレイの高さ（上端ドラッグで変更、端末ローカルに保存）。

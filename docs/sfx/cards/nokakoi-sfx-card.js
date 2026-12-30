@@ -391,7 +391,8 @@ export const SFX_SONG_FORK_MAX_TRACKS = 8;
 export const SFX_SONG_FORK_DEFAULT_RELAYS = [
   'wss://relay-jp.nostr.wirednet.jp',
   'wss://yabu.me',
-  'wss://nos.lol'
+  'wss://relay.coinos.io',
+  'wss://relay.nostr.net'
 ];
 
 function isHex64(value) {

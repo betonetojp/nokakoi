@@ -45,6 +45,12 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('../../core/relay.js', () => ({
+  defaultRelays: [
+    { url: 'wss://relay-jp.nostr.wirednet.jp', read: true, write: true },
+    { url: 'wss://yabu.me', read: true, write: true },
+    { url: 'wss://relay.coinos.io', read: true, write: true },
+    { url: 'wss://relay.nostr.net', read: true, write: true }
+  ],
   subOnce: mocks.subOnce,
   hasSubscriptionKey: mocks.hasSubscriptionKey,
   getReadRelays: vi.fn((relays) => (relays || []).filter(r => r && r.read !== false).map(r => typeof r === 'string' ? r : r.url)),
@@ -906,10 +912,14 @@ describe('urouro-view', () => {
       }
     };
     const winners = await view._fetchLotteryWinners(view._lotteryConfig());
-    expect(queriedRelays).toContain('wss://custom.example');
-    expect(queriedRelays).toContain('wss://yabu.me');
-    expect(queriedRelays).toContain('wss://relay-jp.nostr.wirednet.jp');
-    expect(queriedRelays).toContain('wss://nos.lol');
+    // うろくじ照会分（末尾5件）: 個人設定＋共通リレー（既定4件と同順）
+    expect(queriedRelays.slice(-5)).toEqual([
+      'wss://custom.example',
+      'wss://relay-jp.nostr.wirednet.jp',
+      'wss://yabu.me',
+      'wss://relay.coinos.io',
+      'wss://relay.nostr.net'
+    ]);
     expect(winners).toBeTruthy();
     expect(winners[1]).toHaveLength(1);
 
