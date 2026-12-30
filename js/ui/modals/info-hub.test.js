@@ -86,5 +86,6 @@ describe('info-hub modal', () => {
     expect(html).toContain('id="fullReloadFromInfoHubBtn"');
     expect(html).toContain('id="openDebugFromInfoHubBtn"');
     expect(html).toContain('<any-zap');
+    expect(html).toContain('login="false"');
   });
 });

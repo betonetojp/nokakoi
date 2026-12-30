@@ -856,6 +856,13 @@ export function syncAccountUI(state, settingsManager, options = {}) {
     }
   } catch (e) {}
 
+  // 6.5. anyzap ウィジェットの署名者を現在のアカウントへ同期
+  try {
+    import('../../ui/setup/anyzap-loader.js')
+      .then(m => { try { if (m && typeof m.syncAnyZapSigner === 'function') m.syncAnyZapSigner(state); } catch (_e) {} })
+      .catch(() => {});
+  } catch (e) {}
+
   // 7. メインフィードのソフトリロード
   if (options.reload !== false) {
     try {

@@ -1,5 +1,7 @@
 import { getLang, t } from '../../utils/i18n.js';
 import { getCurrentThemeMode } from './theme-manager.js';
+import { getAppState } from '../../core/app-context.js';
+import { signer as localSigner } from '../../core/signer.js';
 
 let _loadPromise = null;
 let _windowListenersBound = false;
@@ -123,10 +125,69 @@ export function syncAnyZapColor(color) {
   } catch (e) { }
 }
 
-export function syncAnyZapAttributes({ lang, theme, color } = {}) {
+function normalizeHexPubkey(value) {
+  const raw = String(value || '').trim().toLowerCase();
+  return /^[0-9a-f]{64}$/.test(raw) ? raw : null;
+}
+
+export function createAnyZapSigner(
+  state = getAppState(),
+  {
+    hasLocalKey = () => localSigner.hasKey(),
+    hasNip07 = () => typeof window !== 'undefined' && typeof window.nostr?.signEvent === 'function',
+    signEventFn = null
+  } = {}
+) {
+  if (!state || state.signer === 'read-only') return undefined;
+  const pubkey = normalizeHexPubkey(state.pubkey);
+  if (!pubkey) return undefined;
+
+  const canLocal = !!hasLocalKey();
+  const canNip46 = state.signer === 'nip46' && !!(state.nip46 && state.nip46.client);
+  const canNip07 = (state.signer === 'nip07' || state.signer === 'auto' || !state.signer) && !!hasNip07();
+  if (!(canLocal || canNip46 || canNip07)) return undefined;
+
+  return {
+    pubkey,
+    async signEvent(event) {
+      const activeState = state;
+      if (!activeState || activeState.signer === 'read-only' || normalizeHexPubkey(activeState.pubkey) !== pubkey) {
+        throw new Error('ログインアカウントが変更されました。ダイアログを開き直してください。');
+      }
+      const draft = {
+        kind: event.kind,
+        created_at: event.created_at,
+        tags: Array.isArray(event.tags) ? event.tags.map((tag) => (Array.isArray(tag) ? [...tag] : tag)) : [],
+        content: event.content ?? ''
+      };
+      if (signEventFn) {
+        return await signEventFn(activeState, draft);
+      }
+      const { signEventWithMode } = await import('../../features/post/actions.js');
+      return await signEventWithMode(activeState, draft);
+    }
+  };
+}
+
+export function syncAnyZapSigner(state, options = {}) {
+  const targetState = state !== undefined ? state : getAppState();
+  const zapSigner = createAnyZapSigner(targetState, options);
+  try {
+    if (typeof document === 'undefined') return zapSigner;
+    for (const el of document.querySelectorAll('any-zap')) {
+      try {
+        el.signer = zapSigner;
+      } catch (e) { }
+    }
+  } catch (e) { }
+  return zapSigner;
+}
+
+export function syncAnyZapAttributes({ lang, theme, color, state } = {}) {
   syncAnyZapLang(lang);
   syncAnyZapTheme(theme);
   syncAnyZapColor(color);
+  syncAnyZapSigner(state);
 }
 
 function bindWindowSyncListeners() {
@@ -140,6 +201,9 @@ function bindWindowSyncListeners() {
   window.addEventListener('nokakoi:themechange', () => {
     syncAnyZapTheme();
     syncAnyZapColor();
+  });
+  window.addEventListener('nokakoi:authchange', (ev) => {
+    syncAnyZapSigner(ev?.detail?.state);
   });
 }
 
