@@ -520,7 +520,24 @@
           <button type="button" class="search-modal-sort-btn" data-sort="relevance" role="radio" aria-checked="false" data-i18n="search.sort_relevance">関連度順</button>
           <button type="button" class="search-modal-sort-btn" data-sort="top" role="radio" aria-checked="false" data-i18n="search.sort_top">反応順</button>
         </div>
+        <label class="search-modal-live" data-i18n-title="search.live_title" title="新しい順のとき、新着投稿を受け取り続けます"><input type="checkbox" id="searchLiveToggle" role="switch"> <span data-i18n="search.live">新着</span></label>
+        <button type="button" id="searchAdvToggle" class="search-modal-adv-toggle" aria-expanded="false" aria-controls="searchAdvPanel" data-i18n="search.advanced">詳細</button>
+        <a id="searchExternalLink" class="search-modal-external" href="https://search.yabu.me/" target="_blank" rel="noopener noreferrer" data-i18n-title="search.external_title" title="search.yabu.meで開く">search.yabu.me ↗</a>
         <div id="searchModalStatus" class="muted search-modal-status" aria-live="polite"></div>
+      </div>
+      <div id="searchAdvPanel" class="search-modal-advanced" hidden>
+        <label class="search-adv-field"><span data-i18n="search.adv_exclude">含まない語</span><input type="text" id="searchAdvExclude" autocomplete="off" spellcheck="false" data-i18n-placeholder="search.adv_exclude_ph" placeholder="スペース区切り"></label>
+        <label class="search-adv-field"><span data-i18n="search.adv_tag">ハッシュタグ</span><input type="text" id="searchAdvTag" autocomplete="off" spellcheck="false" placeholder="#nostr"></label>
+        <label class="search-adv-field"><span data-i18n="search.adv_since">開始日</span><input type="date" id="searchAdvSince"></label>
+        <label class="search-adv-field"><span data-i18n="search.adv_until">終了日</span><input type="date" id="searchAdvUntil"></label>
+        <label class="search-adv-field"><span data-i18n="search.adv_likes">いいね数（以上）</span><input type="number" id="searchAdvLikes" min="1" step="1" inputmode="numeric" placeholder="5"></label>
+        <div class="search-adv-checks">
+          <label><input type="checkbox" id="searchAdvImage"> <span data-i18n="search.adv_image">画像</span></label>
+          <label><input type="checkbox" id="searchAdvVideo"> <span data-i18n="search.adv_video">動画</span></label>
+          <label><input type="checkbox" id="searchAdvUrl"> <span data-i18n="search.adv_url">リンク</span></label>
+          <label><input type="checkbox" id="searchAdvNoBot"> <span data-i18n="search.adv_no_bot">botを除く</span></label>
+        </div>
+        <button type="button" id="searchAdvClear" class="secondary search-adv-clear" data-i18n="search.adv_clear">条件をクリア</button>
       </div>
       <div id="searchModalResults" class="search-modal-results"></div>
     </div>
