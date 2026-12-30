@@ -234,6 +234,22 @@ body.no-glass-effect .scroll-to-top:hover {
   margin-bottom: 6px;
 }
 
+/* 続き読み込み（スクロールでもボタンでも次ページを読む） */
+.search-modal-more {
+  display: flex;
+  justify-content: center;
+  padding: 10px 0 14px;
+}
+.search-modal-more-btn {
+  padding: 6px 18px;
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+.search-modal-more-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
 /* 詳細検索（折りたたみ） */
 .search-modal-adv-toggle {
   flex: 0 0 auto;
@@ -294,6 +310,13 @@ body.no-glass-effect .scroll-to-top:hover {
   justify-self: start;
   padding: 3px 10px;
   font-size: 0.8rem;
+}
+/* 詳細パネル一番下、本家へのリンク（クリアと同じ行の右端） */
+.search-adv-external {
+  justify-self: end;
+  align-self: center;
+  font-size: 0.8rem;
+  white-space: nowrap;
 }
 @media (max-width: 600px) {
   /* 狭幅では並び替え・詳細を1行目、新着と件数を2行目の左右端へ */

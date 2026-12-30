@@ -33,12 +33,15 @@ body.theme-light .event.event-selected {
 
 body.simple-display-mode #feeds .event:not(.event-selected) .event-bottom-row,
 body.simple-display-mode #profileEvents .event:not(.event-selected) .event-bottom-row,
+body.simple-display-mode #searchModalResults .event:not(.event-selected) .event-bottom-row,
 body.simple-display-mode #feeds .event:not(.event-selected) .event-actions-react,
-body.simple-display-mode #profileEvents .event:not(.event-selected) .event-actions-react {
+body.simple-display-mode #profileEvents .event:not(.event-selected) .event-actions-react,
+body.simple-display-mode #searchModalResults .event:not(.event-selected) .event-actions-react {
   display: none;
 }
 body.simple-display-mode #feeds .event:not(.event-selected) .event-top-row,
-body.simple-display-mode #profileEvents .event:not(.event-selected) .event-top-row {
+body.simple-display-mode #profileEvents .event:not(.event-selected) .event-top-row,
+body.simple-display-mode #searchModalResults .event:not(.event-selected) .event-top-row {
   margin-bottom: 0;
 }
 .event-name {
