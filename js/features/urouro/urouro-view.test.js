@@ -3911,6 +3911,101 @@ describe('urouro-view', () => {
     view._sumoStopClearFanfare();
   });
 
+  it('うろずもう: 観戦中の別端末は同アカウントがスマホで参戦しても課金・cancel・leave・報酬を動かさない', async () => {
+    const myPk = 'a'.repeat(64);
+    const hostPk = 'b'.repeat(64);
+    localStorage.setItem('pubkey', myPk);
+    const state = makeState({ pubkey: myPk });
+    const sm = makeSettingsManager();
+    getAppState.mockReturnValue(state);
+    getSettingsManager.mockReturnValue(sm);
+    initUrouroView(document.getElementById('feed-urouro'), state, sm);
+    resumeUrouroView();
+    const view = _getUrouroControllerForTest();
+    view._ensureOwnEquipment();
+    view._equipment.uro = { earned: 0, spent: 0 };
+    view._equipment.counters = { ...(view._equipment.counters || {}), sumoPlays: 0, sumoWins: 0, sumoClears: 0, sumoBestStreak: 0 };
+    const sent = [];
+    view._sendSumoSignal = (sig, targets) => sent.push([sig, targets]);
+    const { encodeSumoCabinetState } = await import('./urouro-sumo.js');
+
+    // パネルは閉じておき、過去の離脱フラグも残っている状態を想定
+    view.sumoPanelEl.hidden = true;
+    view._sumoLeftQueue = true;
+
+    // 1. 他人の筐体に state で観戦合流（_sumoPassiveView = true）
+    const pSpectate = encodeSumoCabinetState({
+      seq: 1, round: 1, q: [], next: null, ended: false, stage: 1,
+      cur: ['cab-pc-m1', hostPk, 'npc-betamyu'],
+      names: { [hostPk]: '相手主' }
+    });
+    view._onRemoteSumo(hostPk, `state:cab-pc:${pSpectate}`, '');
+    expect(view._sumoPassiveView).toBe(true);
+    expect(view._sumoMyIndex()).toBe(-1);
+
+    // 2a. 別端末（スマホ）が次試合（next）に入った state が届いても leave を送らない
+    const pPhoneNext = encodeSumoCabinetState({
+      seq: 2, round: 1, q: [myPk], next: [hostPk, myPk], ended: false, stage: 1,
+      cur: ['cab-pc-m1', hostPk, 'npc-betamyu'],
+      names: { [hostPk]: '相手主', [myPk]: '自分' }
+    });
+    view._onRemoteSumo(hostPk, `state:cab-pc:${pPhoneNext}`, '');
+    expect(sent).toEqual([]);
+
+    // 2b. スマホが参戦して cur に自分が載った state が届く
+    const pPhoneJoined = encodeSumoCabinetState({
+      seq: 3, round: 2, q: [myPk], next: null, ended: false, stage: 1,
+      cur: ['cab-pc-m2', hostPk, myPk],
+      names: { [hostPk]: '相手主', [myPk]: '自分' }
+    });
+    view._onRemoteSumo(hostPk, `state:cab-pc:${pPhoneJoined}`, '');
+    expect(view._sumoMatch.matchId).toBe('cab-pc-m2');
+    // cancel も leave も送らない／パネルも勝手に開かない／課金もプレイ数加算もされない
+    expect(sent).toEqual([]);
+    expect(view.sumoPanelEl.hidden).toBe(true);
+    expect(view._equipment.uro.spent).toBe(0);
+    expect(view._equipment.counters.sumoPlays).toBe(0);
+    expect(view._sumoMyIndex()).toBe(-1);
+
+    // パネルを開いて見ても「列から抜ける」ボタンや「退出」ボタンは出ない
+    view.sumoPanelEl.hidden = false;
+    view._renderSumoPanel();
+    expect(view.sumoPanelEl.querySelector('[data-sumo="leave"]')).toBeNull();
+    expect(view.sumoPanelEl.querySelector('[data-sumo="quit"]')).toBeNull();
+    expect(view.sumoPanelEl.textContent).toContain('観戦中');
+
+    // 3. パネルを閉じても広場を離れても leave を送らない
+    view._closeSumoPanel();
+    expect(sent).toEqual([]);
+    view._sumoOnLeavePlaza();
+    expect(sent).toEqual([]);
+
+    // 4. スマホ側が勝ってクリアしても、PC側では報酬・勝利数・連勝・クリア数を加算しない
+    view._sumoSessionEnded = false;
+    view._sumoCleared = true;
+    view._sumoMatch = { ...view._sumoMatch, finished: true, winner: 1, kimarite: 'oshidashi' };
+    view._onSumoMatchFinished();
+    expect(view._equipment.uro.earned).toBe(0);
+    expect(view._equipment.counters.sumoWins).toBe(0);
+    expect(view._equipment.counters.sumoClears).toBe(0);
+    expect(view._equipment.counters.sumoBestStreak).toBe(0);
+
+    // 5. この端末自身が明示的に乱入した場合は _sumoPassiveView が解除される
+    view._equipment.uro = { earned: 10, spent: 0 };
+    view._sumoSessionEnded = false;
+    view._sumoCleared = false;
+    view._sumoQueue = [];
+    view._sumoNext = null;
+    view._sumoMatch = { ...view._sumoMatch, players: [hostPk, 'npc-betamyu'], finished: false };
+    expect(view._sumoJoinQueue()).toBe(true);
+    expect(view._sumoPassiveView).toBe(false);
+
+    if (view._sumoTimer) { clearInterval(view._sumoTimer); view._sumoTimer = null; }
+    if (view._sumoNextTimer) { clearTimeout(view._sumoNextTimer); view._sumoNextTimer = null; }
+    if (view._sumoStageBannerTimer) { clearTimeout(view._sumoStageBannerTimer); view._sumoStageBannerTimer = null; }
+    view._sumoStopClearFanfare();
+  });
+
   it('うろずもう: 幕間・乱入演出中の離脱と辞退で強制開始や+3ウーロ発生を防ぐ', async () => {
     const hostPk = 'a'.repeat(64);
     const firstPk = 'b'.repeat(64);
