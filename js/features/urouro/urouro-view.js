@@ -196,10 +196,19 @@ const SUMO_ATTRACT_SLIDES = 3;
 const SUMO_HOST_TIMEOUT_MS = 10_000;
 const SUMO_PROBE_TIMEOUT_MS = 2_500;
 const SUMO_PROBE_COOLDOWN_MS = 800;
+const SUMO_JOIN_RESYNC_COOLDOWN_MS = 1_500;
 const SUMO_SIGNAL_MAX_LEN = 4_096;
 // コンティニューカウントダウン（9×700ms=6.3秒 → GAME OVER → 8秒時点でアトラクト）
 const SUMO_CONTINUE_START = 9;
 const SUMO_CONTINUE_TICK_MS = 700;
+
+function encodeSumoName(name) {
+  // encodeURIComponent が残す . ! ~ * ' ( ) も %XX に変換し、旧端末の受信正規表現に通す
+  return encodeURIComponent(String(name || '')).replace(
+    /[!'()*~.]/g,
+    ch => `%${ch.charCodeAt(0).toString(16).toUpperCase()}`
+  );
+}
 
 const FALLBACK_TEXT = {
   close: '閉じる',
@@ -3902,10 +3911,24 @@ class UrouroController {
     return this._sumoMatch.players.indexOf(pk);
   }
 
-  _sendSumoSignal(signal, targetPk) {
+  _sendSumoSignal(signal, targets = null) {
     const tags = [['sumo', signal]];
-    if (targetPk) tags.push(['p', targetPk]);
+    const me = this._sumoMyPk();
+    const list = Array.isArray(targets) ? targets : (targets ? [targets] : []);
+    const seen = new Set();
+    for (const pk of list) {
+      if (!pk || typeof pk !== 'string' || pk === SUMO_NPC_ID || pk === me || seen.has(pk)) continue;
+      seen.add(pk);
+      tags.push(['p', pk]);
+    }
     this._performAction('sumo', tags);
+  }
+
+  _sumoMatchTargets(match = this._sumoMatch) {
+    return [
+      this._sumoHostPk,
+      ...(match && Array.isArray(match.players) ? match.players : [])
+    ];
   }
 
   _sumoIsHost() {
@@ -3939,7 +3962,7 @@ class UrouroController {
   }
 
   // 主が列と次試合の確定を配る（列のpubkey、現在・次・列だけの表示名/アイコン、終了）
-  _sumoBroadcastState() {
+  _sumoBroadcastState(extraTargets = null) {
     if (!this._sumoIsHost() || !this._sumoCabinetId) return;
     this._sumoStateSeq = (this._sumoStateSeq || 0) + 1;
     const activePks = new Set();
@@ -4018,7 +4041,10 @@ class UrouroController {
       }
       payload = encodeSumoCabinetState({ ...baseState, names: shortNames, pics: {} });
     }
-    this._sendSumoSignal(`${prefix}${payload}`);
+    const extraList = Array.isArray(extraTargets)
+      ? extraTargets
+      : (extraTargets ? [extraTargets] : []);
+    this._sendSumoSignal(`${prefix}${payload}`, [...activePks, ...extraList]);
   }
 
   // プレイ料を徴収する（初戦2／コンティニュー・乱入1）。
@@ -4160,10 +4186,11 @@ class UrouroController {
     this._sumoPaidMatchIds = new Set([cabinetId]);
     this._sumoDeclinedMatchId = null;
     this._sumoDeclinedCabinetRound = null;
+    this._sumoJoinResyncAt = 0;
     // 開始ステージも載せる（コンティニューで途中から始まる場合に、
     // 観戦者のNPCの手・表示がずれないように）
     this._sendSumoSignal(
-      `start:${cabinetId}:${encodeURIComponent(this._sumoDisplayName(pk))}:${this._sumoStage}`);
+      `start:${cabinetId}:${encodeSumoName(this._sumoDisplayName(pk))}:${this._sumoStage}`);
     this._startSumoMatch(cabinetId, pk, SUMO_NPC_ID);
     this._sumoBroadcastState();
     return true;
@@ -4278,7 +4305,9 @@ class UrouroController {
     const name = this._sumoDisplayName(pk);
     this._sumoRememberName(pk, name);
     this._sendSumoSignal(
-      `join:${this._sumoCabinetId}:${ts.toString(36)}:${encodeURIComponent(name)}`);
+      `join:${this._sumoCabinetId}:${ts.toString(36)}:${encodeSumoName(name)}`,
+      this._sumoHostPk
+    );
     if (this._sumoIsHost()) {
       this._sumoHostAcceptJoin(pk, ts, name);
     } else {
@@ -4296,14 +4325,14 @@ class UrouroController {
   // 対人戦中・次が対人戦の幕間は主への到着順（FIFO）で列に入れて順番を待つ。
   _sumoHostAcceptJoin(pk, ts, name) {
     const match = this._sumoMatch;
-    if (!match || this._sumoSessionEnded || !pk || pk === SUMO_NPC_ID) return;
-    if ((this._sumoQueue || []).some(e => e.pk === pk)) return;
+    if (!match || this._sumoSessionEnded || !pk || pk === SUMO_NPC_ID) return false;
+    if ((this._sumoQueue || []).some(e => e.pk === pk)) return false;
     const npcIdx = match.players.indexOf(SUMO_NPC_ID);
     const immediateMidNpc = !match.finished && npcIdx >= 0 && !this._sumoNext;
     const immediateIntermissionNpc = !!(match.finished && this._sumoNext
       && this._sumoNext.players.includes(SUMO_NPC_ID));
     const immediateIntrusion = immediateMidNpc || immediateIntermissionNpc;
-    if (!immediateIntrusion && (this._sumoQueue || []).length >= SUMO_MAX_QUEUE) return;
+    if (!immediateIntrusion && (this._sumoQueue || []).length >= SUMO_MAX_QUEUE) return false;
     this._sumoQueue = [...(this._sumoQueue || []), { pk, ts: Date.now(), name }];
     if (immediateMidNpc) {
       // NPC戦を中断して即乱入戦。乱入された側が勝ったら中断された
@@ -4319,7 +4348,7 @@ class UrouroController {
       };
       this._sumoBroadcastState();
       this._sumoBeginIntrusion();
-      return;
+      return true;
     }
     if (immediateIntermissionNpc) {
       // 幕間（次はNPC戦）に乱入されたら、NPC戦を差し替えて即乱入戦
@@ -4334,10 +4363,20 @@ class UrouroController {
       };
       this._sumoBroadcastState();
       this._sumoBeginIntrusion();
-      return;
+      return true;
     }
     this._sumoBroadcastState();
     this._renderSumoPanel();
+    return true;
+  }
+
+  _sumoResyncStateForJoin(pk) {
+    if (!this._sumoIsHost() || !this._sumoCabinetId || !pk) return false;
+    const now = Date.now();
+    if (now - (this._sumoJoinResyncAt || 0) < SUMO_JOIN_RESYNC_COOLDOWN_MS) return false;
+    this._sumoJoinResyncAt = now;
+    this._sumoBroadcastState([pk]);
+    return true;
   }
 
   // 主が列離脱・幕間辞退を処理する（すれ違いで _sumoNext に昇格済みでも差し替える）
@@ -4362,7 +4401,7 @@ class UrouroController {
             matchId: `${cabId}-r${nextRound}i${nextChallenger.pk.slice(0, 6)}`,
             intrude: true
           };
-          this._sumoBroadcastState();
+          this._sumoBroadcastState([pk]);
           this._sumoBeginIntrusion();
           return;
         }
@@ -4373,7 +4412,7 @@ class UrouroController {
         if (!this._sumoTimer) {
           this._sumoTimer = setInterval(() => this._sumoTick(), 250);
         }
-        this._sumoBroadcastState();
+        this._sumoBroadcastState([pk]);
         this._renderSumoPanel();
         return;
       }
@@ -4391,7 +4430,7 @@ class UrouroController {
               matchId: `${cabId}-r${nextRound}i${nextChallenger.pk.slice(0, 6)}`,
               intrude: true
             };
-            this._sumoBroadcastState();
+            this._sumoBroadcastState([pk]);
             if (this._sumoNextTimer) clearTimeout(this._sumoNextTimer);
             this._sumoNextTimer = setTimeout(() => this._sumoAdvanceToNext(), 3000);
             this._renderSumoPanel();
@@ -4406,7 +4445,7 @@ class UrouroController {
             this._sumoCleared = true;
             if (this._sumoNextTimer) { clearTimeout(this._sumoNextTimer); this._sumoNextTimer = null; }
             this._sumoMaybeAwardClearBonus();
-            this._sumoBroadcastState();
+            this._sumoBroadcastState([pk]);
             this._sumoEnterClearState();
             this._renderSumoPanel();
             return;
@@ -4419,7 +4458,7 @@ class UrouroController {
             matchId: `${cabId}-r${nextRound}n`,
             intrude: false
           };
-          this._sumoBroadcastState();
+          this._sumoBroadcastState([pk]);
           if (this._sumoNextTimer) clearTimeout(this._sumoNextTimer);
           this._sumoNextTimer = setTimeout(() => this._sumoAdvanceToNext(), 3000);
           this._renderSumoPanel();
@@ -4435,7 +4474,7 @@ class UrouroController {
             matchId: `${cabId}-r${nextRound}i${nextPlayer.pk.slice(0, 6)}`,
             intrude: false
           };
-          this._sumoBroadcastState();
+          this._sumoBroadcastState([pk]);
           if (this._sumoNextTimer) clearTimeout(this._sumoNextTimer);
           this._sumoNextTimer = setTimeout(() => this._sumoAdvanceToNext(), 3000);
           this._renderSumoPanel();
@@ -4446,14 +4485,14 @@ class UrouroController {
         this._sumoCleared = false;
         if (this._sumoNextTimer) { clearTimeout(this._sumoNextTimer); this._sumoNextTimer = null; }
         this._sumoUpdateContinueStage();
-        this._sumoBroadcastState();
+        this._sumoBroadcastState([pk]);
         this._sumoScheduleAttract(true);
         this._renderSumoPanel();
         return;
       }
     }
     if (wasInQueue) {
-      this._sumoBroadcastState();
+      this._sumoBroadcastState([pk]);
       this._renderSumoPanel();
     }
   }
@@ -4480,7 +4519,7 @@ class UrouroController {
     const pk = this._sumoMyPk();
     if (!pk || !(this._sumoQueue || []).some(e => e.pk === pk)) return;
     this._sumoLeftQueue = true;
-    this._sendSumoSignal(`leave:${this._sumoCabinetId}`);
+    this._sendSumoSignal(`leave:${this._sumoCabinetId}`, this._sumoHostPk);
     if (this._sumoIsHost()) {
       this._sumoHostHandleLeave(pk);
     } else {
@@ -4495,7 +4534,7 @@ class UrouroController {
     const match = this._sumoMatch;
     const idx = this._sumoMyIndex();
     if (!match || match.finished || idx < 0) return;
-    this._sendSumoSignal(`quit:${match.matchId}`);
+    this._sendSumoSignal(`quit:${match.matchId}`, this._sumoMatchTargets(match));
     this._applySumoForfeit(this._sumoMyPk());
   }
 
@@ -4522,7 +4561,7 @@ class UrouroController {
         this._sumoDeclinedMatchId = this._sumoNext.matchId;
         this._sumoDeclinedCabinetRound = `${this._sumoCabinetId}:${this._sumoRound || 1}`;
         this._sumoLeftQueue = true;
-        if (this._sumoCabinetId) this._sendSumoSignal(`leave:${this._sumoCabinetId}`);
+        if (this._sumoCabinetId) this._sendSumoSignal(`leave:${this._sumoCabinetId}`, this._sumoHostPk);
         if (this._sumoIsHost()) this._sumoHostHandleLeave(me);
       } else if ((this._sumoQueue || []).some(e => e.pk === me)) {
         this._sumoLeaveQueue();
@@ -4530,7 +4569,7 @@ class UrouroController {
         // 確定待ちのまま閉じたら、後から列に入って順番が来ないよう離脱も伝える
         this._sumoJoinPending = false;
         this._sumoLeftQueue = true;
-        if (this._sumoCabinetId) this._sendSumoSignal(`leave:${this._sumoCabinetId}`);
+        if (this._sumoCabinetId) this._sendSumoSignal(`leave:${this._sumoCabinetId}`, this._sumoHostPk);
       }
       // 終了した筐体の決着演出は閉じた時点で捨てる（開き直しても残らない）。
       // コンティニューも閉じたら終了（開き直しはステージ1から）
@@ -4624,14 +4663,14 @@ class UrouroController {
         this._sumoDeclinedMatchId = null;
         this._sumoDeclinedCabinetRound = null;
         this._sumoLeftQueue = false;
-        this._sendSumoSignal(`cancel:${matchId}`);
+        this._sendSumoSignal(`cancel:${matchId}`, this._sumoMatchTargets(this._sumoMatch));
         this._applySumoCancel(me);
         return true;
       }
       if (!continuing && !(this._sumoPaidMatchIds || new Set()).has(matchId)) {
         if (!this._sumoPayFee()) {
           // 対戦開始時に残高不足なら試合取り消し（相手へ不戦勝報酬は出さない）
-          this._sendSumoSignal(`cancel:${matchId}`);
+          this._sendSumoSignal(`cancel:${matchId}`, this._sumoMatchTargets(this._sumoMatch));
           this._applySumoCancel(me);
           return true;
         }
@@ -4683,7 +4722,7 @@ class UrouroController {
     this._sumoClearStageBanner();
     this._playSumoSfx('urouroSumoHand', 0.55);
     // NPC戦でも手を知らせる（観戦者が同じ進行を見るため）
-    this._sendSumoSignal(`hand:${match.matchId}:${match.turn}:${hand}`);
+    this._sendSumoSignal(`hand:${match.matchId}:${match.turn}:${hand}`, this._sumoMatchTargets(match));
     this._maybeResolveSumoTurn();
     this._renderSumoPanel();
   }
@@ -4699,15 +4738,21 @@ class UrouroController {
         const elapsed = now - (this._sumoProbeReplyAt || 0);
         if (elapsed >= SUMO_PROBE_COOLDOWN_MS) {
           this._sumoProbeReplyAt = now;
-          this._sumoBroadcastState();
-        } else if (!this._sumoProbeReplyTimer) {
-          this._sumoProbeReplyTimer = setTimeout(() => {
-            this._sumoProbeReplyTimer = null;
-            if (this._sumoIsHost() && this._sumoCabinetId && !this._sumoSessionEnded) {
-              this._sumoProbeReplyAt = Date.now();
-              this._sumoBroadcastState();
-            }
-          }, SUMO_PROBE_COOLDOWN_MS - elapsed);
+          this._sumoBroadcastState([pk]);
+        } else {
+          if (!this._sumoProbeReplyTargets) this._sumoProbeReplyTargets = new Set();
+          if (pk) this._sumoProbeReplyTargets.add(pk);
+          if (!this._sumoProbeReplyTimer) {
+            this._sumoProbeReplyTimer = setTimeout(() => {
+              this._sumoProbeReplyTimer = null;
+              const targets = this._sumoProbeReplyTargets ? [...this._sumoProbeReplyTargets] : [];
+              if (this._sumoProbeReplyTargets) this._sumoProbeReplyTargets.clear();
+              if (this._sumoIsHost() && this._sumoCabinetId && !this._sumoSessionEnded) {
+                this._sumoProbeReplyAt = Date.now();
+                this._sumoBroadcastState(targets);
+              }
+            }, SUMO_PROBE_COOLDOWN_MS - elapsed);
+          }
         }
       }
       return;
@@ -4722,6 +4767,7 @@ class UrouroController {
       this._sumoCoinConfirm = null;
       this._sumoContinueStage = null;
       this._sumoStopContinueCountdown();
+      this._sumoStopClearFanfare();
       this._sumoStopAttract();
       this._sumoRunStats = { totalTurns: 0, continues: 0, pvpWins: 0 };
       if (this._sumoNextTimer) { clearTimeout(this._sumoNextTimer); this._sumoNextTimer = null; }
@@ -4753,10 +4799,13 @@ class UrouroController {
       this._startSumoMatch(parts[1], pk, SUMO_NPC_ID);
       return;
     }
-    if (parts[0] === 'join' && parts[1] && parts[1] === this._sumoCabinetId
-      && !this._sumoSessionEnded && this._sumoMatch) {
+    if (parts[0] === 'join' && parts[1] && parts[1] === this._sumoCabinetId) {
       // 乱入は主への申告。主だけが列に入れて確定を配る
-      if (!this._sumoIsHost()) return;
+      if (!this._sumoIsHost() || pk === me) return;
+      if (this._sumoSessionEnded || !this._sumoMatch) {
+        this._sumoResyncStateForJoin(pk);
+        return;
+      }
       const ts = parseInt(parts[2] || '', 36) || Date.now();
       let name = '';
       if (parts[3]) {
@@ -4765,7 +4814,8 @@ class UrouroController {
       this._sumoRememberName(pk, name);
       const inMatch = !this._sumoMatch.finished && this._sumoMatch.players.includes(pk);
       const inNext = this._sumoNext && this._sumoNext.players.includes(pk);
-      if (!inMatch && !inNext) this._sumoHostAcceptJoin(pk, ts, name);
+      const accepted = !inMatch && !inNext && this._sumoHostAcceptJoin(pk, ts, name);
+      if (!accepted) this._sumoResyncStateForJoin(pk);
       return;
     }
     if (parts[0] === 'leave' && parts[1] && parts[1] === this._sumoCabinetId) {
@@ -4773,7 +4823,7 @@ class UrouroController {
       this._sumoHostHandleLeave(pk);
       return;
     }
-    if (parts[0] === 'state' && parts[1] && !this._sumoIsHost()
+    if (parts[0] === 'state' && parts[1] && (!this._sumoIsHost() || this._sumoSessionEnded)
       && (parts[1] === this._sumoCabinetId
         || (!this._sumoMatch || this._sumoSessionEnded))) {
       // 主の確定に従う（列・名前・次試合・終了）。
@@ -4789,6 +4839,7 @@ class UrouroController {
         this._sumoCoinConfirm = null;
         this._sumoContinueStage = null;
         this._sumoStopContinueCountdown();
+        this._sumoStopClearFanfare();
         this._sumoStopAttract();
         this._sumoRunStats = { totalTurns: 0, continues: 0, pvpWins: 0 };
         this._sumoCabinetId = parts[1];
@@ -4812,7 +4863,7 @@ class UrouroController {
         this._sumoPics = {};
         this._sumoChallengerUntil = 0;
         this._startSumoMatch(st.cur.matchId, st.cur.players[0], st.cur.players[1]);
-      } else if (pk !== this._sumoHostPk || st.seq <= (this._sumoStateSeq || 0)) {
+      } else if (pk === me || pk !== this._sumoHostPk || st.seq <= (this._sumoStateSeq || 0)) {
         return;
       }
       this._clearSumoHostWaitTimer();
@@ -4866,7 +4917,7 @@ class UrouroController {
         const matchId = st.nextId || `${this._sumoCabinetId}-r${st.round + 1}`;
         if (this._sumoLeftQueue && me && st.next.includes(me)) {
           this._sumoDeclinedMatchId = matchId;
-          this._sendSumoSignal(`leave:${this._sumoCabinetId}`);
+          this._sendSumoSignal(`leave:${this._sumoCabinetId}`, this._sumoHostPk);
         }
         if (!this._sumoNext || this._sumoNext.matchId !== matchId) {
           const prevNext = this._sumoNext;
@@ -5051,16 +5102,20 @@ class UrouroController {
   _sumoOnLeavePlaza({ isUnload = false } = {}) {
     const me = this._sumoMyPk();
     if (this._sumoIsHost() && this._sumoCabinetId && !this._sumoSessionEnded) {
+      const prevTargets = [
+        ...(this._sumoQueue || []).map(e => e && e.pk),
+        ...(this._sumoNext && Array.isArray(this._sumoNext.players) ? this._sumoNext.players : [])
+      ];
       this._sumoSessionEnded = true;
       this._sumoNext = null;
       this._sumoQueue = [];
       this._sumoCleared = false;
-      this._sumoBroadcastState();
+      this._sumoBroadcastState(prevTargets);
     } else if (this._sumoCabinetId && !this._sumoSessionEnded) {
       const inQueue = !!me && (this._sumoQueue || []).some(e => e.pk === me);
       const inNext = !!me && this._sumoNext && this._sumoNext.players.includes(me);
       if (inQueue || this._sumoJoinPending || inNext) {
-        this._sendSumoSignal(`leave:${this._sumoCabinetId}`);
+        this._sendSumoSignal(`leave:${this._sumoCabinetId}`, this._sumoHostPk);
         this._sumoJoinPending = false;
         this._sumoLeavePending = false;
         this._sumoLeftQueue = true;
@@ -11074,9 +11129,9 @@ class UrouroController {
   _buildSubscriptionSpec(backfill = false) {
     const state = this.state || getAppState();
     const sm = this.settingsManager || getSettingsManager();
-    // バックフィル時は直近90秒も拾い、件数に上限を付ける
-    const since = Math.floor(Date.now() / 1000) - (backfill ? 90 : 0);
-    const limitPart = backfill ? { limit: 100 } : {};
+    // バックフィル時は直近90秒、通常購読でも端末間の時計ズレに備えて直近60秒を余裕として取る
+    const since = Math.floor(Date.now() / 1000) - (backfill ? 90 : 60);
+    const limitPart = { limit: backfill ? 100 : 20 };
     const myPubkey = getCurrentPubkey(state);
     const follows = (state && state.feeds && state.feeds.home && Array.isArray(state.feeds.home.follows))
       ? state.feeds.home.follows

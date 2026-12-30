@@ -2588,6 +2588,46 @@ describe('UrouroEngine coin event', () => {
       expect(calls).toEqual([[pkProd, 'probe', '']]);
     });
 
+    it('accepts sumo actions with up to 60s clock skew while keeping other actions at 10s', () => {
+      const calls = [];
+      const engine = makeCrossEngine({
+        onRemoteSumo: (pk, sig, target) => calls.push([pk, sig, target])
+      });
+      const skewEv = (id, action, deltaSec, extraTags = []) => ({
+        id,
+        pubkey: pkProd,
+        kind: 20777,
+        created_at: BASE_SEC - deltaSec,
+        content: '',
+        tags: [['t', 'nokakoi-urouro'], ['action', action], ...extraTags]
+      });
+
+      // 通常アクションは30秒前なら従来どおり弾く
+      expect(engine.handleEvent(skewEv('dance-30s', 'dance', 30), BASE_MS)).toBe(false);
+      // sumo は30秒前（かつ startedAtSec より30秒前）でも受け付ける
+      expect(engine.handleEvent(skewEv('sumo-30s', 'sumo', 30, [['sumo', 'join:cab1:abc:user']]), BASE_MS)).toBe(true);
+      // 65秒前は sumo でも弾く
+      expect(engine.handleEvent(skewEv('sumo-65s', 'sumo', 65, [['sumo', 'join:cab1:abc:old']]), BASE_MS)).toBe(false);
+      expect(calls).toEqual([[pkProd, 'join:cab1:abc:user', '']]);
+    });
+
+    it('accepts RFC3986 punctuation characters in sumo signal names', () => {
+      const calls = [];
+      const engine = makeCrossEngine({
+        onRemoteSumo: (pk, sig, target) => calls.push([pk, sig, target])
+      });
+      const rawSig = "join:cab1:abc:user.name(1)!~*'";
+      expect(engine.handleEvent({
+        id: 'sumo-rfc3986',
+        pubkey: pkProd,
+        kind: 20777,
+        created_at: BASE_SEC,
+        content: '',
+        tags: [['t', 'nokakoi-urouro'], ['action', 'sumo'], ['sumo', rawSig]]
+      }, BASE_MS)).toBe(true);
+      expect(calls).toEqual([[pkProd, rawSig, '']]);
+    });
+
     it('keeps jukebox, achievement notices and equipment env-local', () => {
       const jukeboxCalls = [];
       const achievementCalls = [];

@@ -3757,6 +3757,160 @@ describe('urouro-view', () => {
     expect(view._sumoSessionEnded).toBe(true);
   });
 
+  it('うろずもう: pタグ付与・クリア後の主切替・重複/終了joinの再同期・記号名エンコード', async () => {
+    const myPk = 'a'.repeat(64);
+    const hostPk = 'b'.repeat(64);
+    const oppPk = 'c'.repeat(64);
+    const extraPk = 'd'.repeat(64);
+    localStorage.setItem('pubkey', myPk);
+    const state = makeState({ pubkey: myPk });
+    const sm = makeSettingsManager();
+    getAppState.mockReturnValue(state);
+    getSettingsManager.mockReturnValue(sm);
+    initUrouroView(document.getElementById('feed-urouro'), state, sm);
+    resumeUrouroView();
+    const view = _getUrouroControllerForTest();
+    view._ensureOwnEquipment();
+    view._equipment.uro = { earned: 20, spent: 0 };
+    const { createSumoMatch, encodeSumoCabinetState, SUMO_MAX_QUEUE } = await import('./urouro-sumo.js');
+
+    // 1. _sendSumoSignal は重複・自分・NPCを除いた p タグを _performAction に渡す
+    const performed = [];
+    view._performAction = (action, tags) => performed.push([action, tags]);
+    view._sendSumoSignal('probe', [hostPk, hostPk, myPk, 'npc-betamyu', oppPk, '']);
+    expect(performed).toEqual([
+      ['sumo', [['sumo', 'probe'], ['p', hostPk], ['p', oppPk]]]
+    ]);
+
+    // 2. 記号入りの表示名は start / join で %XX エンコードされ、旧正規表現も通り元に戻る
+    const specialName = "foo.bar(1)!~*'";
+    view._resolveProfile = () => ({ name: specialName, picture: '' });
+    const sentWithTargets = [];
+    view._sendSumoSignal = (signal, targets) => sentWithTargets.push([signal, targets]);
+    expect(view._sumoStartCabinet(1)).toBe(true);
+    const startSig = sentWithTargets.find(([s]) => s.startsWith('start:'))[0];
+    expect(startSig).toMatch(/^[a-z0-9:_%-]+$/i);
+    expect(decodeURIComponent(startSig.split(':')[2])).toBe(specialName);
+
+    // 観戦中に join / leave / hand / quit / cancel を送ると適切な target p タグが付く
+    sentWithTargets.length = 0;
+    view._sumoCabinetId = 'cab-tags';
+    view._sumoHostPk = hostPk;
+    view._sumoSessionEnded = false;
+    view._sumoQueue = [];
+    view._sumoNext = null;
+    view._sumoNames = {};
+    view._sumoMatch = createSumoMatch('cab-tags', hostPk, oppPk, Date.now());
+    view._sumoHands = [null, null];
+    expect(view._sumoJoinQueue()).toBe(true);
+    const [joinSig, joinTarget] = sentWithTargets[0];
+    expect(joinSig).toMatch(/^[a-z0-9:_%-]+$/i);
+    expect(decodeURIComponent(joinSig.split(':')[3])).toBe(specialName);
+    expect(joinTarget).toBe(hostPk);
+
+    sentWithTargets.length = 0;
+    view._sumoQueue = [{ pk: myPk, ts: 1, name: 'me' }];
+    view._sumoLeaveQueue();
+    expect(sentWithTargets[0]).toEqual(['leave:cab-tags', hostPk]);
+
+    sentWithTargets.length = 0;
+    view._sumoMatch = createSumoMatch('cab-tags', myPk, oppPk, Date.now());
+    view._sumoHands = [null, null];
+    view._sumoChooseHand('tsuppari');
+    expect(sentWithTargets[0][0]).toBe('hand:cab-tags:1:tsuppari');
+    expect(sentWithTargets[0][1]).toEqual([hostPk, myPk, oppPk]);
+
+    sentWithTargets.length = 0;
+    view._sumoQuitMatch();
+    expect(sentWithTargets[0][0]).toBe('quit:cab-tags');
+    expect(sentWithTargets[0][1]).toEqual([hostPk, myPk, oppPk]);
+
+    sentWithTargets.length = 0;
+    view._sumoMatch = { ...createSumoMatch('cab-tags', myPk, oppPk, Date.now()), finished: true, winner: 0 };
+    view._sumoLeftQueue = true;
+    view._sumoPaidMatchIds = new Set();
+    view._startSumoMatch('cab-cancel', myPk, oppPk);
+    expect(sentWithTargets[0][0]).toBe('cancel:cab-cancel');
+    expect(sentWithTargets[0][1]).toEqual([hostPk, myPk, oppPk]);
+
+    // 3. クリア後（_sumoHostPk が自分のまま・_sumoSessionEnded=true）でも別主の state で乗り換え、ファンファーレを止める
+    view._sumoCabinetId = 'cab-clear';
+    view._sumoHostPk = myPk;
+    view._sumoSessionEnded = true;
+    view._sumoCleared = true;
+    view._sumoStateSeq = 5;
+    view._sumoEnterClearState();
+    expect(view._sumoClearFanfareActive()).toBe(true);
+
+    // 自分の古い/新しいエコー state は無視
+    const selfEcho = encodeSumoCabinetState({
+      seq: 6, round: 1, q: [], next: null, ended: true, cleared: true,
+      cur: ['cab-clear', myPk, 'npc-betamyu'], names: { [myPk]: 'me' }
+    });
+    view._onRemoteSumo(myPk, `state:cab-clear:${selfEcho}`, '');
+    expect(view._sumoCabinetId).toBe('cab-clear');
+    expect(view._sumoSessionEnded).toBe(true);
+
+    // 別主の稼働中 state で乗り換え成功＆クリアファンファーレ停止
+    const otherCab = encodeSumoCabinetState({
+      seq: 1, round: 1, q: [], next: null, ended: false, stage: 2,
+      cur: ['cab-other', hostPk, 'npc-betamyu'], names: { [hostPk]: '相手主' }
+    });
+    view._onRemoteSumo(hostPk, `state:cab-other:${otherCab}`, '');
+    expect(view._sumoCabinetId).toBe('cab-other');
+    expect(view._sumoHostPk).toBe(hostPk);
+    expect(view._sumoSessionEnded).toBe(false);
+    expect(view._sumoCleared).toBe(false);
+    expect(view._sumoClearFanfareActive()).toBe(false);
+
+    // 4. 主が既に試合中/列内/満席/終了済みで join を受けても、クールダウン付きで state を再送して再同期する
+    sentWithTargets.length = 0;
+    view._sumoCabinetId = 'cab-resync';
+    view._sumoHostPk = myPk;
+    view._sumoSessionEnded = false;
+    view._sumoCleared = false;
+    view._sumoJoinResyncAt = 0;
+    view._sumoNext = null;
+    view._sumoQueue = [{ pk: extraPk, ts: 1, name: '並び' }];
+    view._sumoMatch = createSumoMatch('cab-resync', myPk, oppPk, Date.now());
+    // すでに対戦中の相手からの join
+    view._onRemoteSumo(oppPk, `join:cab-resync:${(1000).toString(36)}:opp`, '');
+    expect(sentWithTargets.length).toBe(1);
+    expect(sentWithTargets[0][0]).toMatch(/^state:cab-resync:/);
+    expect(sentWithTargets[0][1]).toContain(oppPk);
+    // クールダウン中は連送しない
+    view._onRemoteSumo(oppPk, `join:cab-resync:${(1001).toString(36)}:opp`, '');
+    expect(sentWithTargets.length).toBe(1);
+
+    // 列内済み
+    view._sumoJoinResyncAt = 0;
+    view._onRemoteSumo(extraPk, `join:cab-resync:${(1002).toString(36)}:extra`, '');
+    expect(sentWithTargets.length).toBe(2);
+    expect(sentWithTargets[1][1]).toContain(extraPk);
+
+    // 満席時
+    view._sumoJoinResyncAt = 0;
+    view._sumoQueue = Array.from({ length: SUMO_MAX_QUEUE }, (_, i) => ({
+      pk: (i + 1).toString(16).padStart(64, '0'), ts: i, name: `p${i}`
+    }));
+    view._onRemoteSumo(hostPk, `join:cab-resync:${(1003).toString(36)}:late`, '');
+    expect(sentWithTargets.length).toBe(3);
+    expect(sentWithTargets[2][1]).toContain(hostPk);
+
+    // 終了済み
+    view._sumoJoinResyncAt = 0;
+    view._sumoSessionEnded = true;
+    view._onRemoteSumo(hostPk, `join:cab-resync:${(1004).toString(36)}:ended`, '');
+    expect(sentWithTargets.length).toBe(4);
+    expect(sentWithTargets[3][1]).toContain(hostPk);
+
+    // タイマー掃除
+    if (view._sumoTimer) { clearInterval(view._sumoTimer); view._sumoTimer = null; }
+    if (view._sumoNextTimer) { clearTimeout(view._sumoNextTimer); view._sumoNextTimer = null; }
+    if (view._sumoStageBannerTimer) { clearTimeout(view._sumoStageBannerTimer); view._sumoStageBannerTimer = null; }
+    view._sumoStopClearFanfare();
+  });
+
   it('うろずもう: 幕間・乱入演出中の離脱と辞退で強制開始や+3ウーロ発生を防ぐ', async () => {
     const hostPk = 'a'.repeat(64);
     const firstPk = 'b'.repeat(64);

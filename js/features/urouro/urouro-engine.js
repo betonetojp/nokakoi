@@ -186,6 +186,8 @@ export const UROURO_ACTIONS = {
   // うろずもう（試作）: 対戦の合図。sumo タグに局面を載せる
   sumo: { durationMs: 1_600, cooldownMs: 0 } // 合図は落とせない（start直後のstate等）のでクールダウンなし
 };
+/** うろずもう合図の鮮度許容幅（端末間の時計ズレで乱入が落ちないよう他アクションより広く取る） */
+const SUMO_ACTION_FRESHNESS_SEC = 60;
 /** ダンスが伝播する半径 */
 const DANCE_SPREAD_RADIUS = 160;
 /** 装備ドロップ: 同時最大数・寿命・拾える半径 */
@@ -1274,9 +1276,15 @@ export class UrouroEngine {
     // 相手環境の合図も同じ鮮度で切る（復帰時の滞留で古い動きや
     // 期限切れのβマークが蘇らないように）
     const isActionKind = UROURO_ACTION_KINDS.includes(ev.kind);
+    const actionTag = isActionKind && Array.isArray(ev.tags)
+      ? ev.tags.find(t => Array.isArray(t) && t[0] === 'action')
+      : null;
+    const action = actionTag ? String(actionTag[1] || '') : '';
+    const isSumoAction = isActionKind && action === 'sumo';
+    const maxActionAgeSec = isSumoAction ? SUMO_ACTION_FRESHNESS_SEC : 10;
     if (isActionKind
       && typeof ev.created_at === 'number'
-      && ev.created_at < Math.floor(now / 1000) - 10) {
+      && ev.created_at < Math.floor(now / 1000) - maxActionAgeSec) {
       return false;
     }
     // バックフィル（切替・入場時に拾う直近の投稿）は、許可ウィンドウ内だけ過去分を受け付ける
@@ -1284,7 +1292,8 @@ export class UrouroEngine {
       && typeof ev.created_at === 'number'
       && ev.created_at >= (this._backfillSinceSec ?? Infinity)
       && now <= (this._backfillUntilMs ?? 0);
-    if (typeof ev.created_at === 'number' && ev.created_at < this.startedAtSec - 5 && !ev.__localPublished && !isBackfill) {
+    const startedSkewSec = isSumoAction ? SUMO_ACTION_FRESHNESS_SEC : 5;
+    if (typeof ev.created_at === 'number' && ev.created_at < this.startedAtSec - startedSkewSec && !ev.__localPublished && !isBackfill) {
       return false;
     }
 
@@ -1303,10 +1312,6 @@ export class UrouroEngine {
       return true;
     }
     if (isActionKind) {
-      const actionTag = Array.isArray(ev.tags)
-        ? ev.tags.find(t => Array.isArray(t) && t[0] === 'action')
-        : null;
-      const action = actionTag ? String(actionTag[1] || '') : '';
       if (!UROURO_ACTIONS[action]) return false;
       // t タグがある場合はうろうろのもの（両環境分）だけ受け付ける。
       // t タグなしは従来どおり受け付ける（古い送信・テスト互換）
@@ -1401,8 +1406,8 @@ export class UrouroEngine {
       if (action === 'sumo' && Array.isArray(ev.tags)) {
         const tag = ev.tags.find(t => Array.isArray(t) && t[0] === 'sumo');
         const raw = tag ? String(tag[1] || '') : '';
-        // 名前は encodeURIComponent 済み（%XX）で来る。state は名前・アイコン入りで長くなる
-        if (raw.length <= 4096 && /^[a-z0-9:_%-]+$/i.test(raw)) options.sumoSignal = raw;
+        // 名前は encodeURIComponent 済み（%XX）で来る。旧端末の未エンコード記号も通し、state は長くなる
+        if (raw.length <= 4096 && /^[a-z0-9:_%.!~*'()-]+$/i.test(raw)) options.sumoSignal = raw;
         const pTag = ev.tags.find(t => Array.isArray(t) && t[0] === 'p');
         if (pTag) options.sumoTarget = normalizePubkey(pTag[1]);
       }
