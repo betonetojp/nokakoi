@@ -901,6 +901,57 @@ describe('urouro-view', () => {
     vi.useRealTimers();
   });
 
+  it('keeps previous-month ticket chips through the 7th and hides them on the 8th', () => {
+    vi.useFakeTimers();
+    const myPk = 'a'.repeat(64);
+    localStorage.setItem('pubkey', myPk);
+    const state = makeState({ pubkey: myPk });
+    const sm = makeSettingsManager();
+    getAppState.mockReturnValue(state);
+    getSettingsManager.mockReturnValue(sm);
+    const container = document.getElementById('feed-urouro');
+    initUrouroView(container, state, sm);
+    resumeUrouroView();
+    const view = _getUrouroControllerForTest();
+    view._equipment.lottery = {
+      months: {
+        '2026-12': {
+          drops: {},
+          claimed: {
+            tier: 3, uro: 100, at: Date.UTC(2026, 11, 31, 12, 30, 0),
+            winners: { 1: ['0001'], 2: ['0002'], 3: ['0003'] },
+            tickets: ['0003', '1234']
+          }
+        }
+      }
+    };
+    const el = (tag, className, text) => {
+      const node = document.createElement(tag);
+      if (className) node.className = className;
+      if (text !== undefined) node.textContent = text;
+      return node;
+    };
+
+    vi.setSystemTime(Date.UTC(2027, 0, 7, 3, 0, 0)); // 2027-01-07 12:00 JST
+    const jan7 = document.createElement('div');
+    view._renderLotterySection(jan7, el);
+    const historyChips = jan7.querySelectorAll('.urouro-lottery-history-tickets .urouro-lottery-ticket');
+    expect(historyChips).toHaveLength(2);
+    expect(historyChips[0].textContent).toContain('0003');
+    expect(historyChips[0].classList.contains('is-win')).toBe(true);
+    expect(historyChips[1].classList.contains('is-win')).toBe(false);
+
+    vi.setSystemTime(Date.UTC(2027, 0, 8, 3, 0, 0)); // 2027-01-08 12:00 JST
+    const jan8 = document.createElement('div');
+    view._renderLotterySection(jan8, el);
+    expect(jan8.querySelector('.urouro-lottery-history-tickets')).toBeNull();
+    expect(jan8.textContent).toContain('2026年12月');
+    expect(jan8.textContent).toContain('3等');
+
+    pauseUrouroView();
+    vi.useRealTimers();
+  });
+
   it('fetches lottery winners from state.relays plus common relays when other players exist', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(Date.UTC(2026, 11, 31, 12, 30, 0)); // 2026-12-31 21:30 JST

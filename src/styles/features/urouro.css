@@ -2572,6 +2572,9 @@ body.urouro-composer-open .urouro-shell button.urouro-compose-btn:hover:not(:dis
   color: #92400e;
   text-align: right;
 }
+.urouro-lottery-history-tickets {
+  padding: 0 2px 4px;
+}
 .urouro-sign-lottery {
   margin-top: 8px;
   padding: 8px;

@@ -8135,7 +8135,7 @@ class UrouroController {
       if (!past) continue;
       const claimed = lotteryMonthState(this._equipment.lottery, past.monthKey).claimed;
       const tickets = this._myLotteryTickets(past);
-      if (claimed || tickets.length) history.push({ config: past, claimed, tickets });
+      if (claimed || tickets.length) history.push({ config: past, claimed, tickets, back });
     }
     const tickets = this._myLotteryTickets(config);
     // うろくじ専用ページなので、月末日（対象期間外・発表前）でも
@@ -8144,24 +8144,28 @@ class UrouroController {
       // 投資タブを開いたときも判明させる（看板が主経路、こちらは保険）
       this._maybeRevealLottery();
     }
+    const appendTicketChips = (parent, ticketList, winners, className = 'urouro-lottery-tickets') => {
+      const list = el('div', className);
+      const winSet = new Set(winners
+        ? [...(winners[1] || []), ...(winners[2] || []), ...(winners[3] || [])]
+        : []);
+      for (const t of ticketList) {
+        const chip = el('span', `urouro-lottery-ticket${winSet.has(t.n) ? ' is-win' : ''}`);
+        chip.appendChild(el('span', '', t.n));
+        if (t.date && t.src) {
+          chip.appendChild(el('span', 'urouro-lottery-ticket-src',
+            `${t.date.slice(5)} ${t.src === 'drop' ? tr('urouro.lottery.srcDrop') : tr('urouro.lottery.srcInvest')}`));
+        }
+        list.appendChild(chip);
+      }
+      parent.appendChild(list);
+    };
     const box = el('div', 'urouro-lottery-box');
     box.appendChild(el('div', 'urouro-lottery-head', this._lotteryTitle(config)));
     const claimed = lotteryMonthState(this._equipment.lottery, config.monthKey).claimed;
     if (tickets.length) {
       box.appendChild(el('div', '', tr('urouro.lottery.count', { count: tickets.length })));
-      const list = el('div', 'urouro-lottery-tickets');
-      const winners = this._lotteryWinnersFor(config);
-      const winSet = new Set(winners
-        ? [...(winners[1] || []), ...(winners[2] || []), ...(winners[3] || [])]
-        : []);
-      for (const t of tickets) {
-        const chip = el('span', `urouro-lottery-ticket${winSet.has(t.n) ? ' is-win' : ''}`);
-        chip.appendChild(el('span', '', t.n));
-        chip.appendChild(el('span', 'urouro-lottery-ticket-src',
-          `${t.date.slice(5)} ${t.src === 'drop' ? tr('urouro.lottery.srcDrop') : tr('urouro.lottery.srcInvest')}`));
-        list.appendChild(chip);
-      }
-      box.appendChild(list);
+      appendTicketChips(box, tickets, this._lotteryWinnersFor(config));
     } else {
       box.appendChild(el('div', 'urouro-invest-note', tr('urouro.lottery.none')));
     }
@@ -8192,6 +8196,21 @@ class UrouroController {
           : tr('urouro.lottery.checking');
         row.appendChild(el('span', 'urouro-lottery-history-result', right));
         grid.appendChild(row);
+        // 前月分の券一覧は翌月7日まで残す（看板の当選番号表示期間と揃える）。
+        // 発表が月末21時なので、これがないと当選チップは月替わりまでの3時間しか見られない
+        if (h.back === 1 && Number(todayKey.slice(8, 10)) <= 7) {
+          const historyTickets = h.claimed
+            ? h.claimed.tickets.map(n => ({ n }))
+            : h.tickets;
+          if (historyTickets.length) {
+            appendTicketChips(
+              grid,
+              historyTickets,
+              h.claimed ? h.claimed.winners : this._lotteryWinnersFor(h.config),
+              'urouro-lottery-tickets urouro-lottery-history-tickets'
+            );
+          }
+        }
         if (h.claimed && h.claimed.winners) {
           const w = h.claimed.winners;
           grid.appendChild(el('div', 'urouro-invest-note', tr('urouro.lottery.historyWinners', {
