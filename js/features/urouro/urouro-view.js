@@ -638,6 +638,8 @@ const FALLBACK_TEXT = {
   'urouro.lottery.monthLabel': '{year}年{month}月',
   'urouro.lottery.signGuide': '🎫 うろくじ抽選\n毎月の投資でうろくじが付くよ（賭け金10=1枚、30=2枚、100=3枚）。広場でもまれに落ちてるよ（1日1枚まで）。\n当選発表は月末21時。1等300ウーロ、2等100、3等30',
   'urouro.lottery.signGuideJumbo': '🎫 年末ジャンボうろくじ\n12月の投資でうろくじが付くよ（賭け金10=1枚、30=2枚、100=3枚）。広場でもまれに落ちてるよ（1日1枚まで）。\n当選発表は大みそか21時。1等1000ウーロ＋金のうろくじ、2等300＋銀、3等100＋銅。参加賞もあるよ',
+  'urouro.lottery.signGuideAnnounceDay': '🎫 うろくじ抽選\n当選発表は今夜21時だよ。持っているうろくじは投資タブで見られるよ',
+  'urouro.lottery.signGuideAnnounceDayJumbo': '🎫 年末ジャンボうろくじ\n当選発表は今夜21時だよ。持っているうろくじは投資タブで見られるよ',
   'urouro.lottery.signResult': '🎫 うろくじ抽選 当選番号\n1等: {first}\n2等: {second}\n3等: {third}',
   'urouro.lottery.signResultJumbo': '🎫 年末ジャンボうろくじ 当選番号\n1等: {first}\n2等: {second}\n3等: {third}',
   'urouro.lottery.signChecking': '🎫 うろくじ\n当選番号を確認してるよ…',
@@ -1683,7 +1685,8 @@ class UrouroController {
       const prev = lotteryConfigForMonthKey(lotteryShiftMonth(current.monthKey, -1));
       if (prev && now < prev.announceAtMs + 7 * 24 * 3600 * 1000) announcedConfig = prev;
     }
-    if (!inWindow && !announcedConfig) return;
+    const announceDay = todayKey === current.announceDate && !lotteryAnnounced(current, now);
+    if (!inWindow && !announceDay && !announcedConfig) return;
     if (announcedConfig) {
       const box = document.createElement('div');
       box.className = 'urouro-sign-lottery';
@@ -1713,10 +1716,12 @@ class UrouroController {
         (this._signScrollEl || this.signPanelEl).appendChild(box);
       }
     }
-    if (inWindow) {
+    if (inWindow || announceDay) {
       const guide = document.createElement('div');
       guide.className = 'urouro-sign-lottery';
-      guide.textContent = tr(current.jumbo ? 'urouro.lottery.signGuideJumbo' : 'urouro.lottery.signGuide');
+      guide.textContent = tr(announceDay
+        ? (current.jumbo ? 'urouro.lottery.signGuideAnnounceDayJumbo' : 'urouro.lottery.signGuideAnnounceDay')
+        : (current.jumbo ? 'urouro.lottery.signGuideJumbo' : 'urouro.lottery.signGuide'));
       (this._signScrollEl || this.signPanelEl).appendChild(guide);
     }
   }
@@ -8132,14 +8137,15 @@ class UrouroController {
       const tickets = this._myLotteryTickets(past);
       if (claimed || tickets.length) history.push({ config: past, claimed, tickets });
     }
-    if (!inWindow && !announced && !history.length) return;
+    const tickets = this._myLotteryTickets(config);
+    // うろくじ専用ページなので、月末日（対象期間外・発表前）でも
+    // 持っている券と発表待ちの案内をそのまま見せる
     if (this._lotteryPendingMonths().length) {
       // 投資タブを開いたときも判明させる（看板が主経路、こちらは保険）
       this._maybeRevealLottery();
     }
     const box = el('div', 'urouro-lottery-box');
     box.appendChild(el('div', 'urouro-lottery-head', this._lotteryTitle(config)));
-    const tickets = this._myLotteryTickets(config);
     const claimed = lotteryMonthState(this._equipment.lottery, config.monthKey).claimed;
     if (tickets.length) {
       box.appendChild(el('div', '', tr('urouro.lottery.count', { count: tickets.length })));

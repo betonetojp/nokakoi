@@ -754,6 +754,46 @@ describe('urouro-view', () => {
     vi.useRealTimers();
   });
 
+  it('keeps December jumbo tickets and sign guide visible on announcement day before 21:00', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(Date.UTC(2026, 11, 30, 15, 30, 0)); // 2026-12-31 00:30 JST
+    const myPk = 'a'.repeat(64);
+    localStorage.setItem('pubkey', myPk);
+    const state = makeState({ pubkey: myPk });
+    const sm = makeSettingsManager();
+    getAppState.mockReturnValue(state);
+    getSettingsManager.mockReturnValue(sm);
+    const container = document.getElementById('feed-urouro');
+    initUrouroView(container, state, sm);
+    resumeUrouroView();
+    const view = _getUrouroControllerForTest();
+    view._equipment.investment = {
+      '2026-12-21': {
+        dir: 'down', stake: 100, escrow: 100, watch: false,
+        orderedAt: Date.UTC(2026, 11, 21, 3, 0, 0), settled: true, delta: 0,
+        settledAt: Date.UTC(2026, 11, 22, 3, 0, 0)
+      }
+    };
+    const grid = document.createElement('div');
+    const el = (tag, className, text) => {
+      const node = document.createElement(tag);
+      if (className) node.className = className;
+      if (text !== undefined) node.textContent = text;
+      return node;
+    };
+    view._renderLotterySection(grid, el);
+    expect(grid.querySelector('.urouro-lottery-box')).not.toBeNull();
+    expect(grid.querySelectorAll('.urouro-lottery-ticket')).toHaveLength(3);
+    expect(grid.textContent).toContain('発表は大みそかの夜だよ');
+    view._renderSignLottery();
+    const signText = [...container.querySelectorAll('.urouro-sign-lottery')]
+      .map(node => node.textContent).join('\n');
+    expect(signText).toContain('年末ジャンボうろくじ');
+    expect(signText).toContain('当選発表は今夜21時だよ');
+    pauseUrouroView();
+    vi.useRealTimers();
+  });
+
   it('reveals the December jumbo result after the announcement and pays out once', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(Date.UTC(2026, 11, 31, 12, 30, 0)); // 2026-12-31 21:30 JST
