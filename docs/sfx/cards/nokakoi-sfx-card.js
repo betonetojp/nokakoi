@@ -392,7 +392,7 @@ export const SFX_SONG_FORK_DEFAULT_RELAYS = [
   'wss://relay-jp.nostr.wirednet.jp',
   'wss://yabu.me',
   'wss://relay.coinos.io',
-  'wss://relay.nostr.net'
+  'wss://relay.primal.net'
 ];
 
 function isHex64(value) {

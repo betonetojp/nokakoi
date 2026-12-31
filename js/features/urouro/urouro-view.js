@@ -770,7 +770,7 @@ const UROURO_BADGE_ISSUER_PUBKEY = '21ac29561b5de90cdc21995fc0707525cd78c8a52d87
 // うろくじ母集団と当選番号正本の取得に含める共通リレー
 // （個人設定の読み取りリレーだけで0件になるのを防ぐ。
 // 既定4件と同順に揃えるため defaultRelays から引く。
-// relay.nostr.net は集計側が正本を公開する先）
+// relay.primal.net は集計側が正本を公開する先の一つ）
 const LOTTERY_COMMON_RELAYS = defaultRelays.map(relay => relay.url);
 // 装備データのまとめ公開の間隔。見送り時の再試行も同じ間隔で回す
 const EQUIPMENT_PUBLISH_BATCH_MS = 60_000;

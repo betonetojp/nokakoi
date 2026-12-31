@@ -49,7 +49,7 @@ vi.mock('../../core/relay.js', () => ({
     { url: 'wss://relay-jp.nostr.wirednet.jp', read: true, write: true },
     { url: 'wss://yabu.me', read: true, write: true },
     { url: 'wss://relay.coinos.io', read: true, write: true },
-    { url: 'wss://relay.nostr.net', read: true, write: true }
+    { url: 'wss://relay.primal.net', read: true, write: true }
   ],
   subOnce: mocks.subOnce,
   hasSubscriptionKey: mocks.hasSubscriptionKey,
@@ -1009,7 +1009,7 @@ describe('urouro-view', () => {
       'wss://relay-jp.nostr.wirednet.jp',
       'wss://yabu.me',
       'wss://relay.coinos.io',
-      'wss://relay.nostr.net'
+      'wss://relay.primal.net'
     ]);
     expect(winners).toBeTruthy();
     expect(winners[1]).toHaveLength(1);

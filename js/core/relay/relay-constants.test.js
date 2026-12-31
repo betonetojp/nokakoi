@@ -9,7 +9,7 @@ describe('defaultRelays', () => {
       'wss://relay-jp.nostr.wirednet.jp',
       'wss://yabu.me',
       'wss://relay.coinos.io',
-      'wss://relay.nostr.net'
+      'wss://relay.primal.net'
     ]);
     for (const relay of defaultRelays) {
       expect(relay.read).toBe(true);
