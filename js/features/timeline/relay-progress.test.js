@@ -6,6 +6,7 @@ import {
   activeFeedVisibleWhen,
   createRelayProgressSession,
   relayDisplayName,
+  relayProgressCardBottomPx,
   relayProgressSlowLevel,
   relayProgressStatus
 } from './relay-progress.js';
@@ -154,6 +155,50 @@ describe('relay progress card', () => {
     expect(row.className).not.toContain('is-slow');
     expect(row.querySelector('.relay-progress-elapsed').textContent).toBe('0.0s');
     session.finish();
+  });
+
+  it('shows above the resident composer instead of hiding (v2.6.23 regression)', () => {
+    // 投稿欄は通常時も下部に常駐する（hidden ではない）。v2.6.23 の
+    // body:has(#composer:not([hidden])) で隠す CSS は常時成立し、
+    // カードが一切出なくなった。隠さず投稿欄の上へ逃がす。
+    document.body.innerHTML = '<section id="composer"></section>';
+    const composer = document.getElementById('composer');
+    const viewportH = window.innerHeight;
+    composer.getBoundingClientRect = () => ({
+      top: viewportH - 190, bottom: viewportH, height: 190, left: 0, right: 0, width: 0
+    });
+    expect(relayProgressCardBottomPx()).toBe(202);
+
+    const session = createRelayProgressSession({
+      feedId: 'home',
+      relays: ['wss://relay.damus.io'],
+      visibleWhen: () => true
+    });
+    vi.advanceTimersByTime(2400);
+    const card = document.querySelector('.relay-progress-card.is-visible');
+    expect(card).not.toBeNull();
+    expect(card.style.bottom).toBe('202px');
+    session.finish();
+  });
+
+  it('uses the default bottom when the composer is scroll-hidden or hidden', () => {
+    document.body.innerHTML = '<section id="composer"></section>';
+    const composer = document.getElementById('composer');
+    const viewportH = window.innerHeight;
+    // スクロールで translateY(100%) に隠れた状態: 上端が画面下端
+    composer.getBoundingClientRect = () => ({
+      top: viewportH, bottom: viewportH + 190, height: 190, left: 0, right: 0, width: 0
+    });
+    expect(relayProgressCardBottomPx()).toBeNull();
+
+    composer.hidden = true;
+    composer.getBoundingClientRect = () => ({
+      top: viewportH - 190, bottom: viewportH, height: 190, left: 0, right: 0, width: 0
+    });
+    expect(relayProgressCardBottomPx()).toBeNull();
+
+    document.body.innerHTML = '';
+    expect(relayProgressCardBottomPx()).toBeNull();
   });
 
   it('activeFeedVisibleWhen matches only the active tab', () => {
