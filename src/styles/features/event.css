@@ -1447,14 +1447,15 @@ button.btn-nevent:hover {
   margin-top: 8px;
 }
 
-/* リレー進捗カード: 読み込み中に各リレーの状態を下部へ控えめに表示。
-   pointer-events: none でタップ操作を邪魔しない。 */
+/* リレー進捗カード: 読み込み中に各リレーの状態を下部固定位置へ控えめに表示。
+   投稿窓（z-index: 20）より背面（z-index: 15）に置き、投稿窓が出ている時は
+   その裏に隠れる。pointer-events: none でタップ操作を邪魔しない。 */
 .relay-progress-card {
   position: fixed;
   left: 50%;
   bottom: calc(64px + env(safe-area-inset-bottom, 0px));
   transform: translateX(-50%) translateY(6px);
-  z-index: 230;
+  z-index: 15;
   max-width: min(92vw, 420px);
   padding: 8px 12px;
   border: 1px solid var(--border);
@@ -1465,14 +1466,12 @@ button.btn-nevent:hover {
   line-height: 1.5;
   opacity: 0;
   pointer-events: none;
-  transition: opacity 0.2s ease, transform 0.2s ease, bottom 0.2s ease;
+  transition: opacity 0.2s ease, transform 0.2s ease;
 }
 .relay-progress-card.is-visible {
   opacity: 0.92;
   transform: translateX(-50%) translateY(0);
 }
-/* 投稿欄は通常時も下部に常駐するため、隠すのではなく JS 側で
-   カードの bottom を投稿欄の上へ逃がす（relay-progress.js）。 */
 .relay-progress-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto auto;

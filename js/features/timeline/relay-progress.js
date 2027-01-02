@@ -13,7 +13,7 @@ import { relayStates } from '../../core/relay/relay-state.js';
 
 const SHOW_DELAY_MS = 400;
 const TICK_MS = 200;
-const LINGER_MS = 600;
+const LINGER_MS = 2000;
 const SLOW_MS = 3000;
 const VERY_SLOW_MS = 6000;
 
@@ -79,27 +79,6 @@ function statusLabel(status) {
   const key = 'relayProgress.' + status;
   const label = t(key);
   return label === key ? status : label;
-}
-
-// 投稿欄（#composer）は通常時も下部に常駐し、スクロールで
-// translateY(100%) に隠れる。カードを隠すと常時出なくなるため、
-// 投稿欄が見えている分だけカードをその上へ逃がす。
-// 戻り値はカードの bottom（px）。投稿欄が見えていない時は null で、
-// CSS の既定位置（64px + safe-area）に任せる。
-export function relayProgressCardBottomPx() {
-  try {
-    const composer = document.getElementById('composer');
-    if (!composer || composer.hidden) return null;
-    const rect = composer.getBoundingClientRect();
-    if (!rect || !(rect.height > 0)) return null;
-    const viewportH = (typeof window !== 'undefined' && window.innerHeight) || 0;
-    if (!(viewportH > 0)) return null;
-    const visibleH = Math.min(rect.height, viewportH - rect.top);
-    if (!(visibleH > 0)) return null;
-    return Math.round(visibleH) + 12;
-  } catch (e) {
-    return null;
-  }
 }
 
 function ensureCard() {
@@ -176,8 +155,6 @@ function render() {
     return row;
   });
   card.replaceChildren(...rows);
-  const bottomPx = relayProgressCardBottomPx();
-  card.style.bottom = bottomPx === null ? '' : bottomPx + 'px';
   card.classList.add('is-visible');
 }
 

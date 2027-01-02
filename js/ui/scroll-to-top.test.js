@@ -74,4 +74,24 @@ describe('scroll-to-top button', () => {
 
     expect(reloadMock).not.toHaveBeenCalled();
   });
+
+  it('keeps reload button visible after scrolling from down-feed through mid-band to top', () => {
+    window.scrollY = 1000;
+    setupScrollToTopButton();
+    const button = document.getElementById('scrollToTopBtn');
+
+    // スクロール途中で (tabTop+8, 300] の非表示帯を通過する
+    window.scrollY = 200;
+    window.dispatchEvent(new Event('scroll'));
+
+    // 100ms 未満でトップへ到達し、再読込モードへ切り替わる
+    vi.advanceTimersByTime(40);
+    window.scrollY = 0;
+    window.dispatchEvent(new Event('scroll'));
+
+    // 途中の非表示タイマーが後から発火しても消えないこと
+    vi.advanceTimersByTime(200);
+    expect(button.hidden).toBe(false);
+    expect(button.title).toBe('Reload');
+  });
 });

@@ -7,6 +7,7 @@ import { t } from '../utils/i18n.js';
 import { setupGlobalTabSelector } from '../features/relay/global-relay.js';
 import { clearFeed } from '../core/state.js';
 import { restartFeeds, setupGlobalFeed } from '../features/timeline/feed-manager.js';
+import { hideComposerForReload } from '../features/post/composer-scroll.js';
 
 let state = null;
 let settingsManager = null;
@@ -126,6 +127,7 @@ export function setupReloadHandler(appState, appSettingsManager) {
         }
         window.__nokakoiSoftReloading = true;
       } catch (e) { }
+      try { hideComposerForReload(); } catch (e) { }
       try {
         try { state.relays = loadRelays(); } catch (e) { console.warn('[Main] softReload: loadRelays の読み込みに失敗', e); }
         setTimeout(() => {
@@ -153,6 +155,7 @@ export function setupReloadHandler(appState, appSettingsManager) {
           }
           window.__nokakoiSoftReloading = true;
         } catch (e) { }
+        try { hideComposerForReload(); } catch (e) { }
         try { state.relays = loadRelays(); } catch (e) { console.warn('[Main] softReloadRequest: loadRelays の読み込みに失敗', e); }
         setTimeout(() => {
           try { restartFeeds(true); } catch (e) { console.warn('[Main] softReloadRequest: restartFeeds に失敗', e); }

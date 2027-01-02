@@ -150,4 +150,22 @@ describe('reload-handler isFeedLoading and guard', () => {
 
     expect(restartFeedsMock).not.toHaveBeenCalled();
   });
+
+  it('hides the composer when window.softReload runs', () => {
+    document.body.innerHTML = `
+      <section id="composer"></section>
+      <div id="feeds">
+        <div class="feed active" id="feed-global">
+          <div class="event">Existing post</div>
+        </div>
+      </div>
+    `;
+    const composer = document.getElementById('composer');
+
+    window.softReload();
+    expect(composer.style.transform).toBe('translateY(100%)');
+
+    vi.advanceTimersByTime(300);
+    expect(restartFeedsMock).toHaveBeenCalledWith(true);
+  });
 });

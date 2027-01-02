@@ -6,7 +6,6 @@ import {
   activeFeedVisibleWhen,
   createRelayProgressSession,
   relayDisplayName,
-  relayProgressCardBottomPx,
   relayProgressSlowLevel,
   relayProgressStatus
 } from './relay-progress.js';
@@ -75,6 +74,10 @@ describe('relay progress card', () => {
     const afterRows = document.querySelectorAll('.relay-progress-row');
     expect(afterRows[0].className).toContain('is-done');
     expect(afterRows[1].className).toContain('is-timeout');
+
+    // 完了後も読み取れる時間（2秒）は残る
+    vi.advanceTimersByTime(1200);
+    expect(document.querySelector('.relay-progress-card.is-visible')).not.toBeNull();
 
     vi.advanceTimersByTime(1000);
     expect(document.querySelector('.relay-progress-card.is-visible')).toBeNull();
@@ -157,48 +160,24 @@ describe('relay progress card', () => {
     session.finish();
   });
 
-  it('shows above the resident composer instead of hiding (v2.6.23 regression)', () => {
-    // 投稿欄は通常時も下部に常駐する（hidden ではない）。v2.6.23 の
-    // body:has(#composer:not([hidden])) で隠す CSS は常時成立し、
-    // カードが一切出なくなった。隠さず投稿欄の上へ逃がす。
+  it('keeps fixed CSS bottom position even when the composer is visible', () => {
     document.body.innerHTML = '<section id="composer"></section>';
     const composer = document.getElementById('composer');
     const viewportH = window.innerHeight;
     composer.getBoundingClientRect = () => ({
       top: viewportH - 190, bottom: viewportH, height: 190, left: 0, right: 0, width: 0
     });
-    expect(relayProgressCardBottomPx()).toBe(202);
 
     const session = createRelayProgressSession({
       feedId: 'home',
       relays: ['wss://relay.damus.io'],
       visibleWhen: () => true
     });
-    vi.advanceTimersByTime(2400);
+    vi.advanceTimersByTime(600);
     const card = document.querySelector('.relay-progress-card.is-visible');
     expect(card).not.toBeNull();
-    expect(card.style.bottom).toBe('202px');
+    expect(card.style.bottom).toBe('');
     session.finish();
-  });
-
-  it('uses the default bottom when the composer is scroll-hidden or hidden', () => {
-    document.body.innerHTML = '<section id="composer"></section>';
-    const composer = document.getElementById('composer');
-    const viewportH = window.innerHeight;
-    // スクロールで translateY(100%) に隠れた状態: 上端が画面下端
-    composer.getBoundingClientRect = () => ({
-      top: viewportH, bottom: viewportH + 190, height: 190, left: 0, right: 0, width: 0
-    });
-    expect(relayProgressCardBottomPx()).toBeNull();
-
-    composer.hidden = true;
-    composer.getBoundingClientRect = () => ({
-      top: viewportH - 190, bottom: viewportH, height: 190, left: 0, right: 0, width: 0
-    });
-    expect(relayProgressCardBottomPx()).toBeNull();
-
-    document.body.innerHTML = '';
-    expect(relayProgressCardBottomPx()).toBeNull();
   });
 
   it('does not flash the card when a fast session finishes before SHOW_DELAY_MS', () => {

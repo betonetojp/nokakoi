@@ -220,7 +220,7 @@ describe('composer scroll controller', () => {
     expect(composer.style.transform).toBe('translateY(0)');
   });
 
-  it('ignores scroll hide/show and softReloadRequest reveal when the urouro tab is active', () => {
+  it('ignores scroll hide/show and softReloadRequest when the urouro tab is active', () => {
     document.querySelector = vi.fn((selector) => (
       selector === '.tabs .tab.active' ? { dataset: { tab: 'urouro' } } : null
     ));
@@ -237,5 +237,24 @@ describe('composer scroll controller', () => {
 
     windowListeners.get('softReloadRequest')();
     expect(composer.style.transform).toBe('translateY(100%)');
+  });
+
+  it('hides the composer on softReloadRequest and keeps it hidden when scrolling down from top', () => {
+    window.scrollY = 0;
+    cleanup = setupComposerScrollBehavior();
+
+    windowListeners.get('softReloadRequest')();
+    expect(composer.style.transform).toBe('translateY(100%)');
+
+    // 猶予期間明けにトップから下スクロールしても再表示されない
+    vi.advanceTimersByTime(2100);
+    dispatch('wheel');
+    scrollTo(40);
+    expect(composer.style.transform).toBe('translateY(100%)');
+
+    // 上方向スクロールでトップ付近へ戻ると再表示される
+    dispatch('wheel');
+    scrollTo(10);
+    expect(composer.style.transform).toBe('translateY(0)');
   });
 });

@@ -108,6 +108,10 @@ export function setupScrollToTopButton() {
     inReloadMode = !!enabled;
     const imgEl = button.querySelector('img.icon-btn');
     if (inReloadMode) {
+      if (scrollTimeout) {
+        clearTimeout(scrollTimeout);
+        scrollTimeout = null;
+      }
       if (imgEl) imgEl.src = 'icon/reload.png';
       button.title = 'Reload';
       button.hidden = false;
@@ -155,21 +159,25 @@ export function setupScrollToTopButton() {
 
   function updateVisibility() {
     clearTimeout(scrollTimeout);
+    scrollTimeout = null;
     const scrollTop = getScrollTop();
     const tabTop = computeTabTopPosition();
     // 点滅を避けるため閾値に小さなバッファを持たせる
     const threshold = 8;
 
-    if (scrollTop > 300) {
-      button.hidden = false;
-      if (inReloadMode) setReloadMode(false);
-    } else if (scrollTop <= tabTop + threshold) {
+    if (scrollTop <= tabTop + threshold) {
       // tab-top 以上（または同等）なら reload モード表示
       setReloadMode(true);
       button.hidden = false;
       button.style.opacity = '1';
+    } else if (scrollTop > 300) {
+      button.hidden = false;
+      if (inReloadMode) setReloadMode(false);
     } else {
-      scrollTimeout = setTimeout(() => { button.hidden = true; }, 100);
+      scrollTimeout = setTimeout(() => {
+        scrollTimeout = null;
+        if (!inReloadMode) button.hidden = true;
+      }, 100);
     }
   }
 
@@ -177,8 +185,8 @@ export function setupScrollToTopButton() {
   try {
     const st = getScrollTop();
     const tabTop = computeTabTopPosition();
-    if (st > 300) button.hidden = false;
-    else if (st <= tabTop + 8) { setReloadMode(true); button.hidden = false; }
+    if (st <= tabTop + 8) { setReloadMode(true); button.hidden = false; }
+    else if (st > 300) button.hidden = false;
     else button.hidden = true;
   } catch (e) { }
 
@@ -195,6 +203,10 @@ export function setupScrollToTopButton() {
     const scrollTop = getScrollTop();
     const tabTop = computeTabTopPosition();
     if (scrollTop <= tabTop + 8) {
+      if (scrollTimeout) {
+        clearTimeout(scrollTimeout);
+        scrollTimeout = null;
+      }
       if (smoothScrollTargetTop !== null && scrollTop <= smoothScrollTargetTop + 8) {
         clearSmoothScrollGuard();
       }

@@ -128,6 +128,27 @@ export function revealComposer() {
 }
 
 /**
+ * 再読込時に投稿欄を隠す（スクロール非表示状態へ移行）
+ */
+export function hideComposerForReload() {
+  if (scrollController) {
+    scrollController.hideForReload();
+    return;
+  }
+  const composer = getComposerEl();
+  if (!composer || composer.hidden) return;
+  if (isUrouroTabActive()) return;
+  if (composer.classList && composer.classList.contains('composer--login-prompt')) return;
+  if (composer.dataset && composer.dataset._settingsHidden) {
+    composer.dataset._settingsPrevTransform = 'translateY(100%)';
+    return;
+  }
+  composer.style.transform = 'translateY(100%)';
+  composer.style.transition = COMPOSER_TRANSITION_SCROLL;
+  composer.style.bottom = '0';
+}
+
+/**
  * 設定パネル等のオーバーレイ表示時に投稿欄を隠す
  */
 export function hideComposerForOverlay() {
@@ -212,7 +233,7 @@ function createScrollController(composer) {
   let graceTimer = null;
   let lastExternalScrollIntentAt = -Infinity;
 
-  // バックグラウンド復帰やソフトリロード時にフィード再構築によるスクロール変動で
+  // バックグラウンド復帰時にフィード再構築によるスクロール変動で
   // 投稿窓が隠れるのを防ぐためのリセット処理
   function resetForFeedRestart() {
     resumeGracePeriod = true;
@@ -221,6 +242,31 @@ function createScrollController(composer) {
     directionScrollY = window.scrollY;
     if (!isUrouroTabActive() && !(composer.dataset && composer.dataset._settingsHidden)) {
       setComposerScrollHidden(false);
+    }
+    graceTimer = setTimeout(() => {
+      graceTimer = null;
+      resumeGracePeriod = false;
+      lastScrollY = window.scrollY;
+      directionScrollY = window.scrollY;
+    }, 2000);
+  }
+
+  // 再読込時はフィードトップに戻るため投稿窓を隠し、再構築中のスクロール変動を無視する
+  function hideForReload() {
+    resumeGracePeriod = true;
+    if (graceTimer) clearTimeout(graceTimer);
+    lastScrollY = window.scrollY;
+    directionScrollY = window.scrollY;
+    const isLoginPrompt = !!(composer.classList && composer.classList.contains('composer--login-prompt'));
+    if (!isUrouroTabActive() && !isLoginPrompt && !composerHasTextInputFocus()) {
+      if (composer.dataset && composer.dataset._settingsHidden) {
+        if (overlaySavedState) {
+          overlaySavedState.transform = 'translateY(100%)';
+          overlaySavedState.isComposerHidden = true;
+        }
+      } else {
+        setComposerScrollHidden(true);
+      }
     }
     graceTimer = setTimeout(() => {
       graceTimer = null;
@@ -447,7 +493,7 @@ function createScrollController(composer) {
           }
         }
 
-        if (currentScrollY < 100 && isComposerHidden) {
+        if (currentScrollY < 100 && scrollDelta < 0 && isComposerHidden) {
           setComposerScrollHidden(false);
           directionScrollY = currentScrollY;
         }
@@ -499,7 +545,7 @@ function createScrollController(composer) {
     resetForFeedRestart();
   };
   const handleSoftReloadRequest = () => {
-    resetForFeedRestart();
+    hideForReload();
   };
   document.addEventListener('visibilitychange', handleVisibilityChange);
   window.addEventListener('softReloadRequest', handleSoftReloadRequest);
@@ -507,6 +553,7 @@ function createScrollController(composer) {
   const controller = {
     composer,
     reveal,
+    hideForReload,
     hideForOverlay,
     restoreFromOverlay,
     syncComposerViewport,
