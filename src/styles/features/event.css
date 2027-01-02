@@ -1452,14 +1452,17 @@ button.btn-nevent:hover {
    その裏に隠れる。pointer-events: none でタップ操作を邪魔しない。 */
 .relay-progress-card {
   position: fixed;
-  left: 50%;
+  inset-inline: 0;
+  margin-inline: auto;
   bottom: calc(64px + env(safe-area-inset-bottom, 0px));
-  transform: translateX(-50%) translateY(6px);
+  transform: translateY(6px);
   z-index: 15;
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(6.2em, auto) minmax(3ch, auto) minmax(5ch, auto);
   column-gap: 10px;
-  max-width: min(92vw, 420px);
+  width: fit-content;
+  max-width: min(calc(100% - 24px), 420px);
+  box-sizing: border-box;
   padding: 8px 12px;
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
@@ -1473,7 +1476,7 @@ button.btn-nevent:hover {
 }
 .relay-progress-card.is-visible {
   opacity: 0.92;
-  transform: translateX(-50%) translateY(0);
+  transform: translateY(0);
 }
 .relay-progress-row {
   grid-column: 1 / -1;
@@ -1484,6 +1487,15 @@ button.btn-nevent:hover {
   column-gap: 10px;
   align-items: baseline;
   white-space: nowrap;
+}
+@media (max-width: 480px) {
+  .relay-progress-card {
+    column-gap: 8px;
+    padding: 8px 10px;
+  }
+  .relay-progress-row {
+    column-gap: 8px;
+  }
 }
 .relay-progress-name {
   overflow: hidden;
