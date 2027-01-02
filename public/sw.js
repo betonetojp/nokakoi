@@ -5,7 +5,7 @@
 
 // バージョンは js/config/version.js で一元管理
 // (リリース時は `npm run version:update` で自動同期されます)
-const CACHE_VERSION = 'v2.6.20';
+const CACHE_VERSION = 'v2.6.21';
 const CACHE_NAME = `nokakoi-${CACHE_VERSION}`;
 
 // ローカル開発時のみ詳細ログを有効化
@@ -71,7 +71,8 @@ self.addEventListener('activate', (event) => {
       .then((cacheNames) => {
         return Promise.all(
           cacheNames.map((cacheName) => {
-            if (cacheName !== CACHE_NAME) {
+            // 同一オリジンの他PWA（ディアウロ等）のキャッシュは消さない
+            if (cacheName.startsWith('nokakoi-') && cacheName !== CACHE_NAME) {
               swLog('delete old cache', cacheName);
               return caches.delete(cacheName);
             }
@@ -188,9 +189,9 @@ self.addEventListener('message', (event) => {
     event.waitUntil(
       caches.keys().then((cacheNames) => {
         return Promise.all(
-          cacheNames.map((cacheName) => {
-            return caches.delete(cacheName);
-          })
+          cacheNames
+            .filter((cacheName) => cacheName.startsWith('nokakoi-'))
+            .map((cacheName) => caches.delete(cacheName))
         );
       })
     );

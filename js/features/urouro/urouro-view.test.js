@@ -4064,6 +4064,18 @@ describe('urouro-view', () => {
     });
     view._onRemoteSumo(hostPk, `state:cab-pc:${pPhoneNext}`, '');
     expect(sent).toEqual([]);
+    // 幕間（次試合に同アカウントが入っている）でも、この端末は観戦中表示のまま
+    // （「対戦開始待ち…」に一瞬ならない）。乱入演出中も同じ
+    view.sumoPanelEl.hidden = false;
+    view._renderSumoPanel();
+    expect(view.sumoPanelEl.textContent).toContain('観戦中');
+    expect(view.sumoPanelEl.textContent).not.toContain('対戦開始待ち');
+    view._sumoNext = { players: [hostPk, myPk], stage: 1, intrude: true };
+    view._renderSumoPanel();
+    expect(view.sumoPanelEl.textContent).toContain('観戦中');
+    expect(view.sumoPanelEl.textContent).not.toContain('対戦開始待ち');
+    view._sumoNext = { players: [hostPk, myPk], stage: 1, intrude: false };
+    view.sumoPanelEl.hidden = true;
 
     // 2b. スマホが参戦して cur に自分が載った state が届く
     const pPhoneJoined = encodeSumoCabinetState({
@@ -4432,6 +4444,74 @@ describe('urouro-view', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('うろずもう: 非ホスト側コンティニューでもGAME OVERを1.7秒見せてからアトラクトへ', async () => {
+    vi.useFakeTimers();
+    try {
+      const myPk = '7'.repeat(64);
+      const hostPk = '8'.repeat(64);
+      localStorage.setItem('pubkey', myPk);
+      const state = makeState({ pubkey: myPk });
+      const sm = makeSettingsManager();
+      getAppState.mockReturnValue(state);
+      getSettingsManager.mockReturnValue(sm);
+      initUrouroView(document.getElementById('feed-urouro'), state, sm);
+      resumeUrouroView();
+      const view = _getUrouroControllerForTest();
+      view._ensureOwnEquipment();
+      view._equipment.uro = { earned: 10, spent: 0 };
+      view._sendSumoSignal = () => { };
+      view._playSumoSfx = () => { };
+      const { createSumoMatch, encodeSumoCabinetState } = await import('./urouro-sumo.js');
+      // 主は別端末。自分 vs NPCで負け、主の確定（ended）で筐体終了を受ける
+      view._sumoCabinetId = 'cab-nonhost';
+      view._sumoHostPk = hostPk;
+      view._sumoStateSeq = 0;
+      view._sumoNames = { [hostPk]: '主の人', [myPk]: '自分' };
+      view._sumoRound = 2;
+      view._sumoQueue = [];
+      view._sumoNext = null;
+      view._sumoSessionEnded = false;
+      view._sumoCleared = false;
+      view._sumoPassiveView = false;
+      view._sumoStage = 2;
+      view._sumoRewarded = true;
+      view._sumoMatch = {
+        ...createSumoMatch('cab-nonhost-r2', myPk, 'npc-betamyu', Date.now()),
+        finished: true, winner: 1, kimarite: 'oshidashi'
+      };
+      view.sumoPanelEl.hidden = false;
+      view._onSumoMatchFinished();
+      const payload = encodeSumoCabinetState({
+        seq: 1, round: 2, q: [], next: null, ended: true, stage: 2,
+        names: { [hostPk]: '主の人', [myPk]: '自分' }
+      });
+      view._onRemoteSumo(hostPk, `state:cab-nonhost:${payload}`, '');
+      expect(view._sumoSessionEnded).toBe(true);
+      expect(view._sumoContinueStage).toBe(2);
+      // 無音1.2秒＋カウントダウン6.3秒でGAME OVER。8.0秒時点ではまだアトラクトにしない
+      vi.advanceTimersByTime(8000);
+      expect(view._sumoGameOver).toBe(true);
+      expect(view._sumoAttractMatch).toBeFalsy();
+      view._renderSumoPanel();
+      expect(view.sumoPanelEl.querySelector('.urouro-sumo-gameover')).not.toBeNull();
+      // GAME OVERを1.7秒見せたらアトラクトへ（合計9.2秒）
+      vi.advanceTimersByTime(1200);
+      expect(view._sumoAttractMatch).toBeTruthy();
+      view._sumoStopAttract();
+      if (view._sumoTimer) { clearInterval(view._sumoTimer); view._sumoTimer = null; }
+      if (view._sumoHostWaitTimer) { clearTimeout(view._sumoHostWaitTimer); view._sumoHostWaitTimer = null; }
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('ハイタッチ対象選択中も読み上げボタンがアバター層より上にある', () => {
+    const css = readFileSync(join(process.cwd(), 'src/styles/features/urouro.css'), 'utf8');
+    const block = css.match(/\.urouro-stage\.is-highfive-targeting \.urouro-sign-btn,[^}]*\}/)?.[0] || '';
+    expect(block).toContain('.urouro-stage.is-highfive-targeting .urouro-speech-btn');
+    expect(block).toContain('z-index: 8');
   });
 
   it('うろずもう: 横綱撃破時にクリアリザルトカードとランク・5力士撃破スタンプを出す', () => {

@@ -210,12 +210,13 @@ export function searchArgus(query, options = {}) {
  * 一致件数（概数）を COUNT で取る。取れなければ null（表示は件数だけになる）。
  * 検索本体とは別接続の 1 回きりで、新着購読とは競合しない。
  */
-export function countArgus(query, { WebSocketImpl, timeoutMs = SEARCH_TIMEOUT_MS } = {}) {
+export function startCountArgus(query, { WebSocketImpl, timeoutMs = SEARCH_TIMEOUT_MS } = {}) {
   const filter = buildCountFilter(query);
-  if (!filter) return Promise.resolve(null);
+  if (!filter) return { promise: Promise.resolve(null), stop: () => { } };
   const WS = WebSocketImpl || (typeof WebSocket !== 'undefined' ? WebSocket : null);
-  if (!WS) return Promise.resolve(null);
-  return new Promise((resolve) => {
+  if (!WS) return { promise: Promise.resolve(null), stop: () => { } };
+  let finishCount = null;
+  const promise = new Promise((resolve) => {
     const countId = 'nokakoi-count-' + Math.random().toString(36).slice(2, 10);
     let ws = null;
     let settled = false;
@@ -227,6 +228,7 @@ export function countArgus(query, { WebSocketImpl, timeoutMs = SEARCH_TIMEOUT_MS
       resolve(value);
     };
     const timer = setTimeout(() => finish(null), timeoutMs);
+    finishCount = finish;
     try {
       ws = new WS(SEARCH_RELAY_URL);
     } catch (e) {
@@ -251,12 +253,21 @@ export function countArgus(query, { WebSocketImpl, timeoutMs = SEARCH_TIMEOUT_MS
     ws.onerror = () => finish(null);
     ws.onclose = () => finish(null);
   });
+  return { promise, stop: () => { if (finishCount) finishCount(null); } };
+}
+
+export function countArgus(query, options = {}) {
+  return startCountArgus(query, options).promise;
 }
 
 let _context = null;
 let _searchSeq = 0;
 let _lastEvents = [];
 let _liveStop = null;
+// 進行中の検索・総数・続き読み込みの停止用（閉じる／再検索で旧接続を残さない）
+let _searchStop = null;
+let _countStop = null;
+let _loadMoreStop = null;
 const LIVE_MAX_EVENTS = 200;
 // 続き読み込みの状態。nextOffset はサーバから受け取った件数の累計で、
 // 新着で先頭に足した分は含めない（新着と競合しないため）。
@@ -314,6 +325,7 @@ export function closeSearchModal() {
   _searchSeq++; // 進行中の検索結果を捨てる
   const wasLive = !!_liveStop;
   stopLive(); // 閉じたら新着購読は切断（スイッチ設定は記憶したまま）
+  stopPendingSearch(); // 非ライブの検索・総数・続き読み込みも切断する
   // 開き直したとき「新着受信中」と嘘にならないよう件数表示へ戻す
   if (wasLive && _lastEvents.length > 0) setCountStatus(false);
   if (toggleBtn) toggleBtn.setAttribute('aria-expanded', 'false');
@@ -326,6 +338,17 @@ function stopLive() {
     const stop = _liveStop;
     _liveStop = null;
     try { stop(); } catch (e) { }
+  }
+}
+
+/** 進行中の検索・総数・続き読み込みを止める（新着購読は stopLive 側）。 */
+function stopPendingSearch() {
+  const stops = [_searchStop, _countStop, _loadMoreStop];
+  _searchStop = null;
+  _countStop = null;
+  _loadMoreStop = null;
+  for (const stop of stops) {
+    if (stop) { try { stop(); } catch (e) { } }
   }
 }
 
@@ -516,18 +539,23 @@ async function runSearch() {
   const query = currentQuery();
   if (!query) return;
   stopLive(); // 前の購読は止めてから探し直す（スイッチ設定は保つ）
+  stopPendingSearch(); // 前の検索・総数・続き読み込みの接続も残さない
   const seq = ++_searchSeq;
   const live = liveWanted();
-  _page = { query, sort: _sort, nextOffset: 0, total: null, hasMore: false, loadingMore: false, loadFailed: false };
+  _page = { query, sort: _sort, nextOffset: 0, total: null, hasMore: false, loadingMore: false, loadFailed: false, resultsReady: false };
   const page = _page;
   setStatus(t('search.searching'));
-  // 総数（概数）は別接続で並行に取り、届いたら件数表示へ足す
-  countArgus(query).then((total) => {
+  // 総数（概数）は別接続で並行に取り、届いたら件数表示へ足す。
+  // 検索結果が届く前に総数だけ来ても「検索中…」を前回の件数で上書きしない
+  const countHandle = startCountArgus(query);
+  _countStop = countHandle.stop;
+  countHandle.promise.then((total) => {
+    if (_countStop === countHandle.stop) _countStop = null;
     if (seq !== _searchSeq || _page !== page || total == null) return;
     page.total = total;
     if (page.nextOffset >= total) page.hasMore = false;
     syncMoreRow();
-    if (_lastEvents.length > 0) setCountStatus(liveWanted());
+    if (page.resultsReady && _lastEvents.length > 0) setCountStatus(!!_liveStop);
   }).catch(() => { });
   const handle = startArgusSearch(query, {
     sort: _sort,
@@ -540,21 +568,26 @@ async function runSearch() {
       setStatus(label !== 'search.live_stopped' ? label : `${_lastEvents.length}`);
     }
   });
+  _searchStop = handle.stop;
   if (live) _liveStop = handle.stop;
   let outcome;
   try {
     outcome = await handle.promise;
   } catch (e) {
+    if (_searchStop === handle.stop) _searchStop = null;
     if (seq !== _searchSeq) return;
     _liveStop = null;
     stopLive();
     _lastEvents = [];
     page.hasMore = false;
+    page.resultsReady = true;
     renderResults([]);
     setStatus(t('search.error'));
     return;
   }
+  if (_searchStop === handle.stop) _searchStop = null;
   if (seq !== _searchSeq) return;
+  page.resultsReady = true;
   _lastEvents = outcome.events;
   page.nextOffset = outcome.events.length;
   page.hasMore = outcome.events.length >= SEARCH_LIMIT
@@ -586,18 +619,30 @@ export async function loadMore() {
   page.loadingMore = true;
   page.loadFailed = false;
   syncMoreRow();
+  const handle = startArgusSearch(page.query, { sort: page.sort, offset: page.nextOffset });
+  _loadMoreStop = handle.stop;
   let outcome;
   try {
-    outcome = await searchArgus(page.query, { sort: page.sort, offset: page.nextOffset });
+    outcome = await handle.promise;
   } catch (e) {
+    if (_loadMoreStop === handle.stop) _loadMoreStop = null;
     if (_page === page) {
       page.loadingMore = false;
-      page.loadFailed = true;
+      page.loadFailed = seq === _searchSeq;
       syncMoreRow();
     }
     return;
   }
-  if (seq !== _searchSeq || _page !== page) return;
+  if (_loadMoreStop === handle.stop) _loadMoreStop = null;
+  if (seq !== _searchSeq || _page !== page) {
+    // 通信中に閉じた／再検索した。同じページが残っている場合は
+    // 「読み込み中…」のまま固まらないよう必ず解除する
+    if (_page === page) {
+      page.loadingMore = false;
+      syncMoreRow();
+    }
+    return;
+  }
   page.loadingMore = false;
   if (outcome.closedMessage && /rate/i.test(outcome.closedMessage) && outcome.events.length === 0) {
     page.loadFailed = true;
@@ -623,7 +668,9 @@ export async function loadMore() {
     }
   }
   syncMoreRow();
-  setCountStatus(liveWanted());
+  // 新着購読が実際に続いているときだけ「新着受信中」と出す
+  // （切断・タイムアウト後に設定だけで戻さない）
+  setCountStatus(!!_liveStop);
   refreshProfiles(fresh, seq);
 }
 

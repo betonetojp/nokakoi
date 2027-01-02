@@ -100,4 +100,11 @@ describe('applyBetaPwaAssets', () => {
     const swBoot = readFileSync(join(root, 'js/boot/service-worker.js'), 'utf8');
     expect(swBoot).not.toContain('setTimeout');
   });
+
+  it('SWのキャッシュ削除は nokakoi- プレフィックスだけに限る（他PWAを消さない）', () => {
+    const sw = readFileSync(join(process.cwd(), 'public/sw.js'), 'utf8');
+    // activate時・CLEAR_CACHE時ともプレフィックス判定がある
+    expect(sw.match(/startsWith\('nokakoi-'\)/g)?.length).toBeGreaterThanOrEqual(2);
+    expect(sw).not.toContain('if (cacheName !== CACHE_NAME)');
+  });
 });

@@ -308,6 +308,8 @@
   "nsec.saveHint": "次回から自動ログイン（暗号化して保存）",
   "cancel": "キャンセル",
   "close": "閉じる",
+  "save": "保存",
+  "delete": "削除",
   "password.modal.title": "パスワード入力",
   "password.modal.hint": "保存されたnsecを復号化するため、パスワードを入力してください。",
   "password.label": "パスワード",

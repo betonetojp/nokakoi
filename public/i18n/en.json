@@ -310,6 +310,8 @@
   "nsec.saveHint": "Auto-login next time (encrypted)",
   "cancel": "Cancel",
   "close": "Close",
+  "save": "Save",
+  "delete": "Delete",
   "password.modal.title": "Password",
   "password.modal.hint": "Enter your password to decrypt saved nsec.",
   "password.label": "Password",

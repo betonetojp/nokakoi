@@ -4281,6 +4281,7 @@ body.famicom-mode .urouro-notif-panel .event {
 .urouro-stage.is-highfive-targeting .urouro-jukebox-btn,
 .urouro-stage.is-highfive-targeting .urouro-jukebox-stop-btn,
 .urouro-stage.is-highfive-targeting .urouro-notif-btn,
+.urouro-stage.is-highfive-targeting .urouro-speech-btn,
 .urouro-stage.is-highfive-targeting .urouro-seasonal-decor {
   z-index: 8;
 }

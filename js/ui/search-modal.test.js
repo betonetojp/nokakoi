@@ -17,6 +17,29 @@ vi.mock('../features/profile/profile.js', () => ({
 vi.mock('./setup/modal-helper.js', () => ({
   bringModalToFront: vi.fn()
 }));
+vi.mock('../utils/i18n.js', () => ({
+  t: (key, params = {}) => {
+    const dict = {
+      'search.searching': '検索中…',
+      'search.no_results': '見つかりませんでした',
+      'search.results_count': '{count}件',
+      'search.results_count_more': '{count}件・続きあり',
+      'search.results_count_total': '{count}件（約{total}件中）',
+      'search.results_count_total_more': '{count}件（約{total}件中）続きあり',
+      'search.live_receiving': '{count}件・新着受信中',
+      'search.live_receiving_total': '{count}件（約{total}件中）・新着受信中',
+      'search.live_stopped': '{count}件・新着は止まりました',
+      'search.load_more': '続きを読む',
+      'search.loading_more': '読み込み中…',
+      'search.load_more_retry': '続きをもう一度読む'
+    };
+    let text = dict[key] || key;
+    for (const [name, value] of Object.entries(params)) {
+      text = text.replaceAll(`{${name}}`, String(value));
+    }
+    return text;
+  }
+}));
 
 import {
   buildSearchFilter,
@@ -481,6 +504,109 @@ describe('pagination UI', () => {
     await flush();
     expect(FakeWebSocket.instances.length).toBe(before + 1);
     expect(FakeWebSocket.instances.at(-1).sent[0][2].search).toContain('offset:20');
+    closeSearchModal();
+  });
+
+  it('closing during load-more stops it and reopening can load again', async () => {
+    const toggle = document.getElementById('searchLiveToggle');
+    if (toggle.checked) { toggle.checked = false; toggle.dispatchEvent(new Event('change')); }
+    await firstPage(100);
+    document.querySelector('.search-modal-more-btn').click();
+    await flush();
+    const pendingWs = FakeWebSocket.instances.at(-1);
+    expect(document.querySelector('.search-modal-more-btn').disabled).toBe(true);
+    closeSearchModal();
+    expect(pendingWs.closed).toBe(true); // 旧接続を残さない
+    await flush();
+    openSearchModal();
+    const btn = document.querySelector('.search-modal-more-btn');
+    expect(btn.disabled).toBe(false); // 「読み込み中…」のまま固まらない
+    expect(btn.textContent).toBe('続きを読む');
+    btn.click();
+    await flush();
+    const ws = FakeWebSocket.instances.at(-1);
+    expect(ws).not.toBe(pendingWs);
+    expect(ws.sent[0][2].search).toBe('猫 sort:newest offset:20');
+    ws.emit(['EVENT', ws.sent[0][1], ev('f1', 900)]);
+    ws.emit(['CLOSED', ws.sent[0][1], 'done']);
+    await flush();
+    expect(ids()).toHaveLength(21);
+    expect(ids().at(-1)).toBe('f1');
+    closeSearchModal();
+  });
+
+  it('closing or re-searching stops a non-live search connection', async () => {
+    const toggle = document.getElementById('searchLiveToggle');
+    if (toggle.checked) { toggle.checked = false; toggle.dispatchEvent(new Event('change')); }
+    document.getElementById('searchModalForm').dispatchEvent(new Event('submit', { cancelable: true }));
+    await flush();
+    const countWs = FakeWebSocket.instances.at(-2);
+    const reqWs = FakeWebSocket.instances.at(-1);
+    // 再検索で旧接続（総数・本体とも）を止める
+    document.getElementById('searchModalForm').dispatchEvent(new Event('submit', { cancelable: true }));
+    await flush();
+    expect(countWs.closed).toBe(true);
+    expect(reqWs.closed).toBe(true);
+    const countWs2 = FakeWebSocket.instances.at(-2);
+    const reqWs2 = FakeWebSocket.instances.at(-1);
+    closeSearchModal();
+    expect(countWs2.closed).toBe(true);
+    expect(reqWs2.closed).toBe(true);
+    await flush();
+  });
+
+  it('early COUNT on re-search does not overwrite searching status with old count', async () => {
+    const toggle = document.getElementById('searchLiveToggle');
+    if (toggle.checked) { toggle.checked = false; toggle.dispatchEvent(new Event('change')); }
+    await firstPage(100);
+    const status = document.getElementById('searchModalStatus');
+    expect(status.textContent).toContain('20件');
+    document.getElementById('searchModalInput').value = '犬';
+    document.getElementById('searchModalForm').dispatchEvent(new Event('submit', { cancelable: true }));
+    await flush();
+    expect(status.textContent).toBe('検索中…');
+    const countWs = FakeWebSocket.instances.at(-2);
+    const reqWs = FakeWebSocket.instances.at(-1);
+    countWs.emit(['COUNT', countWs.sent[0][1], { count: 999, approximate: true }]);
+    await flush();
+    expect(status.textContent).toBe('検索中…'); // 前回20件 / 新総数999 で上書きしない
+    const subId = reqWs.sent[0][1];
+    reqWs.emit(['EVENT', subId, ev('dog1', 1000)]);
+    reqWs.emit(['EOSE', subId]);
+    await flush();
+    expect(status.textContent).toContain('1件（約999件中）');
+    closeSearchModal();
+  });
+
+  it('load-more after live subscription ended does not restore live status', async () => {
+    const toggle = document.getElementById('searchLiveToggle');
+    toggle.checked = true;
+    toggle.dispatchEvent(new Event('change'));
+    await flush();
+    const countWs = FakeWebSocket.instances.at(-2);
+    const reqWs = FakeWebSocket.instances.at(-1);
+    countWs.emit(['COUNT', countWs.sent[0][1], { count: 100, approximate: true }]);
+    const subId = reqWs.sent[0][1];
+    for (const e of pageEvents('e', 20, 1000)) reqWs.emit(['EVENT', subId, e]);
+    reqWs.emit(['EOSE', subId]);
+    await flush();
+    const status = document.getElementById('searchModalStatus');
+    expect(status.textContent).toContain('新着受信中');
+    // サーバ側で新着購読が止まる
+    reqWs.emit(['CLOSED', subId, 'live updates unavailable']);
+    await flush();
+    expect(status.textContent).toContain('新着は止まりました');
+    document.querySelector('.search-modal-more-btn').click();
+    await flush();
+    const ws = FakeWebSocket.instances.at(-1);
+    ws.emit(['EVENT', ws.sent[0][1], ev('f1', 900)]);
+    ws.emit(['CLOSED', ws.sent[0][1], 'done']);
+    await flush();
+    expect(ids()).toHaveLength(21);
+    expect(status.textContent).not.toContain('新着受信中');
+    expect(status.textContent).toContain('21件');
+    toggle.checked = false;
+    toggle.dispatchEvent(new Event('change'));
     closeSearchModal();
   });
 

@@ -202,6 +202,7 @@ const SUMO_SIGNAL_MAX_LEN = 4_096;
 const SUMO_CONTINUE_DELAY_MS = 1_200;
 const SUMO_CONTINUE_START = 9;
 const SUMO_CONTINUE_TICK_MS = 700;
+const SUMO_GAME_OVER_MS = 1_700;
 
 function encodeSumoName(name) {
   // encodeURIComponent が残す . ! ~ * ' ( ) も %XX に変換し、旧端末の受信正規表現に通す
@@ -3751,6 +3752,15 @@ class UrouroController {
   // 誰も遊んでいない／「もう一回」待ちのまま放置されたらアトラクトへ。
   // 全制覇クリア画面はエンディング曲を最後まで聴けるよう自動では戻さない。
   // 操作（コイン確認・やめておく等）で放置タイマーは張り直す
+  // 筐体終了後アトラクトまでの待ち。コンティニュー時は無音の間と
+  // カウントダウン、GAME OVER表示が終わるまで切り替えない
+  // （主・非主のどちらで終了を受けても同じ長さにする）
+  _sumoAttractDelayAfterFinish() {
+    return this._sumoContinueStage && !this._sumoCleared
+      ? SUMO_CONTINUE_DELAY_MS + SUMO_CONTINUE_START * SUMO_CONTINUE_TICK_MS + SUMO_GAME_OVER_MS
+      : SUMO_ATTRACT_IDLE_MS;
+  }
+
   _sumoScheduleAttract(force = false, delayMs = SUMO_ATTRACT_IDLE_MS) {
     if (!this.sumoPanelEl || this.sumoPanelEl.hidden) return;
     if (this._sumoCleared) return;
@@ -4951,7 +4961,7 @@ class UrouroController {
         if (this._sumoCleared) {
           if (!wasCleared) this._sumoEnterClearState();
         } else {
-          this._sumoScheduleAttract(true);
+          this._sumoScheduleAttract(true, this._sumoAttractDelayAfterFinish());
         }
       } else if (st.next) {
         // 次試合の確定は、こちらの試合がまだ決着していなくても保持する。
@@ -5290,10 +5300,7 @@ class UrouroController {
       } else {
         // 「もう一回」のまま放置されたらアトラクトへ。コンティニュー時は
         // 無音の間とカウントダウン、GAME OVER表示の分だけ後ろへずらす
-        const attractDelay = this._sumoContinueStage
-          ? SUMO_CONTINUE_DELAY_MS + SUMO_CONTINUE_START * SUMO_CONTINUE_TICK_MS + 1_700
-          : SUMO_ATTRACT_IDLE_MS;
-        this._sumoScheduleAttract(true, attractDelay);
+        this._sumoScheduleAttract(true, this._sumoAttractDelayAfterFinish());
       }
       return;
     }
@@ -5747,7 +5754,7 @@ class UrouroController {
         && match.players.includes(SUMO_NPC_ID)) {
         // 乱入で中断されたNPC戦。手は出さず乱入戦の開始を待つ。
         // 次試合の当事者は観戦者ではないので、開始待ちとして出す
-        const waitingKey = me && this._sumoNext.players.includes(me)
+        const waitingKey = me && !this._sumoPassiveView && this._sumoNext.players.includes(me)
           ? 'urouro.sumo.matchStarting' : 'urouro.sumo.spectating';
         html += `<p class="urouro-sumo-spectating">${escapeHtml(tr(waitingKey))}</p>`;
       } else if (myIdx >= 0) {
@@ -5776,7 +5783,7 @@ class UrouroController {
           + `${escapeHtml(tr('urouro.sumo.quit'))}</button>`
           + '</div>';
       } else {
-        const waitingKey = me && this._sumoNext && this._sumoNext.players.includes(me)
+        const waitingKey = me && !this._sumoPassiveView && this._sumoNext && this._sumoNext.players.includes(me)
           ? 'urouro.sumo.matchStarting' : 'urouro.sumo.spectating';
         html += `<p class="urouro-sumo-spectating">${escapeHtml(tr(waitingKey))}</p>`;
       }
@@ -8126,7 +8133,6 @@ class UrouroController {
     const now = Date.now();
     const config = this._lotteryConfig();
     const todayKey = jstDateKey(now);
-    const inWindow = isLotteryWindowDate(todayKey, config);
     const announced = lotteryAnnounced(config, now);
     // 過去月の履歴（判明済み、または券を持っている月）
     const history = [];
