@@ -73,4 +73,9 @@ describe('SettingsManager tabs_v2 migration for urouro', () => {
     const reloadedGuest = new SettingsManager();
     expect(reloadedGuest.get('famicomSfx')).toBe(false);
   });
+
+  it('defaults alwaysShowRelayProgress to false', () => {
+    const sm = new SettingsManager();
+    expect(sm.get('alwaysShowRelayProgress')).toBe(false);
+  });
 });

@@ -18,8 +18,56 @@ const SLOW_MS = 3000;
 const VERY_SLOW_MS = 6000;
 
 const sessions = new Set();
+const lastFinishedByFeed = new Map();
+let alwaysShow = false;
+let sessionSeq = 0;
+let windowListenersBound = false;
 let cardEl = null;
 let tickTimer = null;
+
+function feedKey(feedId) {
+  return feedId || '__default__';
+}
+
+function getActiveTabId() {
+  try {
+    const activeTab = document.querySelector('.tabs .tab.active, .tab.active');
+    return (activeTab && activeTab.dataset && activeTab.dataset.tab) || null;
+  } catch (e) {
+    return null;
+  }
+}
+
+function isNewerSession(candidate, current) {
+  if (!current) return true;
+  if (candidate.startedAt > current.startedAt) return true;
+  return candidate.startedAt === current.startedAt && candidate.seq >= current.seq;
+}
+
+function ensureWindowListeners() {
+  if (windowListenersBound || typeof window === 'undefined' || typeof window.addEventListener !== 'function') return;
+  window.addEventListener('tab:changed', render);
+  window.addEventListener('i18n:updated', render);
+  windowListenersBound = true;
+}
+
+export function getRelayProgressAlwaysShow() {
+  return alwaysShow;
+}
+
+export function setRelayProgressAlwaysShow(enabled) {
+  const next = !!enabled;
+  if (next === alwaysShow) return;
+  alwaysShow = next;
+  if (alwaysShow) {
+    ensureWindowListeners();
+  } else {
+    for (const session of Array.from(sessions)) {
+      if (session.finishedAt) sessions.delete(session);
+    }
+  }
+  render();
+}
 
 export function relayDisplayName(url) {
   try {
@@ -105,6 +153,22 @@ function isTabActiveOrUnknown(feedId) {
 function visibleSession(now) {
   // 表示条件を満たすセッションのうち、最も新しいものを出す。
   let chosen = null;
+  if (alwaysShow) {
+    for (const session of sessions) {
+      if (session.feedId && !isTabActiveOrUnknown(session.feedId)) continue;
+      if (isNewerSession(session, chosen)) chosen = session;
+    }
+    const activeTabId = getActiveTabId();
+    if (activeTabId !== null) {
+      const retained = lastFinishedByFeed.get(activeTabId);
+      if (retained && isNewerSession(retained, chosen)) chosen = retained;
+    } else {
+      for (const retained of lastFinishedByFeed.values()) {
+        if (isNewerSession(retained, chosen)) chosen = retained;
+      }
+    }
+    return chosen;
+  }
   for (const session of sessions) {
     if (session.finishedAt) {
       // 一度も表示されずに完了した（高速完了／画面外先読みなど）場合は
@@ -120,7 +184,7 @@ function visibleSession(now) {
       try { visible = typeof session.visibleWhen === 'function' ? !!session.visibleWhen() : true; } catch (e) { }
       if (!visible) continue;
     }
-    if (!chosen || session.startedAt >= chosen.startedAt) chosen = session;
+    if (isNewerSession(session, chosen)) chosen = session;
   }
   return chosen;
 }
@@ -133,13 +197,13 @@ function render() {
       sessions.delete(session);
     }
   }
+  if (sessions.size === 0 && tickTimer) {
+    clearInterval(tickTimer);
+    tickTimer = null;
+  }
   const session = visibleSession(now);
   if (!session) {
     if (cardEl) cardEl.classList.remove('is-visible');
-    if (sessions.size === 0 && tickTimer) {
-      clearInterval(tickTimer);
-      tickTimer = null;
-    }
     return;
   }
   const card = ensureCard();
@@ -193,12 +257,14 @@ export function createRelayProgressSession({ feedId = '', relays = [], visibleWh
     relays: Array.from(entries.values()),
     visibleWhen,
     startedAt: now,
+    seq: ++sessionSeq,
     finishedAt: null,
     shown: false
   };
   if (session.relays.length === 0) {
     return { event() { }, done() { }, roundStart() { }, finish() { }, abort() { } };
   }
+  ensureWindowListeners();
   sessions.add(session);
   ensureTicker();
   render();
@@ -245,7 +311,8 @@ export function createRelayProgressSession({ feedId = '', relays = [], visibleWh
         }
       }
       session.finishedAt = now;
-      if (!session.shown) sessions.delete(session);
+      lastFinishedByFeed.set(feedKey(session.feedId), session);
+      if (!session.shown && !alwaysShow) sessions.delete(session);
       render();
     },
     abort() {
@@ -270,6 +337,14 @@ export function activeFeedVisibleWhen(feedId) {
 
 export function __resetRelayProgressForTest() {
   sessions.clear();
+  lastFinishedByFeed.clear();
+  alwaysShow = false;
+  sessionSeq = 0;
+  if (windowListenersBound && typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
+    window.removeEventListener('tab:changed', render);
+    window.removeEventListener('i18n:updated', render);
+    windowListenersBound = false;
+  }
   if (tickTimer) {
     clearInterval(tickTimer);
     tickTimer = null;

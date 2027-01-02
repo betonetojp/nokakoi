@@ -32,6 +32,7 @@ import {
 } from '../../utils/sfx-song.js';
 import { getReadRelays, getWriteRelays, getBestRelayHint } from '../../core/relay.js';
 import { bindSfxPackCard, isSfxPackApplied, renderSfxPackBodyHtml } from '../../utils/sfx-pack-card.js';
+import { setRelayProgressAlwaysShow } from '../../features/timeline/relay-progress.js';
 
 export let _settingsManagerRef = null;
 export let _restartFeedsRef = null;
@@ -204,6 +205,13 @@ export function setShowReceivedDeltaEnabled(settingsManager, enabled) {
   try { window.dispatchEvent(new Event('softReloadRequest')); } catch (e) { }
 }
 
+export function setAlwaysShowRelayProgressEnabled(settingsManager, enabled) {
+  settingsManager.set('alwaysShowRelayProgress', enabled);
+  syncDisplayCheckbox('alwaysShowRelayProgressCheck', enabled);
+  syncDisplayCheckbox('homeDisplayQuickAlwaysShowRelayProgressCheck', enabled);
+  setRelayProgressAlwaysShow(enabled);
+}
+
 export function setMuteApplyEnabled(settingsManager, enabled, restartFeeds) {
   try {
     const pk = localStorage.getItem('pubkey');
@@ -289,6 +297,7 @@ export function showHomeDisplayQuickModal() {
   const mediaCheck = document.getElementById('homeDisplayQuickMediaCheck');
   const autoExpandCheck = document.getElementById('homeDisplayQuickAutoExpandSteganographyCheck');
   const reactionsCheck = document.getElementById('homeDisplayQuickReactionsCheck');
+  const alwaysShowRelayProgressCheck = document.getElementById('homeDisplayQuickAlwaysShowRelayProgressCheck');
   const muteCheck = document.getElementById('homeDisplayQuickMuteCheck');
   const muteChildren = document.getElementById('homeDisplayQuickMuteChildren');
   const muteKind0Check = document.getElementById('homeDisplayQuickMuteKind0Check');
@@ -307,6 +316,9 @@ export function showHomeDisplayQuickModal() {
   mediaCheck.checked = settingsManager.settings.showTimelineMedia === true;
   if (autoExpandCheck) autoExpandCheck.checked = settingsManager.settings.autoExpandSteganography === true;
   reactionsCheck.checked = settingsManager.settings.showHomeReactions === true;
+  if (alwaysShowRelayProgressCheck) {
+    alwaysShowRelayProgressCheck.checked = settingsManager.settings.alwaysShowRelayProgress === true;
+  }
 
   const isMuteApplied = getMuteSetting('mute_apply', '1') === '1';
   muteCheck.checked = isMuteApplied;
@@ -371,6 +383,11 @@ export function showHomeDisplayQuickModal() {
   reactionsCheck.onchange = function () {
     setShowHomeReactionsEnabled(settingsManager, reactionsCheck.checked);
   };
+  if (alwaysShowRelayProgressCheck) {
+    alwaysShowRelayProgressCheck.onchange = function () {
+      setAlwaysShowRelayProgressEnabled(settingsManager, alwaysShowRelayProgressCheck.checked);
+    };
+  }
   muteCheck.onchange = function () {
     setMuteApplyEnabled(settingsManager, muteCheck.checked);
     if (muteChildren) {
@@ -1055,6 +1072,10 @@ export function setupDisplaySettings(settingsManager, restartFeeds, resetScrollT
   if (fetchFollowEmojiCheck) fetchFollowEmojiCheck.checked = settingsManager.settings.fetchFollowEmoji === true;
   const showReceivedDeltaCheck = $('showReceivedDeltaCheck');
   if (showReceivedDeltaCheck) showReceivedDeltaCheck.checked = settingsManager.settings.showReceivedDelta !== false;
+  const alwaysShowRelayProgressCheck = $('alwaysShowRelayProgressCheck');
+  const alwaysShowRelayProgress = settingsManager.settings.alwaysShowRelayProgress === true;
+  if (alwaysShowRelayProgressCheck) alwaysShowRelayProgressCheck.checked = alwaysShowRelayProgress;
+  setRelayProgressAlwaysShow(alwaysShowRelayProgress);
   if (showProfileReactionsCheck) showProfileReactionsCheck.checked = settingsManager.settings.showProfileReactions === true;
   const showProfileChannelCheck = $('showProfileChannelCheck');
   if (showProfileChannelCheck) showProfileChannelCheck.checked = settingsManager.settings.showProfileChannel === true;
@@ -1125,6 +1146,12 @@ export function setupDisplaySettings(settingsManager, restartFeeds, resetScrollT
   if (showReceivedDeltaCheck) {
     showReceivedDeltaCheck.onchange = function () {
       setShowReceivedDeltaEnabled(settingsManager, showReceivedDeltaCheck.checked);
+    };
+  }
+
+  if (alwaysShowRelayProgressCheck) {
+    alwaysShowRelayProgressCheck.onchange = function () {
+      setAlwaysShowRelayProgressEnabled(settingsManager, alwaysShowRelayProgressCheck.checked);
     };
   }
 
@@ -1627,6 +1654,12 @@ export function refreshAllDisplaySettingsUI(settingsManager) {
     // 4. 受領差分
     const delta = s.showReceivedDelta !== false;
     syncDisplayCheckbox('showReceivedDeltaCheck', delta);
+
+    // 4-2. リレー進捗カードの常時表示
+    const alwaysShowRelayProgress = s.alwaysShowRelayProgress === true;
+    syncDisplayCheckbox('alwaysShowRelayProgressCheck', alwaysShowRelayProgress);
+    syncDisplayCheckbox('homeDisplayQuickAlwaysShowRelayProgressCheck', alwaysShowRelayProgress);
+    setRelayProgressAlwaysShow(alwaysShowRelayProgress);
 
     // 5. 各種トグルチェックボックス
     syncDisplayCheckbox('showAvatarsCheck', s.showAvatars !== false);

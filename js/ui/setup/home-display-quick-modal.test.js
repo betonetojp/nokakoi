@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { showHomeDisplayQuickModal, setupDisplaySettings } from './display-settings.js';
 import { getMuteSetting, setMuteSetting } from '../../features/mute/mute.js';
 import { evaluateMuteState, invalidateMuteConfigCache } from '../renderers/render-helpers.js';
+import { __resetRelayProgressForTest, getRelayProgressAlwaysShow } from '../../features/timeline/relay-progress.js';
 
 describe('Home Display Quick Settings Modal', () => {
   let settingsManager;
@@ -10,6 +11,7 @@ describe('Home Display Quick Settings Modal', () => {
 
   beforeEach(() => {
     localStorage.clear();
+    __resetRelayProgressForTest();
     restartFeedsMock = vi.fn();
 
     settingsManager = {
@@ -19,7 +21,8 @@ describe('Home Display Quick Settings Modal', () => {
         autoExpandSteganography: false,
         showHomeReactions: true,
         glassEffect: true,
-        showReceivedDelta: true
+        showReceivedDelta: true,
+        alwaysShowRelayProgress: false
       },
       get: vi.fn((key) => settingsManager.settings[key]),
       set: vi.fn((key, val) => {
@@ -34,6 +37,7 @@ describe('Home Display Quick Settings Modal', () => {
         <input type="checkbox" id="homeDisplayQuickMediaCheck">
         <input type="checkbox" id="homeDisplayQuickAutoExpandSteganographyCheck">
         <input type="checkbox" id="homeDisplayQuickReactionsCheck">
+        <input type="checkbox" id="homeDisplayQuickAlwaysShowRelayProgressCheck">
         <button id="openFollowEditModalQuickBtn" type="button"></button>
         <button id="openMuteEditModalQuickBtn" type="button"></button>
         <input type="checkbox" id="homeDisplayQuickMuteCheck">
@@ -52,6 +56,7 @@ describe('Home Display Quick Settings Modal', () => {
 
       <!-- 通常設定画面側の要素（同期確認用） -->
       <input type="checkbox" id="glassEffectCheck">
+      <input type="checkbox" id="alwaysShowRelayProgressCheck">
       <input type="checkbox" id="showAvatarsCheck">
       <input type="checkbox" id="applyMuteCheckbox">
       <input type="checkbox" id="muteApplyKind0Checkbox">
@@ -61,6 +66,10 @@ describe('Home Display Quick Settings Modal', () => {
     `;
 
     setupDisplaySettings(settingsManager, restartFeedsMock, vi.fn(), vi.fn());
+  });
+
+  afterEach(() => {
+    __resetRelayProgressForTest();
   });
 
   it('does not contain homeDisplayQuickDeltaCheck', () => {
@@ -210,5 +219,32 @@ describe('Home Display Quick Settings Modal', () => {
     expect(normalGlassCheck.checked).toBe(true);
     expect(document.body.classList.contains('glass-effect')).toBe(true);
     expect(document.body.classList.contains('no-glass-effect')).toBe(false);
+  });
+
+  it('initializes alwaysShowRelayProgress as OFF and syncs quick/normal toggles', () => {
+    showHomeDisplayQuickModal();
+
+    const quickCheck = document.getElementById('homeDisplayQuickAlwaysShowRelayProgressCheck');
+    const normalCheck = document.getElementById('alwaysShowRelayProgressCheck');
+
+    expect(quickCheck.checked).toBe(false);
+    expect(normalCheck.checked).toBe(false);
+    expect(getRelayProgressAlwaysShow()).toBe(false);
+
+    // Toggle ON from quick modal
+    quickCheck.checked = true;
+    quickCheck.dispatchEvent(new Event('change'));
+
+    expect(settingsManager.settings.alwaysShowRelayProgress).toBe(true);
+    expect(normalCheck.checked).toBe(true);
+    expect(getRelayProgressAlwaysShow()).toBe(true);
+
+    // Toggle OFF from normal settings
+    normalCheck.checked = false;
+    normalCheck.dispatchEvent(new Event('change'));
+
+    expect(settingsManager.settings.alwaysShowRelayProgress).toBe(false);
+    expect(quickCheck.checked).toBe(false);
+    expect(getRelayProgressAlwaysShow()).toBe(false);
   });
 });

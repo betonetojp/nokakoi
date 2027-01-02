@@ -67,6 +67,7 @@ export class SettingsManager {
       mentionNotificationMode: 'off',
       fetchFollowEmoji: false,
       showReceivedDelta: true,
+      alwaysShowRelayProgress: false,
       showProfileReactions: false,
       showProfileChannel: false,
       showProfileRepost16: false,

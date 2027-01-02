@@ -5,9 +5,11 @@ import {
   __resetRelayProgressForTest,
   activeFeedVisibleWhen,
   createRelayProgressSession,
+  getRelayProgressAlwaysShow,
   relayDisplayName,
   relayProgressSlowLevel,
-  relayProgressStatus
+  relayProgressStatus,
+  setRelayProgressAlwaysShow
 } from './relay-progress.js';
 
 describe('relay progress helpers', () => {
@@ -302,5 +304,122 @@ describe('relay progress card', () => {
     document.body.innerHTML = '<div class="tabs"><button class="tab active" data-tab="home"></button></div>';
     expect(activeFeedVisibleWhen('home')()).toBe(true);
     expect(activeFeedVisibleWhen('mentions')()).toBe(false);
+  });
+
+  it('keeps card visible past LINGER_MS in always-show mode and stops idle timers', () => {
+    document.body.innerHTML = '<div class="tabs"><button class="tab active" data-tab="home"></button></div>';
+    setRelayProgressAlwaysShow(true);
+    expect(getRelayProgressAlwaysShow()).toBe(true);
+
+    const session = createRelayProgressSession({
+      feedId: 'home',
+      relays: ['wss://yabu.me'],
+      visibleWhen: () => true
+    });
+    vi.advanceTimersByTime(600);
+    session.event('wss://yabu.me');
+    session.done('wss://yabu.me');
+    session.finish();
+
+    // LINGER_MS（2秒）を大きく過ぎても表示されたままで、余計なタイマーも止まる
+    vi.advanceTimersByTime(10000);
+    const card = document.querySelector('.relay-progress-card.is-visible');
+    expect(card).not.toBeNull();
+    expect(card.querySelector('.relay-progress-count').textContent).toBe('1');
+    expect(card.querySelector('.relay-progress-row').className).toContain('is-done');
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('shows off-screen prefetch immediately and retains fast-finish result in always-show mode', () => {
+    document.body.innerHTML = '<div class="tabs"><button class="tab active" data-tab="home"></button></div>';
+    setRelayProgressAlwaysShow(true);
+
+    const session = createRelayProgressSession({
+      feedId: 'home',
+      relays: ['wss://prefetch.example.com'],
+      visibleWhen: () => false
+    });
+
+    // SHOW_DELAY_MS 未満・visibleWhen=false でも即時表示される
+    expect(document.querySelector('.relay-progress-card.is-visible')).not.toBeNull();
+    expect(document.querySelector('.relay-progress-name').textContent).toBe('prefetch.example.com');
+
+    vi.advanceTimersByTime(150);
+    session.event('wss://prefetch.example.com');
+    session.done('wss://prefetch.example.com');
+    session.finish();
+
+    vi.advanceTimersByTime(5000);
+    const card = document.querySelector('.relay-progress-card.is-visible');
+    expect(card).not.toBeNull();
+    expect(card.querySelector('.relay-progress-name').textContent).toBe('prefetch.example.com');
+    expect(card.querySelector('.relay-progress-count').textContent).toBe('1');
+    expect(card.querySelector('.relay-progress-row').className).toContain('is-done');
+  });
+
+  it('switches retained card on tab:changed and hides on tabs without a session', () => {
+    document.body.innerHTML = '<div class="tabs"><button class="tab active" data-tab="home"></button><button class="tab" data-tab="global"></button><button class="tab" data-tab="urouro"></button></div>';
+    setRelayProgressAlwaysShow(true);
+
+    const homeSession = createRelayProgressSession({
+      feedId: 'home',
+      relays: ['wss://home.example.com'],
+      visibleWhen: () => true
+    });
+    homeSession.done('wss://home.example.com');
+    homeSession.finish();
+
+    const tabs = document.querySelectorAll('.tab');
+    // global タブへ切り替え → global のセッションを取得完了
+    tabs[0].classList.remove('active');
+    tabs[1].classList.add('active');
+    window.dispatchEvent(new CustomEvent('tab:changed', { detail: { tab: 'global' } }));
+    expect(document.querySelector('.relay-progress-card.is-visible')).toBeNull();
+
+    const globalSession = createRelayProgressSession({
+      feedId: 'global',
+      relays: ['wss://global.example.com'],
+      visibleWhen: () => true
+    });
+    globalSession.done('wss://global.example.com');
+    globalSession.finish();
+    expect(document.querySelector('.relay-progress-name').textContent).toBe('global.example.com');
+
+    // home タブへ戻る → home の結果に戻る
+    tabs[1].classList.remove('active');
+    tabs[0].classList.add('active');
+    window.dispatchEvent(new CustomEvent('tab:changed', { detail: { tab: 'home' } }));
+    expect(document.querySelector('.relay-progress-name').textContent).toBe('home.example.com');
+
+    // セッションを持たないタブ（urouro 等）→ 非表示
+    tabs[0].classList.remove('active');
+    tabs[2].classList.add('active');
+    window.dispatchEvent(new CustomEvent('tab:changed', { detail: { tab: 'urouro' } }));
+    expect(document.querySelector('.relay-progress-card.is-visible')).toBeNull();
+  });
+
+  it('shows last finished result when toggled ON and hides immediately when toggled OFF', () => {
+    document.body.innerHTML = '<div class="tabs"><button class="tab active" data-tab="home"></button></div>';
+    const session = createRelayProgressSession({
+      feedId: 'home',
+      relays: ['wss://yabu.me'],
+      visibleWhen: () => false
+    });
+    vi.advanceTimersByTime(100);
+    session.event('wss://yabu.me');
+    session.done('wss://yabu.me');
+    session.finish();
+    expect(document.querySelector('.relay-progress-card.is-visible')).toBeNull();
+
+    // 後から ON にすると直近の結果が即表示される
+    setRelayProgressAlwaysShow(true);
+    const card = document.querySelector('.relay-progress-card.is-visible');
+    expect(card).not.toBeNull();
+    expect(card.querySelector('.relay-progress-name').textContent).toBe('yabu.me');
+    expect(card.querySelector('.relay-progress-count').textContent).toBe('1');
+
+    // OFF にすると即座に閉じる
+    setRelayProgressAlwaysShow(false);
+    expect(document.querySelector('.relay-progress-card.is-visible')).toBeNull();
   });
 });
