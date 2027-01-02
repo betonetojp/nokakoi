@@ -565,7 +565,13 @@ export function processSubscribeQueue() {
                 if (isNormalCloseReason(reason)) continue;
                 try { req.dispatcher(null, url, false, { error: true, reason: String(reason || '') }); } catch (e) { }
               }
-            } catch (e) { }
+            } catch (e) { } finally {
+              try {
+                if (req.dispatcher && typeof req.dispatcher.clearEoseNotified === 'function') {
+                  req.dispatcher.clearEoseNotified();
+                }
+              } catch (e) { }
+            }
           }
         });
         const origClose = sub.close.bind(sub);
@@ -828,11 +834,18 @@ export function subOnce(state, key, filters, onEvent, relays = null, options = n
 
   try {
     const listeners = new Set();
+    const eoseNotifiedListeners = new Set();
     listeners.add(onEvent);
     logicalListeners.set(subId, listeners);
     const dispatcher = function (ev, relay, done, meta) {
       try {
-        for (const fn of Array.from(listeners)) {
+        const targets = (meta && meta.error && eoseNotifiedListeners.size > 0)
+          ? Array.from(new Set([...listeners, ...eoseNotifiedListeners]))
+          : Array.from(listeners);
+        if (done && inferredType === 'oneshot') {
+          for (const fn of targets) eoseNotifiedListeners.add(fn);
+        }
+        for (const fn of targets) {
           try {
             if (meta !== undefined) fn(ev, relay, done, meta);
             else fn(ev, relay, done);
@@ -840,9 +853,11 @@ export function subOnce(state, key, filters, onEvent, relays = null, options = n
         }
       } catch (e) { }
     };
+    dispatcher.clearEoseNotified = () => {
+      eoseNotifiedListeners.clear();
+    };
 
     debugRelay('[Relay] 購読開始:', targetRelays.length, 'relays, key=', key);
-    const inferredType = inferReqType(filters, key);
     // 同名 live の孤児購読が残っている場合は差し替え前に閉じる
     if (inferredType === 'live' && key) {
       try {

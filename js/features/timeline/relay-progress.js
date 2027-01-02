@@ -22,6 +22,7 @@ const lastFinishedByFeed = new Map();
 let alwaysShow = false;
 let sessionSeq = 0;
 let windowListenersBound = false;
+let boundSettingsPanel = null;
 let cardEl = null;
 let tickTimer = null;
 
@@ -38,6 +39,31 @@ function getActiveTabId() {
   }
 }
 
+function isSettingsPanelOpen() {
+  try {
+    if (typeof document === 'undefined' || typeof document.getElementById !== 'function') return false;
+    const panel = document.getElementById('settingsPanel');
+    return !!(panel && panel.open);
+  } catch (e) {
+    return false;
+  }
+}
+
+function ensureSettingsPanelListener() {
+  try {
+    if (typeof document === 'undefined' || typeof document.getElementById !== 'function') return;
+    const panel = document.getElementById('settingsPanel');
+    if (panel === boundSettingsPanel) return;
+    if (boundSettingsPanel && typeof boundSettingsPanel.removeEventListener === 'function') {
+      boundSettingsPanel.removeEventListener('toggle', render);
+    }
+    boundSettingsPanel = panel || null;
+    if (boundSettingsPanel && typeof boundSettingsPanel.addEventListener === 'function') {
+      boundSettingsPanel.addEventListener('toggle', render);
+    }
+  } catch (e) { }
+}
+
 function isNewerSession(candidate, current) {
   if (!current) return true;
   if (candidate.startedAt > current.startedAt) return true;
@@ -45,6 +71,7 @@ function isNewerSession(candidate, current) {
 }
 
 function ensureWindowListeners() {
+  ensureSettingsPanelListener();
   if (windowListenersBound || typeof window === 'undefined' || typeof window.addEventListener !== 'function') return;
   window.addEventListener('tab:changed', render);
   window.addEventListener('i18n:updated', render);
@@ -191,6 +218,7 @@ function visibleSession(now) {
 }
 
 function render() {
+  ensureSettingsPanelListener();
   const now = Date.now();
   // 終了後 linger を過ぎたセッションを片付ける
   for (const session of Array.from(sessions)) {
@@ -201,6 +229,10 @@ function render() {
   if (sessions.size === 0 && tickTimer) {
     clearInterval(tickTimer);
     tickTimer = null;
+  }
+  if (isSettingsPanelOpen()) {
+    if (cardEl) cardEl.classList.remove('is-visible');
+    return;
   }
   const session = visibleSession(now);
   if (!session) {
@@ -364,6 +396,10 @@ export function __resetRelayProgressForTest() {
     window.removeEventListener('i18n:updated', render);
     windowListenersBound = false;
   }
+  if (boundSettingsPanel && typeof boundSettingsPanel.removeEventListener === 'function') {
+    boundSettingsPanel.removeEventListener('toggle', render);
+  }
+  boundSettingsPanel = null;
   if (tickTimer) {
     clearInterval(tickTimer);
     tickTimer = null;

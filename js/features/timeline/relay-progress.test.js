@@ -477,4 +477,46 @@ describe('relay progress card', () => {
     expect(rows[1].className).toContain('is-connecting');
     session.finish();
   });
+
+  it('hides the card while #settingsPanel is open even with alwaysShow ON and restores on close', () => {
+    document.body.innerHTML = [
+      '<details id="settingsPanel"></details>',
+      '<div class="tabs"><button class="tab active" data-tab="home"></button></div>'
+    ].join('');
+    const panel = document.getElementById('settingsPanel');
+    setRelayProgressAlwaysShow(true);
+
+    const session = createRelayProgressSession({
+      feedId: 'home',
+      relays: ['wss://yabu.me'],
+      visibleWhen: () => true
+    });
+    session.event('wss://yabu.me');
+    session.done('wss://yabu.me');
+    session.finish();
+    expect(document.querySelector('.relay-progress-card.is-visible')).not.toBeNull();
+
+    // 設定パネル展開中は常時表示オンでも非表示
+    panel.open = true;
+    panel.dispatchEvent(new Event('toggle'));
+    expect(document.querySelector('.relay-progress-card.is-visible')).toBeNull();
+
+    // 進行中セッションでも設定パネル展開中は非表示（かつ shown を立てない）
+    const activeSession = createRelayProgressSession({
+      feedId: 'home',
+      relays: ['wss://nos.lol'],
+      visibleWhen: () => true
+    });
+    vi.advanceTimersByTime(500);
+    expect(document.querySelector('.relay-progress-card.is-visible')).toBeNull();
+
+    // 設定パネルを閉じると即座に再表示
+    panel.open = false;
+    panel.dispatchEvent(new Event('toggle'));
+    const card = document.querySelector('.relay-progress-card.is-visible');
+    expect(card).not.toBeNull();
+    expect(card.querySelector('.relay-progress-name').textContent).toBe('nos.lol');
+
+    activeSession.finish();
+  });
 });

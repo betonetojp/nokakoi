@@ -475,4 +475,34 @@ describe('relay logical subscriptions', () => {
 
     expect(listener).not.toHaveBeenCalled();
   });
+
+  it('delivers abnormal onclose error even when listener unsubscribes synchronously during oneose', () => {
+    const { state, getHandlers } = createState();
+    let unsub = null;
+    const listener = vi.fn((_ev, _relay, done) => {
+      if (done && typeof unsub === 'function') unsub();
+    });
+
+    unsub = subOnce(state, 'home_hist_wss://relay.example', [{ kinds: [1] }], listener, ['wss://relay.example']);
+    getHandlers().oneose('wss://relay.example');
+    getHandlers().onclose([{ url: 'wss://relay.example', reason: 'connection failed' }]);
+
+    expect(listener).toHaveBeenCalledWith(null, 'wss://relay.example', true);
+    expect(listener).toHaveBeenCalledWith(null, 'wss://relay.example', false, {
+      error: true,
+      reason: 'connection failed'
+    });
+  });
+
+  it('does not deliver abnormal onclose error when listener unsubscribes before oneose', () => {
+    const { state, getHandlers } = createState();
+    const listener = vi.fn();
+
+    const unsub = subOnce(state, 'home_hist_wss://relay.example', [{ kinds: [1] }], listener, ['wss://relay.example']);
+    unsub();
+    getHandlers().oneose('wss://relay.example');
+    getHandlers().onclose([{ url: 'wss://relay.example', reason: 'connection failed' }]);
+
+    expect(listener).not.toHaveBeenCalled();
+  });
 });
