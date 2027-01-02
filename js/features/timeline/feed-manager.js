@@ -550,7 +550,11 @@ export function runMergedGlobalLoadMore({ mergeUntil, startListLength, progressV
       for (const [relay, filtersList] of relayToFilters.entries()) {
         try {
           const key = (round === 1) ? ('merged_global_more_' + relay) : ('merged_global_more_' + relay + '_' + round);
-          const unsub = subOnce(state, key, filtersList, (ev, r, done) => {
+          const unsub = subOnce(state, key, filtersList, (ev, r, done, meta) => {
+            if (meta && meta.error) {
+              try { if (moreProgress) moreProgress.error(relay, meta.reason); } catch (e) { }
+              return;
+            }
             if (ev?.id && isGlobalMergeKind(ev)) {
               roundRawMap.set(ev.id, ev);
               try { if (moreProgress) moreProgress.event(relay); } catch (e) { }
@@ -563,6 +567,7 @@ export function runMergedGlobalLoadMore({ mergeUntil, startListLength, progressV
           }, [relay]);
           if (typeof unsub === 'function') perRelayUnsubs.add(unsub);
         } catch (e) {
+          try { if (moreProgress) moreProgress.error(relay); } catch (ee) { }
           finishedSubs += 1;
           if (finishedSubs >= expected) checkRoundDone();
         }

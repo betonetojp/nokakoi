@@ -81,10 +81,11 @@ function normalizeKey(url) {
   return String(url || '').trim().replace(/\/+$/, '');
 }
 
-// 状態判定: done / timeout は確定。未確定は接続済みかイベント受信済みなら
+// 状態判定: error / done / timeout は確定。未確定は接続済みかイベント受信済みなら
 // 取得中、そうでなければ接続中。
 export function relayProgressStatus(entry, connected) {
   if (!entry) return 'connecting';
+  if (entry.errored) return 'error';
   if (entry.done) return 'done';
   if (entry.timedOut) return 'timeout';
   if (entry.count > 0 || connected) return 'fetching';
@@ -92,7 +93,7 @@ export function relayProgressStatus(entry, connected) {
 }
 
 export function relayProgressSlowLevel(entry, now) {
-  if (!entry || entry.done || entry.timedOut) return '';
+  if (!entry || entry.done || entry.timedOut || entry.errored) return '';
   const elapsed = now - entry.startedAt;
   if (elapsed >= VERY_SLOW_MS) return 'is-very-slow';
   if (elapsed >= SLOW_MS) return 'is-slow';
@@ -250,7 +251,7 @@ export function createRelayProgressSession({ feedId = '', relays = [], visibleWh
   for (const url of Array.isArray(relays) ? relays : []) {
     const key = normalizeKey(url);
     if (!key || entries.has(key)) continue;
-    entries.set(key, { url: key, count: 0, done: false, timedOut: false, startedAt: now, endedAt: null });
+    entries.set(key, { url: key, count: 0, done: false, timedOut: false, errored: false, startedAt: now, endedAt: null });
   }
   const session = {
     feedId,
@@ -262,7 +263,7 @@ export function createRelayProgressSession({ feedId = '', relays = [], visibleWh
     shown: false
   };
   if (session.relays.length === 0) {
-    return { event() { }, done() { }, roundStart() { }, finish() { }, abort() { } };
+    return { event() { }, done() { }, error() { }, roundStart() { }, finish() { }, abort() { } };
   }
   ensureWindowListeners();
   sessions.add(session);
@@ -274,13 +275,30 @@ export function createRelayProgressSession({ feedId = '', relays = [], visibleWh
   return {
     event(relay) {
       const entry = entryFor(relay);
-      if (entry && !entry.done) entry.count += 1;
+      if (entry && !entry.done && !entry.errored) entry.count += 1;
     },
     done(relay) {
       const entry = entryFor(relay);
       if (entry && !entry.done) {
         entry.done = true;
         entry.endedAt = Date.now();
+      }
+      render();
+    },
+    error(relay, reason = '') {
+      const entry = entryFor(relay);
+      if (entry) {
+        entry.done = false;
+        if (/timed?\s*out/i.test(String(reason || ''))) {
+          entry.timedOut = true;
+          entry.errored = false;
+        } else {
+          entry.errored = true;
+          entry.timedOut = false;
+        }
+        if (entry.endedAt === null) {
+          entry.endedAt = Date.now();
+        }
       }
       render();
     },
@@ -294,6 +312,7 @@ export function createRelayProgressSession({ feedId = '', relays = [], visibleWh
       for (const entry of targets) {
         entry.done = false;
         entry.timedOut = false;
+        entry.errored = false;
         entry.endedAt = null;
         // 取り直し／次ラウンドの経過はそのラウンドから数える
         // （前ラウンドの待ち時間まで警告色に含めない）
@@ -305,7 +324,7 @@ export function createRelayProgressSession({ feedId = '', relays = [], visibleWh
       if (session.finishedAt) return;
       const now = Date.now();
       for (const entry of session.relays) {
-        if (!entry.done) {
+        if (!entry.done && !entry.errored) {
           entry.timedOut = true;
           entry.endedAt = now;
         }

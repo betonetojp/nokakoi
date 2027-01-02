@@ -390,6 +390,7 @@
   "relayProgress.fetching": "Fetching",
   "relayProgress.done": "Done",
   "relayProgress.timeout": "Timed out",
+  "relayProgress.error": "Error",
   "event.detail.title": "Event details",
   "event.copy_nevent": "Copy nevent",
   "scroll.top.title": "Back to top",

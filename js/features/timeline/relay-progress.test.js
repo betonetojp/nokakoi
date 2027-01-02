@@ -422,4 +422,59 @@ describe('relay progress card', () => {
     setRelayProgressAlwaysShow(false);
     expect(document.querySelector('.relay-progress-card.is-visible')).toBeNull();
   });
+
+  it('reports error status for errored entries and suppresses slow level', () => {
+    const entry = { count: 0, done: false, timedOut: false, errored: true, startedAt: 1000 };
+    expect(relayProgressStatus(entry, true)).toBe('error');
+    expect(relayProgressSlowLevel(entry, 9000)).toBe('');
+  });
+
+  it('overrides done + finish with .is-error when error() fires afterward while preserving endedAt', () => {
+    document.body.innerHTML = '<div class="tabs"><button class="tab active" data-tab="home"></button></div>';
+    setRelayProgressAlwaysShow(true);
+
+    const session = createRelayProgressSession({
+      feedId: 'home',
+      relays: ['wss://broken.example.com'],
+      visibleWhen: () => true
+    });
+    vi.advanceTimersByTime(500);
+    // nostr-tools の handleClose 順: oneose(done) -> finish -> onclose(error)
+    session.done('wss://broken.example.com');
+    session.finish();
+    vi.advanceTimersByTime(300);
+    session.error('wss://broken.example.com', 'WebSocket error');
+
+    const row = document.querySelector('.relay-progress-row');
+    expect(row.className).toContain('is-error');
+    expect(row.className).not.toContain('is-done');
+    expect(row.querySelector('.relay-progress-elapsed').textContent).toBe('0.5s');
+
+    // エラー後もイベント件数は増えない
+    session.event('wss://broken.example.com');
+    vi.advanceTimersByTime(200);
+    expect(document.querySelector('.relay-progress-count').textContent).toBe('0');
+  });
+
+  it('marks timeout reason as .is-timeout and clears errored on roundStart', () => {
+    document.body.innerHTML = '<div class="tabs"><button class="tab active" data-tab="home"></button></div>';
+    const session = createRelayProgressSession({
+      feedId: 'home',
+      relays: ['wss://slow.example.com', 'wss://fail.example.com'],
+      visibleWhen: () => true
+    });
+    vi.advanceTimersByTime(600);
+    session.error('wss://slow.example.com', 'connection timed out');
+    session.error('wss://fail.example.com', 'WebSocket error');
+
+    let rows = document.querySelectorAll('.relay-progress-row');
+    expect(rows[0].className).toContain('is-timeout');
+    expect(rows[1].className).toContain('is-error');
+
+    session.roundStart();
+    rows = document.querySelectorAll('.relay-progress-row');
+    expect(rows[0].className).toContain('is-connecting');
+    expect(rows[1].className).toContain('is-connecting');
+    session.finish();
+  });
 });

@@ -388,6 +388,7 @@
   "relayProgress.fetching": "取得中",
   "relayProgress.done": "完了",
   "relayProgress.timeout": "タイムアウト",
+  "relayProgress.error": "エラー",
   "event.detail.title": "イベント詳細",
   "event.copy_nevent": "neventをコピー",
   "scroll.top.title": "トップへ戻る",

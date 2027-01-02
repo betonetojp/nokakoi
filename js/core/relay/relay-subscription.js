@@ -101,6 +101,17 @@ function relayKey(url) {
   return (typeof url === 'string') ? url.trim().replace(/\/+$/, '') : url;
 }
 
+const NORMAL_CLOSE_REASONS = new Set([
+  'closed by caller',
+  'closed automatically on eose',
+  'relay connection closed by us'
+]);
+
+function isNormalCloseReason(reason) {
+  if (typeof reason !== 'string') return false;
+  return NORMAL_CLOSE_REASONS.has(reason.trim().toLowerCase());
+}
+
 function scheduleQueueAfterCooldown() {
   if (queueCooldownTimer) return;
   const now = Date.now();
@@ -543,6 +554,18 @@ export function processSubscribeQueue() {
               try { req.dispatcher(null, relay, true); } catch (e) { }
             } catch (e) { }
             if (type === 'oneshot') requestClose();
+          },
+          onclose: function (reasons) {
+            try {
+              const list = Array.isArray(reasons) ? reasons : (reasons ? [reasons] : []);
+              const fallbackUrl = (Array.isArray(req.targetRelays) && req.targetRelays.length === 1) ? req.targetRelays[0] : null;
+              for (const item of list) {
+                const url = (item && typeof item === 'object' && item.url) ? item.url : fallbackUrl;
+                const reason = (item && typeof item === 'object' && 'reason' in item) ? item.reason : item;
+                if (isNormalCloseReason(reason)) continue;
+                try { req.dispatcher(null, url, false, { error: true, reason: String(reason || '') }); } catch (e) { }
+              }
+            } catch (e) { }
           }
         });
         const origClose = sub.close.bind(sub);
@@ -807,10 +830,13 @@ export function subOnce(state, key, filters, onEvent, relays = null, options = n
     const listeners = new Set();
     listeners.add(onEvent);
     logicalListeners.set(subId, listeners);
-    const dispatcher = function (ev, relay, done) {
+    const dispatcher = function (ev, relay, done, meta) {
       try {
         for (const fn of Array.from(listeners)) {
-          try { fn(ev, relay, done); } catch (inner) { console.warn('[Relay] リスナー処理でエラー', inner); }
+          try {
+            if (meta !== undefined) fn(ev, relay, done, meta);
+            else fn(ev, relay, done);
+          } catch (inner) { console.warn('[Relay] リスナー処理でエラー', inner); }
         }
       } catch (e) { }
     };

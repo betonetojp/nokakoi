@@ -456,7 +456,11 @@ export function setupFeedFetcher(opts) {
       const subscribeHistAll = () => {
         let rawUnsub = null;
         try {
-          rawUnsub = subOnce(state, feedId + '_hist', histFilters, (ev, relay, done) => {
+          rawUnsub = subOnce(state, feedId + '_hist', histFilters, (ev, relay, done, meta) => {
+            if (meta && meta.error) {
+              try { if (histProgress && relay) histProgress.error(relay, meta.reason); } catch (e) { }
+              return;
+            }
             try { absorbHistEvent(ev, relay); } catch (e) { }
             try {
               if (done && relay) {
@@ -490,7 +494,11 @@ export function setupFeedFetcher(opts) {
       }
       const subscribeHistRelay = (relay) => {
         const key = feedId + '_hist_' + relay;
-        const unsub = subOnce(state, key, histFilters, (ev, r, done) => {
+        const unsub = subOnce(state, key, histFilters, (ev, r, done, meta) => {
+          if (meta && meta.error) {
+            try { if (histProgress) histProgress.error(relay, meta.reason); } catch (e) { }
+            return;
+          }
           // nostr-tools の onevent は relay を渡さないため、リレー帰属は
           // このクロージャの relay を使う（進捗カードの件数・addToFeed 用）。
           try { absorbHistEvent(ev, relay); } catch (e) { }
@@ -508,7 +516,9 @@ export function setupFeedFetcher(opts) {
         perRelayUnsubs.add(unsub);
       };
       relayList.forEach(relay => {
-        try { subscribeHistRelay(relay); } catch (e) { }
+        try { subscribeHistRelay(relay); } catch (e) {
+          try { if (histProgress) histProgress.error(relay); } catch (ee) { }
+        }
       });
       // セーフティタイムアウト
       const armSafetyTimeout = () => {
@@ -825,7 +835,11 @@ export function fetchMore(opts) {
         const relayCount = 0;
         try {
           const key = (round === 1) ? (feedId + '_more_multi') : (feedId + '_more_multi_' + round);
-          unsubAll = subOnce(state, key, currentFilters, (ev, relay, done) => {
+          unsubAll = subOnce(state, key, currentFilters, (ev, relay, done, meta) => {
+            if (meta && meta.error) {
+              try { if (moreProgress && relay) moreProgress.error(relay, meta.reason); } catch (e) { }
+              return;
+            }
             if (ev && ev.id) {
               roundRawMap.set(ev.id, ev);
               if (relay) roundRelayById.set(ev.id, relay);
@@ -852,7 +866,11 @@ export function fetchMore(opts) {
       relayList.forEach(relay => {
         try {
           const key = (round === 1) ? (feedId + '_more_' + relay) : (feedId + '_more_' + relay + '_' + round);
-          const unsub = subOnce(state, key, currentFilters, (ev, r, done) => {
+          const unsub = subOnce(state, key, currentFilters, (ev, r, done, meta) => {
+            if (meta && meta.error) {
+              try { if (moreProgress) moreProgress.error(relay, meta.reason); } catch (e) { }
+              return;
+            }
             if (ev && ev.id) {
               roundRawMap.set(ev.id, ev);
               // onevent は relay を渡さないためクロージャで帰属させる
@@ -870,6 +888,7 @@ export function fetchMore(opts) {
           }, [relay]);
           if (typeof unsub === 'function') perRelayUnsubs.add(unsub);
         } catch (e) {
+          try { if (moreProgress) moreProgress.error(relay); } catch (ee) { }
           finishedSubs += 1;
           if (finishedSubs >= expected) checkRoundDone();
         }

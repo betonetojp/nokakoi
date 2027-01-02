@@ -446,4 +446,33 @@ describe('relay logical subscriptions', () => {
     expect(first).toHaveBeenCalledWith(expect.objectContaining({ id: 'sync-ev' }), 'wss://relay.example', false);
     expect(second).toHaveBeenCalledWith(expect.objectContaining({ id: 'sync-ev' }), 'wss://relay.example', false);
   });
+
+  it('dispatches error meta on abnormal onclose even after oneose triggers requestClose', () => {
+    const { state, getHandlers } = createState();
+    const listener = vi.fn();
+
+    subOnce(state, 'home_hist_wss://relay.example', [{ kinds: [1] }], listener, ['wss://relay.example']);
+    getHandlers().oneose('wss://relay.example');
+    getHandlers().onclose([{ url: 'wss://relay.example', reason: 'WebSocket error' }]);
+
+    expect(listener).toHaveBeenCalledWith(null, 'wss://relay.example', true);
+    expect(listener).toHaveBeenCalledWith(null, 'wss://relay.example', false, {
+      error: true,
+      reason: 'WebSocket error'
+    });
+  });
+
+  it('ignores normal close reasons in onclose', () => {
+    const { state, getHandlers } = createState();
+    const listener = vi.fn();
+
+    subOnce(state, 'home_hist_wss://relay.example', [{ kinds: [1] }], listener, ['wss://relay.example']);
+    getHandlers().onclose([
+      { url: 'wss://relay.example', reason: 'closed by caller' },
+      { url: 'wss://relay.example', reason: 'closed automatically on eose' },
+      { url: 'wss://relay.example', reason: 'relay connection closed by us' }
+    ]);
+
+    expect(listener).not.toHaveBeenCalled();
+  });
 });
