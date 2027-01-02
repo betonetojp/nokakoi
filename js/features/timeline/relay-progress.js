@@ -14,8 +14,8 @@ import { relayStates } from '../../core/relay/relay-state.js';
 const SHOW_DELAY_MS = 400;
 const TICK_MS = 200;
 const LINGER_MS = 2000;
-const SLOW_MS = 3000;
-const VERY_SLOW_MS = 6000;
+const SLOW_MS = 2000;
+const VERY_SLOW_MS = 4000;
 
 const sessions = new Set();
 const lastFinishedByFeed = new Map();
@@ -120,8 +120,9 @@ export function relayProgressStatus(entry, connected) {
 }
 
 export function relayProgressSlowLevel(entry, now) {
-  if (!entry || entry.done || entry.timedOut || entry.errored) return '';
-  const elapsed = now - entry.startedAt;
+  if (!entry || entry.timedOut || entry.errored) return '';
+  const endTime = entry.endedAt != null ? entry.endedAt : now;
+  const elapsed = endTime - entry.startedAt;
   if (elapsed >= VERY_SLOW_MS) return 'is-very-slow';
   if (elapsed >= SLOW_MS) return 'is-slow';
   return '';

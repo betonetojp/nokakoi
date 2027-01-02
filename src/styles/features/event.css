@@ -1495,18 +1495,22 @@ button.btn-nevent:hover {
   font-variant-numeric: tabular-nums;
   text-align: right;
 }
-.relay-progress-row.is-done {
+.relay-progress-row.is-done > span {
   opacity: 0.55;
 }
-.relay-progress-row.is-slow .relay-progress-state,
+.relay-progress-row.is-slow:not(.is-done) .relay-progress-state,
 .relay-progress-row.is-slow .relay-progress-elapsed {
   color: var(--warn);
 }
-.relay-progress-row.is-very-slow .relay-progress-state,
+.relay-progress-row.is-very-slow:not(.is-done) .relay-progress-state,
 .relay-progress-row.is-very-slow .relay-progress-elapsed,
 .relay-progress-row.is-timeout .relay-progress-state,
 .relay-progress-row.is-error .relay-progress-state {
   color: var(--danger);
+}
+.relay-progress-row.is-done.is-slow .relay-progress-elapsed,
+.relay-progress-row.is-done.is-very-slow .relay-progress-elapsed {
+  opacity: 1;
 }
 
 .btn-react,

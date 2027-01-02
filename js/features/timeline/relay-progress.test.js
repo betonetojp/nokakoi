@@ -27,12 +27,15 @@ describe('relay progress helpers', () => {
     expect(relayProgressStatus({ ...base, timedOut: true }, false)).toBe('timeout');
   });
 
-  it('marks slow relays by elapsed time only while pending', () => {
+  it('marks slow relays by elapsed time including completed rows using endedAt', () => {
     const entry = { count: 0, done: false, timedOut: false, startedAt: 1000 };
-    expect(relayProgressSlowLevel(entry, 3999)).toBe('');
-    expect(relayProgressSlowLevel(entry, 4000)).toBe('is-slow');
-    expect(relayProgressSlowLevel(entry, 7000)).toBe('is-very-slow');
-    expect(relayProgressSlowLevel({ ...entry, done: true }, 9000)).toBe('');
+    expect(relayProgressSlowLevel(entry, 2999)).toBe('');
+    expect(relayProgressSlowLevel(entry, 3000)).toBe('is-slow');
+    expect(relayProgressSlowLevel(entry, 5000)).toBe('is-very-slow');
+    expect(relayProgressSlowLevel({ ...entry, done: true, endedAt: 2500 }, 9000)).toBe('');
+    expect(relayProgressSlowLevel({ ...entry, done: true, endedAt: 3200 }, 9000)).toBe('is-slow');
+    expect(relayProgressSlowLevel({ ...entry, done: true, endedAt: 5200 }, 9000)).toBe('is-very-slow');
+    expect(relayProgressSlowLevel({ ...entry, timedOut: true, endedAt: 6000 }, 9000)).toBe('');
   });
 });
 
@@ -152,7 +155,7 @@ describe('relay progress card', () => {
       relays: ['wss://yabu.me'],
       visibleWhen: () => true
     });
-    vi.advanceTimersByTime(4000);
+    vi.advanceTimersByTime(2500);
     expect(document.querySelector('.relay-progress-row').className).toContain('is-slow');
 
     session.roundStart();
@@ -518,5 +521,53 @@ describe('relay progress card', () => {
     expect(card.querySelector('.relay-progress-name').textContent).toBe('nos.lol');
 
     activeSession.finish();
+  });
+
+  it('keeps slow classes on completed rows by frozen duration and omits them on timeout/error', () => {
+    document.body.innerHTML = '<div class="tabs"><button class="tab active" data-tab="home"></button></div>';
+    setRelayProgressAlwaysShow(true);
+
+    const session = createRelayProgressSession({
+      feedId: 'home',
+      relays: [
+        'wss://fast.example.com',
+        'wss://slow.example.com',
+        'wss://very-slow.example.com',
+        'wss://error.example.com',
+        'wss://timeout.example.com'
+      ],
+      visibleWhen: () => true
+    });
+
+    vi.advanceTimersByTime(1000);
+    session.done('wss://fast.example.com');
+    vi.advanceTimersByTime(1500);
+    session.done('wss://slow.example.com');
+    session.error('wss://error.example.com', 'WebSocket error');
+    vi.advanceTimersByTime(2000);
+    session.done('wss://very-slow.example.com');
+    session.finish();
+
+    // さらに時間が進んでも確定時の所要時間で判定される
+    vi.advanceTimersByTime(5000);
+    const rows = document.querySelectorAll('.relay-progress-row');
+    expect(rows[0].className).toContain('is-done');
+    expect(rows[0].className).not.toContain('is-slow');
+    expect(rows[0].className).not.toContain('is-very-slow');
+
+    expect(rows[1].className).toContain('is-done');
+    expect(rows[1].className).toContain('is-slow');
+    expect(rows[1].className).not.toContain('is-very-slow');
+
+    expect(rows[2].className).toContain('is-done');
+    expect(rows[2].className).toContain('is-very-slow');
+
+    expect(rows[3].className).toContain('is-error');
+    expect(rows[3].className).not.toContain('is-slow');
+    expect(rows[3].className).not.toContain('is-very-slow');
+
+    expect(rows[4].className).toContain('is-timeout');
+    expect(rows[4].className).not.toContain('is-slow');
+    expect(rows[4].className).not.toContain('is-very-slow');
   });
 });
