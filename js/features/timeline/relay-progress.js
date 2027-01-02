@@ -52,6 +52,21 @@ export function relayProgressSlowLevel(entry, now) {
 }
 
 function isConnected(url) {
+  // relayStates.connected は監視タイマー（8秒間隔）でしか更新されず、
+  // 実際は接続済みでも「接続中」と出続けることがある。実ソケットの
+  // 状態（pool.listConnectionStatus）を優先し、取れない時だけフラグを見る。
+  try {
+    const pool = (typeof window !== 'undefined' && window.__nostrState)
+      ? window.__nostrState.pool : null;
+    if (pool && typeof pool.listConnectionStatus === 'function') {
+      const status = pool.listConnectionStatus();
+      if (status && typeof status.get === 'function') {
+        const key = normalizeKey(url);
+        if (status.has(key)) return !!status.get(key);
+        if (status.has(key + '/')) return !!status.get(key + '/');
+      }
+    }
+  } catch (e) { }
   try {
     const entry = relayStates.get(url) || relayStates.get(normalizeKey(url));
     return !!(entry && entry.connected);
@@ -185,6 +200,9 @@ export function createRelayProgressSession({ feedId = '', relays = [], visibleWh
       for (const entry of targets) {
         entry.done = false;
         entry.timedOut = false;
+        // 取り直し／次ラウンドの経過はそのラウンドから数える
+        // （前ラウンドの待ち時間まで警告色に含めない）
+        entry.startedAt = Date.now();
       }
       render();
     },

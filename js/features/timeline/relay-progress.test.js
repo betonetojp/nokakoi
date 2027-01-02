@@ -116,6 +116,46 @@ describe('relay progress card', () => {
     session.finish();
   });
 
+  it('uses live socket status over the stale connected flag', () => {
+    // relayStates.connected は8秒間隔の監視でしか更新されないため、
+    // 接続済みでも false のままのことがある。実ソケット状態を優先する。
+    window.__nostrState = {
+      pool: {
+        listConnectionStatus: () => new Map([['wss://r.example.com', true]])
+      }
+    };
+    try {
+      const session = createRelayProgressSession({
+        feedId: 'home',
+        relays: ['wss://r.example.com'],
+        visibleWhen: () => true
+      });
+      vi.advanceTimersByTime(600);
+      const row = document.querySelector('.relay-progress-row');
+      expect(row.className).toContain('is-fetching');
+      expect(row.querySelector('.relay-progress-count').textContent).toBe('0');
+      session.finish();
+    } finally {
+      delete window.__nostrState;
+    }
+  });
+
+  it('roundStart restarts the elapsed clock for retried relays', () => {
+    const session = createRelayProgressSession({
+      feedId: 'home',
+      relays: ['wss://yabu.me'],
+      visibleWhen: () => true
+    });
+    vi.advanceTimersByTime(4000);
+    expect(document.querySelector('.relay-progress-row').className).toContain('is-slow');
+
+    session.roundStart();
+    const row = document.querySelector('.relay-progress-row');
+    expect(row.className).not.toContain('is-slow');
+    expect(row.querySelector('.relay-progress-elapsed').textContent).toBe('0.0s');
+    session.finish();
+  });
+
   it('activeFeedVisibleWhen matches only the active tab', () => {
     document.body.innerHTML = '<div class="tabs"><button class="tab active" data-tab="home"></button></div>';
     expect(activeFeedVisibleWhen('home')()).toBe(true);

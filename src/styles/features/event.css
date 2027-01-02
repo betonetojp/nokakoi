@@ -1471,6 +1471,10 @@ button.btn-nevent:hover {
   opacity: 0.92;
   transform: translateX(-50%) translateY(0);
 }
+/* 投稿パネル表示中は重ならないよう隠す（パネルは下部固定・z-index 20） */
+body:has(#composer:not([hidden])) .relay-progress-card.is-visible {
+  opacity: 0;
+}
 .relay-progress-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto auto;

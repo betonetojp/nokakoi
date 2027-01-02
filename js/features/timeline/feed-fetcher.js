@@ -491,7 +491,9 @@ export function setupFeedFetcher(opts) {
       const subscribeHistRelay = (relay) => {
         const key = feedId + '_hist_' + relay;
         const unsub = subOnce(state, key, histFilters, (ev, r, done) => {
-          try { absorbHistEvent(ev, r); } catch (e) { }
+          // nostr-tools の onevent は relay を渡さないため、リレー帰属は
+          // このクロージャの relay を使う（進捗カードの件数・addToFeed 用）。
+          try { absorbHistEvent(ev, relay); } catch (e) { }
           try {
             if (done) {
               doneRelays.add(relay);
@@ -853,7 +855,8 @@ export function fetchMore(opts) {
           const unsub = subOnce(state, key, currentFilters, (ev, r, done) => {
             if (ev && ev.id) {
               roundRawMap.set(ev.id, ev);
-              if (r) roundRelayById.set(ev.id, r);
+              // onevent は relay を渡さないためクロージャで帰属させる
+              roundRelayById.set(ev.id, relay);
               try { if (moreProgress) moreProgress.event(relay); } catch (e) { }
             }
             if (done) {
