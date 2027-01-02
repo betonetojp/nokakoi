@@ -91,6 +91,17 @@ function ensureCard() {
   return cardEl;
 }
 
+function isTabActiveOrUnknown(feedId) {
+  try {
+    const activeTab = document.querySelector('.tabs .tab.active, .tab.active');
+    if (!activeTab) return true;
+    const tabId = activeTab.dataset ? activeTab.dataset.tab : null;
+    return tabId === feedId;
+  } catch (e) {
+    return true;
+  }
+}
+
 function visibleSession(now) {
   // 表示条件を満たすセッションのうち、最も新しいものを出す。
   let chosen = null;
@@ -99,12 +110,16 @@ function visibleSession(now) {
       // 一度も表示されずに完了した（高速完了／画面外先読みなど）場合は
       // 完了後に一瞬だけ出ないようにする。
       if (!session.shown) continue;
-    } else if (now - session.startedAt < SHOW_DELAY_MS) {
-      continue;
+      // 一度表示された後に完了したセッションは、遡りの追加描画で下端バーが
+      // 画面外へ押し出されても LINGER_MS（2秒）の間はそのまま表示し続ける。
+      // ただし別タブへ切り替えた場合は隠す。
+      if (session.feedId && !isTabActiveOrUnknown(session.feedId)) continue;
+    } else {
+      if (now - session.startedAt < SHOW_DELAY_MS) continue;
+      let visible = false;
+      try { visible = typeof session.visibleWhen === 'function' ? !!session.visibleWhen() : true; } catch (e) { }
+      if (!visible) continue;
     }
-    let visible = false;
-    try { visible = typeof session.visibleWhen === 'function' ? !!session.visibleWhen() : true; } catch (e) { }
-    if (!visible) continue;
     if (!chosen || session.startedAt >= chosen.startedAt) chosen = session;
   }
   return chosen;

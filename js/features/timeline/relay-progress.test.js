@@ -253,6 +253,51 @@ describe('relay progress card', () => {
     session2.finish();
   });
 
+  it('keeps lingering for 2s on load-more even after appended posts push bottomBar off-screen', () => {
+    document.body.innerHTML = '<div class="tabs"><button class="tab active" data-tab="home"></button><button class="tab" data-tab="global"></button></div>';
+    let atBottom = true;
+    const session = createRelayProgressSession({
+      feedId: 'home',
+      relays: ['wss://yabu.me'],
+      visibleWhen: () => atBottom
+    });
+
+    vi.advanceTimersByTime(600);
+    expect(document.querySelector('.relay-progress-card.is-visible')).not.toBeNull();
+
+    // 遡り完了直後に追加投稿が描画され、下端バーが画面外へ押し出される
+    session.done('wss://yabu.me');
+    session.finish();
+    atBottom = false;
+
+    vi.advanceTimersByTime(1400);
+    expect(document.querySelector('.relay-progress-card.is-visible')).not.toBeNull();
+
+    // 2秒経過後に閉じる
+    vi.advanceTimersByTime(800);
+    expect(document.querySelector('.relay-progress-card.is-visible')).toBeNull();
+  });
+
+  it('hides a lingering card immediately when switching to another tab', () => {
+    document.body.innerHTML = '<div class="tabs"><button class="tab active" data-tab="home"></button><button class="tab" data-tab="global"></button></div>';
+    const session = createRelayProgressSession({
+      feedId: 'home',
+      relays: ['wss://yabu.me'],
+      visibleWhen: () => true
+    });
+
+    vi.advanceTimersByTime(600);
+    session.done('wss://yabu.me');
+    session.finish();
+    expect(document.querySelector('.relay-progress-card.is-visible')).not.toBeNull();
+
+    const tabs = document.querySelectorAll('.tab');
+    tabs[0].classList.remove('active');
+    tabs[1].classList.add('active');
+    vi.advanceTimersByTime(200);
+    expect(document.querySelector('.relay-progress-card.is-visible')).toBeNull();
+  });
+
   it('activeFeedVisibleWhen matches only the active tab', () => {
     document.body.innerHTML = '<div class="tabs"><button class="tab active" data-tab="home"></button></div>';
     expect(activeFeedVisibleWhen('home')()).toBe(true);
