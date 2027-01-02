@@ -1,5 +1,6 @@
 import { subOnce, getReadRelays } from '../../core/relay.js';
 import { EVENTS_MAX } from '../../config/constants.js';
+import { createRelayProgressSession, activeFeedVisibleWhen } from './relay-progress.js';
 
 const moreInFlightByState = new WeakMap();
 
@@ -324,6 +325,14 @@ export function setupFeedFetcher(opts) {
 
   const usedRelays = Array.isArray(relays) && relays.length ? relays.slice() : getReadRelays(state.relays);
   const usedLiveRelays = Array.isArray(liveRelays) ? liveRelays.slice() : usedRelays;
+  // リレー進捗カード（初期表示）: アクティブタブのフィードだけ表示する。
+  const histProgress = (Array.isArray(histFilters) && histFilters.length)
+    ? createRelayProgressSession({
+      feedId,
+      relays: usedRelays,
+      visibleWhen: activeFeedVisibleWhen(feedId)
+    })
+    : null;
   const perRelayUnsubs = new Set();
   const histBuffer = new Map();
   // hist 購読のみを宣言的に停止できるよう AbortController を使用（live は維持）
@@ -353,6 +362,7 @@ export function setupFeedFetcher(opts) {
 
   const absorbHistEvent = (ev, relay) => {
     if (!ev) return;
+    try { if (histProgress && relay) histProgress.event(relay); } catch (e) { }
     // 状態データとして使う kind はバッファを経由せず addToFeed へ直接渡す。
     // バッファ経由だと保持件数で切り捨てられたイベントの状態適用が走らず、
     // マークが欠ける (30315: 音楽ステータス / 9735: Zap 済み状態 /
@@ -377,6 +387,7 @@ export function setupFeedFetcher(opts) {
     if (histFinished) return;
     histFinished = true;
     if (controller.signal.aborted || (opts?.generation != null && state?._feedGeneration !== opts.generation)) {
+      try { if (histProgress) histProgress.abort(); } catch (e) { }
       try { histBuffer.clear(); } catch (e) { }
       try {
         for (const u of Array.from(perRelayUnsubs)) {
@@ -419,6 +430,7 @@ export function setupFeedFetcher(opts) {
     try { if (typeof onHistBufferEnd === 'function') onHistBufferEnd(feedId, histFilters && histFilters.length > 0); } catch (e) { }
     try { if (typeof scheduleRender === 'function') scheduleRender(feedId); } catch (e) { }
     try { if (typeof onHistFinalize === 'function') onHistFinalize(); } catch (e) { }
+    try { if (histProgress) histProgress.finish(); } catch (e) { }
     try {
       // unsubscribe 関数を安全に実行してクリア
       for (const u of Array.from(perRelayUnsubs)) {
@@ -449,6 +461,7 @@ export function setupFeedFetcher(opts) {
             try {
               if (done && relay) {
                 doneRelays.add(relay);
+                try { if (histProgress) histProgress.done(relay); } catch (e) { }
                 if (relayCount === 0 || doneRelays.size >= relayCount) finalize();
               }
             } catch (e) { }
@@ -462,6 +475,7 @@ export function setupFeedFetcher(opts) {
       subscribeHistAll();
       histIncompleteCheck = () => relayCount > 0 && doneRelays.size < relayCount;
       histRetryFetch = () => {
+        try { if (histProgress) histProgress.roundStart(); } catch (e) { }
         try { if (typeof unsubAll === 'function') unsubAll(); } catch (e) { }
         subscribeHistAll();
       };
@@ -481,6 +495,7 @@ export function setupFeedFetcher(opts) {
           try {
             if (done) {
               doneRelays.add(relay);
+              try { if (histProgress) histProgress.done(relay); } catch (e) { }
               if (doneRelays.size >= expected) {
                 finalize();
               }
@@ -503,6 +518,9 @@ export function setupFeedFetcher(opts) {
       histRetryFetch = () => {
         // EOSE が来なかったリレーだけを取り直す。古い購読はプール側の
         // oneshot タイマーで閉じられているが、残っていれば畳んでから張る。
+        try {
+          if (histProgress) histProgress.roundStart(relayList.filter(relay => !doneRelays.has(relay)));
+        } catch (e) { }
         for (const relay of relayList) {
           if (doneRelays.has(relay)) continue;
           try {
@@ -544,7 +562,10 @@ export function setupFeedFetcher(opts) {
   } catch (e) { }
 
   return {
-    stopHist: () => { try { controller.abort(); } catch (e) { } },
+    stopHist: () => {
+      try { if (histProgress) histProgress.abort(); } catch (e) { }
+      try { controller.abort(); } catch (e) { }
+    },
     stopLive: () => {
       try {
         if (typeof liveUnsub === 'function') {
@@ -570,7 +591,8 @@ export function fetchMore(opts) {
     eventsTimeout = 10000,
     onCollect = null,
     acceptEvent = null,
-    generation: explicitGeneration = null
+    generation: explicitGeneration = null,
+    progressVisibleWhen = null
   } = opts || {};
 
   const generation = explicitGeneration ?? state?._feedGeneration;
@@ -586,6 +608,11 @@ export function fetchMore(opts) {
   const p = new Promise((resolve) => {
     const moreBuffer = new Map();
     const relayList = Array.isArray(relays) && relays.length ? relays.slice() : getReadRelays(state.relays) || [];
+    // リレー進捗カード（追加読み込み）: 表示判定が渡された時だけ作る。
+    // 画面外の先読みでは呼び出し側が判定を渡さない／false になる。
+    const moreProgress = (typeof progressVisibleWhen === 'function')
+      ? createRelayProgressSession({ feedId, relays: relayList, visibleWhen: progressVisibleWhen })
+      : null;
     const perRelayUnsubs = new Set();
     const perRelayTimeout = Math.max(eventsTimeout || 10000, 3000);
     let settled = false;
@@ -609,11 +636,13 @@ export function fetchMore(opts) {
       if (settled) return;
       settled = true;
       if (controller.signal.aborted || (generation != null && state?._feedGeneration !== generation)) {
+        try { if (moreProgress) moreProgress.abort(); } catch (e) { }
         cleanupAll();
         try { if (abortListener && controller && controller.signal) controller.signal.removeEventListener('abort', abortListener); } catch (e) { }
         resolve({ appendedCount: 0, totalCount: startListLength });
         return;
       }
+      try { if (moreProgress) moreProgress.finish(); } catch (e) { }
       let appended = 0;
       let total = 0;
       try {
@@ -704,6 +733,7 @@ export function fetchMore(opts) {
       try {
         if (!settled) {
           settled = true;
+          try { if (moreProgress) moreProgress.abort(); } catch (e) { }
           cleanupAll();
           try { if (abortListener && controller && controller.signal) controller.signal.removeEventListener('abort', abortListener); } catch (e) { }
           resolve({ appendedCount: 0, totalCount: startListLength });
@@ -722,6 +752,9 @@ export function fetchMore(opts) {
         return;
       }
       round += 1;
+      if (round > 1) {
+        try { if (moreProgress) moreProgress.roundStart(); } catch (e) { }
+      }
       let roundRawCount = 0;
       let roundMinScannedTs = null;
       const roundRawMap = new Map();
@@ -794,10 +827,12 @@ export function fetchMore(opts) {
             if (ev && ev.id) {
               roundRawMap.set(ev.id, ev);
               if (relay) roundRelayById.set(ev.id, relay);
+              try { if (moreProgress && relay) moreProgress.event(relay); } catch (e) { }
             }
             if (done && relay) {
               doneRelays.add(relay);
               roundCompletedRelays.add(relay);
+              try { if (moreProgress) moreProgress.done(relay); } catch (e) { }
               if (relayCount === 0 || doneRelays.size >= relayCount) {
                 checkRoundDone();
               }
@@ -819,9 +854,11 @@ export function fetchMore(opts) {
             if (ev && ev.id) {
               roundRawMap.set(ev.id, ev);
               if (r) roundRelayById.set(ev.id, r);
+              try { if (moreProgress) moreProgress.event(relay); } catch (e) { }
             }
             if (done) {
               roundCompletedRelays.add(relay);
+              try { if (moreProgress) moreProgress.done(relay); } catch (e) { }
               finishedSubs += 1;
               if (finishedSubs >= expected) {
                 checkRoundDone();

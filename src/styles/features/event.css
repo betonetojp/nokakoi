@@ -1447,6 +1447,60 @@ button.btn-nevent:hover {
   margin-top: 8px;
 }
 
+/* リレー進捗カード: 読み込み中に各リレーの状態を下部へ控えめに表示。
+   pointer-events: none でタップ操作を邪魔しない。 */
+.relay-progress-card {
+  position: fixed;
+  left: 50%;
+  bottom: calc(64px + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%) translateY(6px);
+  z-index: 230;
+  max-width: min(92vw, 420px);
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--panel-base);
+  color: var(--muted);
+  font-size: 0.78em;
+  line-height: 1.5;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+.relay-progress-card.is-visible {
+  opacity: 0.92;
+  transform: translateX(-50%) translateY(0);
+}
+.relay-progress-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto auto;
+  gap: 0 10px;
+  align-items: baseline;
+  white-space: nowrap;
+}
+.relay-progress-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text);
+}
+.relay-progress-count,
+.relay-progress-elapsed {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.relay-progress-row.is-done {
+  opacity: 0.55;
+}
+.relay-progress-row.is-slow .relay-progress-state,
+.relay-progress-row.is-slow .relay-progress-elapsed {
+  color: var(--warn);
+}
+.relay-progress-row.is-very-slow .relay-progress-state,
+.relay-progress-row.is-very-slow .relay-progress-elapsed,
+.relay-progress-row.is-timeout .relay-progress-state {
+  color: var(--danger);
+}
+
 .btn-react,
 .event-actions-react button:not(.d-none) {
   font-size: inherit !important;

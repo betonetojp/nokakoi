@@ -25,6 +25,7 @@ import { checkMentionBlink } from '../../ui/ui-setup.js';
 import { setStatus } from '../../utils/utils.js';
 import { shouldConnectOmochatOnBoot, shouldLoadOmochatHistory } from './omochat-lifecycle.js';
 import { resetAutoMoreState } from './feed-more-policy.js';
+import { createRelayProgressSession } from './relay-progress.js';
 import {
   readMentionLastViewed,
   writeMentionLastViewed,
@@ -394,7 +395,7 @@ export function mergeFetchedIntoGlobalList(moreBuffer, startListLength) {
 /**
  * マージ有効時のグローバル追加ロード処理を実行
  */
-export function runMergedGlobalLoadMore({ mergeUntil, startListLength }) {
+export function runMergedGlobalLoadMore({ mergeUntil, startListLength, progressVisibleWhen = null }) {
   const generation = state?._feedGeneration;
   return new Promise((resolve) => {
     const gfeed = state.feeds['global'];
@@ -406,6 +407,17 @@ export function runMergedGlobalLoadMore({ mergeUntil, startListLength }) {
     const oldestBefore = getFeedOldestCreatedAt(gfeed.list);
     const globalRelays = resolveGlobalRelays(settingsManager, state.relays);
     const readRelays = getReadRelays(state.relays) || [];
+    const moreProgress = (typeof progressVisibleWhen === 'function')
+      ? createRelayProgressSession({
+        feedId: 'global',
+        // ホーム分フィルターが無い時は readRelays へ問い合わせないので出さない
+        relays: Array.from(new Set([
+          ...globalRelays,
+          ...(buildHomeLoadMoreFiltersForGlobalMerge(mergeUntil).length ? readRelays : [])
+        ])),
+        visibleWhen: progressVisibleWhen
+      })
+      : null;
     const perRelayTimeout = Math.max(EVENTS_TIMEOUT, 10000);
     const moreBuffer = new Map();
     const perRelayUnsubs = new Set();
@@ -425,10 +437,12 @@ export function runMergedGlobalLoadMore({ mergeUntil, startListLength }) {
       if (settled) return;
       settled = true;
       if (generation != null && state?._feedGeneration !== generation) {
+        try { if (moreProgress) moreProgress.abort(); } catch (e) { }
         cleanupAll();
         resolve({ madeProgress: false, minScannedTs: null, appendedCount: 0 });
         return;
       }
+      try { if (moreProgress) moreProgress.finish(); } catch (e) { }
       try { mergeFetchedIntoGlobalList(moreBuffer, startListLength); } catch (e) { }
       const listAfterLen = gfeed.list?.length || 0;
       const oldestAfter = getFeedOldestCreatedAt(gfeed.list);
@@ -459,6 +473,9 @@ export function runMergedGlobalLoadMore({ mergeUntil, startListLength }) {
         return;
       }
       round += 1;
+      if (round > 1) {
+        try { if (moreProgress) moreProgress.roundStart(); } catch (e) { }
+      }
       let roundRawCount = 0;
       let roundMinScannedTs = null;
       const roundRawMap = new Map();
@@ -536,8 +553,10 @@ export function runMergedGlobalLoadMore({ mergeUntil, startListLength }) {
           const unsub = subOnce(state, key, filtersList, (ev, r, done) => {
             if (ev?.id && isGlobalMergeKind(ev)) {
               roundRawMap.set(ev.id, ev);
+              try { if (moreProgress) moreProgress.event(relay); } catch (e) { }
             }
             if (done) {
+              try { if (moreProgress) moreProgress.done(relay); } catch (e) { }
               finishedSubs += 1;
               if (finishedSubs >= expected) checkRoundDone();
             }

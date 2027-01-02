@@ -499,6 +499,24 @@ export function renderFeed(id = 'global', force = false) {
         }
         const startListLength = listForClick.length;
 
+        // リレー進捗カードの表示判定: 手動クリック時、または下端バーが
+        // 画面内に入った時だけ表示する。画面外の先読み（rootMargin 800px）
+        // では出さず、先読み中に下端へ到達したらその時点で出る。
+        const progressVisibleWhen = () => {
+          if (isManual) return true;
+          try {
+            const bar = (bottomBar && bottomBar.isConnected)
+              ? bottomBar
+              : el.querySelector('.load-more-btn');
+            if (!bar) return false;
+            const rect = bar.getBoundingClientRect();
+            const viewportH = window.innerHeight || document.documentElement.clientHeight || 0;
+            return rect.top < viewportH && rect.bottom > 0;
+          } catch (e) {
+            return false;
+          }
+        };
+
         if (id === 'home') {
           const followsForMore = (_state.feeds['home'] && _state.feeds['home'].follows) || [];
           if (!followsForMore.length) {
@@ -556,7 +574,7 @@ export function renderFeed(id = 'global', force = false) {
             return;
           }
 
-          _options.runMergedGlobalLoadMore({ mergeUntil, startListLength })
+          _options.runMergedGlobalLoadMore({ mergeUntil, startListLength, progressVisibleWhen })
             .then(({ madeProgress, appendedCount, minScannedTs }) => {
               try {
                 if (!gfeed) return;
@@ -594,6 +612,7 @@ export function renderFeed(id = 'global', force = false) {
             scheduleRender,
             eventsFetchLimit: EVENTS_FETCH_LIMIT,
             eventsTimeout: Math.max(EVENTS_TIMEOUT, 10000),
+            progressVisibleWhen,
             acceptEvent: (ev) => {
               if (id === 'global' && _options?.settingsManager) {
                 return shouldDisplayGlobalEvent(ev, _state, _options.settingsManager);
