@@ -1456,6 +1456,9 @@ button.btn-nevent:hover {
   bottom: calc(64px + env(safe-area-inset-bottom, 0px));
   transform: translateX(-50%) translateY(6px);
   z-index: 15;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto auto;
+  column-gap: 10px;
   max-width: min(92vw, 420px);
   padding: 8px 12px;
   border: 1px solid var(--border);
@@ -1473,9 +1476,12 @@ button.btn-nevent:hover {
   transform: translateX(-50%) translateY(0);
 }
 .relay-progress-row {
+  grid-column: 1 / -1;
   display: grid;
+  /* Same-cascade fallback: ignored when subgrid is supported. */
   grid-template-columns: minmax(0, 1fr) auto auto auto;
-  gap: 0 10px;
+  grid-template-columns: subgrid;
+  column-gap: 10px;
   align-items: baseline;
   white-space: nowrap;
 }
