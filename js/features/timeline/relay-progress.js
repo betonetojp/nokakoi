@@ -116,7 +116,13 @@ function visibleSession(now) {
   // 表示条件を満たすセッションのうち、最も新しいものを出す。
   let chosen = null;
   for (const session of sessions) {
-    if (now - session.startedAt < SHOW_DELAY_MS && !session.finishedAt) continue;
+    if (session.finishedAt) {
+      // 一度も表示されずに完了した（高速完了／画面外先読みなど）場合は
+      // 完了後に一瞬だけ出ないようにする。
+      if (!session.shown) continue;
+    } else if (now - session.startedAt < SHOW_DELAY_MS) {
+      continue;
+    }
     let visible = false;
     try { visible = typeof session.visibleWhen === 'function' ? !!session.visibleWhen() : true; } catch (e) { }
     if (!visible) continue;
@@ -144,10 +150,12 @@ function render() {
   }
   const card = ensureCard();
   if (!card) return;
+  session.shown = true;
   const rows = session.relays.map((entry) => {
     const status = relayProgressStatus(entry, isConnected(entry.url));
     const slow = relayProgressSlowLevel(entry, now);
-    const elapsedSec = Math.max(0, (now - entry.startedAt) / 1000);
+    const endTime = entry.endedAt !== null ? entry.endedAt : now;
+    const elapsedSec = Math.max(0, (endTime - entry.startedAt) / 1000);
     const row = document.createElement('div');
     row.className = 'relay-progress-row is-' + status + (slow ? ' ' + slow : '');
 
@@ -186,14 +194,15 @@ export function createRelayProgressSession({ feedId = '', relays = [], visibleWh
   for (const url of Array.isArray(relays) ? relays : []) {
     const key = normalizeKey(url);
     if (!key || entries.has(key)) continue;
-    entries.set(key, { url: key, count: 0, done: false, timedOut: false, startedAt: now });
+    entries.set(key, { url: key, count: 0, done: false, timedOut: false, startedAt: now, endedAt: null });
   }
   const session = {
     feedId,
     relays: Array.from(entries.values()),
     visibleWhen,
     startedAt: now,
-    finishedAt: null
+    finishedAt: null,
+    shown: false
   };
   if (session.relays.length === 0) {
     return { event() { }, done() { }, roundStart() { }, finish() { }, abort() { } };
@@ -211,7 +220,10 @@ export function createRelayProgressSession({ feedId = '', relays = [], visibleWh
     },
     done(relay) {
       const entry = entryFor(relay);
-      if (entry) entry.done = true;
+      if (entry && !entry.done) {
+        entry.done = true;
+        entry.endedAt = Date.now();
+      }
       render();
     },
     // 追加取得の次ラウンド／初期取得の取り直し: 対象リレーの完了状態だけ
@@ -220,21 +232,28 @@ export function createRelayProgressSession({ feedId = '', relays = [], visibleWh
       const targets = Array.isArray(relays) && relays.length
         ? relays.map(entryFor).filter(Boolean)
         : session.relays;
+      const now = Date.now();
       for (const entry of targets) {
         entry.done = false;
         entry.timedOut = false;
+        entry.endedAt = null;
         // 取り直し／次ラウンドの経過はそのラウンドから数える
         // （前ラウンドの待ち時間まで警告色に含めない）
-        entry.startedAt = Date.now();
+        entry.startedAt = now;
       }
       render();
     },
     finish() {
       if (session.finishedAt) return;
+      const now = Date.now();
       for (const entry of session.relays) {
-        if (!entry.done) entry.timedOut = true;
+        if (!entry.done) {
+          entry.timedOut = true;
+          entry.endedAt = now;
+        }
       }
-      session.finishedAt = Date.now();
+      session.finishedAt = now;
+      if (!session.shown) sessions.delete(session);
       render();
     },
     abort() {

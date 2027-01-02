@@ -201,6 +201,79 @@ describe('relay progress card', () => {
     expect(relayProgressCardBottomPx()).toBeNull();
   });
 
+  it('does not flash the card when a fast session finishes before SHOW_DELAY_MS', () => {
+    const session = createRelayProgressSession({
+      feedId: 'home',
+      relays: ['wss://yabu.me'],
+      visibleWhen: () => true
+    });
+    vi.advanceTimersByTime(150);
+    session.done('wss://yabu.me');
+    session.finish();
+
+    expect(document.querySelector('.relay-progress-card.is-visible')).toBeNull();
+    vi.advanceTimersByTime(600);
+    expect(document.querySelector('.relay-progress-card.is-visible')).toBeNull();
+  });
+
+  it('does not show a finished off-screen prefetch when scrolling to bottom afterward', () => {
+    let atBottom = false;
+    const session = createRelayProgressSession({
+      feedId: 'home',
+      relays: ['wss://yabu.me'],
+      visibleWhen: () => atBottom
+    });
+    vi.advanceTimersByTime(1000);
+    session.done('wss://yabu.me');
+    session.finish();
+
+    atBottom = true;
+    vi.advanceTimersByTime(200);
+    expect(document.querySelector('.relay-progress-card.is-visible')).toBeNull();
+  });
+
+  it('freezes elapsed time for done and timed-out relays and restarts on roundStart', () => {
+    const session = createRelayProgressSession({
+      feedId: 'home',
+      relays: ['wss://fast.example.com', 'wss://slow.example.com'],
+      visibleWhen: () => true
+    });
+    vi.advanceTimersByTime(600);
+    session.done('wss://fast.example.com');
+
+    vi.advanceTimersByTime(1000);
+    let rows = document.querySelectorAll('.relay-progress-row');
+    expect(rows[0].querySelector('.relay-progress-elapsed').textContent).toBe('0.6s');
+    expect(rows[1].querySelector('.relay-progress-elapsed').textContent).toBe('1.6s');
+
+    // 重複 done 呼び出しでも完了時刻を上書きしない
+    session.done('wss://fast.example.com');
+    expect(document.querySelectorAll('.relay-progress-row')[0].querySelector('.relay-progress-elapsed').textContent).toBe('0.6s');
+
+    // finish 後の linger 中もタイムアウト時刻で固定される
+    session.finish();
+    vi.advanceTimersByTime(400);
+    rows = document.querySelectorAll('.relay-progress-row');
+    expect(rows[0].querySelector('.relay-progress-elapsed').textContent).toBe('0.6s');
+    expect(rows[1].querySelector('.relay-progress-elapsed').textContent).toBe('1.6s');
+
+    // roundStart で再び計測開始する
+    const session2 = createRelayProgressSession({
+      feedId: 'home',
+      relays: ['wss://retry.example.com'],
+      visibleWhen: () => true
+    });
+    vi.advanceTimersByTime(600);
+    session2.done('wss://retry.example.com');
+    vi.advanceTimersByTime(400);
+    expect(document.querySelector('.relay-progress-elapsed').textContent).toBe('0.6s');
+
+    session2.roundStart();
+    vi.advanceTimersByTime(200);
+    expect(document.querySelector('.relay-progress-elapsed').textContent).toBe('0.2s');
+    session2.finish();
+  });
+
   it('activeFeedVisibleWhen matches only the active tab', () => {
     document.body.innerHTML = '<div class="tabs"><button class="tab active" data-tab="home"></button></div>';
     expect(activeFeedVisibleWhen('home')()).toBe(true);
